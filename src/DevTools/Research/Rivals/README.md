@@ -109,6 +109,78 @@ export WORK=/some/folder UNITY=/path/to/6000.0.85f1/Editor/Data   # nothing in W
 
 The output of every process is in `originals.tar.xz`.
 
+## JavaScript engines without a JIT (2026-12-25)
+
+What would the same games cost in JavaScript? Only engines that also work on iOS, where no program may make machine code: so none with a JIT.
+
+| Column | What | Version |
+|---|---|---|
+| ours | this repository, register engine, as Lua 5.5, as IL2CPP code | `91789895` (`batch/2026-12-25-g`) |
+| Jint | [a JavaScript interpreter in C#](https://github.com/sebastienros/jint), the DLL for `netstandard2.1` of its NuGet package, as IL2CPP code | 4.18.2, with Acornima 1.9.1 |
+| QuickJS-ng | [an interpreter in C](https://github.com/quickjs-ng/quickjs), without PuerTS or any other binding | `v0.19.0`, `1be9d97b` |
+| Lua | the real one in C, for the reader | 5.5.1 |
+
+**Over the nine games QuickJS-ng is as fast as this fork (0.97), and Jint takes 9.8 times as long.** Real Lua takes half the time (0.47). QuickJS-ng is ahead
+where a program makes objects and calls their methods (0.52 to 0.94), and behind in arrays of numbers (1.33), and where a program returns two results (1.80) or
+passes a list of arguments on (1.92).
+
+Nanoseconds per step, in brackets the ratio to the first column. Lower is faster. IL2CPP with Unity's default incremental collector.
+
+| Game | ours, Lua 5.5 | Jint 4.18.2 | QuickJS-ng 0.19.0 | Lua 5.5.1, C | ours, again |
+|---|---:|---:|---:|---:|---:|
+| `game_entities` | 5257 | 45415 (8.64) | 4922 (0.94) | 2754 (0.52) | 5271 (1.00) |
+| `game_vectors` | 779 | 4716 (6.05) | 407 (0.52) | 302 (0.39) | 777 (1.00) |
+| `game_particles` | 2934 | 50501 (17.21) | 3913 (1.33) | 1793 (0.61) | 2936 (1.00) |
+| `game_path` | 102092 | 806416 (7.90) | 84207 (0.82) | 54130 (0.53) | 101507 (0.99) |
+| `game_events` | 489 | 9952 (20.34) | 942 (1.92) | 151 (0.31) | 489 (1.00) |
+| `game_inventory` | 7679 | 20155 (2.62) | 5051 (0.66) | 4239 (0.55) | 7525 (0.98) |
+| `game_results` | 167 | 2675 (16.02) | 300 (1.80) | 71.1 (0.43) | 166 (0.99) |
+| `game_behaviour` | 369 | 5693 (15.44) | 242 (0.66) | 165 (0.45) | 368 (1.00) |
+| `game_parse` | 1793 | 15947 (8.90) | 1649 (0.92) | 971 (0.54) | 1787 (1.00) |
+| **geometric mean of the ratios** | **1.00** | **9.80** | **0.97** | **0.47** | **1.00** |
+
+.NET 10 with `DOTNET_TieredCompilation=0`, the best of five processes:
+
+| Game | ours, .NET 10 | Jint, .NET 10 |
+|---|---:|---:|
+| `game_entities` | 4959 | 20006 (4.03) |
+| `game_vectors` | 613 | 1862 (3.04) |
+| `game_particles` | 3864 | 17452 (4.52) |
+| `game_path` | 96444 | 438316 (4.54) |
+| `game_events` | 469 | 4759 (10.15) |
+| `game_inventory` | 5599 | 7450 (1.33) |
+| `game_results` | 177 | 1267 (7.16) |
+| `game_behaviour` | 355 | 2339 (6.60) |
+| `game_parse` | 1171 | 6160 (5.26) |
+| **geometric mean of the ratios** | **1.00** | **4.56** |
+
+**Size.** Jint adds 15.6 MB of program and 2.6 MB of metadata to an empty IL2CPP program for x64, MoonSharp 3.9 and 0.7. Both whole: stripping level Minimal keeps an assembly
+that the program names. A game that strips more gets less of both. The C hosts are 1.1 MB (QuickJS-ng) and 0.3 MB (Lua) in all, stripped.
+
+[games.js](../VmLoops/games.js) is the JavaScript text. It follows the Lua one line by line, all engines return the same results, and it calls no function of a host. Its head
+lists where the languages differ. It is plain ES2015, so that a phone can load the same file in other engines. Three choices were tried the other way
+in both engines, the best of three processes each:
+
+| Instead of | | QuickJS-ng | Jint |
+|---|---|---:|---:|
+| an object for two results | an array, `const [a, b]` | `game_results` 434 for 304 | 3,526 for 2,740 |
+| `for (const dir of dirs)`, as `ipairs` | a loop by index | `game_path` 78,139 for 83,631 | 613,550 for 812,266 |
+| an object for `dist` | an array | `game_path` 85,209 for 83,631 | 735,250 for 812,266 |
+
+How: [javascript.sh](javascript.sh) builds and runs, with [src/Jint.cs](src/Jint.cs) and [src/Host.C.c](src/Host.C.c), which time as [src/Main.cs](src/Main.cs) does: the host calls each
+function once per repetition. The C programs are built with clang 18.1.3 `-O2`, as their makers do or nearly so, IL2CPP's code with Unity's `-O3`. Eight rounds in four link orders, 40
+repetitions each, on the machine and in the way of the [section above](#the-original-moonsharp-2026-12-25). Jint has its default options, which set no limits.
+
+Not measured: phones, calls between the host and JavaScript, loading, memory, PuerTS. An engine with a JIT, such as V8 on Android, is another matter.
+
+```sh
+export WORK=/some/folder UNITY=/path/to/6000.0.85f1/Editor/Data CPU=1   # nothing in WORK may be published
+./javascript.sh build && ./javascript.sh run 8 && ./javascript.sh net 5 && ./javascript.sh size
+python3 originals-table.py $WORK/res "ours=ours, Lua 5.5" jint=Jint qjs=QuickJS-ng "lua=Lua 5.5.1, C" "again=ours, again"
+```
+
+The output of every process is in `javascript.tar.xz`.
+
 ## How it was made fair
 
 - **One program.** [src/Main.cs](src/Main.cs) loads `ops.lua` and calls each loop from C#, as a game calls a script each frame. One

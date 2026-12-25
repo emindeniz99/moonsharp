@@ -516,6 +516,43 @@ namespace JsEngine
 		}
 
 		// Object.keys, values and entries.
+		// Entries of an object that has nothing but names with values: no script can run meanwhile.
+		bool RecordEntries(JsObject o, bool wantsKeys, bool wantsValues, int to)
+		{
+			int count = 0, each = wantsKeys && wantsValues ? JsArray.Bytes + 32 + 16 : 16;
+
+			for (int k = 0; k < o.Shape.Count; k++)
+				if (o.Shape.KeyOf(k).Text != null && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+					count++;
+
+			if (!Room(JsArray.Bytes + (long)each * count) || !Work(count))
+				return false;
+
+			var items = new Value[count];
+
+			for (int k = 0, at = 0; at < count; k++)
+			{
+				string text = o.Shape.KeyOf(k).Text;
+
+				if (text == null || (o.Shape.FlagsOf(k) & Flags.Enumerable) == 0)
+					continue;
+
+				if (!wantsValues)
+					items[at++].SetObject(Tag.String, text);
+				else if (!wantsKeys)
+					items[at++].Set(ref o.Slot(k));
+				else
+				{
+					var pair = new Value[2];
+					pair[0].SetObject(Tag.String, text);
+					pair[1].Set(ref o.Slot(k));
+					items[at++].SetObject(Tag.Array, MakeArray(pair, 2));
+				}
+			}
+
+			return Return(to, MakeArray(items, count));
+		}
+
 		bool Entries(Value v, bool wantsKeys, bool wantsValues, int to)
 		{
 			JsObject o;
@@ -526,6 +563,9 @@ namespace JsEngine
 				return false;
 
 			Stack[c] = Value.Of(o);
+
+			if (IsRecord(o))
+				return RecordEntries(o, wantsKeys, wantsValues, to);
 
 			// A proxy is asked for the descriptor of a key just before its value.
 			bool isProxy = wantsValues && m_HasProxy && ProxyOf(o) != null;

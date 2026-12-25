@@ -1,0 +1,14 @@
+// for-in, spread and Object.keys, values, entries: of plain objects, which go a short way, and of what must not go it.
+(function () {
+const o = []; const p = (...a) => o.push(a.map(x => typeof x === "string" ? x : JSON.stringify(x)).join(" ")); const names = x => { const l = []; for (const k in x) l.push(k); return l; }; const sym = Symbol("s");
+const plain = { a: 1, b: "two", c: null }, odd = { z: 1, 2: "two", 1: "one", y: 2 }, getter = { get g() { return this.v + 1; }, v: 4 }, many = {}; for (let i = 0; i < 80; i++) many["k" + i] = i; const symbols = { [sym]: 1, a: 2, [Symbol.iterator]: 3, b: 4 };
+const hidden = Object.defineProperty({ a: 1, c: 3 }, "b", { value: 2, enumerable: false }), child = Object.create(plain, { d: { value: 4, enumerable: true }, a: { value: 9, enumerable: false } }), frozen = Object.freeze({ f: 1 }), locked = Object.defineProperty({}, "r", { value: 1, enumerable: true });
+class A { constructor() { this.x = 1; } m() { } } class B extends A { #p = 5; y = 2; get q() { return 1; } } const bare = Object.create(null); bare.n = 1; const fn = Object.assign(() => 1, { k: 1 }); const arr = Object.assign([1, , 3], { extra: 4 });
+for (const x of [plain, odd, getter, many, symbols, hidden, child, frozen, locked, new A(), new B(), bare, fn, arr, "hey", 5, new Map([[1, 2]]), {}, [], new Date(0), /x/g, null, undefined])
+	p(names(x).join(), x == null ? "-" : Object.keys(x).join(), x == null ? "-" : Object.values(x), x == null ? "-" : Object.entries(x), { ...x }, Object.keys({ q: 0, ...x, a: 7 }).join());
+const copy = { ...plain }; copy.a = 5; copy.d = 6; p(plain, copy, { ...copy, ...odd }, { ...plain, b: 3 }, { b: 3, ...plain }, { ...symbols }[sym], Object.getOwnPropertySymbols({ ...symbols }).length, Object.getOwnPropertyDescriptor({ ...locked }, "r"), Object.getOwnPropertyDescriptor({ ...frozen }, "f"), { ...getter });
+const { a, ...rest } = plain; p(a, rest, Object.keys(new B()), { ...new B() }, { ...{ __proto__: { up: 1 }, own: 2 } }, names({ __proto__: { up: 1 }, own: 2 }));
+Object.prototype.added = 1; p(names(plain).join(), names([1]).join()); Object.defineProperty(Object.prototype, "added", { enumerable: false }); p(names(plain).join()); delete Object.prototype.added; Object.prototype[7] = "seven"; p(names({ a: 1 }).join()); delete Object.prototype[7]; p(names({ a: 1 }).join()); Array.prototype.more = 1; p(names([1]).join()); delete Array.prototype.more; p(names([1]).join());
+const going = { a: 1, b: 2, c: 3 }; const seen = []; for (const k in going) { seen.push(k); delete going.b; going.late = 1; } p(seen.join()); const base = { s: 1 }, heir = Object.create(base); heir.t = 2; p(names(heir).join()); base.u = 3; p(names(heir).join()); for (const e of Object.entries(plain)) e[1] = 0; p(plain); const nested = { in: { ...plain } }; p({ ...nested }.in === nested.in, { ...many }.k79, Object.keys({ ...many }).length);
+return o.join("\n");
+})()

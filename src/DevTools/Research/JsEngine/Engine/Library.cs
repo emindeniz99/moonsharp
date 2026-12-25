@@ -230,6 +230,9 @@ namespace JsEngine
 			var f = new JsFunction { Code = code };
 			Capture[] captures = code.Captures;
 
+			if (code.Living != null)
+				code.Living.Add(f);
+
 			if (captures.Length > 0)
 			{
 				var own = new Cell[captures.Length];

@@ -56,7 +56,7 @@ namespace JsEngine
 			if (i.Op == Op.StartGenerator)
 			{
 				JsFunction f = m_Frames[m_FrameCount - 1].Function;
-				var made = new Generator { Function = f, Requests = code.IsAsync ? new Rows<GeneratorRequest>() : null };
+				var made = new Generator { Function = f.ForLater(), Requests = code.IsAsync ? new Rows<GeneratorRequest>() : null };
 				PropertiesOf(f);
 				JsObject proto = ObjectOf(ref f.Slot(f.Shape.Find(NamePrototype)));
 				Charge(PlainObject.Bytes + 100);

@@ -95,6 +95,10 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 - **Modules.** `import x from "./x.json" with { type: "json" }` reads JSON. The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
   that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
 
+- **A module can get another text while its objects live** (`Reload.cs`, for the host `Engine.Reload`): [what it keeps](API.md#new-code-while-the-game-runs). The new text is compiled twice, once to see what
+  it has. A function that lives gets the code of its successor and the cells it wants, by the names of the variables; so each function is on a weak list and each variable at the top in a cell, which is only so
+  with `Runtime.HotReload`. Which function is which: those with the same text first, between them by place and name.
+- **Threads:** [who may call what](API.md#threads).
 - **Numbers and dates.** No runtime reads or writes a number for the engine: Mono misreads some and throws for `1e999`. `Numerals.cs`, beside the parser, finds the shortest digits, exact ones for
   `toFixed` and its like, and the nearest number of a text. Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.

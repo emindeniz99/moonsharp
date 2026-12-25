@@ -180,6 +180,19 @@ double damage = main.Invoke("start").AsNumber();
 
 The engine opens no file. If a module waits for something at its top, `Import` gives the promise of its exports; `TryGetResult` serves both.
 
+### New code while the game runs
+
+With `EngineOptions.HotReload`, `engine.Reload(name)` asks the loader for a module again, between two frames, while its objects live. False: the text is as before. It is for the editor: each function
+that a script makes is on a list then, so to make one takes 0.5 µs in place of 0.1. Calls cost the same.
+
+- **Functions and methods** get the new code wherever they are held, also by an event or a delegate of C#. A closure keeps its variables. A class is the same object as before: its instances have the
+  methods that were added, lose those that were removed, and keep their fields and `#private` ones. A field that is new comes with the next `new`.
+- **What did not change at the top of a module does not run again**, so `const enemies = new Map()` keeps its enemies and a handler is not added twice. What changed runs: `const SPEED = 5` made 7 is 7
+  for everybody, also in the modules that import it, and `const FAST = SPEED * 2` follows, but `new Player(SPEED)` does not make another player. A changed static field runs, the others stay.
+- **A text that is wrong** is an exception and changes nothing. If code at the top throws, the functions are new already, and what had to run runs again at the next `Reload`.
+- **It stays as it was:** a generator or an async function that waits, until it ends; a closure whose new code wants a variable that the old one never saw; the objects of a class that got another parent or
+  other computed names, since that is another class. Scripts of `Run` have no `Reload`: run them again.
+
 ## Scripts that run often, and parts of the library
 
 ```csharp
@@ -194,8 +207,19 @@ double runs = script.Run().AsNumber();
 
 ## Threads
 
-One thread at a time. An engine may be made and filled on a loading thread and used on the main thread later. Using it while another thread is in a call is an `InvalidOperationException`, as a help
-and not as a lock: two threads that come at the same moment can both get in.
+An engine is for one thread at a time, and it does not care which. Two engines share nothing that changes, so two threads can each have their own.
+
+| From where | What a host may do |
+|---|---|
+| The main thread, between two scripts | Everything |
+| A loading thread that has the engine for itself | Everything: make it, `Run`, `Compile`, `Import`, hand it over when it is done. Not what Unity allows only on its main thread, if a script calls that |
+| A function of C# that a script calls | Everything but `Dispose` and `Reload`. A script that it calls in turn has the time and the memory of the outer one |
+| Another thread while a script runs | Nothing. It is an `InvalidOperationException`, as a help and not as a lock: two threads that come at the same moment can both get in. That holds for reading a `JsValue` that is an object too |
+| A thread that ends a download or a `Task` | Nothing of the engine. Keep the result, and call `JsPromise.Resolve` from the main thread, before `Tick`. A `Task` that an exported method gives needs nothing: `Tick` looks at it |
+| The debugger's own thread | It takes care of itself: a script answers it where it looks at its limits |
+
+Numbers, booleans and texts that came out of an engine belong to nobody and can go anywhere. A timer or an `await` goes on in `Tick`, or in `Import` and `Reload` for the top of a module: no script ever starts on another thread, or in the
+middle of a frame.
 
 ## What the others do, and what is taken from them
 
@@ -298,6 +322,7 @@ Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
+Engine.Reload(string name): public bool
 Engine.NewArray(): public JsValue
 Engine.NewBytes(ArraySegment<byte> bytes): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
@@ -312,6 +337,7 @@ EngineOptions..ctor(): public constructor
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }
 EngineOptions.Libraries: public IList<JsLibrary> { get; }
 EngineOptions.MemoryLimit: public long { get; set; }
+EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.ModuleLoader: public Func<string, string, JsSource> { get; set; }
 EngineOptions.RandomSeed: public long? { get; set; }
 EngineOptions.TimeLimitMs: public int { get; set; }

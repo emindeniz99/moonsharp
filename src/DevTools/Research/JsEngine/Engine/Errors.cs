@@ -708,6 +708,7 @@ namespace JsEngine
 
 				return r.Return(to, Value.Undefined);
 			});
+			Method(m_ErrorConstructor, "isError", 1, (r, at, n, to) => { Value v = r.Argument(at, n, 0); return r.Return(to, Value.Of(v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error)); });
 			Method(m_ErrorConstructor, "captureStackTrace", 2, (r, at, n, to) =>
 			{
 				JsObject o = n > 0 ? r.ObjectOf(ref r.Stack[at + 1]) : null;

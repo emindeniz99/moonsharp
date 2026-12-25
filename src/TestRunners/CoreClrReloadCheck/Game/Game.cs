@@ -75,6 +75,7 @@ namespace MoonSharp.CoreClrReloadCheck.Game
 			Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion<Money>((s, m) => DynValue.NewString((m.Cents / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)));
 
 			var script = new Script(CoreModules.Preset_Complete);
+			script.Options.BinaryChunks = BinaryChunks.Allowed; // the script below loads its own dump
 			script.Options.DebugPrint = s => log.Append(s).Append('\n');
 			script.Globals["player"] = new Player();
 			script.Globals["Element"] = UserData.CreateStatic<Element>();

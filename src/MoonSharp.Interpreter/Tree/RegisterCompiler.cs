@@ -1596,6 +1596,7 @@ namespace MoonSharp.Interpreter.Tree
 					m_Next = save;
 					int s = to >= 0 ? to : Temporary();
 					Emit(e.Address, ROp.Concat, s, left, right);
+					JoinAfter(e.m_Exp2 as BinaryOperatorExpression);
 					return s;
 				case BinaryOperatorExpression.Operator.Add: op = 0; break;
 				case BinaryOperatorExpression.Operator.Sub: op = 1; break;
@@ -1632,6 +1633,19 @@ namespace MoonSharp.Interpreter.Tree
 			int result = to >= 0 ? to : Temporary();
 			Emit(e.Address, (ROp)((int)(leftConstant ? ROp.AddKR : rightConstant ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
 			return result;
+		}
+
+		// a .. (b .. c): the instruction of b .. c, just before that of the whole, says how many follow, and the engine does
+		// them at once.
+		void JoinAfter(BinaryOperatorExpression inner)
+		{
+			for (int pc = Here - 2; inner != null && inner.m_Operator == BinaryOperatorExpression.Operator.StrConcat && Here - 1 - pc <= Processor.MaxJoin - 2; pc--)
+			{
+				RInstr join = m_Code[pc];
+				join.N++;
+				m_Code[pc] = join;
+				inner = inner.m_Exp2 as BinaryOperatorExpression;
+			}
 		}
 
 		static bool IsNumeral(Expression e)

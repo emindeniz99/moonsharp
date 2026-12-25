@@ -75,7 +75,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				case ROp.Call:
 				case ROp.CallT:
-				case ROp.IterCall:
 					r = i.A;
 					break;
 				case ROp.GetField:

@@ -167,12 +167,20 @@ namespace MoonSharp.UnitySamplesCheck
 		{
 			var sample = Add<ScriptCosts>();
 			Send(sample, "Start");
-			for (int i = 0; i < 299; i++)
-				Send(sample, "Update");
+			var update = (Action)Delegate.CreateDelegate(typeof(Action), sample, sample.GetType().GetMethod("Update", Any));
+			for (int i = 0; i < 99; i++)
+				update();
+			long before = GC.GetAllocatedBytesForCurrentThread();
+			for (int i = 0; i < 200; i++)
+				update();
+			Check("costs: garbage of 200 frames", "0", (GC.GetAllocatedBytesForCurrentThread() - before).ToString());
 			Shown("costs: 299 frames", "");
+			Check("costs: the screen is off", "0", Draw(sample, null).Length.ToString());
 			Send(sample, "Update");
 			string[] lines = s_Console.ToString().Replace("\r\n", "\n").Split('\n');
 			s_Console.GetStringBuilder().Clear();
+			sample.onScreen = true;
+			Check("costs: on the screen", string.Join("\n", lines).TrimEnd(), Draw(sample, null).Single().Replace("\r\n", "\n").TrimEnd());
 			Check("costs: 300 frames", "True", lines[0].StartsWith("300 frames: ").ToString());
 			Check("costs: the most expensive one", "nearest (script-costs.lua:13)", lines[2].Substring(lines[2].LastIndexOf("  ") + 2));
 

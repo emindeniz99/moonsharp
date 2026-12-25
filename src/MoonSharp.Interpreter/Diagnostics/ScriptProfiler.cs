@@ -25,22 +25,9 @@ namespace MoonSharp.Interpreter.Diagnostics
 		static readonly long s_Quick = Math.Max(1, Stopwatch.Frequency / 200000);
 		const int MaxClrCalls = 64; // twice that fits into CallbackFunction.ProfilerSkip
 
-		struct Key : IEquatable<Key>
-		{
-			public object Owner, Type; // the chunk of a Lua function; the name of a C# function, and the type it was called on
-			public int Address;
-
-			public bool Equals(Key other)
-			{
-				return Address == other.Address && ReferenceEquals(Type, other.Type) && Owner.Equals(other.Owner);
-			}
-
-			public override bool Equals(object obj) { return obj is Key && Equals((Key)obj); }
-			public override int GetHashCode() { return Owner.GetHashCode() * 31 + Address; }
-		}
-
 		readonly Script m_Script;
-		readonly Dictionary<Key, ScriptProfileEntry> m_Functions = new Dictionary<Key, ScriptProfileEntry>();
+		// A hash table of its own. For a Dictionary with a struct as its key, IL2CPP writes 40 KB of machine code.
+		readonly ScriptProfileEntry[] m_Functions = new ScriptProfileEntry[256];
 		uint m_Random = 2463534242;
 		int m_Samples;
 
@@ -98,7 +85,7 @@ namespace MoonSharp.Interpreter.Diagnostics
 		/// <summary>Forgets what was found.</summary>
 		public void Reset()
 		{
-			m_Functions.Clear();
+			Array.Clear(m_Functions, 0, m_Functions.Length);
 			m_Samples = 0;
 			m_Accounted = 0;
 		}
@@ -108,7 +95,14 @@ namespace MoonSharp.Interpreter.Diagnostics
 		/// </summary>
 		public IReadOnlyList<ScriptProfileEntry> GetFunctions()
 		{
-			var functions = new List<ScriptProfileEntry>(m_Functions.Values);
+			var functions = new List<ScriptProfileEntry>();
+
+			foreach (ScriptProfileEntry first in m_Functions)
+			{
+				for (ScriptProfileEntry function = first; function != null; function = function.Next)
+					functions.Add(function);
+			}
+
 			functions.Sort((a, b) => b.SelfTicks != a.SelfTicks ? b.SelfTicks.CompareTo(a.SelfTicks) : b.TotalTicks.CompareTo(a.TotalTicks));
 			return functions;
 		}
@@ -250,11 +244,21 @@ namespace MoonSharp.Interpreter.Diagnostics
 		/// <summary>A function on the stack; the first of a sample is the one at work.</summary>
 		internal void Add(object owner, int address, Interop.IUserDataDescriptor type, long ticks, bool atWork)
 		{
-			var key = new Key { Owner = owner, Address = address, Type = type };
-			ScriptProfileEntry function;
+			ref ScriptProfileEntry first = ref m_Functions[(owner.GetHashCode() * 31 + address) & (m_Functions.Length - 1)];
+			ScriptProfileEntry function = first;
 
-			if (!m_Functions.TryGetValue(key, out function))
-				m_Functions[key] = function = Describe(key);
+			while (function != null && (function.Address != address || function.Type != type || !function.Owner.Equals(owner)))
+				function = function.Next;
+
+			if (function == null)
+			{
+				function = Describe(owner, address, type);
+				function.Owner = owner;
+				function.Address = address;
+				function.Type = type;
+				function.Next = first;
+				first = function;
+			}
 
 			if (function.LastSample != m_Samples)
 			{
@@ -269,20 +273,17 @@ namespace MoonSharp.Interpreter.Diagnostics
 			}
 		}
 
-		ScriptProfileEntry Describe(Key key)
+		ScriptProfileEntry Describe(object owner, int address, Interop.IUserDataDescriptor type)
 		{
-			ByteCode chunk = key.Owner as ByteCode;
+			ByteCode chunk = owner as ByteCode;
 
 			if (chunk == null)
-			{
-				var type = (Interop.IUserDataDescriptor)key.Type;
-				return new ScriptProfileEntry(type == null ? (string)key.Owner : (type.Type != null ? type.Type.Name : type.Name) + "." + key.Owner, null, 0);
-			}
+				return new ScriptProfileEntry(type == null ? (string)owner : (type.Type != null ? type.Type.Name : type.Name) + "." + owner, null, 0);
 
-			string name = ScriptStackTrace.FunctionName(chunk.Code[key.Address].OpCode == OpCode.Meta ? chunk.NameOf(ref chunk.Code[key.Address]) : null);
+			string name = ScriptStackTrace.FunctionName(chunk.Code[address].OpCode == OpCode.Meta ? chunk.NameOf(ref chunk.Code[address]) : null);
 			SourceRef location = null;
 
-			for (int i = key.Address; location == null && i < chunk.Count; i++)
+			for (int i = address; location == null && i < chunk.Count; i++)
 				location = chunk.SourceOf(i);
 
 			return location == null || location.SourceIdx < 0 ? new ScriptProfileEntry(name, "?", 0)

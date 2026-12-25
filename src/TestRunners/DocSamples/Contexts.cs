@@ -82,7 +82,7 @@ namespace DocSamples
 			["game-start.md csharp 2"] = new Context
 			{
 				After = "Script.DefaultOptions.DebugPrint = Console.WriteLine; string made = Compile(\"print('one')\\nlocal t\\nt.x = 1\", \"main.lua\"); Console.WriteLine(made.Substring(0, 21));"
-					+ "try { new Script().DoString(made, null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
+					+ "try { new Script().DoStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(made)), null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
 				Output = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index a nil value (local 't')",
 				Output52 = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)",
 			},
@@ -96,6 +96,19 @@ namespace DocSamples
 			["await.md lua 1"] = new Context
 			{
 				Before = "local web = { Get = function(self, url) return 'news' end } local show = print ", Unchecked = true, Output = "news",
+			},
+			// As in the editor: a client gets a connection, and the port is free after OnDestroy.
+			["debugging.md csharp 2"] = new Context
+			{
+				Types = "namespace UnityEngine { public class MonoBehaviour { } }",
+				Before = "const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;",
+				After = "var debugging = new ScriptDebugging(); debugging.Attach(new Script(), \"game\"); debugging.Attach(new Script(), \"mods\");"
+					+ "int port = ((MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer)typeof(ScriptDebugging).GetField(\"server\", Any).GetValue(debugging)).Port;"
+					+ "using (var client = new System.Net.Sockets.TcpClient(\"127.0.0.1\", port)) Console.WriteLine(client.Connected);"
+					+ "typeof(ScriptDebugging).GetMethod(\"OnDestroy\", Any).Invoke(debugging, null);"
+					+ "new MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer(port).Start().Dispose(); Console.WriteLine(\"free\");",
+				Output = "True\nfree",
+				Port = "41912",
 			},
 			["profiling.md csharp 1"] = new Context { Output = "near (game.lua:2)" },
 			["await.md csharp 1"] = new Context { Output = "32" },

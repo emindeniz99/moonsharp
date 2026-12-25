@@ -137,13 +137,27 @@ namespace MoonSharp.Interpreter
 			if (text.Length > JoinedText || (!isFloat && number.Type != Execution.VM.LuaValue.IntegerType))
 				return null;
 
-			int at = numberFirst ? 0 : Write(buffer, 0, text);
-
-			at = !isFloat ? Write(buffer, at, number.Integer)
-				: lua55 ? WriteLua55(buffer, at, d)
-				: WriteLua52(buffer, at, d);
-
+			int at = Append(buffer, numberFirst ? 0 : Write(buffer, 0, text), ref number, lua55);
 			return new string(buffer, 0, numberFirst ? Write(buffer, at, text) : at);
+		}
+
+		/// <summary>
+		/// Writes a text or a number after the first <paramref name="at"/> characters of the buffer that <see cref="Concat"/> uses. Returns
+		/// where it ends, or -1 when the text does not fit or the value is neither.
+		/// </summary>
+		internal static int Append(char[] buffer, int at, ref Execution.VM.LuaValue value, bool lua55)
+		{
+			if (value.Type == DataType.String)
+			{
+				string text = (string)value.Object;
+				return text != null && at + text.Length <= JoinedText ? Write(buffer, at, text) : -1;
+			}
+
+			return at > JoinedText ? -1
+				: value.Type == Execution.VM.LuaValue.IntegerType ? Write(buffer, at, value.Integer)
+				: value.Type != DataType.Number ? -1
+				: lua55 ? WriteLua55(buffer, at, value.Number)
+				: WriteLua52(buffer, at, value.Number);
 		}
 
 		/// <summary>

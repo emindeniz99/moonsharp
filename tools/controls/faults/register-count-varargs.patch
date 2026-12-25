@@ -3,10 +3,10 @@ Test: unit InterruptTests.Interrupt_CountsTheValuesThatAreNoArguments REGISTER_V
 Test: unit InterruptTests.Interrupt_CountsTheValuesThatAreNoArguments REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index 5849776d..f0d2d380 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -1043,16 +1043,14 @@ namespace MoonSharp.Interpreter.Execution.VM
- 					if (to + count > m_ValueStack.Items.Length)
+@@ -970,14 +970,12 @@ namespace MoonSharp.Interpreter.Execution.VM
  						m_ValueStack.Resize(to + count);
  
  					m_ValueStack.Count = to + count;
@@ -21,4 +21,3 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Register
  
  			for (int k = 0; k < count; k++)
  			{
- 				if (k < available)

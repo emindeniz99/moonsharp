@@ -46,6 +46,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (bool dumped in new bool[] { false, true })
 			{
 				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				script.Options.BinaryChunks = BinaryChunks.Allowed; // the cases run from their dumps too
 				DynValue run = script.DoString(Driver);
 
 				for (int i = 0; i < cases.Length; i += 2)

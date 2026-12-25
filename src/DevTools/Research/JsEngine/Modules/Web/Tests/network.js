@@ -33,6 +33,13 @@
 	is("a form with a file", [[...back.keys()], back.get("a"), file.name, file.type, (await file.bytes()).toHex() === bytes.toHex()], [["a", "a"], "ç\r\n1", 'f"1.bin', "x/y", true]);
 	const blob = await (await fetch(server + "echo", { method: "POST", body: new Blob(["ş"], { type: "text/x" }) })).blob();
 	is("a Blob", [blob.size, blob.type, await blob.text()], [2, "text/x", "ş"]);
+	const blobs = new WebSocket(server.replace("http", "ws")), got = [], ended = new Promise(resolve => blobs.onclose = resolve);
+	await new Promise(resolve => blobs.onopen = resolve);
+	blobs.binaryType = "blob";
+	blobs.onmessage = e => got.push(e.data) === 5 && blobs.close();
+	blobs.send("1"); blobs.send(new Blob(["two"])); blobs.send("3"); blobs.send(new Blob(["four"])); blobs.send(new Uint8Array([53]));
+	await ended;
+	is("Blobs in their order", await Promise.all(got.map(async v => typeof v === "string" ? v : [await v.text(), v instanceof Blob])), ["1", ["two", true], "3", ["four", true], ["5", true]]);
 	const controller = new AbortController(), slow = failure(fetch(server + "slow", { signal: controller.signal }));
 	setTimeout(() => controller.abort(), 50);
 	is("abort", await slow, "AbortError: This operation was aborted");

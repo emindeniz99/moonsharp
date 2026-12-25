@@ -166,6 +166,11 @@ static class SampleCheck
 		string types = JsEngine.Editor.ScriptTypes.Text();
 		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);
+
+		string android = PlayerSettings.Defines.TryGetValue("Android", out string[] symbols) ? string.Join(";", symbols) : "";
+		PlayerSettings.Defines["Android"] = new[] { "JSENGINE_WEB", "JSENGINE_ATOMICS" };
+		Is("types of a module, with its tick", types.Contains("interface AbortSignal") + " " + JsEngine.Editor.ScriptTypes.Text().Contains("\ninterface AbortSignal"), "False True");
+		PlayerSettings.Defines["Android"] = android.Split(';', StringSplitOptions.RemoveEmptyEntries);
 #endif
 
 		SettingsPage();

@@ -14,7 +14,7 @@ function expose(C) {
 export class MessageEvent extends Event {
 	#fields;
 
-	constructor(type, init) {
+	constructor(type, init = undefined) {
 		super(type, init);
 		const { data = null, origin = "", lastEventId = "", source = null, ports = [] } = init ?? {};
 		this.#fields = { data, origin: `${origin}`, lastEventId: `${lastEventId}`, source, ports: Object.freeze([...ports]) };
@@ -30,7 +30,7 @@ export class MessageEvent extends Event {
 export class CloseEvent extends Event {
 	#fields;
 
-	constructor(type, init) {
+	constructor(type, init = undefined) {
 		super(type, init);
 		const { wasClean = false, code = 0, reason = "" } = init ?? {};
 		this.#fields = { wasClean: !!wasClean, code: code & 0xFFFF, reason: `${reason}` };
@@ -51,6 +51,8 @@ export class WebSocket extends EventTarget {
 	#state = CONNECTING;
 	#lost = 0; // the bytes that a script sent after the end
 	#send;
+	#before = null; // a promise while the bytes of a Blob are on their way: what comes after it waits
+	#binaryType = "arraybuffer"; // and not "blob", because Blob comes with fetch
 	#handlers = {}; // onNAME: its function and the listener that calls it
 
 	constructor(url, protocols = []) {
@@ -87,7 +89,7 @@ export class WebSocket extends EventTarget {
 			}
 		} else if (kind === "message") {
 			if (this.#state === OPEN)
-				this.dispatchEvent(new MessageEvent("message", { data: typeof a === "string" ? a : a.buffer, origin: new URL(this.#url).origin }));
+				this.dispatchEvent(new MessageEvent("message", { data: typeof a === "string" ? a : this.#binaryType === "blob" ? new Blob([a]) : a.buffer, origin: new URL(this.#url).origin }));
 		} else {
 			this.#state = CLOSED;
 
@@ -103,8 +105,22 @@ export class WebSocket extends EventTarget {
 	get bufferedAmount() { return this.#lost; }
 	get extensions() { return this.#url && ""; }
 	get protocol() { return this.#protocol; }
-	get binaryType() { return this.#url && "arraybuffer"; }
-	set binaryType(v) { this.#url; }
+	get binaryType() { return this.#binaryType; }
+
+	set binaryType(v) {
+		this.#binaryType;
+		v = `${v}`;
+
+		if (v === "arraybuffer" || v === "blob" && typeof Blob === "function")
+			this.#binaryType = v;
+	}
+
+	#sendLater(...what) {
+		if (this.#before)
+			this.#before = this.#before.then(() => this.#send(...what));
+		else
+			this.#send(...what);
+	}
 
 	send(data) {
 		const state = this.#state;
@@ -116,19 +132,34 @@ export class WebSocket extends EventTarget {
 			data = new Uint8Array(data.slice(0));
 		else if (ArrayBuffer.isView(data))
 			data = new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
-		else
+		else if (typeof Blob === "function" && data instanceof Blob) {
+			if (state === OPEN) {
+				const before = this.#before = Promise.all([data.bytes(), this.#before]).then(([bytes]) => {
+					this.#send(bytes);
+
+					if (this.#before === before)
+						this.#before = null;
+				});
+				return;
+			}
+
+			if (state !== CONNECTING) {
+				this.#lost += data.size;
+				return;
+			}
+		} else
 			data = `${data}`.toWellFormed();
 
 		if (state === CONNECTING)
 			throw fail("The WebSocket is not open yet", "InvalidStateError");
 
 		if (state === OPEN)
-			this.#send(data);
+			this.#sendLater(data);
 		else
 			this.#lost += typeof data === "string" ? nativeEncode(data).length : data.length;
 	}
 
-	close(code, reason = "") {
+	close(code = undefined, reason = "") {
 		const state = this.#state;
 
 		if (code !== undefined) {
@@ -145,7 +176,7 @@ export class WebSocket extends EventTarget {
 
 		if (state === CONNECTING || state === OPEN) {
 			this.#state = CLOSING;
-			this.#send(code === undefined ? 1005 : code, reason);
+			this.#sendLater(code === undefined ? 1005 : code, reason);
 		}
 	}
 

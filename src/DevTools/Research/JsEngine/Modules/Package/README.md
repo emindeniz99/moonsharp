@@ -18,6 +18,7 @@ var options = new EngineOptions
 | | |
 |---|---|
 | `JsPackage.Global(name, text)` | A global whose text runs when a script reads it the first time. `text` gives a script that makes the global, as npm packages have one for browsers, or a module that exports the name or has a default. Until then a game pays for the asset only |
+| `JsPackage.Global("A B C", text)` | Several globals of one text, with spaces between the names: the first that a script reads makes them all. One that a script has given a value before stays as it is |
 | `JsPackage.Module(name, text)` | `import { Temporal } from "temporal"`. The names of packages come before the `ModuleLoader` of the game |
 | `JsPackage.Download(name, start)` | `await import("temporal")` calls `start`, once, and goes on when it has the text. After a failure the next `import` asks again. An `import .. from` cannot wait: it is an error until the text is there |
 
@@ -55,7 +56,7 @@ Temporal both ways: our [C# module](../Temporal/README.md) and `temporal-polyfil
 
 | | C# module | package |
 |---|---:|---:|
-| in the app | being measured on the newest core | being measured, and the text, 57 KB, 20 with gzip |
+| in the app, download with stripping High and Minimal | 109, 95 KB | PACKKB KB, and the text, 57 KB, 20 with gzip |
 | can come later, or be repaired without the store | no | yes |
 | first use | 0.03 ms, 1.1 in a program that has run nothing yet | 8 ms, 18 in a program that has run nothing yet |
 | test262, 9,242 runs | 9,242 | 9,180 |

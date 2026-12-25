@@ -67,7 +67,7 @@ namespace JsEngine.Editor
 		};
 
 		static IEnumerable<Module> Every { get { return Parts.Concat(All).Append(Debugger); } }
-		static NamedBuildTarget Selected { get { return NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup); } }
+		internal static NamedBuildTarget Selected { get { return NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup); } }
 
 #if UNITY_EDITOR // the tests compile this for a player too
 		// An error about a name that a module has says where its tick is.

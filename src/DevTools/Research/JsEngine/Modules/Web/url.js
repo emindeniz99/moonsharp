@@ -595,7 +595,7 @@ export class URLSearchParams {
 		this.#changed();
 	}
 
-	delete(name, value) {
+	delete(name, value = undefined) {
 		this.#list;
 		need(arguments.length, 1, "delete");
 		name = usv(name);
@@ -618,7 +618,7 @@ export class URLSearchParams {
 		return this.#list.filter(pair => pair[0] === name).map(pair => pair[1]);
 	}
 
-	has(name, value) {
+	has(name, value = undefined) {
 		this.#list;
 		need(arguments.length, 1, "has");
 		name = usv(name);
@@ -648,7 +648,7 @@ export class URLSearchParams {
 	}
 
 	// What is added or taken away while it goes on counts.
-	forEach(callback, that) {
+	forEach(callback, that = undefined) {
 		this.#list;
 		need(arguments.length, 1, "forEach");
 
@@ -739,7 +739,7 @@ export class URL {
 	#url;
 	#params = null; // made when somebody asks
 
-	constructor(url, base) {
+	constructor(url, base = undefined) {
 		if (url === secret)
 			this.#url = base;
 		else {
@@ -751,12 +751,12 @@ export class URL {
 		}
 	}
 
-	static canParse(url, base) {
+	static canParse(url, base = undefined) {
 		need(arguments.length, 1, "URL.canParse");
 		return parseWithBase(url, base) !== null;
 	}
 
-	static parse(url, base) {
+	static parse(url, base = undefined) {
 		need(arguments.length, 1, "URL.parse");
 		const parsed = parseWithBase(url, base);
 		return parsed && new URL(secret, parsed);

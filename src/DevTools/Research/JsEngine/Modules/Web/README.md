@@ -1,0 +1,105 @@
+# Web: what libraries of npm ask for
+
+`URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more are no part of JavaScript: a browser brings them, and Node. A library of npm that names one of them stops here with a ReferenceError. This
+[module](../README.md) has them, each part apart, so that a game takes what it needs.
+
+They are written in **JavaScript**, one file each, and [Package](../Package/README.md) makes them parts of the engine. So a part costs a game its text and next to nothing in machine code, runs when a script names it the
+first time, and can come later over the network. C# does only what JavaScript cannot, or not fast enough.
+
+```cs
+Libraries =
+{
+	JsLibrary.TypedArrays,
+	JsWeb.Events(() => events.text),                 // events.js, a TextAsset or a download
+	JsWeb.Url(() => url.text),
+	JsWeb.Fetch(() => fetch.text, MyNetwork.Send),   // MyNetwork: below
+}
+```
+
+**In Unity** import the sample *Web* and tick *Web* in *Project Settings > JavaScript Engine*: its component has a field for each file and gives them to the engine, with a network of `UnityWebRequest` and `ClientWebSocket`.
+
+| Line | Globals | In C# | Text, with gzip | Needs |
+|---|---|---|---:|---|
+| `JsWeb.Events` | `Event` `CustomEvent` `EventTarget` `AbortController` `AbortSignal` | nothing | 13.2 KB, 4.0 | the clock of `Engine.Tick` for `AbortSignal.timeout` |
+| `JsWeb.Url` | `URL` `URLSearchParams` | nothing | 23.7, 7.4 | |
+| `JsWeb.Encoding` | `TextEncoder` `TextDecoder` | UTF-8 | 8.2, 3.0 | typed arrays |
+| `JsWeb.Base64` | `atob` `btoa` | nothing | 1.4, 0.8 | typed arrays |
+| `JsWeb.StructuredClone` | `structuredClone` | what an object is | 5.6, 2.1 | typed arrays |
+| `JsWeb.Performance` | `performance` | the clock | 0.7, 0.4 | |
+| `JsWeb.Crypto` | `crypto` | random bytes | 1.6, 0.8 | typed arrays |
+| `JsWeb.Fetch` | `fetch` `Headers` `Request` `Response` `Blob` `File` `FormData` | UTF-8, the way to your network | 23.8, 7.1 | `Events`, `Url`, typed arrays |
+| `JsWeb.WebSocket` | `WebSocket` `MessageEvent` `CloseEvent` | UTF-8, the way to your network | 7.1, 2.6 | `Events`, `Url`, typed arrays |
+| `JsWeb.DOMException` | `DOMException` | the title of its stack | 3.1, 1.4 | |
+
+All together 88.5 KB, 30.7 with gzip; made smaller by a minifier 51.5 and 21.0. The errors are of the class `DOMException` when that part is there, else an `Error` with the same `name`. `setTimeout` is in the engine.
+
+## Your network
+
+The engine opens no connection. `fetch` gives your code a [`JsRequest`](JsRequest.cs), which answers it when it wants to, on the thread of the engine:
+
+```cs
+static void Send(JsRequest request)
+{
+	if (new Uri(request.Url).Host != "api.example.com") { request.Fail("not allowed"); return; } // scripts choose the address
+
+	var web = new UnityWebRequest(request.Url, request.Method) { downloadHandler = new DownloadHandlerBuffer() };
+	// .. Headers and Body
+	request.Aborted = web.Abort;
+	web.SendWebRequest().completed += done => request.Answer((int)web.responseCode, body: web.downloadHandler.data);
+}
+```
+
+`WebSocket` gives it a [`JsSocket`](JsSocket.cs): set `SendText`, `SendBytes` and `Close`, and call `Opened`, `Received` and `Closed`. Whole ones: [UnityNetwork.cs](../../Unity/Samples/Web/UnityNetwork.cs) for Unity,
+[HttpNetwork.cs](Tests/HttpNetwork.cs) for .NET with `HttpClient`. A browser (WebGL) has no `ClientWebSocket`; there a `.jslib` of the game has to fill it. An exception in your code is a request that failed, for the script.
+What the script gets arrives in the next `Engine.Tick`.
+
+## What is not there
+
+- **Streams**: no `response.body`, no `blob.stream()`, no `TextDecoderStream`. A body comes whole. A polyfill such as `web-streams-polyfill` can be a package of its own, but nothing here gives it data.
+- **`crypto.subtle`**, and `performance.mark`, `measure` and their entries.
+- **Encodings** other than UTF-8, UTF-16 and windows-1252, which `latin1` and `ascii` mean on the web too.
+- **`URL.createObjectURL`**, `URLPattern`, `MessageChannel`, `BroadcastChannel`, `XMLHttpRequest`, `navigator`, `window`.
+- **`fetch` leaves the rules of a page away**: no CORS, no cookies, no cache. What a browser forbids, such as the header `Cookie`, reaches your code. `credentials`, `mode` and `cache` can be read again and do nothing.
+- **`WebSocket.binaryType` starts as `"arraybuffer"`**, not `"blob"`, which works when `Fetch` is there. `bufferedAmount` counts only what was sent after the end.
+
+**For TypeScript** put [web.d.ts](web.d.ts) beside `engine.d.ts`, not `"DOM"` into `lib`, which says that all of this exists. In Unity *Assets > Create > JavaScript Types for Code Editors* adds it with the tick.
+
+## Which one: C# or JavaScript?
+
+Each part was JavaScript first. µs for a call, NativeAOT and IL2CPP (Unity 6000.0.85f1, `-O3`), both x64; a phone takes longer, not measured. **Bold** is what the module does.
+
+| | in C# | in JavaScript |
+|---|---:|---:|
+| `encode`, 3,000 letters | **7.5, 16** | 273, 305 |
+| `encode`, 9 letters | **0.25, 0.53** | 1.4, 2.1 |
+| `decode`, 3,000 bytes of ASCII | **6, 13** | 250, 281 |
+| `decode`, 9,000 bytes of Japanese | **28, 39** | 1,156, 1,156 |
+| `btoa`, 3,000 letters | by the engine's `toBase64` **211, 203** | 594, 641 |
+| `atob`, 4,000 letters | by the engine's `fromBase64` **72, 164** | 719, 906 |
+| `structuredClone`, 150 objects with 1,000 numbers | `JSON` there and back 148, 227 | **305, 422** |
+| `new URL(address)` | | **16, 21** |
+| `searchParams.get(name)` | | **0.8, 0.9** |
+| `new Event`, `dispatchEvent` | | **1.3, 1.7** and **1.0, 1.2** |
+| `new AbortController` with `abort` | | **10** |
+| `crypto.randomUUID()` | | **3.4, 7.6** |
+| `performance.now()` | | **0.17, 0.15** |
+
+So UTF-8 is C#, 20 to 40 times as fast. `DOMException` and the encoding can do without their C#, which `WEB_IN_JAVASCRIPT=1` tests. `structuredClone` asks C# only what an object is, which no script can find out: whether
+`{}` is a `Proxy`, or a thing with a prototype of its own is a `Map`. URL and events stay JavaScript: nobody makes 1,000 addresses in a frame.
+
+## What it costs
+
+SIZES
+
+## Tests
+
+`Tests/check.sh` runs them all; `check.sh PROGRAM` takes a finished program, such as one of IL2CPP.
+
+- **[Web Platform Tests](https://github.com/web-platform-tests/wpt)**, those of the browsers, at the commit in `Tests/wpt-commit.txt`: 236 files with their variants, 10,412 tests. WPTPASS pass; `Tests/expected.txt` has the others with
+  what they said. They ask for the encodings, streams and `crypto.subtle` that are not there, for the rules of a page, or for names of hosts that browsers refuse and `toASCII` of the standard takes (245). IL2CPP has 26
+  more: Unity's `Normalize` leaves letters above U+FFFF as they are, `expected-unity.txt`.
+- **Node 24**, line by line: 40,000 random addresses, 3,000 random values for `structuredClone`, 666 lines of encodings, and `parts.js`, which also compares which members each class has.
+- **Packages of npm** (`Tests/npm.sh`): `ky`, `axios`, `uuid`, `nanoid`, `jwt-decode`, `openapi-fetch`, `wretch`, `reconnecting-websocket`, `partysocket` and `js-base64` against a server, 21 of 21.
+- **Scripts that do harm** (`web-tests hostile SEED COUNT`): random calls with values that throw, are huge or lie, after the script has replaced parts of the library, and a network that answers twice, late, with nonsense or never.
+  The host gets a `JsException` and nothing else, and the limits for time and memory hold.
+- What only C# can ask (`Host.cs`), `HttpClient` and `ClientWebSocket` against a server (`network.js`), and the types (`Tests/types.sh`, with `tsc`).

@@ -72,8 +72,14 @@ namespace JsEngine
 				JsPackage.Give(r, "nativeFetch", (x, at, n, to) =>
 				{
 					ArraySegment<byte> body;
+					string method, url, redirect;
+					string[] headers;
+
+					if (!TextAt(x, at, n, 0, out method) || !TextAt(x, at, n, 1, out url) || !TextAt(x, at, n, 2, out redirect) || !TextsAt(x, at, n, 3, out headers))
+						return false;
+
 					JsObject promise = x.NewPromise();
-					var request = new JsRequest(x, promise) { Method = TextAt(x, at, n, 0), Url = TextAt(x, at, n, 1), Redirect = TextAt(x, at, n, 2), Headers = TextsAt(x, at, n, 3) };
+					var request = new JsRequest(x, promise) { Method = method, Url = url, Redirect = redirect, Headers = headers };
 
 					if (Runtime.BytesOf(x.Argument(at, n, 4), out body))
 						request.Body = body.Array;
@@ -104,7 +110,13 @@ namespace JsEngine
 				GiveUtf8(r);
 				JsPackage.Give(r, "nativeSocket", (x, at, n, to) =>
 				{
-					var socket = new JsSocket(x, (JsFunction)x.Argument(at, n, 2).Object) { Url = TextAt(x, at, n, 0), Protocols = TextsAt(x, at, n, 1) };
+					string url;
+					string[] protocols;
+
+					if (!TextAt(x, at, n, 0, out url) || !TextsAt(x, at, n, 1, out protocols))
+						return false;
+
+					var socket = new JsSocket(x, (JsFunction)x.Argument(at, n, 2).Object) { Url = url, Protocols = protocols };
 
 					try { connect(socket); }
 					catch (Exception) { socket.Closed(); }
@@ -123,7 +135,7 @@ namespace JsEngine
 			try
 			{
 				if (v.IsNumber)
-					socket.Close?.Invoke((int)v.Number, TextAt(r, at, n, 1));
+					socket.Close?.Invoke((int)v.Number, Rope.TextOf(r.Argument(at, n, 1).Object));
 				else if (v.IsText)
 					socket.SendText?.Invoke(Rope.TextOf(v.Object));
 				else if (Runtime.BytesOf(v, out bytes))
@@ -137,17 +149,30 @@ namespace JsEngine
 			return r.Return(to, Value.Undefined);
 		}
 
-		static string TextAt(Runtime r, int at, int n, int k) { return Rope.TextOf(r.Argument(at, n, k).Object); }
+		// The parts give texts and lists of them, unless a script has put a URL.parse or an Array[Symbol.species] of its own there.
+		static bool TextAt(Runtime r, int at, int n, int k, out string text) { return TextOf(r, r.Argument(at, n, k), out text); }
 
-		static string[] TextsAt(Runtime r, int at, int n, int k)
+		static bool TextOf(Runtime r, Value v, out string text)
 		{
-			var list = (JsArray)r.Argument(at, n, k).Object;
-			var texts = new string[list.Length];
+			text = v.IsText ? Rope.TextOf(v.Object) : null;
+			return text != null || r.FailType("What has to be a text is none");
+		}
+
+		static bool TextsAt(Runtime r, int at, int n, int k, out string[] texts)
+		{
+			var list = r.Argument(at, n, k).Object as JsArray;
+			texts = null;
+
+			if (list == null || list.Near != list.Length)
+				return r.FailType("What has to be a list of texts is none");
+
+			texts = new string[list.Length];
 
 			for (int i = 0; i < texts.Length; i++)
-				texts[i] = Rope.TextOf(list.Items[i].Object);
+				if (!TextOf(r, list.Items[i], out texts[i]))
+					return false;
 
-			return texts;
+			return true;
 		}
 
 		internal static Value ListOf(Runtime r, params Value[] items) { return Value.Of(r.MakeArray(items, items.Length)); }
@@ -157,7 +182,7 @@ namespace JsEngine
 			var items = new Value[texts.Length];
 
 			for (int k = 0; k < texts.Length; k++)
-				items[k] = Value.Of(texts[k]);
+				items[k] = Value.Of(texts[k] ?? "");
 
 			return ListOf(r, items);
 		}

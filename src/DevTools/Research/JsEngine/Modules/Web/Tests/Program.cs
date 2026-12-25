@@ -1,6 +1,7 @@
 // web-tests run FILE.js: runs a script with all parts and prints what it logs and its last value.
 // WEB_PARTS=FOLDER: with the .js files of the parts and harness.js, where they are not beside the program.
 // WEB_IN_JAVASCRIPT=1: DOMException and the encoding without their C#, which can do it in JavaScript too.
+// web-tests hostile SEED COUNT: Hostile.cs, scripts that do harm.
 // web-tests host: Host.cs, what the other tests cannot ask.
 // web-tests network [FILE.js]: network.js, or a script that finds the address in server, with HttpClient and ClientWebSocket against a server of its own.
 // web-tests wpt WPT LIST [--only TEXT] [--out FILE]: the Web Platform Tests of LIST, a file in the checkout WPT on each line, against expected.txt beside LIST. README.md of the module says more.
@@ -48,6 +49,9 @@ static class WebTests
 
 	static int Main(string[] args)
 	{
+		if (args.Length == 3 && args[0] == "hostile")
+			return Hostile.Run(int.Parse(args[1]), int.Parse(args[2]));
+
 		if (args.Length >= 3 && args[0] == "wpt")
 			return Wpt.Run(args[1], args[2], args.Skip(3).ToArray(), (log, send, connect) => Make(log, send, connect));
 

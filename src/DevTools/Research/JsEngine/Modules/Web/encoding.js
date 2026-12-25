@@ -228,7 +228,7 @@ export class TextDecoder {
 	get fatal() { return this.#fatal; }
 	get ignoreBOM() { return this.#ignoreBOM; }
 
-	decode(input, options) {
+	decode(input = undefined, options = undefined) {
 		const kind = this.#encoding, stream = !!options?.stream;
 		let bytes = bytesOf(input);
 
@@ -280,5 +280,10 @@ export class TextDecoder {
 	}
 }
 
-for (const C of [TextEncoder, TextDecoder])
+for (const C of [TextEncoder, TextDecoder]) {
+	for (const key of Object.getOwnPropertyNames(C.prototype))
+		if (key !== "constructor")
+			Object.defineProperty(C.prototype, key, { enumerable: true });
+
 	Object.defineProperty(C.prototype, Symbol.toStringTag, { value: C.name, configurable: true });
+}

@@ -40,7 +40,7 @@ export class Event {
 	#s;
 	static { state = e => #s in e ? e.#s : null; }
 
-	constructor(type, init) {
+	constructor(type, init = undefined) {
 		need(arguments.length, 1, "Event");
 		type = `${type}`;
 		const { bubbles, cancelable, composed } = dictionary(init, "Event");
@@ -112,7 +112,7 @@ expose(Event);
 export class CustomEvent extends Event {
 	#detail;
 
-	constructor(type, init) {
+	constructor(type, init = undefined) {
 		need(arguments.length, 1, "CustomEvent");
 		super(type, init);
 		const { detail } = dictionary(init, "CustomEvent");
@@ -141,7 +141,7 @@ export class EventTarget {
 	#listeners = new Map(); // of each type: { callback, capture, once, passive, removed }
 	static { listenersOf = t => #listeners in t ? t.#listeners : null; }
 
-	addEventListener(type, callback, options) {
+	addEventListener(type, callback, options = undefined) {
 		const all = listenersOf(this ?? globalThis);
 		need(arguments.length, 2, "addEventListener");
 		type = `${type}`;
@@ -176,7 +176,7 @@ export class EventTarget {
 		this instanceof AbortSignal && stay(this, all);
 	}
 
-	removeEventListener(type, callback, options) {
+	removeEventListener(type, callback, options = undefined) {
 		const all = listenersOf(this ?? globalThis);
 		need(arguments.length, 2, "removeEventListener");
 		type = `${type}`;
@@ -371,7 +371,7 @@ export class AbortSignal extends EventTarget {
 		};
 	}
 
-	static abort(reason) {
+	static abort(reason = undefined) {
 		const signal = new AbortSignal(secret);
 		signal.#isAborted = true;
 		signal.#reason = reason === undefined ? fail("This operation was aborted", "AbortError") : reason;
@@ -436,7 +436,7 @@ Object.defineProperty(AbortSignal, "length", { value: 0, configurable: true });
 export class AbortController {
 	#signal = new AbortSignal(secret);
 	get signal() { return this.#signal; }
-	abort(reason) { abort(this.#signal, reason); }
+	abort(reason = undefined) { abort(this.#signal, reason); }
 }
 
 expose(AbortController);

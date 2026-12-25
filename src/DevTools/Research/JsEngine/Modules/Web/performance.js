@@ -12,5 +12,8 @@ class Performance {
 	toJSON() { return { timeOrigin: this.#origin }; }
 }
 
+for (const key of ["timeOrigin", "now", "toJSON"])
+	Object.defineProperty(Performance.prototype, key, { enumerable: true });
+
 Object.defineProperty(Performance.prototype, Symbol.toStringTag, { value: "Performance", configurable: true });
 export const performance = new Performance();

@@ -62,7 +62,7 @@ export class Headers {
 		freeze = headers => { headers.#isFixed = true; };
 	}
 
-	constructor(init) {
+	constructor(init = undefined) {
 		if (init === undefined)
 			return;
 
@@ -137,7 +137,7 @@ export class Headers {
 		return [...this.#list.keys()].sort().flatMap(name => name === "set-cookie" ? this.#list.get(name).map(value => [name, value]) : [[name, this.#list.get(name).join(", ")]]);
 	}
 
-	forEach(callback, that) {
+	forEach(callback, that = undefined) {
 		this.#list;
 		need(arguments.length, 1, "forEach");
 
@@ -214,7 +214,7 @@ export class Blob {
 
 	static { insideBlob = blob => blob.#bytes; }
 
-	constructor(parts, options) {
+	constructor(parts = undefined, options = undefined) {
 		const list = [], iterate = parts === undefined ? undefined : isObject(parts) ? parts[Symbol.iterator] : null;
 
 		if (parts !== undefined && typeof iterate !== "function")
@@ -239,20 +239,19 @@ export class Blob {
 
 	get size() { return this.#bytes.length; }
 	get type() { return this.#type; }
-	slice(start, end, type) { return new Blob([this.#bytes.slice(start, end)], { type }); }
+	slice(start = undefined, end = undefined, type = undefined) { return new Blob([this.#bytes.slice(start, end)], { type }); }
 	async text() { return decode(this.#bytes); }
 	async bytes() { return this.#bytes.slice(); }
 	async arrayBuffer() { return this.#bytes.slice().buffer; }
 }
 
 expose(Blob);
-Object.defineProperty(Blob, "length", { value: 0, configurable: true });
 
 export class File extends Blob {
 	#name;
 	#lastModified;
 
-	constructor(parts, name, options) {
+	constructor(parts, name, options = undefined) {
 		need(arguments.length, 2, "File");
 		super(parts, options);
 		this.#name = `${name}`.toWellFormed();
@@ -282,18 +281,18 @@ function entryOf(name, value, given, fileName) {
 export class FormData {
 	#list = [];
 
-	constructor(form) {
+	constructor(form = undefined) {
 		if (form !== undefined)
 			throw new TypeError("FormData: there are no forms here");
 	}
 
-	append(name, value, fileName) {
+	append(name, value, fileName = undefined) {
 		this.#list;
 		need(arguments.length, 2, "append");
 		this.#list.push(entryOf(name, value, arguments.length, fileName));
 	}
 
-	set(name, value, fileName) {
+	set(name, value, fileName = undefined) {
 		this.#list;
 		need(arguments.length, 2, "set");
 		const entry = entryOf(name, value, arguments.length, fileName), at = this.#list.findIndex(pair => pair[0] === entry[0]);
@@ -334,7 +333,7 @@ export class FormData {
 		return this.#list.some(pair => pair[0] === name);
 	}
 
-	forEach(callback, that) {
+	forEach(callback, that = undefined) {
 		this.#list;
 		need(arguments.length, 1, "forEach");
 
@@ -439,7 +438,7 @@ function bytesOf(body) {
 		return [view.slice(), null];
 
 	if (body instanceof Blob)
-		return [insideBlob(body), body.type || null];
+		return [insideBlob(body).slice(), body.type || null];
 
 	if (body instanceof FormData) {
 		const boundary = "----form" + Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 8).padEnd(6, "0")).join("");
@@ -711,7 +710,7 @@ for (const C of [Request, Response]) {
 
 // ---- fetch ----
 
-export async function fetch(input, init) {
+export async function fetch(input, init = undefined) {
 	need(arguments.length, 1, "fetch");
 	const request = new Request(input, init), signal = request.signal;
 

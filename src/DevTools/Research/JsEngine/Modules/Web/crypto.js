@@ -34,5 +34,8 @@ class Crypto {
 	}
 }
 
+for (const key of ["getRandomValues", "randomUUID"])
+	Object.defineProperty(Crypto.prototype, key, { enumerable: true });
+
 Object.defineProperty(Crypto.prototype, Symbol.toStringTag, { value: "Crypto", configurable: true });
 export const crypto = new Crypto();

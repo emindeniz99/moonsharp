@@ -81,6 +81,20 @@
 	say("Blob", blob.size, blob.type, codes(await blob.text()), await blob.slice(1, 4).text(), blob.slice(-3).size, blob.slice(0, 3, "Q/R").type, Object.prototype.toString.call(blob), failure(() => new Blob("text")), failure(() => new File([])));
 	const typed = await new Response("x", { headers: { "content-type": "Q/R; a=b" } }).blob();
 	say("blob()", typed.type, typed.size, (await new Request("http://a/", { method: "POST", body: blob }).blob()).type, await new Response(new URLSearchParams("a=1&a=2")).formData().then(f => f.getAll("a")));
+	const members = [];
+
+	for (const name of "DOMException Event CustomEvent EventTarget AbortController AbortSignal URL URLSearchParams atob btoa TextEncoder TextDecoder structuredClone fetch Headers Request Response Blob File FormData WebSocket MessageEvent CloseEvent".split(" ")) {
+		const it = globalThis[name];
+		members.push(name + it.length);
+
+		for (const o of it.prototype ? [it, it.prototype] : [])
+			for (const key of Object.getOwnPropertyNames(o))
+				// Not here, or in a browser and here other than in Node
+				if (!/^(constructor|prototype|length|name|stream|textStream|createObjectURL|revokeObjectURL|initMessageEvent|body|isTrusted|message|code|webkitRelativePath|captureStackTrace|stackTraceLimit|filename|lineno|colno|error|attribute|initCustomEvent)$/.test(key) && !/^[A-Z_]+$/.test(key) && !name.startsWith("Abort"))
+					members.push(`${name}.${key}${Object.getOwnPropertyDescriptor(o, key).value?.length ?? ""}${Object.prototype.propertyIsEnumerable.call(o, key) ? "" : " hidden"}`);
+	}
+
+	say("members", members.sort());
 	say("static", await Response.json({ a: [1] }).text(), Response.redirect("http://a/b", 301).headers.get("location"), failure(() => Response.error().headers.set("a", "b")), await later(() => fetch("http://a:b@c/")), await later(() => fetch("nothing")));
 	return lines.join("\n");
 })()

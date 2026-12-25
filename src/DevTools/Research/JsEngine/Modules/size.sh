@@ -23,6 +23,7 @@ for one in "$@"; do
       line="$line, JsWeb.$part(() => null$more)"
     done
   fi
+  [ "$kind" != Packages ] || line='JsLibrary.TypedArrays, new JsPackages(System.IO.File.Exists, System.IO.File.ReadAllText).Library'
   sed "s/LIBRARIES/$line/" "$here/Size.cs" > "$out/$one.cs"
   LIBRARY="$lib" "$here/../../UnityLocal/size.sh" "$data" "$out" "$one" arm64 "${one#*-}" "$out/$one.cs"
 done

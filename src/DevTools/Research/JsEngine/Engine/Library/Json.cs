@@ -73,7 +73,7 @@ namespace JsEngine
 		}
 
 		// What JSON.parse read, for the context of a reviver: a value, where a simple one stands in the text, and what is in an object.
-		sealed class JsonRecord
+		internal sealed class JsonRecord
 		{
 			public Value Value;
 			public int Start, End, Count; // Count: of the outermost, all of them
@@ -114,7 +114,7 @@ namespace JsEngine
 		}
 
 		// The value of the text into Stack[root]. Each object is put into the one around it as soon as it opens, so the meter finds all of them from there.
-		bool ReadJson(string json, int root, JsonRecord record = null)
+		internal bool ReadJson(string json, int root, JsonRecord record = null)
 		{
 			ReadOnlySpan<char> s = json; // the indexer of a string is a call in IL2CPP code
 			var open = new JsObject[8];

@@ -108,6 +108,7 @@ def runs():
         ("public types of the JavaScript engine", program("Research/JsEngine/Tests/Api"), 0, r"API_PASS: \d+ good, 0 bad"),
         ("Temporal of the JavaScript engine", ["bash", R / "JsEngine/Modules/Temporal/Tests/check.sh"], 0, r"TEMPORAL_PASS"),
         ("packages of the JavaScript engine", ["bash", R / "JsEngine/Modules/Package/Tests/check.sh"], 0, r"PACKAGE_TESTS_PASS"),
+        ("JSX and packages of the JavaScript engine", [*program("Research/JsEngine/Modules/Packages/Tests/Screen"), "api"], 0, r"JSX and packages from C#: \d+ good, 0 bad"),
         ("border between C# and JavaScript", ["bash", R / "JsEngine/Interop/Tests/check.sh"], 0, r"the generator refuses what it should"),
         ("JavaScript parser against Acornima", program("Research/JavaScriptParserCheck"), 0,
          r"different 0, both refuse \d+, only we refuse 0, only Acornima refuses 0"),

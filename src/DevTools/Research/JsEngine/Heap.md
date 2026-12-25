@@ -33,6 +33,7 @@ time goes; this page is about what stays. The calls are in [API.md](API.md#who-k
 |---|---|
 | `globalThis.game`, `game` | A property of the global object; a `let`, `const` or `class` at the top of a script |
 | `hud.ts: listeners` | A variable at the top of a module |
+| `node_modules/p/p.js: list`, `node_modules/p/p.js.exports.list` | What a package of CommonJS exports, by a name that a module imports or as the object |
 | `.enemies[3]`, `.get("boss")`, `.values()`, `.keys()` | A property and an element, a value of a `Map`, a member of a `Set`, a key of a `Map` |
 | `-> function onHit (hud.ts:20) -> enemy` | The function that stands there, and a variable outside it that it uses |
 | `-> its value in a WeakMap` | The key holds the value, not the map |

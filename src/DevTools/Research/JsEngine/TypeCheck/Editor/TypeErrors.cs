@@ -35,7 +35,7 @@ namespace JsEngine.Editor
 					isConfig |= path == Config;
 
 					// The declarations come from ScriptTypes itself, whether the file is there or not.
-					if (IsScript(path) && path.StartsWith("Assets/", StringComparison.Ordinal) && path != ScriptTypes.Declarations)
+					if ((IsScript(path) || IsJsonOfScript(path)) && path.StartsWith("Assets/", StringComparison.Ordinal) && path != ScriptTypes.Declarations)
 						(names = names ?? new List<string>()).Add(path);
 				}
 
@@ -118,7 +118,14 @@ namespace JsEngine.Editor
 
 		// ---- the check ----
 
-		static bool IsScript(string path) { return path.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".mts", StringComparison.OrdinalIgnoreCase); }
+		static bool IsScript(string path) { return path.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".mts", StringComparison.OrdinalIgnoreCase); }
+
+		// What a script imports, or did not find.
+		static bool IsJsonOfScript(string path)
+		{
+			lock (s_Read)
+				return path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && s_Read.ContainsKey(path);
+		}
 
 		static List<string> Scripts()
 		{

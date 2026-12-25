@@ -39,6 +39,7 @@ for kind in ${KINDS:-editor player}; do
       csc "$o/$name/JsEngine.$one.dll" "$package/Modules/$one" "-define:$d;$symbols" "${parts[@]}"; parts+=("-r:$o/$name/JsEngine.$one.dll")
     done
     csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbols" "${r[@]}" "${parts[@]}"
+    [ $kind = player ] || csc "$o/$name/unity/JsEngine.Editor.dll" "$package/Editor" "-define:$d;$symbols" "${r[@]}" "${parts[@]}" "-r:$o/$name/unity/JsEngine.Unity.dll"
     if grep -rq "JSENGINE_${name^^}" "$package/Samples~"; then csc "$o/$name/unity/Assembly-CSharp.dll" "$package/Samples~" "-define:$d;$symbols" "${r[@]}" "${parts[@]}" "-r:$o/$name/unity/JsEngine.Unity.dll"; echo "the samples with $name too"; fi
   done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"

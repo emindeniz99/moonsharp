@@ -18,12 +18,12 @@ static class TypeCheckTests
 
 	public static int Run(string tgz)
 	{
-		string home = Directory.GetCurrentDirectory();
+		string home = Directory.GetCurrentDirectory(), types = home.Replace("project-", "types-");
 		tgz = tgz == null ? null : Path.GetFullPath(tgz);
-		Directory.CreateDirectory("../types/Assets");
-		Directory.CreateDirectory("../types/Library");
-		Copy("Packages", "../types/Packages");
-		Directory.SetCurrentDirectory("../types");
+		Directory.CreateDirectory(types + "/Assets");
+		Directory.CreateDirectory(types + "/Library");
+		Copy("Packages", types + "/Packages");
+		Directory.SetCurrentDirectory(types);
 		AssetDatabase.Postprocess = (imported, deleted) =>
 		{
 			foreach (Type one in new[] { typeof(TypeErrors), typeof(ScriptErrors) })
@@ -75,6 +75,11 @@ static class TypeCheckTests
 		Is("on, without a .ts file", IsBusy() + string.Join("", Debug.Lines), "False");
 		Save("Assets/x.js", "let x;");
 		Is("a .js file", IsBusy() + string.Join("", Debug.Lines), "False");
+		Save("Assets/x.jsx", "let = ;");
+		Is("a mistake in .jsx", Console_(), "SyntaxError: Unexpected strict mode reserved word (Assets/x.jsx:1:1)");
+		File.Delete("Assets/x.jsx");
+		AssetDatabase.Postprocess(new string[0], new[] { "Assets/x.jsx" });
+		Is("and gone with it", Console_(), "");
 
 		// Without the compiler
 		Save("Assets/a.ts", "export const a: number = 1;\n");
@@ -163,6 +168,38 @@ static class TypeCheckTests
 		Done();
 		Is("C# has changed a method", Console_(), "error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'. (Assets/c.ts:2:7)");
 		Is("no file was written for it", File.Exists("Assets/JsEngine.d.ts"), false);
+
+		// Packages of npm with their types, JSON and JSX. What the importer says of them depends on two ticks, and c.ts has an error.
+		Func<string> types_ = () => string.Join(" | ", Console_().Split(" | ").Where(m => m.StartsWith("error TS") && !m.Contains("c.ts")));
+		Save("Assets/a.ts", "import { greet } from \"greet\";\nimport levels from \"./levels.json\";\nimport { label } from \"./label\";\nexport const a: number = 5, t: string = label(greet(levels.first));\n");
+		Done();
+		Is("nothing of it is there", types_().Split('|').Count(m => m.Contains("Cannot find module")), 3);
+		Directory.CreateDirectory("node_modules/greet");
+		Directory.CreateDirectory("node_modules/@types/react");
+		File.WriteAllText("node_modules/greet/package.json", "{ \"types\": \"greet.d.ts\" }");
+		File.WriteAllText("node_modules/greet/greet.d.ts", "export function greet(name: string): string;\n");
+		File.WriteAllText("node_modules/@types/react/jsx-runtime.d.ts", "export function jsx(type: unknown, props: unknown): string;\nexport namespace JSX { interface Element { } interface IntrinsicElements { b: { title: string } } }\n");
+		File.WriteAllText("Assets/levels.json", "{ \"first\": \"Ann\" }");
+		File.WriteAllText("Assets/label.tsx", "export const label = (text: string) => String(<b title=\"x\">{text}</b>);\n");
+		Save("Assets/a.ts", File.ReadAllText("Assets/a.ts") + "\n");
+		AssetDatabase.Postprocess(new[] { "Assets/levels.json", "Assets/label.tsx" }, new string[0]);
+		Done();
+		Is("all of it is there", types_(), "error TS2322: Type '{ children: string; title: string; }' is not assignable to type '{ title: string; }'. (Assets/label.tsx:1:48)");
+		File.WriteAllText("Assets/label.tsx", "export const label = (text: string) => String(<b title=\"x\" />) + text;\n");
+		AssetDatabase.Postprocess(new[] { "Assets/label.tsx" }, new string[0]);
+		Done();
+		Is("JSX that is right", types_(), "");
+		File.WriteAllText("Assets/levels.json", "{ \"first\": 1 }");
+		AssetDatabase.Postprocess(new[] { "Assets/levels.json" }, new string[0]);
+		Done();
+		Is("another JSON", types_(), "error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'. (Assets/a.ts:4:53)");
+		File.WriteAllText("Assets/other.json", "{ }");
+		AssetDatabase.Postprocess(new[] { "Assets/other.json" }, new string[0]);
+		Is("one that no script reads", IsWorking(), false);
+		Save("Assets/a.ts", "export const a: number = 5;\n");
+		File.Delete("Assets/label.tsx");
+		AssetDatabase.Postprocess(new string[0], new[] { "Assets/label.tsx" });
+		Done();
 
 		// A reload in the middle of a check
 		Save("Assets/c.ts", "export const w: Wallet = 1;\n");

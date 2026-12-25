@@ -830,7 +830,7 @@ namespace JsEngine
 		}
 
 		// A key as a script has it: a place among the elements, or else a name. With add false name is null for one that no object has.
-		bool KeyOf(ref Value key, bool add, out int at, out Name name)
+		internal bool KeyOf(ref Value key, bool add, out int at, out Name name)
 		{
 			name = null;
 			at = -1;

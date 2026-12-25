@@ -33,6 +33,7 @@ Then `npx -p typescript@5.9.3 tsc -p .` in that folder checks all scripts and wr
 | `"module": "ESNext"`, `"moduleResolution": "Bundler"`, `"allowImportingTsExtensions": true` | `import { Wolf } from "./enemy"`, `"./enemy.ts"` and `"./enemy.js"` all mean `enemy.ts`, and `"./items"` can be `items/index.ts` |
 | `"isolatedModules": true` | the engine reads each file alone, as Babel and esbuild do. A type that you export again needs `export type { Unit } from "./unit"` |
 | `"noEmit": true` | nothing is built |
+| `"jsx": "react-jsx"` | how `.tsx` files are checked. They run in a game that has the module [Jsx](Modules/Jsx/README.md), which makes the same calls |
 
 `strict` is a matter of taste; the engine does not care.
 
@@ -43,6 +44,7 @@ Big integers are there only if the host adds `JsLibrary.BigIntegers` to `EngineO
 
 - **The older decorators** (`experimentalDecorators`): those of the standard run, which TypeScript 5 has without a flag, on classes, methods, getters, setters, fields and `accessor`. A decorator on a parameter exists only in the older kind: the file is refused, with its place. `context.metadata` is there if the script sets `Symbol.metadata` first, as with tsc.
 - **`import x = require("x")` and `export =`**: refused, with what to write instead.
+- **`import { x } from "package"`** of npm: `tsc` finds it in `node_modules`, the engine only with the module [Packages](Modules/Packages/README.md).
 - **Names of ES5 that the engine does not have**: `Intl`, and `RegExp.$1` and its like. ES5 is one file in TypeScript, so they cannot be
   left out one by one. `Tests/typescript-library.txt` has the whole list, and `Tests/typescript.sh` fails when it changes.
 

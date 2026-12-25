@@ -19,6 +19,9 @@ namespace JsEngine
 		internal static bool HasGone; // one of them was destroyed; JsRunner takes it out between two frames
 		static Engine s_Engine;
 		static JsValue s_Extends;
+#if JSENGINE_PACKAGES
+		static readonly JsPackages s_Packages = new JsPackages(HasPackageFile, ReadPackageFile); // JsGame.Packages.cs
+#endif
 		internal static JsRunner Runner;
 
 		/// <summary>
@@ -42,6 +45,12 @@ namespace JsEngine
 #endif
 #if JSENGINE_DETERMINISTICMATH
 				JsDeterministicMath.Library,
+#endif
+#if JSENGINE_JSX
+				JsJsx.Library,
+#endif
+#if JSENGINE_PACKAGES
+				s_Packages.Library,
 #endif
 			}
 		};
@@ -158,6 +167,9 @@ namespace JsEngine
 		{
 #if UNITY_EDITOR
 			Options.HotReload = true;
+#endif
+#if JSENGINE_PACKAGES
+			FindPackages();
 #endif
 			var engine = new Engine(Options);
 

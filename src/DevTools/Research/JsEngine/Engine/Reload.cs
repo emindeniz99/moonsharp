@@ -599,7 +599,7 @@ namespace JsEngine
 			var order = new List<Module>();
 			Order(m, order, new HashSet<Module>());
 
-			bool runs = RunModules(order, 0, m, promise);
+			bool runs = RunModules(order, 0, m, promise, "");
 
 			if (!runs && m.State == ModuleState.Linked)
 				m.Fail(Error); // something that it imports failed
@@ -702,7 +702,7 @@ namespace JsEngine
 
 			if (all != null && m.Imported != null)
 				foreach (ModuleImport c in all)
-					if (c.From >= 0 && !c.IsMeta && c.Name != null && Resolve(m.Imported[c.From], c.Name, new HashSet<string>(), ref twice) == null)
+					if (c.From >= 0 && !c.IsMeta && c.Name != null && Resolve(m.Imported[c.From], c.Name, new HashSet<string>(), ref twice, m.Name) == null)
 						return m.Name + " imports " + c.Name + ", which " + m.Imported[c.From].Name + " does not have any more";
 
 			return null;
@@ -738,7 +738,10 @@ namespace JsEngine
 				var notes = new Reloading();
 				Compiler.CompileModule(this, next, source.Text, source.IsTypeScript, notes);
 				ParseError error;
-				Program old = Parser.Parse(m.Code.Source, new ParserOptions { TypeScript = source.IsTypeScript, Module = true }, out error);
+				ParserOptions options = Compiler.OptionsFor(this, m.Name, source.IsTypeScript);
+				options.Module = true;
+				options.GoesOn = null; // it was read before
+				Program old = Parser.Parse(m.Code.Source, options, out error);
 				plan = new ReloadPlan(m.Code, old, next.Code, notes, m.Unfinished, Collect);
 
 				if (m.State != ModuleState.Done)

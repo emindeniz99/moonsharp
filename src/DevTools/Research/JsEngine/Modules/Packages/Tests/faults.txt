@@ -1,0 +1,133 @@
+# Planted faults for ../../faults.py, in the form of ../../../Tests/faults/faults.txt.
+
+== packages-main-order: "module" counts before "main"
+file Modules/Packages/PackageFiles.cs
+- found = MainAt(p, p.Main) ?? MainAt(p, p.Module);
++ found = MainAt(p, p.Module) ?? MainAt(p, p.Main);
+
+== packages-condition-order: the last condition that holds counts
+file Modules/Packages/PackageFiles.cs
+- for (int k = 0; k < all.Shape.Count; k++)
+- if (Holds(all.Shape.KeyOf(k).Text))
++ for (int k = all.Shape.Count - 1; k >= 0; k--)
++ if (Holds(all.Shape.KeyOf(k).Text))
+
+== packages-pattern-longest: the first pattern counts and not the longest
+file Modules/Packages/PackageFiles.cs
+- if (star > longest || star == longest && one.Length > bestKey.Length)
++ if (best < 0)
+
+== packages-out-of-package: "exports" can point out of the package
+file Modules/Packages/PackageFiles.cs
+- if (HasBadPart(text.Substring(2)))
++ if (text.Length < 0)
+
+== packages-own-name: a package does not find itself by its name
+file Modules/Packages/PackageFiles.cs
+- if (own != null && !own.Exports.IsUndefined && own.Name == name)
++ if (own != null && own.Exports.IsText && own.Name == name)
+
+== packages-null-target: null in "exports" is as if it were not there
+file Modules/Packages/PackageFiles.cs
+- if (target.IsNullish)
+- return Outcome.Refused;
++ if (target.IsNullish)
++ return Outcome.None;
+
+== packages-around: a file in node_modules belongs to the package.json of the game
+file Modules/Packages/PackageFiles.cs
+- if (folder == "node_modules" || folder.EndsWith("/node_modules", StringComparison.Ordinal))
+- return null;
++ if (folder.Length < 0)
++ return null;
+
+== packages-circle: a module that is asked for while it runs begins again
+file Modules/Packages/CommonJs.cs
+- r.Define(module, r.NameOf("children", true), Flags.All, Value.Of(r.MakeArray(new Value[0], 0)));
+- m_Module = module;
++ r.Define(module, r.NameOf("children", true), Flags.All, Value.Of(r.MakeArray(new Value[0], 0)));
+
+== packages-exports-late: module.exports = .. is not seen, only what exports was
+file Modules/Packages/CommonJs.cs
+- if (!r.Reserve(1, out c) || !r.Get(ref module, r.NameOf("exports", true), c))
++ if (!r.Reserve(1, out c) || !r.Get(ref module, r.NameOf("exports", true), c) || r.Stack[c].Object is JsFunction)
+
+== packages-es-module: `default` is module.exports though the file was one of ES before
+file Modules/Packages/CommonJs.cs
+- bool isWhole = name == "module.exports" || name == "default" && (IsOfNode(importer) || !WasModule(r, exports));
++ bool isWhole = name == "module.exports" || name == "default";
+
+== packages-of-node: a .mjs file gets the `default` of bundlers
+file Modules/Packages/PackageLoader.cs
+- if (Ends(importer, ".mjs") || Ends(importer, ".mts"))
+- return true;
++ if (Ends(importer, ".mts"))
++ return true;
+
+== packages-again: one that threw is not run again
+file Modules/Packages/PackageLoader.cs
+- if (!source.Body.Run(r))
+- {
+- r.KeepModule(m, false);
+- return false;
+- }
++ if (!source.Body.Run(r))
++ return false;
+
+== packages-code: the error of require has no code
+file Modules/Packages/PackageLoader.cs
+- r.Define((JsObject)r.Error.Object, r.NameOf("code", true), Flags.All, Value.Of("MODULE_NOT_FOUND"));
++ r.Define((JsObject)r.Error.Object, r.NameOf("code", true), Flags.All, Value.Of("NOT_FOUND"));
+
+== packages-unsure: nobody looks again whether a name is there when the package has run
+file Engine/Modules.cs
+- if (m.IsUnsure && !IsThere(m))
++ if (m.IsUnsure && m.Name == null)
+
+== packages-star: import * of a file that hands on names of CommonJS is made too early
+file Engine/ModuleBody.cs
+- if (IsUnknown(m.Imported[star], seen))
+- return true;
++ if (IsUnknown(m.Imported[star], seen))
++ return false;
+
+== collect-dead: the files for development are collected too
+file Modules/Packages/PackageCollector.cs
+- dead.Add(choice.Alternate);
++ dead.Add(choice);
+
+== collect-package-json: the package.json is not among the files
+file Modules/Packages/PackageCollector.cs
+- if (isThere && !files.ContainsKey(path))
++ if (isThere && !files.ContainsKey(path) && !path.EndsWith("package.json"))
+
+== collect-own-require: a function with a parameter of the name require counts
+file Modules/Packages/PackageCollector.cs
+- if (use.Name != "require" || use.Variable == null || use.Variable.Scope != whole.Scope || use.Variable.Kind != VariableKind.Parameter || dead.Exists(n => use.Start >= n.Start && use.End <= n.End))
++ if (use.Name != "require" || dead.Exists(n => use.Start >= n.Start && use.End <= n.End))
+
+== collect-later: import() is not followed
+file Modules/Packages/PackageCollector.cs
+- foreach (Match m in s_Import.Matches(file.Text))
+- Add(m.Groups[2].Value, file.Name, false);
++ foreach (Match m in s_Import.Matches(""))
++ Add(m.Groups[2].Value, file.Name, false);
+
+== packages-reload: a function that lives does not get what a new import of CommonJS exports
+file Engine/Modules.cs
+- m.Function.Cells[k].Value = cells[k].Value;
++ m.Function.Cells[k].Value = m.Function.Cells[k].Value;
+
+== packages-host-throws: a file that stopped at an exception of the host counts as done
+file Modules/Packages/CommonJs.cs
+- finally
+- {
+- if (!isDone)
+- m_Module = null;
+- }
++ finally { }
+
+== packages-heap: who holds an object of a file of CommonJS has no name
+file Engine/Heap.cs
+- if (IsOfBody(m.Value, o))
++ if (o == null)

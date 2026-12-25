@@ -50,7 +50,7 @@ namespace JsEngine.Editor
 
 		static bool IsScript(string path)
 		{
-			foreach (string end in new[] { ".ts", ".mts", ".js", ".mjs" })
+			foreach (string end in new[] { ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs" })
 				if (path.EndsWith(end, StringComparison.OrdinalIgnoreCase))
 					return true;
 

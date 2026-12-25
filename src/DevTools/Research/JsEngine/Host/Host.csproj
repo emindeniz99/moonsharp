@@ -12,5 +12,7 @@
   <ItemGroup>
     <Compile Include="../TypeCheck/*.cs;../Modules/DeterministicMath/*.cs" />
     <ProjectReference Include="../Engine/Engine.csproj" />
+    <ProjectReference Include="../Modules/Jsx/JsEngine.Jsx.csproj" />
+    <ProjectReference Include="../Modules/Packages/JsEngine.Packages.csproj" />
   </ItemGroup>
 </Project>

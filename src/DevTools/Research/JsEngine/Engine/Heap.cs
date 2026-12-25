@@ -467,6 +467,11 @@ namespace JsEngine
 							if (own.Value == o)
 								return m.Key + ": " + own.Key;
 
+				if (r.m_Modules != null)
+					foreach (KeyValuePair<string, Module> m in r.m_Modules)
+						if (IsOfBody(m.Value, o))
+							return m.Key + (NameInBody(m.Value, o) is string name ? ": " + name : "");
+
 				for (int k = r.m_FirstTimer; r.m_Waiting != null && k < r.m_Waiting.Count; k++)
 				{
 					if (r.m_Waiting[k].Function == o)
@@ -497,6 +502,15 @@ namespace JsEngine
 						return "a function that runs";
 
 				return "the engine";
+			}
+
+			bool IsOfBody(Module m, object o)
+			{
+				m_Inner = new List<object>();
+				VisitBody(m, m_Meter);
+				bool isThere = m_Inner.Contains(o);
+				m_Inner = null;
+				return isThere;
 			}
 
 			string Described(JsFunction f)

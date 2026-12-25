@@ -6,8 +6,8 @@ using JsEngine;
 using JsEngine.Parsing;
 
 // The cases that Tests/typescript-cases/cases.cjs writes into a file, one after the other, each in a runtime of its own. Lines of fields with tabs between them:
-//   prelude TEXT | case ID | parse NAME MODULE TEXT | link FROM SPECIFIER TO | module NAME TEXT | run NAME MODULE TEXT | go
-// (a NAME that ends in .js is read as JavaScript, any other one as TypeScript)
+//   prelude TEXT | case ID | jsx FORM, as in JS_JSX of App.cs | parse NAME MODULE TEXT | link FROM SPECIFIER TO | module NAME TEXT | run NAME MODULE TEXT | go
+// (a NAME that ends in .ts and its like is read as TypeScript, any other one as JavaScript)
 // and the answers: case ID | parse NAME ok-or-the-error | out TEXT | end KIND MESSAGE. A crash shows as a case without an end.
 static class Cases
 {
@@ -44,12 +44,14 @@ static class Cases
 		var links = new Dictionary<string, string>();
 		var modules = new Dictionary<string, string>();
 		var runs = new List<string[]>();
+		string form = "react";
 
 		foreach (string[] p in parts)
 			switch (p[0])
 			{
 				case "case": say("case", p[1]); break;
-				case "parse": say("parse", p[1] + "\t" + Parse(p[3], p[2] == "1")); break;
+				case "jsx": form = p[1]; break;
+				case "parse": say("parse", p[1] + "\t" + Parse(p[1], p[3], p[2] == "1", form)); break;
 				case "link": links[p[1] + "\n" + p[2]] = p[3]; break;
 				case "module": modules[p[1]] = p[2]; break;
 				case "run": runs.Add(p); break;
@@ -68,6 +70,7 @@ static class Cases
 			var runtime = new Runtime { TimeLimitMs = 1000, MemoryLimit = 256 << 20 };
 			Library.Buffers.Install(runtime);
 			Library.BigInts.Install(runtime);
+			App.InstallJsx(runtime, form);
 			runtime.Console = (level, text) => say("out", text);
 			runtime.UnhandledRejection = v => say("out", "unhandled " + runtime.ErrorFor(v).Message);
 			runtime.Define("__out", (r, at, n, to) =>
@@ -85,7 +88,7 @@ static class Cases
 				else if (!links.TryGetValue(referrer + "\n" + specifier, out name))
 					return null;
 
-				return modules.TryGetValue(name, out text) ? new ModuleSource { Name = name, Text = text, IsTypeScript = true } : null;
+				return modules.TryGetValue(name, out text) ? new ModuleSource { Name = name, Text = text, IsTypeScript = Engine.IsTypeScript(name) } : null;
 			};
 			runtime.Evaluate(prelude);
 
@@ -117,12 +120,17 @@ static class Cases
 		say("end", end);
 	}
 
-	static string Parse(string text, bool module)
+	static readonly Runtime s_Parses = new Runtime();
+
+	static string Parse(string name, string text, bool module, string form)
 	{
 		try
 		{
 			ParseError error;
-			Parser.Parse(text, new ParserOptions { TypeScript = true, Module = module }, out error);
+			App.InstallJsx(s_Parses, form);
+			ParserOptions options = Compiler.OptionsFor(s_Parses, name, Engine.IsTypeScript(name));
+			options.Module = module;
+			Parser.Parse(text, options, out error);
 			return error == null ? "ok" : error.ToString();
 		}
 		catch (Exception e)

@@ -10,26 +10,34 @@ const unescape = s => s.replace(/\\(.)/g, (_, c) => c === 'n' ? '\n' : c === 'r'
 // ---- a case: its files and settings ---------------------------------------------------------------------------------
 
 function read(ts, file) {
-  const text = ts.sys.readFile(file), settings = {}, files = [];
+  const text = ts.sys.readFile(file), settings = {}, names = {}, files = [];
   let name = path.basename(file), lines = [], named = false;
   const end = () => { if (named || lines.some(l => l.trim())) files.push({ name, text: lines.join('\n') }); lines = []; };
   for (const line of text.split(/\r?\n/)) {
     const m = /^\/\/\s*@(\w+)\s*:\s*([^\r\n]*)/.exec(line);
     if (!m) { lines.push(line); continue; }
-    if (m[1].toLowerCase() === 'filename') { if (named) end(); lines = []; named = true; name = m[2].trim().replace(/\\/g, '/'); } else settings[m[1].toLowerCase()] = m[2].trim().toLowerCase().replace(/;$/, '');
+    if (m[1].toLowerCase() === 'filename') { if (named) end(); lines = []; named = true; name = m[2].trim().replace(/\\/g, '/'); } else { names[m[1].toLowerCase()] = m[2].trim(); settings[m[1].toLowerCase()] = m[2].trim().toLowerCase().replace(/;$/, ''); }
   }
   end();
-  return { settings, files: files.map(f => ({ ...f, name: path.posix.normalize(f.name).replace(/^(\.\/|\/|[a-z]:\/)/i, '') })) };
+  return { settings, jsx: jsxOf(settings, names), files: files.map(f => ({ ...f, name: path.posix.normalize(f.name).replace(/^(\.\/|\/|[a-z]:\/)/i, '') })) };
 }
 
-const isTs = f => /\.[cm]?ts$/.test(f.name), isDeclaration = f => /\.d(\.\w+)?\.[cm]?ts$/.test(f.name);
+// Where the elements of a case come from, as JS_JSX of the host says it: the module that has jsx, or "=h =Fragment" for the classic form, which is also taken for `preserve`.
+function jsxOf(settings, names) {
+  if (/^react-jsx/.test(settings.jsx ?? '') || names.jsximportsource) return names.jsximportsource ?? 'react';
+  const form = `=${names.jsxfactory ?? (names.reactnamespace ?? 'React') + '.createElement'} =${names.jsxfragmentfactory ?? 'React.Fragment'}`;
+  return /^=[A-Za-z_][\w.]* =(?!null$)[A-Za-z_][\w.]*$/.test(form) ? form : classic;
+}
+const classic = '=React.createElement =React.Fragment';
+
+const isTs = f => /\.([cm]?ts|tsx)$/.test(f.name), isDeclaration = f => /\.d(\.\w+)?\.[cm]?ts$/.test(f.name);
 
 // Why a case is not run, or undefined.
 function leftOut(ts, one, sources) {
   const s = one.settings, is = (k, v) => (s[k] ?? '').split(',').map(x => x.trim()).includes(v);
-  if (one.files.some(f => /\.[jt]sx$/.test(f.name)) || s.jsx) return 'JSX';
+  if (one.jsx === classic && (s.jsxfactory || s.reactnamespace || s.jsxfragmentfactory)) return 'options with another meaning'; // a wrong name for the function that elements call
   if (is('experimentaldecorators', 'true')) return 'the older decorators';
-  if (one.files.some(f => /\.[cm]?js$/.test(f.name)) || is('allowjs', 'true') || is('checkjs', 'true')) return 'JavaScript files';
+  if (one.files.some(f => /\.([cm]?js|jsx)$/.test(f.name)) || is('allowjs', 'true') || is('checkjs', 'true')) return 'JavaScript files';
   if (one.files.some(f => /(^|\/)(node_modules|package\.json|tsconfig\.json)/.test(f.name)) || s.paths || s.baseurl || s.typeroots || s.types || s.link) return 'packages';
   if (one.files.some(f => !isTs(f))) return 'other files';
   if (is('usedefineforclassfields', 'false') || is('verbatimmodulesyntax', 'true') || is('preservevalueimports', 'true') || is('importsnotusedasvalues', 'preserve') || is('importsnotusedasvalues', 'error')) return 'options with another meaning';
@@ -39,7 +47,7 @@ function leftOut(ts, one, sources) {
   if (code.some(x => /\.cts$/.test(x.name) || x.source.statements.some(n => n.kind === ts.SyntaxKind.ExportAssignment && n.isExportEquals || n.kind === ts.SyntaxKind.ImportEqualsDeclaration && n.moduleReference.kind === ts.SyntaxKind.ExternalModuleReference))) return 'CommonJS';
 }
 
-// What runs in both engines before a case: __top shows the names at the top of a file.
+// What runs in both engines before a case: __top shows the names at the top of a file. React and the module in `elements` say what each element is.
 const prelude = `var __top = (function () {
   const own = Reflect.ownKeys, text = k => typeof k === 'symbol' ? String(k) : k;
   const source = Function.prototype.toString, proto = Object.getPrototypeOf, of = Object.getOwnPropertyDescriptor, string = String, quote = JSON.stringify, out = __out;
@@ -61,8 +69,12 @@ const prelude = `var __top = (function () {
     let kind = ''; try { kind = proto(v)?.constructor?.name; } catch { }
     return (Array.isArray(v) ? '' : typeof kind === 'string' ? kind : '?') + '{' + members(v, depth, ['stack']) + '}';
   }
+  const element = name => (...a) => { out(name + ' ' + show(a, 4)); return { element: name }; };
+  globalThis.React = { createElement: element('createElement'), Fragment: 'Fragment', Component: class Component { constructor(props) { this.props = props; } }, jsx: element('jsx'), jsxs: element('jsxs') };
   return names => { for (const k in names) { let s; try { s = show(names[k](), 2); } catch (e) { s = 'throws ' + e?.name; } out(k + ' = ' + s); } };
 })();`;
+
+const elements = 'export const { createElement, Fragment, Component, jsx, jsxs } = React; export default React;';
 
 // The names at the top of a file that have a value, by its text and by what the package makes of it.
 function names(ts, source, js) {
@@ -102,20 +114,26 @@ function specifiers(ts, source) {
   visit(source); return [...all];
 }
 
+// The settings that TypeScript has for the form in jsxOf.
+function jsxOptions(ts, form) {
+  const [factory, fragment] = form.split(' ').map(x => x.slice(1));
+  return form[0] === '=' ? { jsx: ts.JsxEmit.React, jsxFactory: factory, jsxFragmentFactory: fragment } : { jsx: ts.JsxEmit.ReactJSX, jsxImportSource: form, moduleDetection: ts.ModuleDetectionKind.Force };
+}
+
 // ---- what the package and Node say: in processes of their own, once ------------------------------------------------
 
 async function judge() {
   const vm = require('vm'), util = require('util'), ts = require(path.resolve(pack, 'lib/typescript.js')), list = JSON.parse(fs.readFileSync(option('--list'), 'utf8')), all = [];
-  const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, alwaysStrict: false };
   let out = [];
   process.on('unhandledRejection', e => out.push('unhandled ' + (e?.name ?? 'thrown')));
   process.on('uncaughtException', e => out.push('uncaught ' + e?.name));
   for (const id of list) {
     const one = read(ts, path.join(cases, id));
+    const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, alwaysStrict: false, ...jsxOptions(ts, one.jsx) };
     const sources = one.files.filter(isTs).map(f => ({ ...f, source: ts.createSourceFile('/' + f.name, f.text, { languageVersion: ts.ScriptTarget.ESNext, impliedNodeFormat: undefined }, true) }));
-    const result = { id, parse: [], run: [], links: [], out: [] };
+    const result = { id, jsx: one.jsx, parse: [], run: [], links: [], out: [] };
     for (const x of sources) {
-      const wrong = x.source.parseDiagnostics[0]; x.module = !!x.source.externalModuleIndicator;
+      const wrong = x.source.parseDiagnostics[0]; x.module = !!x.source.externalModuleIndicator || one.jsx[0] !== '=' && x.name.endsWith('x');
       x.js = undefined; let early;
       if (!wrong && !isDeclaration(x)) {
         try { x.js = ts.transpileModule(x.text, { fileName: x.name, compilerOptions: options }).outputText; } catch (e) { x.js = 'throw new Error("the package fails")'; }
@@ -133,13 +151,15 @@ async function judge() {
         x.whole = x.text + (top.length ? '\n;__top({ ' + top.map(n => n + ': () => ' + n).join(', ') + ' });' : '');
         x.js = ts.transpileModule(x.whole, { fileName: x.name, compilerOptions: options }).outputText;
         x.links = new Map();
-        for (const s of specifiers(ts, x.source)) {
+        for (const s of new Set([...specifiers(ts, x.source), 'react', one.jsx, one.jsx + '/jsx-runtime'])) {
           const at = path.posix.normalize(s.startsWith('/') ? s.slice(1) : path.posix.join(path.posix.dirname(x.name), s));
           const to = /^[./]/.test(s) && [at, at + '.ts', at + '.mts', at + '/index.ts', at.replace(/\.(m?)js$/, '.$1ts')].find(n => byName.has(n));
+          if (!to && x.name.endsWith('x') && /^(react|preact|@emotion\/react|\/?jsx)(\/jsx-runtime)?$/.test(s)) { x.links.set(s, '__jsx.js'); result.links.push([x.name, s, '__jsx.js']); }
           if (to) { x.links.set(s, to); result.links.push([x.name, s, to]); }
         }
         result.run.push({ name: x.name, module: x.module, text: x.whole });
       }
+      byName.set('__jsx.js', { name: '__jsx.js', js: elements, links: new Map() });
       result.empty = code.every(x => !x.js.replace(/^"use strict";|export \{\s*\};|^\/\/.*$|\/\*[^]*?\*\/|\s/gm, ''));
       out = [];
       const context = vm.createContext({}, { microtaskMode: undefined }), modules = new Map();
@@ -180,8 +200,8 @@ async function judge() {
 
 // A file of cases through the host. When the host ends or says nothing for 10 seconds, that is the answer for the case it was at, and the next one starts a new host.
 async function ours(list, file) {
-  fs.writeFileSync(file, ['prelude\t' + escape(prelude), ...list.flatMap(c => ['case\t' + c.id, ...c.parse.map(p => `parse\t${p.name}\t${+p.module}\t${escape(p.text)}`), ...c.links.map(l => 'link\t' + l.map(escape).join('\t')),
-    ...c.run.filter(r => r.module).map(r => `module\t${r.name}\t${escape(r.text)}`), ...c.run.map(r => `run\t${r.name}\t${+r.module}\t${r.module ? '' : escape(r.text)}`), 'go'])].join('\n') + '\n');
+  fs.writeFileSync(file, ['prelude\t' + escape(prelude), ...list.flatMap(c => ['case\t' + c.id, 'jsx\t' + c.jsx, ...c.parse.map(p => `parse\t${p.name}\t${+p.module}\t${escape(p.text)}`), ...c.links.map(l => 'link\t' + l.map(escape).join('\t')),
+    'module\t__jsx.js\t' + elements, ...c.run.filter(r => r.module).map(r => `module\t${r.name}\t${escape(r.text)}`), ...c.run.map(r => `run\t${r.name}\t${+r.module}\t${r.module ? '' : escape(r.text)}`), 'go'])].join('\n') + '\n');
   const answers = [];
   while (answers.length < list.length) {
     const before = answers.length;

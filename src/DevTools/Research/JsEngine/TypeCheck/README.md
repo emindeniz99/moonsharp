@@ -14,7 +14,7 @@ Nothing of TypeScript is shipped with the package or part of a game. The user br
 | [CompilerPackage.cs](CompilerPackage.cs) | gives the files of the package, from the folder or out of the `.tgz` |
 | [check.js](check.js) | asks the compiler for all messages. It keeps what it knows between two checks: the compiler's own `BuilderProgram` looks only at files that a change can reach |
 | [TypeChecker.cs](TypeChecker.cs) | an engine on a thread of its own, through the public API. Its methods never wait. A change during a check ends that check (the compiler asks between two statements), and the next one goes on from there |
-| [Editor/TypeErrors.cs](Editor/TypeErrors.cs) | tells the checker which `.ts` files Unity imported, deleted or moved, and gives the messages to the importer; the tick on the page of the settings |
+| [Editor/TypeErrors.cs](Editor/TypeErrors.cs) | tells the checker which `.ts`, `.tsx` and imported `.json` files Unity imported, deleted or moved, and gives the messages to the importer; the tick on the page of the settings |
 | [Editor/CompilerDownload.cs](Editor/CompilerDownload.cs) | the button |
 | [Trial.cs](Trial.cs) | an editor for tests: a main thread that must not wait |
 
@@ -94,5 +94,6 @@ TYPESCRIPT_TGZ=typescript-6.0.3.tgz Unity/check.sh                              
 - **Parts of the engine that a project leaves out** are missing for TypeScript's compiler too. Without big integers, `Proxy`, typed arrays, decorators,
   TypeScript, `WeakRef`, the texts of the console or the classes of Unicode it says the same as with them; without regular expressions, `eval` and `using` it was not tried, since the engine did not compile without them on the day of the merge.
 - A reload that comes while the 9 MB are read waits for the thread, or ends it: up to 3.7 seconds in Debug, see above. A check of the time in our parser would end that too.
-- `paths`, `include` and `references` of a `tsconfig.json` are not read, nor are types from `node_modules/@types`: all `.ts` files below `Assets` are one program.
+- `paths`, `include` and `references` of a `tsconfig.json` are not read: all `.ts` and `.tsx` files below `Assets` are one program.
+- The types of packages are those in `node_modules` beside `Assets`, as TypeScript finds them, also in `node_modules/@types`. Another version that `npm install` brings counts from the next Play or start of the editor on.
 - Loading could begin when a code editor gets the focus, or the 9 MB be compiled once and kept: loading is a third of the wait.

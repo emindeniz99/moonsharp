@@ -1,5 +1,4 @@
 # The tests that our engine does not pass. Made and shortened by own.sh; never add a line by hand. ../README.md has the format.
-test/staging/Uint8Array/ all
 test/staging/built-ins/Object/ all
 test/staging/built-ins/Reflect/ all
 test/staging/explicit-resource-management/Symbol/dispose/
@@ -7,17 +6,9 @@ test/staging/explicit-resource-management/Symbol/dispose/
 test/staging/sm/Array/
  change-array-by-copy-cross-compartment-create.js
  change-array-by-copy-errors-from-correct-realm.js
- concat-proxy.js
- from_proxy.js
  from_realms.js
  isArray.js
- join-01.js
- length-truncate-nonconfigurable-sparse.js
- length-truncate-with-indexed.js
  species.js
- splice-species-changes-length.js
- to-length.js
- unshift-with-enumeration.js
 test/staging/sm/ArrayBuffer/
  slice-species.js
 test/staging/sm/Atomics/ all
@@ -30,9 +21,6 @@ test/staging/sm/Function/
  arguments-iterator.js
  function-caller-restrictions.js
 test/staging/sm/Iterator/from/
- proxy-not-wrapped.js
- proxy-wrap-next.js
- proxy-wrap-return.js
  wrap-functions-on-other-global.js
  wrap-new-global.js
 test/staging/sm/Iterator/prototype/every/
@@ -52,15 +40,10 @@ test/staging/sm/Iterator/prototype/toArray/
  create-in-current-realm.js
 test/staging/sm/JSON/
  parse-with-source.js
-test/staging/sm/Math/
- expm1-approx.js
- expm1-monotonicity.js
 test/staging/sm/Promise/
  bug-1289040.js
 test/staging/sm/Proxy/
- global-receiver.js
  proxy-with-revoked-arguments.js
- revoke-as-side-effect.js
 test/staging/sm/Reflect/
  apply.js
  construct.js
@@ -68,18 +51,11 @@ test/staging/sm/Reflect/
  set.js
 test/staging/sm/RegExp/
  constructor-constructor.js
- constructor-ordering-2.js
  constructor-regexp.js
  cross-compartment-getter.js
- lastIndex-match-or-replace.js
  prototype-different-global.js
- replace-local-tolength-lastindex.js
- replace-local-tolength-recompilation.js
- split-limit.js
  unicode-braced.js
  unicode-class-braced.js
-test/staging/sm/Set/
- difference.js
 test/staging/sm/String/
  iterator_edge_cases.js
  matchAll.js
@@ -107,11 +83,8 @@ test/staging/sm/TypedArray/
  keys.js
  map-and-filter.js
  of.js
- prototype-constructor-identity.js
  reduce-and-reduceRight.js
  reverse.js
- seal-and-freeze.js
- set-detached-bigint.js
  set-wrapped.js
  slice-bitwise-same.js
  slice-memcpy.js
@@ -120,21 +93,14 @@ test/staging/sm/TypedArray/
  sort_byteoffset.js
  sort_errors.js
  sort_globals.js
- sort_modifications.js
- test-integrity-level.js
  toLocaleString.js
  toStringTag-cross-compartment.js
  values.js
 test/staging/sm/class/
- derivedConstructorArrowEvalNestedSuperCall.js
- derivedConstructorArrowEvalSuperCall.js
  extendBuiltinConstructors.js
  newTargetCCW.js
- strictExecution.js sloppy
  superPropOrdering.js
  superPropProxies.js
-test/staging/sm/eval/
- redeclared-arguments-in-param-expression-eval.js
 test/staging/sm/extensions/
  arguments-property-access-in-function.js
  censor-strict-caller.js
@@ -143,11 +109,8 @@ test/staging/sm/extensions/
  function-caller-skips-eval-frames.js
  function-properties.js
  new-cross-compartment.js
-test/staging/sm/fields/
- bug1587574.js
 test/staging/sm/lexical-environment/
  block-scoped-functions-annex-b-arguments.js
- block-scoped-functions-annex-b-eval.js
 test/staging/sm/object/
  setPrototypeOf-cross-realm-cycle.js
 test/staging/sm/regress/
@@ -162,8 +125,5 @@ test/staging/sm/regress/
  regress-602621.js
  regress-610026.js
  regress-636364.js
-test/staging/sm/statements/
- arrow-function-in-for-statement-head.js
- regress-642975.js
 test/staging/sm/syntax/
  yield-as-identifier.js

@@ -3,14 +3,11 @@ atomics-store-leak.js | fails, and in Node | unhandled: Error: assertion failed:
 bug1301.js | fails, and in Node | unhandled: Error: assertion failed: got |false|, expected |true|
 bug1302.js | fails, and in Node | unhandled: Error: assertion failed: got |false|, expected |true|
 bug1354.js | fails, and in Node | SyntaxError: Invalid regular expression: /[/v: Unterminated character class (bug1354.js.js:6:1)
-bug1368.js | fails, and in Node | unhandled: TypeError: Iterator.concat is not a function
-bug1468.js | fails | RangeError: arrays with holes as large as this are not there yet (bug1468.js.js:12:12)
 bug1591.js | fails, and in Node | unhandled: Error: assertion failed: got |undefined|, expected |too many named groups|
 bug1661.js | fails, and in Node | unhandled: Error: assertion failed: got |false|, expected |true| (saved is undefined)
-bug1691.js | fails, and in Node | unhandled: Error: assertion failed: got |false|, expected |true| (exception expected)
 bug1735.js | fails, and in Node | unhandled: Error: assertion failed: got |Invalid string length|, expected |string too long|
 bug1865.js | fails, and in Node | unhandled: Error: assertion failed: got |object|, expected |function|
-bug1908.js | fails, and in Node | unhandled: Error: assertion failed: got |SyntaxError: The function is too long: 65549 instructions, 4 constants and 65543 registers, of 32767 each|, e
+bug1908.js | fails, and in Node | unhandled: Error: assertion failed: got |SyntaxError: The function is too long: 65549 instructions of 65535, 4 constants, 65544 registers and 1 names 
 bug1910.js | fails, and in Node | unhandled: Error: assertion failed: got |[object Object]|, expected |undefined|
 bug492.js | fails, and in Node | unhandled: Error: assertion failed: got |false|, expected |true|
 bug648.js | fails, and in Node | Error: ok (bug648.js.js:13:7)
@@ -19,16 +16,13 @@ bug775.js | fails, and in Node | RangeError: Maximum call stack size exceeded (b
 bug776.js | fails, and in Node | RangeError: Maximum call stack size exceeded (bug776.js.js:6:18)
 bug832.js | fails, and in Node | SyntaxError: Unexpected token 'import' (bug832.js.js:1:75)
 bug858.js | fails, and in Node | unhandled: Error: assertion failed: got |false|, expected |true|
-eval-closure-var-limit.js | fails, and in Node | unhandled: SyntaxError: The function is too long: 28 instructions, 2 constants and 32781 registers, of 32767 each
+eval-closure-var-limit.js | fails, and in Node | unhandled: SyntaxError: The function is too long: 28 instructions of 65535, 2 constants, 32782 registers and 3 names or functions of 32767 each
 finalization-registry-unregister.js | fails, and in Node | unhandled: Error: assertion failed: got |true|, expected |false|
 global-reference-column.js | fails, and in Node | unhandled: Error: assertion failed: got |-1|, expected |1|
 import-attributes-identity.js | fails, and in Node | unhandled: SyntaxError: Unexpected token ':'
-json-parse-source-many-keys.js | fails | unhandled: TypeError: Cannot read properties of undefined (reading 'source')
-map-key-hash.js | fails, and in Node | unhandled: TypeError: g.getOrInsertComputed is not a function
 null_or_undefined.js | fails, and in Node | unhandled: Error: assertion failed: got |Cannot read properties of null (reading 'x')|, expected |cannot read property 'x' of null|
 parse-error-column.js | fails, and in Node | unhandled: Error: assertion failed: got |-1|, expected |9|
 regexp-delete-lastindex-recompile.js | fails, and in Node | unhandled: Error: assertion failed: got |a|, expected |b|
 test_base64.js | fails | unhandled: TypeError: B is not a function
 test_domexception.js | fails | unhandled: ReferenceError: DOMException is not defined
-test_language.js | fails, and in Node | Error: assertion failed: got |next,o|, expected |o,next| (test_language.js.js:20:11)
 var-limit-ignored-failure.js | fails, and in Node | unhandled: Error: assertion failed: got |object|, expected |function| (return arguments; }))

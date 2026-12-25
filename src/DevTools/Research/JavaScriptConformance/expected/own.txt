@@ -1,20 +1,9 @@
 # The tests that our engine does not pass. Made and shortened by own.sh; never add a line by hand. ../README.md has the format.
-test/annexB/language/expressions/assignmenttargettype/
- callexpression-as-for-in-lhs.js
- callexpression-as-for-of-lhs.js
- cover-callexpression-and-asyncarrowhead.js
 test/built-ins/AggregateError/
  proto-from-ctor-realm.js
-test/built-ins/Array/
- S15.4.5.2_A1_T1.js
- S15.4.5.2_A3_T3.js
- S15.4_A1.1_T10.js
 test/built-ins/Array/from/
  proto-from-ctor-realm.js
 test/built-ins/Array/length/
- 15.4.5.1-3.d-3.js
- S15.4.2.2_A2.1_T1.js
- S15.4.5.2_A3_T4.js
  define-own-prop-length-overflow-realm.js
 test/built-ins/Array/of/
  proto-from-ctor-realm.js
@@ -32,19 +21,9 @@ test/built-ins/Array/prototype/flat/
  proxy-access-count.js
 test/built-ins/Array/prototype/flatMap/
  proxy-access-count.js
-test/built-ins/Array/prototype/indexOf/
- 15.4.4.14-9-9.js
- 15.4.4.14-9-b-i-6.js
-test/built-ins/Array/prototype/lastIndexOf/
- 15.4.4.15-5-12.js
- 15.4.4.15-5-16.js
- 15.4.4.15-8-9.js
- 15.4.4.15-8-b-i-6.js
 test/built-ins/Array/prototype/map/
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
-test/built-ins/Array/prototype/push/
- S15.4.4.7_A3.js
 test/built-ins/Array/prototype/slice/
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
@@ -52,8 +31,6 @@ test/built-ins/Array/prototype/splice/
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
  create-species-length-exceeding-integer-limit.js
-test/built-ins/Array/prototype/toString/
- non-callable-join-string-tag.js
 test/built-ins/ArrayBuffer/
  proto-from-ctor-realm.js
 test/built-ins/ArrayBuffer/prototype/byteLength/
@@ -226,299 +203,13 @@ test/built-ins/Function/prototype/bind/
 test/built-ins/GeneratorFunction/
  proto-from-ctor-realm-prototype.js
  proto-from-ctor-realm.js
-test/built-ins/Iterator/concat/
- arguments-checked-in-order.js
- completed-after-abrupt-completion.js
- fresh-iterator-result.js
- get-iterator-method-only-once.js
- get-iterator-method-throws.js
- get-value-after-done.js
- inner-iterator-created-in-order.js
- is-function.js
- iterable-primitive-wrapper-objects.js
- iterator-has-no-return.js
- length.js
- many-arguments.js
- name.js
- next-method-called-with-zero-arguments.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- prop-desc.js
- proto.js
- result-is-iterator-helper.js
- result-is-iterator.js
- return-is-forwarded.js
- return-is-not-forwarded-after-exhaustion.js
- return-is-not-forwarded-before-initial-start.js
- return-method-called-with-zero-arguments.js
- return-method-not-callable.js
- return-method-returns-non-object.js
- return-method-throws.js
- return-result-is-fresh-iterator-result.js
- single-argument.js
- throws-typeerror-when-generator-is-running-next.js
- throws-typeerror-when-generator-is-running-return.js
- throws-typeerror-when-iterator-not-an-object.js
- underlying-iterator-not-closed-when-step-throws.js
- zero-arguments.js
 test/built-ins/Iterator/
  proto-from-ctor-realm.js
-test/built-ins/Iterator/prototype/chunks/
- argument-effect-order.js
- argument-validation-failure-close-throws.js
- argument-validation-failure-closes-underlying.js
- callable.js
- chunkSize-out-of-range.js
- chunks-evenly-divisible.js
- chunks-last-chunk-partial.js
- chunks-size-1.js
- chunks-size-larger-than-iterator.js
- completed-after-abrupt-completion.js
- exhaustion-does-not-call-return.js
- get-next-method-only-once.js
- get-next-method-throws.js
- get-return-method-throws.js
- is-function.js
- iterator-already-exhausted.js
- iterator-return-method-throws.js
- length.js
- name.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- prop-desc.js
- proto.js
- result-is-iterator.js
- return-is-forwarded-to-underlying-iterator.js
- return-is-not-forwarded-after-exhaustion.js
- this-non-callable-next.js
- this-plain-iterator.js
- throws-typeerror-when-generator-is-running.js
- underlying-iterator-advanced-in-parallel.js
- underlying-iterator-closed-in-parallel.js
- underlying-iterator-not-closed-when-step-throws.js
- yields-distinct-arrays.js
-test/built-ins/Iterator/prototype/includes/
- argument-effect-order.js
- argument-validation-failure-closes-underlying.js
- basic-match-and-miss.js
- callable.js
- closes-on-match.js
- exhaustion-does-not-call-return.js
- get-next-method-only-once.js
- get-next-method-throws.js
- get-return-method-throws.js
- infinite-iterator.js
- is-function.js
- iterator-already-exhausted.js
- iterator-has-no-return.js
- iterator-return-method-throws.js
- length.js
- name.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- object-identity.js
- prop-desc.js
- proto.js
- result-is-boolean.js
- samevaluezero-nan.js
- samevaluezero-zeroes.js
- skipped-elements-default.js
- skipped-elements-max-safe-integer.js
- skipped-elements-nan-typeerror.js
- skipped-elements-negative-infinity-rangeerror.js
- skipped-elements-negative-integral-rangeerror.js
- skipped-elements-no-coercion.js
- skipped-elements-non-integral-typeerror.js
- skipped-elements-not-a-number.js
- skipped-elements-positive-infinity.js
- skipped-elements-positive-integral.js
- skipped-elements-too-large-rangeerror.js
- skipped-elements-zero-and-negative-zero.js
- symbol-identity.js
- this-plain-iterator.js
-test/built-ins/Iterator/prototype/join/
- closes-on-contents-coercion-exception.js
- closes-on-separator-coercion-exception.js
- contents-nullish.js
- contents-tostring.js
- descriptor.js
- does-not-close-on-iterator-error.js
- does-not-close-on-iterator-exhaustion.js
- does-not-close-on-next-getter-error.js
- length.js
- name.js
- next-lookup-after-separator-tostring.js
- not-a-constructor.js
- results-empty-separator.js
- results-no-separator.js
- results-nonempty-separator.js
- separator-tostring.js
-test/built-ins/Iterator/prototype/windows/
- argument-effect-order.js
- argument-validation-failure-close-throws.js
- argument-validation-failure-closes-underlying.js
- callable.js
- completed-after-abrupt-completion.js
- exhaustion-does-not-call-return.js
- get-next-method-only-once.js
- get-next-method-throws.js
- get-return-method-throws.js
- is-function.js
- iterator-already-exhausted.js
- iterator-return-method-throws.js
- length.js
- name.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- prop-desc.js
- proto.js
- result-is-iterator.js
- return-is-forwarded-to-underlying-iterator.js
- return-is-not-forwarded-after-exhaustion.js
- this-non-callable-next.js
- this-plain-iterator.js
- throws-typeerror-when-generator-is-running.js
- underlying-iterator-advanced-in-parallel.js
- underlying-iterator-closed-in-parallel.js
- underlying-iterator-not-closed-when-step-throws.js
- undersized-default.js
- windowSize-out-of-range.js
- windows-allow-partial.js
- windows-basic.js
- windows-size-1.js
- windows-size-3.js
- yields-distinct-arrays.js
-test/built-ins/Iterator/zip/
- basic-longest.js
- basic-shortest.js
- basic-strict.js
- is-function.js
- iterables-containing-string-objects.js
- iterables-iteration-after-reading-options.js
- iterables-iteration-get-iterator-flattenable-abrupt-completion.js
- iterables-iteration-iterator-step-value-abrupt-completion.js
- iterables-iteration.js
- iterator-zip-iteration-iterator-close-abrupt-completion.js
- iterator-zip-iteration-iterator-step-value-abrupt-completion.js
- iterator-zip-iteration-longest-iterator-close-abrupt-completion.js
- iterator-zip-iteration-shortest-iterator-close-abrupt-completion.js
- iterator-zip-iteration-strict-checks-remaining-done.js
- iterator-zip-iteration-strict-iterator-close-i-is-not-zero-abrupt-completion.js
- iterator-zip-iteration-strict-iterator-close-i-is-zero-abrupt-completion.js
- iterator-zip-iteration-strict-iterator-step-abrupt-completion.js
- iterator-zip-iteration.js
- length.js
- name.js
- options-mode.js
- options-padding.js
- options.js
- padding-iteration-get-iterator-abrupt-completion.js
- padding-iteration-iterator-close-abrupt-completion.js
- padding-iteration-iterator-step-value-abrupt-completion.js
- padding-iteration.js
- prop-desc.js
- proto.js
- result-arrays-are-fresh.js
- result-is-iterator.js
- suspended-start-iterator-close-calls-next.js
- suspended-start-iterator-close-calls-return.js
- suspended-yield-iterator-close-calls-next.js
- suspended-yield-iterator-close-calls-return.js
-test/built-ins/Iterator/zipKeyed/
- basic-longest.js
- basic-shortest.js
- basic-strict.js
- is-function.js
- iterables-containing-string-objects.js
- iterables-iteration-after-reading-options.js
- iterables-iteration-deleted.js
- iterables-iteration-enumerable.js
- iterables-iteration-get-abrupt-completion.js
- iterables-iteration-get-iterator-flattenable-abrupt-completion.js
- iterables-iteration-get-own-property-abrupt-completion.js
- iterables-iteration-inherited.js
- iterables-iteration-symbol-key.js
- iterables-iteration-undefined.js
- iterables-iteration.js
- iterator-zip-iteration-iterator-close-abrupt-completion.js
- iterator-zip-iteration-iterator-step-value-abrupt-completion.js
- iterator-zip-iteration-longest-iterator-close-abrupt-completion.js
- iterator-zip-iteration-shortest-iterator-close-abrupt-completion.js
- iterator-zip-iteration-strict-checks-remaining-done.js
- iterator-zip-iteration-strict-iterator-close-i-is-not-zero-abrupt-completion.js
- iterator-zip-iteration-strict-iterator-close-i-is-zero-abrupt-completion.js
- iterator-zip-iteration-strict-iterator-step-abrupt-completion.js
- iterator-zip-iteration.js
- length.js
- name.js
- options-mode.js
- options-padding.js
- options.js
- padding-iteration-get-abrupt-completion.js
- padding-iteration.js
- prop-desc.js
- proto.js
- result-is-iterator.js
- result-objects-are-fresh.js
- results-object-from-array.js
- results-object-has-default-attributes.js
- results-object-has-no-undefined-iterables-properties.js
- suspended-start-iterator-close-calls-next.js
- suspended-start-iterator-close-calls-return.js
- suspended-yield-iterator-close-calls-next.js
- suspended-yield-iterator-close-calls-return.js
-test/built-ins/JSON/isRawJSON/ all
-test/built-ins/JSON/parse/
- reviver-call-args-after-forward-modification.js
- reviver-context-source-array-literal.js
- reviver-context-source-object-literal.js
- reviver-context-source-primitive-literal.js
- reviver-forward-modifies-object.js
-test/built-ins/JSON/rawJSON/ all
 test/built-ins/JSON/stringify/
  replacer-array-proxy-revoked-realm.js
  value-bigint-cross-realm.js
 test/built-ins/Map/
  proto-from-ctor-realm.js
-test/built-ins/Map/prototype/getOrInsert/
- append-new-values-normalizes-zero-key.js
- append-new-values.js
- append-value-if-key-is-not-present-different-key-types.js
- getOrInsert.js
- length.js
- name.js
- not-a-constructor.js
- returns-value-if-key-is-not-present-different-key-types.js
- returns-value-if-key-is-present-different-key-types.js
- returns-value-normalized-zero-key.js
-test/built-ins/Map/prototype/getOrInsertComputed/
- append-new-values-normalizes-zero-key.js
- append-new-values.js
- append-value-if-key-is-not-present-different-key-types.js
- callbackfn-throws.js
- canonical-key-passed-to-callback.js
- check-callback-fn-args.js
- check-state-after-callback-fn-throws.js
- different-types-function-callbackfn-does-not-throw.js
- does-not-evaluate-callbackfn-if-key-present.js
- getOrInsertComputed.js
- not-a-constructor.js
- overwrites-mutation-from-callbackfn.js
- returns-value-if-key-is-not-present-different-key-types.js
- returns-value-if-key-is-present-different-key-types.js
- returns-value-normalized-zero-key.js
-test/built-ins/Math/sumPrecise/ all
 test/built-ins/NativeErrors/EvalError/
  proto-from-ctor-realm.js
 test/built-ins/NativeErrors/RangeError/
@@ -533,26 +224,12 @@ test/built-ins/NativeErrors/URIError/
  proto-from-ctor-realm.js
 test/built-ins/Number/
  proto-from-ctor-realm.js
-test/built-ins/Object/defineProperties/
- 15.2.3.7-6-a-150.js
- 15.2.3.7-6-a-151.js
- 15.2.3.7-6-a-179.js
-test/built-ins/Object/defineProperty/
- 15.2.3.6-4-116.js
- 15.2.3.6-4-154.js
- 15.2.3.6-4-155.js
- 15.2.3.6-4-183.js
-test/built-ins/Object/freeze/
- typedarray-backed-by-resizable-buffer.js
 test/built-ins/Object/
  proto-from-ctor-realm.js
 test/built-ins/Object/seal/
  seal-sharedarraybuffer.js
 test/built-ins/Promise/
  proto-from-ctor-realm.js
-test/built-ins/Promise/try/
- avoids-wrap-for-subclass.js
- avoids-wrap.js
 test/built-ins/Proxy/apply/
  arguments-realm.js
  null-handler-realm.js
@@ -807,120 +484,20 @@ test/built-ins/TypedArrayConstructors/internals/Set/
  detached-buffer-realm.js
 test/built-ins/TypedArrayConstructors/of/
  custom-ctor-returns-immutable-arraybuffer.js
-test/built-ins/Uint8Array/fromBase64/
- alphabet.js
- descriptor.js
- ignores-receiver.js
- illegal-characters.js
- last-chunk-handling.js
- last-chunk-invalid.js
- length.js
- name.js
- nonconstructor.js
- option-coercion.js
- results.js
- whitespace.js
-test/built-ins/Uint8Array/fromHex/
- descriptor.js
- ignores-receiver.js
- illegal-characters.js
- length.js
- name.js
- nonconstructor.js
- odd-length-input.js
- results.js
 test/built-ins/Uint8Array/prototype/setFromBase64/
- alphabet.js
- descriptor.js
- detached-buffer.js
- illegal-characters.js
- last-chunk-handling.js
- length.js
- name.js
- nonconstructor.js
- option-coercion.js
- results.js
- subarray.js
- target-size.js
  throws-when-target-is-backed-by-immutable-arraybuffer.js
- trailing-garbage-empty.js
- trailing-garbage.js
- whitespace.js
- writes-up-to-error.js
 test/built-ins/Uint8Array/prototype/setFromHex/
- descriptor.js
- illegal-characters.js
- length.js
- name.js
- nonconstructor.js
- results.js
- subarray.js
- target-size.js
- throws-when-string-length-is-odd.js
  throws-when-target-is-backed-by-immutable-arraybuffer.js
- writes-up-to-error.js
-test/built-ins/Uint8Array/prototype/toBase64/
- alphabet.js
- descriptor.js
- detached-buffer.js
- length.js
- name.js
- nonconstructor.js
- omit-padding.js
- option-coercion.js
- results.js
-test/built-ins/Uint8Array/prototype/toHex/
- descriptor.js
- length.js
- name.js
- nonconstructor.js
- results.js
 test/built-ins/WeakMap/
  proto-from-ctor-realm.js
-test/built-ins/WeakMap/prototype/getOrInsert/
- adds-object-element.js
- adds-symbol-element.js
- getOrInsert.js
- length.js
- name.js
- not-a-constructor.js
- returns-value-if-key-is-not-present-object-key.js
- returns-value-if-key-is-not-present-symbol-key.js
- returns-value-if-key-is-present-object-key.js
- returns-value-if-key-is-present-symbol-key.js
-test/built-ins/WeakMap/prototype/getOrInsertComputed/
- adds-object-element.js
- adds-symbol-element.js
- adds-value-different-callbackfn.js
- callbackfn-throws.js
- check-callback-fn-args.js
- check-state-after-callback-fn-throws.js
- does-not-evaluate-callbackfn-if-key-present.js
- getOrInsertComputed.js
- not-a-constructor.js
- overwrites-mutation-from-callbackfn.js
- returns-value-if-key-is-not-present-object-key.js
- returns-value-if-key-is-not-present-symbol-key.js
- returns-value-if-key-is-present-object-key.js
- returns-value-if-key-is-present-symbol-key.js
 test/built-ins/WeakRef/
  proto-from-ctor-realm.js
 test/built-ins/WeakSet/
  proto-from-ctor-realm.js
 test/language/destructuring/binding/
  keyed-destructuring-property-reference-target-evaluation-order-with-bindings.js
-test/language/eval-code/direct/
- arrow-fn-body-cntns-arguments-func-decl-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js
- arrow-fn-body-cntns-arguments-func-decl-arrow-func-declare-arguments-assign.js
- arrow-fn-body-cntns-arguments-lex-bind-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js
- arrow-fn-body-cntns-arguments-lex-bind-arrow-func-declare-arguments-assign.js
- arrow-fn-body-cntns-arguments-var-bind-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js
- arrow-fn-body-cntns-arguments-var-bind-arrow-func-declare-arguments-assign.js
 test/language/eval-code/indirect/
  realm.js
-test/language/expressions/assignment/destructuring/
- keyed-destructuring-property-reference-target-evaluation-order-with-bindings.js
- keyed-destructuring-property-reference-target-evaluation-order.js
 test/language/expressions/async-generator/
  eval-body-proto-realm.js
 test/language/expressions/call/
@@ -942,8 +519,6 @@ test/language/expressions/generators/
  eval-body-proto-realm.js
 test/language/expressions/new/
  non-ctor-err-realm.js
-test/language/expressions/object/
- computed-property-name-topropertykey-before-value-evaluation.js
 test/language/expressions/super/
  prop-expr-getsuperbase-before-topropertykey-putvalue-compound-assign.js
  prop-expr-getsuperbase-before-topropertykey-putvalue-increment.js
@@ -959,31 +534,13 @@ test/language/identifier-resolution/
 test/language/import/import-bytes/ all
 test/language/module-code/
  export-expname-binding-index.js
- instn-named-bndng-dflt-fun-anon.js
- instn-named-bndng-dflt-gen-anon.js
-test/language/module-code/namespace/internals/
- define-own-property.js
- enumerate-binding-uninit.js
- get-own-property-str-found-uninit.js
- object-hasOwnProperty-binding-uninit.js
- object-keys-binding-uninit.js
- object-propertyIsEnumerable-binding-uninit.js
- super-access-to-tdz-binding.js
 test/language/module-code/top-level-await/
  async-module-does-not-block-sibling-modules.js
-test/language/module-code/
- verify-dfs.js
 test/language/statements/async-generator/
  yield-star-return-then-getter-ticks.js
 test/language/statements/class/subclass-builtins/
  subclass-SharedArrayBuffer.js
-test/language/statements/class/subclass/
- derived-class-return-override-catch-super-arrow.js
- derived-class-return-override-catch-super.js
- derived-class-return-override-catch.js
 test/language/statements/for-await-of/
- async-from-sync-iterator-continuation-abrupt-completion-get-constructor.js
- iterator-close-non-throw-get-method-abrupt.js
  ticks-with-sync-iter-resolved-promise-and-constructor-lookup.js
 test/language/statements/variable/
  binding-resolution.js

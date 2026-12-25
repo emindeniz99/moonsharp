@@ -86,10 +86,11 @@ python3 table.py census.tsv left-out/new-engine.txt QuickJS-ng=q.tsv Jint=j.tsv 
 
 The first time it downloads test262 (260 MB). It needs neither Jint nor QuickJS-ng. [own.md](own.md) has the numbers by folder and the 40 most frequent causes.
 
-- **`test/staging`** is left out of the table above. 2,511 of its 2,753 runs pass (91%). Of the 93 that fail 14 want `Function.caller`, 8 more than the limit of memory gives, 6 `super()` in the text of an `eval`, the others
-  mostly the order in which odd getters are asked. `expected/staging.txt` names them.
-- **`quickjs-tests.py dotnet out/app.dll`** runs QuickJS-ng's own 126 `tests/*.js`, at the commit of `setup.sh`, in five seconds. 92 of them are tests that need nothing of that engine: 58 pass, 30 fail in Node too (texts of errors,
-  limits of QuickJS-ng), 4 fail in ours alone. None ends in an exception of .NET or hangs. `expected/quickjs-tests.txt` names them.
+- **`test/staging`** is left out of the table above. 2,571 of its 2,753 runs pass (93%), 154 need what is not there (another realm, `SharedArrayBuffer`), and 28 fail; `expected/staging.txt` names them, and
+  [What fails in staging](#what-fails-in-staging) says why.
+- **`quickjs-tests.py dotnet out/app.dll`** runs QuickJS-ng's own 126 `tests/*.js`, at the commit of `setup.sh`, in five seconds. 92 of them are tests that need nothing of that engine: 64 pass, 26 fail in Node too (texts of errors,
+  limits of QuickJS-ng), 2 fail in ours alone: `test_base64.js` wants `atob` and `btoa`, and `test_domexception.js` wants `DOMException`. Both belong to browsers and not to the language, so a host adds them. None ends in an
+  exception of .NET or hangs. `expected/quickjs-tests.txt` names them.
 - **`expected/own.txt`** has every test that does not pass, by folder; the head of `Bench/KnownFailures.cs` says how. It may only get shorter. After a merge conflict in it take either side and run `--shorten`.
 - **Not there yet** is counted apart from failed: the engine threw `NotSupportedException`, said "not there yet" in an error, or a script asked for a global of the standard that is missing. A method that is missing
   counts as failed. A text that has to be refused and was read is a failure, whatever the compiler says after it.
@@ -99,21 +100,33 @@ The first time it downloads test262 (260 MB). It needs neither Jint nor QuickJS-
 - **An error's kind** is the first word of its text, as `Evaluate` gives nothing else to C#.
 - Of the passes 8,324 are texts that must be refused, which the parser does alone.
 
-### What fails under `test/language`
+### What fails
 
-With `research/javascript-fixes` at c274f168: 42,075 of 43,780 runs pass. The other 1,705:
+With `research/javascript-fixes` at b2f360b8d 81,175 of 82,908 runs pass, and 43,721 of the 43,780 under `test/language`. 1,436 are not there yet. The 297 that fail:
 
-| Runs | Cause | One test |
+| Runs | Cause |
+|---:|---|
+| 118 | Immutable buffers, a proposal: `transferToImmutable`, `sliceToImmutable` |
+| 104 | `Atomics` and `SharedArrayBuffer`, which are on `research/javascript-atomics` |
+| 38 | `error.stack` as an accessor of `Error.prototype`, a proposal; here it is a property of the error, as in Node |
+| 5 | Imports of the type `bytes`, a proposal |
+| 6 | A script that declares a name which another one has in the way: `$262.evalScript` runs what the engine refuses |
+| 4 | `super[key] += 1` looks for the prototype after it made a text of the key |
+| 4 | `flat` and `flatMap` read a proxy inside an array before the rest of it is asked for |
+| 4 | Turns of promises: `yield*` with a `then` that is a getter, and how often `constructor` is read |
+| 14 | One each: a place above 999,999,999 in the order of keys, `localeCompare` of two ways to write a letter, `export { x as "0" }`, two modules with `await` side by side, a splice of 2 ** 53 items, and others |
+
+No run ends in an exception of C#.
+
+### What fails in staging
+
+| Runs | Whose fault | Cause |
 |---:|---|---|
-| 1,289 | direct `eval` | arguments-object/10.5-1-s.js |
-| 274 | `with` | comments/hashbang/use-strict.js |
-| 57 | a second global object, `BigInt64Array`, `SharedArrayBuffer` and other things not there | eval-code/indirect/realm.js |
-| 85 | failed | |
-
-The 85 in groups: a private field of an object that a proxy or a frozen base gives (8), `instanceof Function.prototype`, which is no function here (8), imports of the types text and bytes (12), the order in which
-the results of a foreign iterator are read by `yield*` and `for await` (18), functions that a script declares over a fixed global property (6), the order of small steps in assignments (12); the rest are single tests.
-
-No run ends in an exception of C#. In the libraries the most frequent causes are proposals that nobody has written yet: `Array.fromAsync`, `Iterator.concat`, `zip` and `chunks`, `getOrInsert`, base64.
+| 14 | left out on purpose | `f.caller` and `f.arguments` ([why](../JsEngine/README.md)) |
+| 8 | our limits | A regular expression of 16 million characters, 2 million blocks in one text, a replacement of 2 ** 36 characters: they end with "out of memory", as they should |
+| 2 | not there | `Atomics` |
+| 2 | nobody's | `block-scoped-functions-annex-b-arguments.js` and `regress-602621.js` want the opposite of test262's own `block-decl-func-skip-arguments.js` |
+| 2 | ours | `superPropOrdering.js`: `super.x = f()` looks for the prototype after `f` ran. Node does the same, SpiderMonkey does not |
 
 ## Random programs: what test262 does not see
 

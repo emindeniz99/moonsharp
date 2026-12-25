@@ -177,7 +177,7 @@ static class Program
 			File.WriteAllText(Option("--table", null), KnownFailures.Table(results));
 
 		if (options.ContainsKey("--known"))
-			return Compare(results, Option("--known", null), only.Count == 0 && options.ContainsKey("--shorten"));
+			return Compare(results, Option("--known", null), (only.Count == 0 || only.Count == 1 && only[0] == "test/staging/") && options.ContainsKey("--shorten"));
 
 		string expected = Option("--expected", null);
 

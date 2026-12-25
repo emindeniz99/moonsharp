@@ -6,6 +6,7 @@ namespace JsEngine
 	{
 		void SetupNumber()
 		{
+			((PlainObject)NumberProto).Data = new Boxed { Value = Value.Of(0.0) }; // it is a number itself
 			JsObject number = PropertiesOf(Constructor("Number", 1, NumberProto, (r, at, n, to) =>
 			{
 				double d = 0;

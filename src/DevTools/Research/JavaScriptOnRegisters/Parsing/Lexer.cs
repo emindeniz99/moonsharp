@@ -3,6 +3,7 @@
 // Three tokens depend on what the parser expects, so the parser asks again when it knows: a '/' that starts a regular
 // expression (RescanRegExp), the '}' that ends an expression inside a template (RescanTemplate), and '>', which is
 // always given alone, because in TypeScript `Array<Array<T>>` ends two lists (RescanGreater joins '>>', '>=' and so on).
+using System;
 using System.Globalization;
 using System.Text;
 
@@ -34,61 +35,83 @@ namespace JsEngine.Parsing
 	internal sealed class NameTable
 	{
 		string[] m_Slots = new string[256];
+		uint[] m_Hashes = new uint[256];
+		T[] m_Kinds = new T[256]; // the reserved word that it is, or T.Name
 		int m_Count;
 
-		public string Intern(string text, int start, int length)
+		public string Intern(char[] text, int start, int length, out T kind)
 		{
 			uint hash = 2166136261;
 
-			for (int i = 0; i < length; i++)
-				hash = (hash ^ text[start + i]) * 16777619;
+			for (int i = start; i < start + length; i++)
+				hash = (hash ^ text[i]) * 16777619;
 
-			int mask = m_Slots.Length - 1;
+			int mask = m_Slots.Length - 1, at = (int)hash & mask;
 
-			for (int i = (int)hash & mask; ; i = (i + 1) & mask)
+			for (; m_Slots[at] != null; at = (at + 1) & mask)
 			{
-				string s = m_Slots[i];
-
-				if (s == null)
+				if (m_Hashes[at] == hash && IsSame(m_Slots[at], text, start, length))
 				{
-					s = text.Substring(start, length);
-					m_Slots[i] = s;
-
-					if (++m_Count * 2 > m_Slots.Length)
-						Grow();
-
-					return s;
+					kind = m_Kinds[at];
+					return m_Slots[at];
 				}
-
-				if (s.Length == length && string.CompareOrdinal(s, 0, text, start, length) == 0)
-					return s;
 			}
+
+			var s = new string(text, start, length);
+			kind = Lexer.ReservedWordOf(s);
+			m_Slots[at] = s;
+			m_Hashes[at] = hash;
+			m_Kinds[at] = kind;
+
+			if (++m_Count * 2 > m_Slots.Length)
+				Grow();
+
+			return s;
 		}
 
-		public string Intern(string name) { return Intern(name, 0, name.Length); }
+		static bool IsSame(string name, char[] text, int start, int length)
+		{
+			ReadOnlySpan<char> s = name;
+
+			if (s.Length != length)
+				return false;
+
+			for (int i = 0; i < s.Length; i++)
+				if (s[i] != text[start + i])
+					return false;
+
+			return true;
+		}
+
+		public string Intern(string name)
+		{
+			T kind;
+			return Intern(name.ToCharArray(), 0, name.Length, out kind);
+		}
 
 		void Grow()
 		{
-			string[] old = m_Slots;
-			m_Slots = new string[old.Length * 2];
-			int mask = m_Slots.Length - 1;
+			string[] slots = m_Slots;
+			uint[] hashes = m_Hashes;
+			T[] kinds = m_Kinds;
+			int size = 2 * slots.Length, mask = size - 1;
+			m_Slots = new string[size];
+			m_Hashes = new uint[size];
+			m_Kinds = new T[size];
 
-			foreach (string s in old)
+			for (int k = 0; k < slots.Length; k++)
 			{
-				if (s == null)
+				if (slots[k] == null)
 					continue;
 
-				uint hash = 2166136261;
-
-				for (int i = 0; i < s.Length; i++)
-					hash = (hash ^ s[i]) * 16777619;
-
-				int at = (int)hash & mask;
+				int at = (int)hashes[k] & mask;
 
 				while (m_Slots[at] != null)
 					at = (at + 1) & mask;
 
-				m_Slots[at] = s;
+				m_Slots[at] = slots[k];
+				m_Hashes[at] = hashes[k];
+				m_Kinds[at] = kinds[k];
 			}
 		}
 	}
@@ -106,6 +129,7 @@ namespace JsEngine.Parsing
 	internal sealed class Lexer
 	{
 		readonly string m_Src;
+		readonly char[] m_Chars; // the same with a 0 at the end: a character of an array needs no call in IL2CPP code
 		readonly NameTable m_Names;
 		int m_Pos;
 		StringBuilder m_Buffer;
@@ -134,6 +158,8 @@ namespace JsEngine.Parsing
 		public Lexer(string source, NameTable names)
 		{
 			m_Src = source;
+			m_Chars = new char[source.Length + 1];
+			source.CopyTo(0, m_Chars, 0, source.Length);
 			m_Names = names;
 
 			// #! in the first line
@@ -184,61 +210,63 @@ namespace JsEngine.Parsing
 		}
 
 		public char CharAt(int i) { return At(i); }
-		char At(int i) { return i < m_Src.Length ? m_Src[i] : '\0'; }
+		char At(int i) { return i < m_Chars.Length ? m_Chars[i] : '\0'; }
 
 		void SkipSpace()
 		{
-			string s = m_Src;
+			char[] s = m_Chars;
+			int length = s.Length - 1, at = m_Pos;
 
-			while (m_Pos < s.Length)
+			while (at < length)
 			{
-				char c = s[m_Pos];
+				char c = s[at];
 
 				if (c == '\n' || c == '\r' || c == '\u2028' || c == '\u2029')
 				{
 					NewlineBefore = true;
-					m_Pos++;
+					at++;
 				}
 				else if (c == ' ' || c == '\t' || IsSpace(c))
 				{
-					m_Pos++;
+					at++;
 				}
-				else if ((c == '/' && At(m_Pos + 1) == '/')
-					|| (HtmlComments && c == '<' && At(m_Pos + 1) == '!' && At(m_Pos + 2) == '-' && At(m_Pos + 3) == '-')
-					|| (HtmlComments && c == '-' && At(m_Pos + 1) == '-' && At(m_Pos + 2) == '>' && (NewlineBefore || !m_AnyToken)))
+				else if ((c == '/' && At(at + 1) == '/')
+					|| (HtmlComments && c == '<' && At(at + 1) == '!' && At(at + 2) == '-' && At(at + 3) == '-')
+					|| (HtmlComments && c == '-' && At(at + 1) == '-' && At(at + 2) == '>' && (NewlineBefore || !m_AnyToken)))
 				{
-					m_Pos += 2;
+					at += 2;
 
-					while (m_Pos < s.Length && !IsLineEnd(s[m_Pos]))
-						m_Pos++;
+					while (at < length && !IsLineEnd(s[at]))
+						at++;
 				}
-				else if (c == '/' && At(m_Pos + 1) == '*')
+				else if (c == '/' && At(at + 1) == '*')
 				{
-					int from = m_Pos;
-					m_Pos += 2;
+					int from = at;
+					at += 2;
 
-					for (; ; m_Pos++)
+					for (; ; at++)
 					{
-						if (m_Pos >= s.Length)
+						if (at >= length)
 						{
+							m_Pos = at;
 							Fail("Unterminated comment", from);
 							return;
 						}
 
-						if (s[m_Pos] == '*' && At(m_Pos + 1) == '/')
+						if (s[at] == '*' && At(at + 1) == '/')
 							break;
 
-						if (IsLineEnd(s[m_Pos]))
+						if (IsLineEnd(s[at]))
 							NewlineBefore = true;
 					}
 
-					m_Pos += 2;
+					at += 2;
 				}
 				else
-				{
-					return;
-				}
+					break;
 			}
+
+			m_Pos = at;
 		}
 
 		public void Next()
@@ -257,11 +285,12 @@ namespace JsEngine.Parsing
 			Value = null;
 			SkipSpace();
 
-			string s = m_Src;
+			char[] s = m_Chars;
+			int length = s.Length - 1;
 			Start = m_Pos;
 			m_AnyToken = true;
 
-			if (m_Pos >= s.Length)
+			if (m_Pos >= length)
 			{
 				Kind = T.EOF;
 				End = m_Pos;
@@ -274,7 +303,7 @@ namespace JsEngine.Parsing
 			{
 				int i = m_Pos + 1;
 
-				while (i < s.Length)
+				while (i < length)
 				{
 					char d = s[i];
 
@@ -284,15 +313,14 @@ namespace JsEngine.Parsing
 						break;
 				}
 
-				if (i < s.Length && (s[i] == '\\' || s[i] >= 0x80))
+				if (i < length && (s[i] == '\\' || s[i] >= 0x80))
 				{
 					SlowName(T.Name);
 					return;
 				}
 
 				m_Pos = End = i;
-				Value = m_Names.Intern(s, Start, i - Start);
-				Kind = c >= 'a' && c <= 'z' ? ReservedWord(Value) : T.Name;
+				Value = m_Names.Intern(s, Start, i - Start, out Kind);
 				return;
 			}
 
@@ -541,7 +569,7 @@ namespace JsEngine.Parsing
 
 			m_Pos = End = i;
 			string name = b.ToString();
-			Value = m_Names.Intern(name, 0, name.Length);
+			Value = m_Names.Intern(name);
 			Kind = kind == T.Name && !Escaped ? ReservedWord(Value) : kind;
 		}
 

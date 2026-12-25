@@ -180,6 +180,10 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 
 ## Measured
 
+The fixes for test262 (`research/javascript-fixes` at 31c8485c against the core at 12c6e681, with what other branches brought in between), NativeAOT, x64, the best of 10 short processes: games 1.005, `more.js` 1.008; the
+old program twice 1.011 and 1.002. `missing_name` takes 1.16. In loops of a million, three processes: a function that adds up its `arguments` takes about 0.05 µs more for a call, `new` of a class with a private method
+0.03 µs more, and calls of the method no more.
+
 `Object`, `Function`, `Reflect` and `Boolean` against f86a4d2f, NativeAOT, x64, the best of 12 short processes, three times: the nine games take 1.04 to 1.07, `more.js` 1.04 (the same program twice: 1.00). It is not
 work: by callgrind over `games.js` the loop runs 5,789,064 instructions instead of 5,784,589 and `Enter` as many as before, and the old engine with nothing new but the test for `Odd` takes 1.00 to 1.01. What
 is left is where the code lies. Not measured as IL2CPP code. The program grows from 4.96 to 5.10 MB.
@@ -305,7 +309,11 @@ time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 **
 | `String(a)` and `BigInt("..")` with 19 digits | 210, 133 |
 | 10,000 decimal digits: `*` by as many, `/` by 5,000, to a text, from a text | 385,000, 525,000, 2,500,000, 480,000 |
 
-**Size.** NativeAOT, x64: 25 KB of machine code more for a program that calls `Install`, and 3.7 KB in the core without it. JsEngine.dll has 600 KB instead of 586.
+**Size.** ARM64 code of IL2CPP, `-Os`, stripping High (`UnityLocal/size.sh`): a program that calls `Install` has 20,340 bytes of machine code more, 15,625 to download, and without the call 3,088 and 2,327
+stay in the core. NativeAOT, x64: 25 KB and 3.7 KB. JsEngine.dll has 600 KB instead of 586.
+
+**As IL2CPP code** `bigint.js` and 32,000 random expressions gave the same as Node, under qemu for ARM64 with Unity 6000.0.85f1, once a fault that neither .NET nor NativeAOT shows was found: il2cpp cuts the quotient
+of two `ulong` to 32 bits when it is one side of a `?:`. So write such a division as a statement of its own.
 
 **Judged** by Node: `bigint.js` has 664 lines, among them all pairs of 22 lengths up to 1,601 digits, and `fuzz.py bigints` makes random expressions with sizes around the borders of a digit, in all bases, beside
 numbers and texts: 900,000 agree. Of 24 faults planted in the arithmetic the two find 23, and the last one changes no result. test262 (`own.sh` of `research/javascript-conformance`): 152 of the 154 runs under

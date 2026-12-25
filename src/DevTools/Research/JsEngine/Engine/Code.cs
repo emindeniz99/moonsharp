@@ -47,6 +47,11 @@ namespace JsEngine
 		LoopLt,     // R(A)++, to C if R(A) < RK(B)
 
 		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread, which left the end of the list in the frame. C = 1: this is undefined
+		// Call of a function that a variable holds to which nobody assigns, with undefined as this: it is read when the arguments are there, and no register gets it.
+		CallRegister, // R(C)
+		CallCell,   // the cell in R(C)
+		CallUp,     // the variable C of the closure
+		CallValue,  // the value C that the closure took with it
 		New,        // R(B) = new R(A) ..; C = -1: super(..), for the new.target of this function, C > 0: for the new.target R(C)
 		Spread,     // the elements of R(A) into R(A) ..; N = 1: those of the rest parameter R(B), which can be under the frame (RestOnStack)
 		Ret,        // return RK(A)

@@ -338,6 +338,35 @@ namespace JsEngine
 			return ok;
 		}
 
+		// CallRegister and its like.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool CallKnown(ref Instr i, FunctionCode function, int bp, int pc)
+		{
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+			int a = bp + i.A, count = i.N >= 0 ? i.N : frame.Open - a - 2;
+			ref Value callee = ref (i.Op == Op.CallUp ? ref frame.Function.Cells[i.C].Value : ref i.Op == Op.CallValue ? ref frame.Function.Values[i.C]
+				: ref i.Op == Op.CallCell ? ref ((Cell)Stack[bp + i.C].Object).Value : ref Stack[bp + i.C]);
+			m_Pc = pc;
+			frame.Pc = pc;
+			Stack[a + 1].SetEmpty(Tag.Undefined);
+
+			if (callee.IsFunction)
+			{
+				var f = (JsFunction)callee.Object;
+
+				if (f.Code != null && !f.IsClass)
+					return (--m_Countdown > 0 || Interrupt()) && Enter(f, a + 1, count, i.B, false, false);
+
+				if (f.IsClass)
+					return FailClass(f);
+
+				Stack[a].Set(ref callee); // where the place of an error looks for it
+				return CallLibrary(f, null, a + 1, count, bp + i.B) && (--m_Countdown > 0 || Interrupt());
+			}
+
+			return NotAFunction(function, pc - 1, ref callee, "a function");
+		}
+
 		// What a function with `arguments` or a rest parameter needs before it runs.
 		bool Prepare(JsFunction f, ref int at, int count)
 		{
@@ -1495,6 +1524,14 @@ namespace JsEngine
 							stack = Stack;
 						}
 						continue;
+					case Op.CallRegister:
+					case Op.CallCell:
+					case Op.CallUp:
+					case Op.CallValue:
+						if (!CallKnown(ref i, function, bp, pc))
+							goto raise;
+
+						goto enter;
 					case Op.New:
 						{
 							int a = bp + i.A;

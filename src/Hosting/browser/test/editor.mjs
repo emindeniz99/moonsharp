@@ -76,6 +76,9 @@ for (const name of names.length ? names : ["chromium"]) {
       await type(page, "local t = {}\nlocal function f() return t.a.b end\nprint(f())\n");
       await page.locator("#run").click();
       check(`${name} an error of the run marks its line${inWorker ? ", in a worker" : ""}`, await problemIs(page, "Line 2, column") && await page.locator(".squiggly-error").count() === 1, await problem(page));
+      // The check of the typed text ends later than the run and finds nothing wrong.
+      await page.waitForTimeout(1500);
+      check(`${name} and the mark stays${inWorker ? ", in a worker" : ""}`, await problem(page) !== "" && await page.locator(".squiggly-error").count() === 1, await problem(page));
     }
     await type(page, "string.rep()\n");
     await page.locator("#run").click();
@@ -103,7 +106,20 @@ for (const name of names.length ? names : ["chromium"]) {
     // The colours come a moment after the text, and a word that is drawn anew under a mouse at rest shows nothing.
     for (let i = 0; i < 5 && await page.locator(".monaco-hover:visible").count() === 0; i++) {
       await page.mouse.move(5, 5);
-      await page.locator(".view-line span", { hasText: "floor" }).last().hover();
+      // The place of the word itself: its span can hold "math." too, and then the width of the letters says what is in its middle.
+      const at = await page.evaluate(() => {
+        const walker = document.createTreeWalker(document.querySelector(".view-lines"), NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const i = walker.currentNode.data.indexOf("floor");
+          if (i < 0) continue;
+          const word = document.createRange();
+          word.setStart(walker.currentNode, i);
+          word.setEnd(walker.currentNode, i + 5);
+          const r = word.getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        }
+      });
+      if (at) await page.mouse.move(at.x, at.y);
       await page.locator(".monaco-hover:visible").first().waitFor({ timeout: 2000 }).catch(() => {});
     }
     const hover = await page.locator(".monaco-hover:visible").first().textContent();

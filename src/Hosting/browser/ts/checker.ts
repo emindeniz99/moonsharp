@@ -31,10 +31,15 @@ export class Checker {
     }, PAUSE_MS);
   }
 
-  /** The options have changed: the next text gets a new context. */
-  reset(): void {
+  /** Another answer for the latest text has come, of a run or a load. One of this class would take its place, so it is dropped. */
+  answered(): void {
     this.asked++;
     clearTimeout(this.timer);
+  }
+
+  /** The options have changed: the next text gets a new context. */
+  reset(): void {
+    this.answered();
     const old = this.context;
     this.context = null;
     old?.then(id => this.worker?.dispose(id)).catch(() => {});

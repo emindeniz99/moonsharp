@@ -45,15 +45,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (starts && toRegisters && RegisterLoopStart(id, at + 1, arguments, bp + ins.B, ins.C))
 			{
-				// The argument can lie above the registers of this function, and those behind it still have the values that { a, b }
-				// was made of: nothing else would let go of them while the loop runs.
+				// The argument can lie above the registers of this function, where nothing else would let go of it.
 				m_ValueStack.CropAtCount(frameTop);
 				m_ValueStack.Count = frameTop;
-
-				for (int k = Math.Max(at + 2, bp + ins.B + ins.C); k < frameTop; k++)
-					if (m_ValueStack.Items[k].Object != null)
-						m_ValueStack.Items[k].SetNil();
-
 				return CALL_DONE;
 			}
 

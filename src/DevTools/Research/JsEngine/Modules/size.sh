@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# size.sh DATA OUT [NAME..]: what a module adds to a finished game, as ../../UnityLocal/size.sh measures it: C# of the game as IL2CPP code for ARM64 with Android's flags. NAME is none or
+# size.sh DATA OUT [NAME..]: what a module adds to a finished game, as ../../UnityLocal/size.sh measures it: C# of the game as IL2CPP code for ARM64 with Android's flags. NAME is none, Zones or
 # the name of a module, then -Minimal or -Experimental, which is the stripping level High. "none" has the engine without a module: what it says must not change to the byte when a
 # module changes. DATA and the options are those of that script. Several can run beside each other when OUT has the DLLs already.
 set -euo pipefail
@@ -8,7 +8,9 @@ if [ ! -d "$out/dll" ]; then "$here/../Unity/stage.sh" "$out/package" > /dev/nul
 export OPT="${OPT:--Os}"
 for one in "$@"; do
   kind="${one%-*}"; lib="$out/lib-$one"; mkdir -p "$lib"
-  if [ "$kind" = none ]; then cp "$out/dll/player/JsEngine.dll" "$lib/"; line='JsLibrary.TypedArrays'
+  # Zones is Temporal with the reader of zones.txt.
+  if [ "$kind" = Zones ]; then cp "$out/dll/player/Temporal"/*.dll "$lib/"; line='JsLibrary.TypedArrays, JsTemporal.With(JsZones.Read(null))'
+  elif [ "$kind" = none ]; then cp "$out/dll/player/JsEngine.dll" "$lib/"; line='JsLibrary.TypedArrays'
   else cp "$out/dll/player/$kind"/*.dll "$lib/"; line="JsLibrary.TypedArrays, Js$kind.Library"; fi
   # Its text is not in the number.
   if [ "$kind" = Package ]; then line='JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsPackage.Global("Temporal", () => null)'; fi

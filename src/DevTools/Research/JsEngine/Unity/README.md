@@ -175,7 +175,7 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 JsGame.Options.Libraries.Add(JsTemporal.Library); // Temporal: dates and times
 ```
 
-A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms.
+A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms. `Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown.
 
 ## On a phone
 

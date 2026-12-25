@@ -11,6 +11,8 @@ engine.Run("Temporal.PlainDate.from('2024-01-31').add({ months: 1 }).toString()"
 **Big integers come with it.** `epochNanoseconds` is one, and `new Temporal.Instant(..)` takes nothing else, so Temporal without them would be another language. `JsTemporal.Library` therefore adds `JsLibrary.BigIntegers` when the game
 did not, instead of failing in the middle of a script. It does not matter which of the two a game names first.
 
+**[Dates and times in a game](guide.md)** is the page for users: a daily reward, a season, a cooldown, and the player's time zone in Unity.
+
 ## Time zones
 
 UTC, its other names (`GMT`, `Etc/UTC` ..) and offsets such as `+05:30` are always there. Zones with a name come from [Zones](../Zones/README.md), which says what each way costs:

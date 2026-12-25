@@ -29,6 +29,7 @@ System.Array::static !!0[] Empty`1()
 System.Array::static !!1[] ConvertAll`2(!!0[], System.Converter`2<!!0, !!1>)
 System.Array::static Boolean Exists`1(!!0[], System.Predicate`1<!!0>)
 System.Array::static Int32 BinarySearch`1(!!0[], !!0)
+System.Array::static Int32 FindIndex`1(!!0[], Int32, Int32, System.Predicate`1<!!0>)
 System.Array::static Int32 FindIndex`1(!!0[], System.Predicate`1<!!0>)
 System.Array::static Int32 IndexOf`1(!!0[], !!0)
 System.Array::static Void Clear(System.Array, Int32, Int32)
@@ -82,6 +83,7 @@ System.Char
 System.Char::String ToString()
 System.Char::static Boolean IsHighSurrogate(Char)
 System.Char::static Boolean IsLetter(Char)
+System.Char::static Boolean IsLetterOrDigit(Char)
 System.Char::static Boolean IsLowSurrogate(Char)
 System.Char::static Boolean IsSurrogate(Char)
 System.Char::static Boolean IsSurrogatePair(Char, Char)
@@ -100,6 +102,7 @@ System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator
 System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator::!0 get_Current()
 System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator::Boolean MoveNext()
 System.Collections.Generic.Dictionary`2+KeyCollection::System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.Dictionary`2+KeyCollection::Void CopyTo(!0[], Int32)
 System.Collections.Generic.Dictionary`2+ValueCollection
 System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator
 System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator::!1 get_Current()

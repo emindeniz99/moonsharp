@@ -9,8 +9,11 @@ says() { echo "$1: $2"; [ "$2" = "$3" ] || bad=1; }
 ours host || bad=1
 says "plain-time.js" "$(ours run "$here/plain-time.js" | head -1 | cut -c1-34)" "13:00:00 23:03:00 01:02:09.004 fun"
 { echo "const SEED = 1, COUNT = 50000;"; cat "$here/hostile.js"; } > "$tmp/hostile.js"; says "hostile calls" "$(ours run "$tmp/hostile.js" | grep -c '^[A-Z]')" 50000
+{ sed -n '/^```js$/,/^```$/p' "$here/../guide.md" | grep -v '^```'; cat "$here/guide.js"; } > "$tmp/guide.js"
 if [ -n "$node" ]; then
   FILE="$("$here/../../Zones/Tool/zones.sh")"; export FILE
+  says "guide.js" "$(ours run "$tmp/guide.js" "$FILE")" "guide.md: 15 good, 0 bad"
+  says "guide.js in Node" "$("$node" -p "(0, eval)(require('fs').readFileSync('$tmp/guide.js', 'utf8'))")" "guide.md: 15 good, 0 bad"
   "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
   SCRIPT=texts "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
   SCRIPT=calendars "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1

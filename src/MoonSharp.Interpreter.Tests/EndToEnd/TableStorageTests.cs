@@ -1430,11 +1430,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The same steps on a list of numbers and on a table that never was one, which began with a text: the length, the order and
 		// what next says for every key, also for those that are gone, must be the same after each step.
-		[TestCase(LuaVersion.Lua52)]
-		[TestCase(LuaVersion.Lua55)]
-		public void ListOfNumbers_IsLikeAnyOtherTableAfterRandomSteps(LuaVersion version)
+		[TestCase(LuaVersion.Lua52, false)]
+		[TestCase(LuaVersion.Lua52, true)]
+		[TestCase(LuaVersion.Lua55, false)]
+		[TestCase(LuaVersion.Lua55, true)]
+		public void ListOfNumbers_IsLikeAnyOtherTableAfterRandomSteps(LuaVersion version, bool registers)
 		{
 			var script = new Script(CoreModules.Preset_Complete, version);
+			script.Options.RegisterVm = registers;
+			script.Globals["collect"] = (Action<Table>)(t => t.CollectDeadKeys());
 			Assert.AreEqual("", script.DoString(@"
 				local seed = 1
 				local function random(n) seed = (seed * 16807) % 2147483647 return seed % n + 1 end
@@ -1459,6 +1463,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					function(t, k, v) t.name = v end,
 					function(t) t.name = nil end,
 					function(t) for k in pairs(t) do t[#t] = nil end end,
+					function(t) collect(t) end,
+					function(t) t.name = 1 t.name = nil collect(t) end,
 					function(t) for k in pairs(t) do t[k] = nil end end,
 				}
 				local function show(t)
@@ -1593,6 +1599,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local n = 0
 				for _ in ipairs(t) do n = n + 1 end
 				return tostring(t[4]) .. ' ' .. tostring(t[i]) .. ' ' .. tostring(rawget(t, i)) .. ' ' .. n").String);
+		}
+
+		// The integers above 2^53 that no float is become the nearest one, as keys, and keep their own values.
+		[Test]
+		public void ASharedTableWithIntegerKeysEntersALua52Script()
+		{
+			var t = new Table(null);
+
+			for (int i = 53; i < 62; i++)
+				t.Set(DynValue.NewInteger((1L << i) + 1), DynValue.NewString("v" + i));
+
+			t.Set(DynValue.NewInteger(-5), DynValue.NewInteger(7));
+			new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).Globals["t"] = t;
+			var older = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			older.Globals["t"] = t;
+			Assert.AreEqual("v53 v61 7.5 10", older.DoString(@"
+				local n = 0
+				for k, v in pairs(t) do n = n + 1 assert(k == -5 or v:sub(1, 1) == 'v' and k == 2 ^ v:sub(2)) end
+				return t[2 ^ 53] .. ' ' .. t[2 ^ 61] .. ' ' .. t[-5] + 0.5 .. ' ' .. n").String);
 		}
 	}
 }

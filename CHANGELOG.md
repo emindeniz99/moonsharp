@@ -83,6 +83,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - Integers between C# and Lua 5.5 scripts: `sbyte` to `long` arrive as integers and come back exactly, a number that the C# type does not
   hold is a script error that names the parameter, and `DynValue.NewNumber(int)` and `NewNumber(long)` make integers, which a Lua 5.2 script
   gets as the number it always had. `ScriptExecutionContext.Return(long)` and `CallbackArguments.TryGetInteger`.
+- Weak tables: `__mode` works. Entries whose key or value nothing else holds go when a script calls `collectgarbage()` or the game calls
+  `Script.CollectWeakTablesBlocking()`, best at a change of level ([docs/hosting.md](docs/hosting.md#weak-tables)). Tables without `__mode` cost nothing more.
 - Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
   and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
   `string?` of C# is `string?` in Lua.
@@ -228,6 +230,10 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- C# objects are faster from Lua: with the new engine and generated bindings, reading a property takes 0.38 of the
+  time it took, writing one 0.42 and calling a method 0.68 as IL2CPP code. Bindings then also read their arguments where
+  they lie, which takes another eighth of the instructions of a method with two numbers; build the project again for
+  that, bindings of an older generator keep working ([measurements](docs/research/2026-12-24-clr-calls.md#from-register-code)).
 - Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
   time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).

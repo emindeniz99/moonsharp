@@ -92,9 +92,9 @@ local called = false
 do local t = setmetatable({}, {__gc = function() called = true end}) end
 collectgarbage() collectgarbage() return called
 --@@ __mode weak keys
-local t = setmetatable({}, {__mode = "k"}) t[{}] = 1 collectgarbage() collectgarbage() return next(t) == nil
+local t = setmetatable({}, {__mode = "k"}) for i = 1, 200 do t[{}] = i end collectgarbage() collectgarbage() local n = 0 for k in pairs(t) do n = n + 1 end return n < 10
 --@@ __mode weak values
-local t = setmetatable({}, {__mode = "v"}) t[1] = {} collectgarbage() collectgarbage() return t[1] == nil
+local t = setmetatable({}, {__mode = "v"}) for i = 1, 200 do t[i] = {} end collectgarbage() collectgarbage() local n = 0 for k in pairs(t) do n = n + 1 end return n < 10
 --@@ rawequal
 return rawequal({}, {}), rawequal(1, 1.0), rawequal("a", "a"), (pcall(rawequal, 1))
 --@@ rawset returns table

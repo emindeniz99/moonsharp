@@ -146,7 +146,7 @@ namespace MoonSharp.Interpreter
 		// for an array key.
 		List<int> m_Pending;
 		// array growth checks to skip after the array was found too sparse to grow; or, negative, the size that the array
-		// part gets when it is made (ReserveArray). With m_List: the highest key that it has lost since it got the last new one, or 0
+		// part gets when it is made (ReserveArray). With m_List: the highest key that it has lost since the table got the last new one, or 0
 		int m_GrowSkip;
 
 		readonly Script m_Owner;
@@ -662,6 +662,12 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal void Measure(MemoryMeter meter)
 		{
+			if (meter.Weak != null)
+			{
+				MeasureHeld(meter);
+				return;
+			}
+
 			meter.Bytes += MemoryMeter.TableBytes;
 			meter.Add(m_MetaTable);
 
@@ -688,9 +694,188 @@ namespace MoonSharp.Interpreter
 			}
 		}
 
+		#region Weak
+
+		// The letters of __mode.
+		const int WeakKeys = 1, WeakValues = 2;
+
+		int WeakMode()
+		{
+			LuaValue mode;
+
+			if (m_MetaTable == null || !Processor.RawGetMetamethod(m_MetaTable, "__mode", Processor.MetaMode, out mode) || mode.Type != DataType.String)
+				return 0;
+
+			string letters = (string)mode.Object;
+			return (letters.IndexOf('k') >= 0 ? WeakKeys : 0) | (letters.IndexOf('v') >= 0 ? WeakValues : 0);
+		}
+
+		// The object whose end takes an entry with it, or null for a value that has none: strings and what else a script can
+		// make again at any time, as in Lua. For a userdata the C# object: each time that comes to Lua it gets a new userdata.
+		static object WeakOwner(DataType type, object value)
+		{
+			switch (type)
+			{
+				case DataType.Table:
+				case DataType.Function:
+				case DataType.Thread:
+					return value;
+				case DataType.UserData:
+					UserData userData = (UserData)value;
+					return userData != null && userData.IsComparedByReference ? userData.Object : null;
+				default:
+					return null;
+			}
+		}
+
+		// The key of a field that is nil stays until the next new key, for next, and is weak in every table.
+		static bool IsWeakKey(ref Entry e, int mode)
+		{
+			return ((mode & WeakKeys) != 0 || e.Value.Type == DataType.Nil) && WeakOwner(e.Key.Type, e.Key.Object) != null;
+		}
+
+		static bool IsWeakValue(ref LuaValue value, int mode)
+		{
+			return (mode & WeakValues) != 0 && WeakOwner(value.Type, value.Object) != null;
+		}
+
+		// The table has grown. A word that Mono or IL2CPP finds on the stack may still be the old place of its entries, and would keep all.
+		void ForgetOld(Array old)
+		{
+			if (m_MetaTable != null && WeakMode() != 0)
+				Array.Clear(old, 0, old.Length);
+		}
+
+		// Measure without the entries that are weak.
+		void MeasureHeld(MemoryMeter meter)
+		{
+			int mode = WeakMode();
+			bool isWeak = false;
+			LuaValue key = default(LuaValue);
+			meter.Add(m_MetaTable);
+
+			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
+			{
+				if (IsWeakValue(ref m_Array[i], mode))
+					isWeak = true;
+				else
+					meter.Add(ref m_Array[i]);
+			}
+
+			for (int i = 0; i < m_Count; i++)
+			{
+				ref Entry e = ref m_Entries[i];
+				bool weakKey = IsWeakKey(ref e, mode), weakValue = IsWeakValue(ref e.Value, mode);
+				isWeak |= weakKey | weakValue;
+
+				if (!weakKey)
+				{
+					e.Key.Get(ref key);
+					meter.Add(ref key);
+				}
+
+				if (!weakKey && !weakValue)
+					meter.Add(ref e.Value);
+			}
+
+			if (isWeak)
+				meter.Weak.Add(this);
+		}
+
+		/// <summary>
+		/// Lists the weak keys and values that the walk did not reach.
+		/// </summary>
+		internal void FindWeakParts(WeakEntries weak)
+		{
+			int mode = WeakMode();
+
+			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
+				if (IsWeakValue(ref m_Array[i], mode) && !weak.IsHeld(m_Array[i].Object))
+					weak.Parts.Add(new WeakEntries.Part { Slot = ~i });
+
+			for (int i = 0; i < m_Count; i++)
+			{
+				ref Entry e = ref m_Entries[i];
+
+				if (IsWeakKey(ref e, mode) && !weak.IsHeld(e.Key.Object))
+					weak.Parts.Add(new WeakEntries.Part { Slot = i, IsKey = true });
+
+				if (IsWeakValue(ref e.Value, mode) && !weak.IsHeld(e.Value.Object))
+					weak.Parts.Add(new WeakEntries.Part { Slot = i });
+			}
+		}
+
+		/// <summary>
+		/// Follows what <see cref="MeasureHeld"/> left out, one after the other: no list of all of it (<see cref="WeakEntries"/>).
+		/// </summary>
+		internal void FollowWeakParts(MemoryMeter meter)
+		{
+			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
+			{
+				meter.Add(ref m_Array[i]);
+				meter.Run();
+			}
+
+			LuaValue key = default(LuaValue);
+
+			for (int i = 0; i < m_Count; i++)
+			{
+				m_Entries[i].Key.Get(ref key);
+				meter.Add(ref key);
+				meter.Add(ref m_Entries[i].Value);
+				meter.Run();
+			}
+		}
+
+		/// <summary>
+		/// Reads what is in the place of <paramref name="part"/>, or writes it. The key of an entry whose value is not weak
+		/// comes with the value, which lives as long as the key.
+		/// </summary>
+		internal void WeakPlace(ref WeakEntries.Part part, ref object o, ref object value, bool write)
+		{
+			if (part.Slot >= 0 && part.IsKey && (WeakMode() & WeakValues) == 0)
+				WeakObject(ref m_Entries[part.Slot].Value.Object, ref value, write);
+
+			WeakObject(ref part.Slot < 0 ? ref m_Array[~part.Slot].Object : ref part.IsKey ? ref m_Entries[part.Slot].Key.Object
+				: ref m_Entries[part.Slot].Value.Object, ref o, write);
+		}
+
+		static void WeakObject(ref object slot, ref object o, bool write)
+		{
+			if (write)
+				slot = o;
+			else
+				o = slot;
+		}
+
+		/// <summary>
+		/// Makes the field at a place of <see cref="WeakPlace"/> nil. False when it was.
+		/// </summary>
+		internal bool RemoveWeak(int slot)
+		{
+			LuaValue nil = LuaValue.Nil;
+
+			if ((slot < 0 ? m_Array[~slot] : m_Entries[slot].Value).Type == DataType.Nil)
+				return false;
+
+			if (slot < 0)
+				SetArraySlot(~slot + 1, ref nil);
+			else
+				UpdateEntry(slot, ref nil, m_Entries[slot].Key.Type == DataType.Number ? GetIntegralKey(m_Entries[slot].Key.Number) : 0);
+
+			return true;
+		}
+
+		#endregion
+
 		/// <summary>
 		/// Whether measurement <paramref name="number"/> has not counted this table yet; it has then.
 		/// </summary>
+		internal bool HasBeenMeasured(ushort number)
+		{
+			return m_Measured == number;
+		}
+
 		internal bool IsNewTo(ushort number)
 		{
 			if (m_Measured == number)
@@ -1418,6 +1603,8 @@ namespace MoonSharp.Interpreter
 				e.Hash = old[oldCount].Hash;
 				e.Next = old[oldCount].Next;
 			}
+
+			ForgetOld(old);
 		}
 
 		// Takes an entry out of its bucket chain; it stays in the entry list as a hole until the next Rebuild.
@@ -1493,6 +1680,9 @@ namespace MoonSharp.Interpreter
 		// A key got a value it did not have: forget the keys that died since the last insert.
 		void AfterInsert()
 		{
+			if (m_List != null)
+				m_GrowSkip = 0;
+
 			if (m_Pending != null && m_Pending.Count > 0)
 				Purge();
 		}
@@ -1619,6 +1809,9 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void CollectDeadKeys()
 		{
+			if (m_List != null)
+				m_GrowSkip = 0;
+
 			if (m_Pending != null && m_Pending.Count > 0)
 				Purge();
 
@@ -1760,7 +1953,7 @@ namespace MoonSharp.Interpreter
 			m_List = null;
 
 			// The keys that it has lost are dead ones of the array: a loop over the table can be at one.
-			int lost = m_Count == 0 ? m_GrowSkip : 0;
+			int lost = m_GrowSkip;
 			m_GrowSkip = 0;
 
 			while (m_Prefix < lost)
@@ -1815,10 +2008,10 @@ namespace MoonSharp.Interpreter
 			}
 
 			Charge((long)MemoryMeter.ValueBytes * newLen);
-			LuaValue[] grown = new LuaValue[newLen];
+			LuaValue[] old = m_Array, grown = new LuaValue[newLen];
 
 			if (len > 0)
-				Array.Copy(m_Array, grown, len);
+				Array.Copy(old, grown, len);
 
 			m_Array = grown;
 
@@ -1834,6 +2027,9 @@ namespace MoonSharp.Interpreter
 				ClearKey(i);
 				m_Entries[i].Value = LuaValue.Void;
 			}
+
+			if (old != null)
+				ForgetOld(old);
 
 			return true;
 		}
@@ -2662,7 +2858,7 @@ namespace MoonSharp.Interpreter
 				int idx = GetIntegralKey(key.Number);
 
 				// The keys that it has lost are known until a new one comes, as dead keys are.
-				if (idx > 0 && (idx <= m_Prefix || (m_Count == 0 && idx <= m_GrowSkip)))
+				if (idx > 0 && (idx <= m_Prefix || idx <= m_GrowSkip))
 					return idx - 1;
 			}
 			else if (key.Type == DataType.Number && m_Array != null)
@@ -2961,9 +3157,20 @@ namespace MoonSharp.Interpreter
 					this.CheckScriptOwnership(value);
 
 				m_MetaTable = value;
+
+				if (value != null && (value.MetaAbsent & Processor.MetaMode) == 0)
+					NewMode();
 			}
 		}
 		private Table m_MetaTable;
+
+		void NewMode()
+		{
+			LuaValue mode;
+
+			if (Processor.RawGetMetamethod(m_MetaTable, "__mode", Processor.MetaMode, out mode) && m_Owner != null)
+				m_Owner.AddWeakTable(this);
+		}
 
 
 

@@ -63,6 +63,14 @@ static class Modes
 			m_Slack = slack;
 			m_Measure = measure;
 			Script = new Script(CoreModules.Preset_Complete);
+
+			// WATCHED=1: with a time limit that does not end, and the profiler on. Nothing may change.
+			if (Environment.GetEnvironmentVariable("WATCHED") == "1")
+			{
+				Script.TimeLimitMs = 600000;
+				new MoonSharp.Interpreter.Diagnostics.ScriptProfiler(Script).Enabled = true;
+			}
+
 			Script.Options.UseLuaErrorLocations = !columns;
 
 			if (Environment.GetEnvironmentVariable("LUAU") != null)

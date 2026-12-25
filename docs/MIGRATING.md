@@ -346,7 +346,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
 </details>
-<details><summary><b>Tables, pairs and sort</b> (21)</summary>
+<details><summary><b>Tables, pairs and sort</b> (22)</summary>
 
 - [`table.remove` on an empty table follows Lua 5.2](#tableremove-on-an-empty-table-follows-lua-52)
 - [`debug.getmetatable` returns nil for values without a metatable](#debuggetmetatable-returns-nil-for-values-without-a-metatable)
@@ -368,6 +368,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`](#missing-arguments-of-rawequal-rawget-rawset-getmetatable-and-setmetatable)
 - [Tables with four or eight fields take less room](#tables-with-four-or-eight-fields-take-less-room)
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
+- [Weak tables](#weak-tables)
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
@@ -5757,6 +5758,17 @@ that it is still "value out of range". `string.unicode` gives integers. **A Lua 
 
 **Affected:** hosts that use one where C# needs a constant (an attribute, a `case`, another `const`), and any host that was compiled before:
 compile it again.
+
+## Weak tables
+
+**Before:** `__mode` in a metatable did nothing: the table kept its entries for ever.
+
+**After:** `collectgarbage()`, `collectgarbage("collect")` and the new `Script.CollectWeakTablesBlocking()` remove the entries whose weak key or value nothing else
+holds. Nothing goes at any other time ([hosting.md](hosting.md#weak-tables)). They also let go of the keys of cleared fields (`t[k] = nil`), which stay in a table
+until its next new key.
+
+**Affected:** scripts with the word `__mode` in their code. Their `collectgarbage()` is a full collection that blocks, when there is an entry to decide about,
+where it was a request that does not block, and entries that they saw afterwards can be gone, as in Lua. Every other script keeps what it had.
 
 ## A struct of C# as a table key is found by its value, and the table keeps a copy
 

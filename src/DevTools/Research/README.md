@@ -50,6 +50,7 @@ notes from before that change have numbers of Lua 5.2.
 | [AwaitHarness](AwaitHarness/README.md) | Scripts that wait for C# against the same scripts without a wait | none |
 | [EngineScan](EngineScan/README.md) | Six programs on this library, xLua's library and real Lua | 2026-12-24-unity-scripting-scan.md |
 | [StackReserve](StackReserve/README.md) | How much stack an endless recursion leaves untouched on .NET 8 and .NET 10 | 2026-12-24-stack-net10.md |
+| [WeakTables](WeakTables/README.md) | What `WeakReference` and `ConditionalWeakTable` give a weak table on .NET, Mono and IL2CPP, and one collection's time | 2026-12-24-weak-tables.md |
 
 Rules for this folder:
 

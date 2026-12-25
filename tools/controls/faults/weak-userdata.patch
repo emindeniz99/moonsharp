@@ -1,0 +1,16 @@
+Fault: a weak entry goes with the userdata that Lua saw, not with the C# object
+Test: unit WeakTableTests.Weak_GoesByTheObjectBehindAUserdata
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+index f5211559..d9877db5 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+@@ -154,7 +154,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				{
+ 					Box box = new Box(), first;
+ 					table.WeakPlace(ref parts[i], ref box.Object, ref box.Value, false);
+-					object owner = box.Object is UserData userData ? userData.Object : box.Object;
++					object owner = box.Object;
+ 					taken[i] = new WeakReference(box);
+ 
+ 					if (boxes.TryGetValue(owner, out first))

@@ -285,7 +285,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (string code in new[] { "for i = 1, 50 do slow() end", "for i = 1, 50 do pcall(slow) end", "for i = 1, 50 do local x = object.Slow end", "for i = 1, 50 do object.Slow = 1 end",
 				"for i = 1, 50 do object:Wait() end", "local o = object for i = 1, 50 do local x = o:Wait() end", "local f = object.Wait for i = 1, 50 do f(object) end",
 				"local t = setmetatable({}, { __index = slow }) for i = 1, 50 do local x = t.a end", "for i = 1, 50 do coroutine.wrap(slow)() end", "for x in slow do end", "local t = {} for i = 1, 50 do t[i] = -i end table.sort(t, less)",
-				"for i = 1, 200 do fast() end for i = 1, 50 do slow() end" })
+				"for i = 1, 200 do fast() end for i = 1, 50 do slow() end", "for i = 1, 50 do tail(1, 2) end", "local t = {} for i = 1, 50 do t[i] = -i end table.sort(t, tail)" })
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
 				int calls = 0;
@@ -295,6 +295,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Globals["slow"] = slow;
 				s.Globals["less"] = (System.Func<double, double, bool>)((a, b) => { slow(); return a < b; });
 				s.Globals["fast"] = (System.Func<double>)(() => 1);
+				DynValue ends = s.DoString("return function(a, b) return a < b end");
+				s.Globals["tail"] = DynValue.NewCallback((c, a) => { slow(); return DynValue.NewTailCallReq(ends, a.GetArray()); });
 				s.Globals["object"] = UserData.Create(new SlowObject { Sleep = slow });
 				Assert.Throws<ScriptInterruptedException>(() => s.DoString(code), code);
 				// the four that a look at the clock can be away, and one more
@@ -1009,6 +1011,77 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Options.InterruptHandler = n => { if (counts.Add(n)) calls.Add(round); return false; };
 			s.DoString("local t = ('a'):rep(50) for i = 1, 3000 do round(i) t:find('a-b') end");
 			return calls;
+		}
+
+		// Each call that the stop refuses leaves nothing: neither a level of C# calls nor work for the next call of the host.
+		[Test]
+		public void Interrupt_AStopLeavesNothingForTheNextCall()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			var asked = new System.Collections.Generic.List<long>();
+			bool stop = false;
+			s.Options.InterruptHandler = n => { asked.Add(n); return stop; };
+			s.DoString("function spin() while true do end end function work() for i = 1, 30000 do end end function deep(n) if n > 0 then return (nest(n - 1)) end return 0 end");
+			s.Globals["nest"] = DynValue.NewCallback((c, a) => c.Call(s.Globals.Get("deep"), a[0]));
+			s.Globals["try"] = DynValue.NewCallback((c, a) =>
+			{
+				for (int i = 0; i < 1000; i++)
+					try { s.Call(s.Globals.Get("spin")); } catch (ScriptInterruptedException) { }
+
+				return DynValue.Nil;
+			});
+
+			s.Call(s.Globals.Get("work"));
+			string before = string.Join(" ", asked);
+			stop = true;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("try()"));
+			stop = false;
+			asked.Clear();
+			s.Call(s.Globals.Get("work"));
+			Assert.AreEqual(before, string.Join(" ", asked));
+			Assert.AreEqual(0, s.DoString("return deep(50)").Number);
+		}
+
+		// A stop inside C# code that catches it, then the clean-up of the host: it can use the library to its end.
+		[Test]
+		public void Interrupt_TheCloseFunctionsOfTheHostRunToTheirEnd()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			int closed = 0;
+			bool stop = false;
+			s.Options.InterruptHandler = n => stop;
+			DynValue text = s.DoString("return ('x'):rep(1e5)");
+			DynValue rep = s.Globals.Get("string").Table.Get("rep");
+			s.Globals["guard"] = DynValue.NewCallback((c, a) =>
+			{
+				Assert.AreEqual(1000000, c.Call(rep, text, DynValue.NewNumber(10)).String.Length);
+				closed++;
+				return DynValue.Nil;
+			});
+			DynValue run = s.LoadString("local a <close> = setmetatable({}, { __close = guard }) local b <close> = a while true do end");
+			stop = true;
+			Assert.Throws<ScriptInterruptedException>(() => s.Call(run));
+			Assert.AreEqual(2, closed);
+		}
+
+		// The handler is asked early after 10 ms in C# functions. The time that the host takes between two calls is not in them.
+		[Test]
+		public void Interrupt_TheTimeBetweenTwoCallsIsNotTheScripts()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			int asked = 0;
+			s.Options.InterruptHandler = n => { asked++; return false; };
+			s.Globals["quick"] = (System.Action)(() => { });
+			DynValue run = s.DoString("return function() for i = 1, 5 do quick() end end");
+			asked = 0;
+
+			for (int i = 0; i < 10; i++)
+			{
+				System.Threading.Thread.Sleep(30);
+				s.Call(run);
+			}
+
+			Assert.Less(asked, 5); // a busy machine can take 10 ms in one
 		}
 	}
 }

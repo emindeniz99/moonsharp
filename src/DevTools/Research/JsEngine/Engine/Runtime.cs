@@ -1283,12 +1283,20 @@ namespace JsEngine
 					case Op.Jmp:
 						goto jump;
 					case Op.JmpT:
-						if (stack[bp + i.A].Truthy)
-							goto jump;
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (!v.IsJustFalse && (v.IsJustTrue || v.Truthy))
+								goto jump;
+						}
 						continue;
 					case Op.JmpF:
-						if (!stack[bp + i.A].Truthy)
-							goto jump;
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (v.IsJustFalse || !v.IsJustTrue && !v.Truthy)
+								goto jump;
+						}
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)

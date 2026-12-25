@@ -44,6 +44,10 @@ namespace JsEngine
 
 		bool Payload { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return Number != 0; } }
 
+		// true or false itself, not what counts as that in a condition.
+		public bool IsJustTrue { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Type == Tag.Boolean && Number != 0; } }
+		public bool IsJustFalse { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Type == Tag.Boolean && Number == 0; } }
+
 		static bool SameBits(ref Value a, ref Value b) { return a.m_Type == b.m_Type && a.Number == b.Number; }
 #else
 		[FieldOffset(0)] public double Number;
@@ -70,6 +74,10 @@ namespace JsEngine
 		void SetNumberOnly(double number) { Number = number; }
 
 		bool Payload { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return (m_Bits & 1) != 0; } }
+
+		// true or false itself, not what counts as that in a condition.
+		public bool IsJustTrue { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Bits == (Tags | (ulong)Tag.Boolean << 32 | 1); } }
+		public bool IsJustFalse { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Bits == (Tags | (ulong)Tag.Boolean << 32); } }
 
 		static bool SameBits(ref Value a, ref Value b) { return a.m_Bits == b.m_Bits; }
 #endif

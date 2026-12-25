@@ -1464,3 +1464,15 @@ file ../JavaScriptOnRegisters/Parsing/Parser.Reuse.cs
 test late late.js
 -n.Computed = n.Shorthand = n.Method = false;
 +n.Computed = n.Shorthand = false;
+
+== core-kept-result: let i = f(), { x } = i leaves nothing in i but x
+file Engine/Compiler.cs
+test kept-results.js
+- Assign(one.Id, from, true, default(Reference), from < save);
++ Assign(one.Id, from, true);
+
+== core-kept-pair: for (const e of map) { const [k, v] = e; .. e .. } has no e
+file Engine/Runtime.cs
+test kept-results.js
+- if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
++ if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)

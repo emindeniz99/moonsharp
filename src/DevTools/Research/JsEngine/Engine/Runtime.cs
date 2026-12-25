@@ -621,7 +621,7 @@ namespace JsEngine
 			ref Instr next = ref function.Code[pc];
 			m_Pc = pc;
 
-			if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
+			if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
 			{
 				int pair = StepPair(ref i, function.Patterns[next.B], bp);
 

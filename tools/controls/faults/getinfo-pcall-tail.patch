@@ -1,0 +1,19 @@
+Fault: debug.getinfo has no level for a function that ended in return pcall(f)
+Test: unit GetInfoTests.GetInfo_LevelsAroundPcallAndATailCall
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
+@@ -613,11 +613,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (level < 1 || level >= m_ExecutionStack.Count)
+ 				return false;
+ 
+ 			ref CallStackItem callee = ref m_ExecutionStack.Peek(level - 1);
+ 
+-			return callee.ClrFunction == null && callee.Continuation == null && m_ExecutionStack.Peek(level).ClrFunction == null
++			return callee.ClrFunction == null && m_ExecutionStack.Peek(level).ClrFunction == null
+ 				&& ReturnsFromTailCall(callee.ReturnAddress, level);
+ 		}
+ 
+ 		private bool ReturnsFromTailCall(int address, int caller)
+ 		{

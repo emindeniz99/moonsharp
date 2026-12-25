@@ -120,6 +120,7 @@ for i = 1, 4 do slow() quick() hero:Move() end pcall(wait, 5)");
 				ScriptProfileEntry wait = Find(profiler, "wait");
 				Assert.Greater(wait.SelfMilliseconds, 30, profiler.ToString());
 				Assert.Less(wait.SelfMilliseconds, 1.2 * profiler.TotalMilliseconds, profiler.ToString());
+				Assert.Less(Find(profiler, "many").SelfMilliseconds, wait.SelfMilliseconds / 2, "the time of the calls counts once\n" + profiler);
 			}
 		}
 
@@ -225,6 +226,21 @@ bad() for i = 1, 1000 do after() end");
 
 				double sum = profiler.GetFunctions().Sum(f => f.SelfMilliseconds);
 				Assert.Less(Math.Abs(profiler.TotalMilliseconds - sum), profiler.TotalMilliseconds / 10 + 0.1, "all time has a function");
+			}
+		}
+
+		[Test]
+		public void Profiler_LosesNoTimeAfterAnErrorInCSharp()
+		{
+			foreach (bool registers in s_Engines)
+			{
+				Script script = NewScript(registers);
+				script.Globals["fail"] = DynValue.NewCallback((ctx, args) => { throw new ScriptRuntimeException("no"); }, "fail");
+				script.DoString("function work() local x = 0 for i = 1, 300 do x = x + i % 7 end end function run() pcall(fail) for i = 1, 3000 do work() wait(0) end end");
+				var profiler = new ScriptProfiler(script) { Enabled = true };
+				Stopwatch watch = Stopwatch.StartNew();
+				script.Call(script.Globals["run"]);
+				Assert.Greater(profiler.TotalMilliseconds, 0.7 * watch.Elapsed.TotalMilliseconds, profiler.ToString());
 			}
 		}
 

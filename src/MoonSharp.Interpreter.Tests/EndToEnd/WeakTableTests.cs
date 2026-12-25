@@ -225,7 +225,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Elsewhere(() => enemies.RemoveRange(0, N / 2));
 			enemies.TrimExcess();
 			int gone = 0;
-			Elsewhere(() => gone = s.CollectWeakTablesBlocking());
+
+			// In an IL2CPP player 10 of the 100 stayed after the first call in 2 of 400 runs, and 1 or 2 after the third.
+			for (int r = 0; r < 3; r++)
+				Elsewhere(() => gone += s.CollectWeakTablesBlocking());
+
 			Assert.LessOrEqual(gone, N);
 			Assert.GreaterOrEqual(gone, N - 2 * Few);
 			Assert.AreEqual(2 * N - gone, s.DoString("return count(t) + count(names)").Number);

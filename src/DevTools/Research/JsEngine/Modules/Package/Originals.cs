@@ -104,7 +104,10 @@ namespace JsEngine
 			}
 
 			foreach (FunctionCode inner in code.Functions)
-				PutInto(inner);
+				if (inner.Late != null) // it has no instructions before its first call
+					inner.Late.File.Compiled = PutInto;
+				else
+					PutInto(inner);
 		}
 
 		// ---- reading ----

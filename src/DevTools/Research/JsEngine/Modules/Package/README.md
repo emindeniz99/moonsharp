@@ -97,7 +97,7 @@ A game that ships a library has to show its licence: both here want their notice
 ```sh
 Tests/npm.sh OUT                                # downloads the libraries by version and hash and makes one text of each: OUT/temporal.js, OUT/intl.js. None is in this repository
 Tests/check.sh OUT                              # the side of the host, parts, and both libraries before and after a script has replaced the functions of the library: 15 seconds
-../Temporal/Tests/faults.py Package             # 29 planted faults, all noticed: two and a half minutes
+../Temporal/Tests/faults.py Package             # 30 planted faults, all noticed: two and a half minutes
 TEXT=OUT/temporal.js ../Temporal/Tests/test262.sh RUNNER
 dotnet Tests/bin/Release/net10.0/package-tests.dll bench OUT/temporal.js    # the times above
 ```

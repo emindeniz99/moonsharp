@@ -152,3 +152,8 @@ file JsParts.cs
 file JsParts.cs
 - m_CannotRead = e;
 + m_CannotRead = null;
+
+== original-late: a function that is compiled at its first call gets what the game made of the library
+file Originals.cs
+- inner.Late.File.Compiled = PutInto;
++ { }

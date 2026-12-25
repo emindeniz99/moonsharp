@@ -4,7 +4,7 @@ The engine is under the MIT licence in `LICENSE`. These parts of it keep the lic
 
 | From | What of it | Where |
 |---|---|---|
-| [MoonSharp](https://www.moonsharp.org/) | The list of Unity's members that call others by their name, and what the binding code took over from its source generator | `Runtime/Analyzers/JsEngine.Generator.dll`, `Runtime/Engine/Generated` |
+| [MoonSharp](https://www.moonsharp.org/) | The list of Unity's members that call others by their name, and what the binding code took over from its source generator | `Runtime/Analyzers/JsEngine.Generator.dll`, `Runtime/Interop` |
 | [Unicode](https://www.unicode.org/) 17.0.0 | Tables made from its data files: the properties and the cases of characters | `UnicodeTables.cs`, `CaseTables.cs` and `CaseMappings.cs` in `Runtime` |
 | [vscode-mono-debug](https://github.com/Microsoft/vscode-mono-debug) | The protocol of the debug server | `Protocol.cs` in `Runtime/Debugger`, with its MIT licence |
 

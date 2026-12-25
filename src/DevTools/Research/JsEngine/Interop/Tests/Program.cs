@@ -148,19 +148,19 @@ static class InteropTests
 
 	// The collector of IL2CPP takes an old value on the stack for a reference: one or two objects can stay without a reason. A leak would keep all.
 #if ENABLE_IL2CPP
-	const int MayStay = 3;
+	internal const int MayStay = 3;
 #else
-	const int MayStay = 0;
+	internal const int MayStay = 0;
 #endif
 
-	static int Alive(WeakReference[] all)
+	internal static int Alive(WeakReference[] all)
 	{
 		int n = 0;
 		foreach (WeakReference one in all) n += one.IsAlive ? 1 : 0;
 		return n;
 	}
 
-	static void Collect() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
+	internal static void Collect() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
 
 	// A script's class for an object that C# has made, and its methods as delegates.
 	static void Attached()
@@ -489,6 +489,7 @@ static class InteropTests
 
 		Events();
 		Attached();
+		Review.Run(Equal);
 		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");
 		return s_Bad == 0 ? 0 : 1;
 	}

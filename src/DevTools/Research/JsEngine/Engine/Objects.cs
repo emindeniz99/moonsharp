@@ -146,7 +146,7 @@ namespace JsEngine
 	// slot of a name that such an object has, but not that it lacks one.
 	sealed class Shape
 	{
-		public readonly JsObject Proto;
+		public JsObject Proto { get; private set; }
 		public readonly Shape Root; // without names
 		public int Count { get; private set; }
 		public readonly bool IsOwn;
@@ -194,6 +194,17 @@ namespace JsEngine
 			m_AllFlags = new Flags[2 * Count + 4];
 			Array.Copy(from.m_AllFlags, m_AllFlags, Count);
 			MakeIndex();
+		}
+
+		// The engine is gone: an object of C# that lives keeps its object of the scripts, but nothing behind it.
+		public void LetGo()
+		{
+			for (Shape s = this; s != null; s = s.m_Parent)
+			{
+				s.Proto = null;
+				s.m_Next = s.m_Other = null;
+				s.m_More = null;
+			}
 		}
 
 		// The same for one object, but another shape for everybody who remembers this one.

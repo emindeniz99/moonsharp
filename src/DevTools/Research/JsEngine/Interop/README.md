@@ -64,6 +64,14 @@ new list for an array of a script; one wrong element is a `TypeError` that names
 
 `null` is `null` for `int?`, `Vector3?` and the others, for a list, a text and an object. `undefined` counts as an argument that is missing.
 
+## What to know before scripts of others get it
+
+- The limits count what scripts do. What C# makes for them is not counted: the memory of a `new Enemy()` or of a list that a method builds, and the time in a method. When C# catches the error of a
+  limit, the script ends all the same with its next step.
+- An enum takes each whole number that fits its type, as a cast does in C#: check it before it is a place in an array.
+- One thread at a time. An event that another thread raises while a script runs is an `InvalidOperationException` there, but this is no lock: two calls can still meet, and then the results are wrong.
+  Raise it on the thread of the scripts. A `Task` may end anywhere.
+
 ## ref, out and Task
 
 ```js
@@ -82,7 +90,7 @@ const level = await map.load('one');       // Task<string> Load(string name, Can
 `event Action<int> Died` is `e.onDied(f)`, and so is a field or property with a `UnityEvent`: `button.onClick(f)`. Both give the function that takes `f` away again.
 
 A function is let go in three ways: the script calls what `onDied` gave; the object with the event goes; or the engine is disposed. After `Dispose` the event goes on without the script, without an
-exception, and keeps nothing of it. An error in a listener goes to `EngineOptions.UnhandledError`, so the other listeners still get the event; without `UnhandledError` who raises the event gets it.
+exception, and keeps nothing of it; the same is true for a delegate that C# has from a script, and for an exported object that lives on. An error in a listener goes to `EngineOptions.UnhandledError`, so the other listeners still get the event; without `UnhandledError` who raises the event gets it.
 
 ## Unity
 
@@ -133,7 +141,7 @@ Bytes for one, on .NET. `Tests/Program.cs` fails when they grow.
 | more than one result: `tryGet` | 128 |
 | a text that a script put together and gives to C# | the text |
 | a text from C# to a script and back | 32 |
-| a new function as a delegate, such as `n => ..` in a loop | 335 |
+| a new function as a delegate, such as `n => ..` in a loop | 412 |
 | `onDied(f)` and taking it away again | 424 |
 | a `Task` that has ended already | 304 |
 | an exception of C# that a script catches | 696 |

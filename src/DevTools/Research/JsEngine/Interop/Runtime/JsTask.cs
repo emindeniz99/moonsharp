@@ -29,7 +29,8 @@ namespace JsEngine.Generated
 			return null;
 		}
 
-		internal void Settle()
+		// False: the limit is over, which the next step of the script finds out.
+		internal bool Settle()
 		{
 			Runtime r = m_Registry.Runtime;
 			Exception caught;
@@ -37,8 +38,7 @@ namespace JsEngine.Generated
 			try
 			{
 				m_Read();
-				r.ResolvePromise(m_Promise, m_Value);
-				return;
+				return r.ResolvePromise(m_Promise, m_Value);
 			}
 			catch (Exception e)
 			{
@@ -46,6 +46,7 @@ namespace JsEngine.Generated
 			}
 
 			r.RejectPromise(m_Promise, m_Registry.Engine.ErrorFor(caught));
+			return true;
 		}
 
 		public void Set(double value) { m_Value.SetNumber(double.IsNaN(value) ? double.NaN : value); }

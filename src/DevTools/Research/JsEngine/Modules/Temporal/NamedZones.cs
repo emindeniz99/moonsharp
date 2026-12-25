@@ -402,6 +402,13 @@ namespace JsEngine
 		readonly ZoneSource m_Source;
 		readonly Dictionary<string, Zone> m_Zones = new Dictionary<string, Zone>(StringComparer.OrdinalIgnoreCase); // those that were found: some hundred names at most
 
+		// For the memory limit, which finds this object as the target of its functions: a host can have a zone for every name that a script makes up.
+		public void Visit(MemoryMeter meter)
+		{
+			foreach (Zone zone in m_Zones.Values)
+				meter.Count(zone.Bytes + 48);
+		}
+
 		// The words in names of zones that are not written like Paris. A - or _ or / is between two of them, and digits belong to none.
 		const string OddWords = " of au es GMT UTC UCT GB NZ CHAT PRC ROC ROK US ACT NSW LHI IN SU EST EDT CST CDT MST MDT PST PDT HST EET CET MET WET McMurdo DumontDUrville ComodRivadavia DeNoronha EasterIsland BajaNorte BajaSur ";
 		static readonly string[] s_UtcNames = { "UTC", "GMT", "UCT", "Universal", "Zulu", "Greenwich", "GMT0", "GMT+0", "GMT-0" };

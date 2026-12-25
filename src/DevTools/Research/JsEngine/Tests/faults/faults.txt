@@ -1106,6 +1106,12 @@ test mixed.js
 - if (at != -2 && Deletes == r.m_Deletes && o.Size >= Length)
 + if (at != -2 && Deletes == r.m_Deletes)
 
+== keys-regrown: for (k in list) gives a place that is empty since the list was shorter for a while
+file Engine/SparseItems.cs
+test review.js
+- m_Deletes++; // for (k in list) sees a hole among the near places by itself, and not that a far one is gone
++
+
 == keys-holes: for (k in list) does not see that reverse() moved a hole
 file Engine/Rare.cs
 test mixed.js
@@ -1304,8 +1310,12 @@ test mathcalls.js
 == speed-math-operands: the first argument of Math.max changes while the second is computed
 file Engine/Compiler.Expressions.cs
 test mathcalls.js
-- int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
-+ int a = arguments.Length == 0 ? 0 : Operand(arguments[0]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+- return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
+- default:
+- return IsWithoutCalls(e, depth);
++ return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
++ default:
++ return e.Kind != NodeKind.SpreadElement;
 
 == speed-each-kept: find gives what the function made of its parameter
 file Engine/Library/Array.cs
@@ -1376,3 +1386,33 @@ test chains.js
 - return 0;
 + if (!ReferenceEquals(o.Shape, c.Shape) || c.Slot < 0)
 + return 0;
+
+== math-order: Math is asked for after arguments that change it
+file Engine/Compiler.Expressions.cs
+test review.js
+- if (!IsTame(e, 0))
++ if (e.Kind == NodeKind.SpreadElement)
+
+== profile-far-jump: the profiler reads the place of a jump with a sign
+file Engine/Profiler.cs
+test api
+- Back(top, pc, r.m_Check == Check.InLoop && IsJump(here.Op) && here.Target <= pc ? here.Target : 0);
++ Back(top, pc, r.m_Check == Check.InLoop && IsJump(here.Op) && here.C <= pc ? here.C : 0);
+
+== border-swallowed-limit: C# catches the error of a text that is too large, and the script goes on
+file Engine/Errors.cs
+test border
+- m_Stopped = isStopped;
++ 
+
+== sparse-length-shape: a length that takes names away asks the shape that it used up
+file Engine/Properties.cs
+test review.js
+- if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && !before.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
++ if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
+
+== sparse-length-work: to make an array with many far items shorter takes no time for the limit
+file Engine/SparseItems.cs
+test limits.sh
+- work += far.Count + (o.Size > 1e9 ? o.Shape.Count : 0);
++ 

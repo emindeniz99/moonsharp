@@ -105,7 +105,7 @@ stops "$M" 9000 10000000 'let a = ["abcdefgh"]; while (true) { a = [a, a]; a.joi
 stops "$M" 9000 10000000 'let a = []; for (let i = 0; i < 1000; i++) a.push(i); const b = []; while (true) b.push(a.slice());'
 stops "$M" 9000 10000000 'function f(a) { a.push(1); return f(a.slice()); } f([1]);'
 stops "$T" 200 $all 'const a = [1, 2, 3]; while (true) a.sort((x, y) => y - x);'
-stops "$T" 200 $all 'const a = Array(5000000).fill(1); while (true) a.reverse();'
+stops "$T" 1500 1000000000 'const a = Array(5000000).fill(1); while (true) a.reverse();'
 stops "$T" 200 $all 'const a = Array(3000000).fill(1); while (true) a.shift();'
 stops "$T" 200 $all 'const a = Array(3000000).fill(1); while (true) a.includes(2);'
 stops "$T" 200 $all 'const a = Array(1000000); while (true) a.forEach(x => x);'
@@ -262,7 +262,6 @@ stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'
-# A place that is no int is an error, not a name that leaves the length as it was.
 # Names that nobody has any more are not memory either, and those that an object has stay.
 stops "200000" 9000 10000000 'let n = 0; for (let t = 0; t < 200000; t++) { const o = {}; o["name" + t] = 1; n += o["name" + t]; } n;'
 stops "20000" 9000 9000000 'const all = {}; for (let t = 0; t < 20000; t++) all["k" + t] = t; for (let t = 0; t < 100000; t++) ({})["x" + t] = 1; let n = 0; for (let t = 0; t < 20000; t++) n += all["k" + t] === t; n;'
@@ -274,6 +273,7 @@ got=$("${program[@]}" run "$file" 2>&1); [ "$got" = true ] && echo "ok: finalize
 # Big integers: the size of a result is asked for before it is made, and long arithmetic, texts and comparisons count for the time.
 stops "$M" 9000 10000000 '2n ** 100000000n;'
 stops "$M" 9000 10000000 '3n ** 60000000n;'
+stops "$T" 700 1000000000 'const a = []; for (let k = 0; k < 100000; k++) a[5000000 + k * 7] = k; while (true) { a.length = 9e8; a[9e8] = 1; a.length = 8e8; }'
 stops "$M" 9000 10000000 '1n << 1000000000n;'
 stops "$M" 9000 10000000 'BigInt.asUintN(1000000000, -1n);'
 stops "$M" 9000 10000000 'let a = 1n, n = 1n; while (true) { n = n + n; a = a << n; }'

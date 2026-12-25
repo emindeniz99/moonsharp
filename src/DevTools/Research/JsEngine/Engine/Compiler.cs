@@ -1105,7 +1105,8 @@ namespace JsEngine
 
 						PatternCode pattern = Unpack(properties, from, declares);
 						bool rest = properties.Length > 0 && properties[properties.Length - 1].Kind == NodeKind.RestElement;
-						int keys = rest ? Temporary(properties.Length - 1) : 0, next = m_Next;
+						bool isLong = properties.Length > sbyte.MaxValue; // then the number of keys is in a register before them
+						int keys = rest ? Temporary(properties.Length - (isLong ? 0 : 1)) + (isLong ? 1 : 0) : 0, next = m_Next;
 
 						int position = m_Position;
 						m_Position = ValueOf(target);
@@ -1123,7 +1124,11 @@ namespace JsEngine
 								Node all = ((SpreadElement)properties[k]).Argument;
 								Reference before = Place(all);
 								int left = Temporary();
-								Emit(Op.RestProperties, left, from, keys, k);
+
+								if (isLong)
+									Emit(Op.LoadK, keys - 1, Constant(k), 0);
+
+								Emit(Op.RestProperties, left, from, isLong ? keys - 1 : keys, isLong ? -1 : k);
 								Assign(all, left, declares, before);
 								break;
 							}
@@ -1548,7 +1553,15 @@ namespace JsEngine
 					Write(id, value, true);
 				}
 				else if (id == null)
-					Assign(one.Id, Operand(one.Init), true);
+				{
+					int from = Operand(one.Init);
+
+					// var { o, p } = o: the first name would write over the object.
+					if (isVar && from >= 0 && (one.Init.Kind == NodeKind.Identifier || one.Init.Kind == NodeKind.AssignmentExpression))
+						from = Move(Temporary(), from);
+
+					Assign(one.Id, from, true);
+				}
 				else if (one.Init == null)
 				{
 					if (!isVar && (v == null || v.Holder == null))
@@ -1823,12 +1836,16 @@ namespace JsEngine
 
 		void For(ForStatement f, VariableDeclaration declaration)
 		{
-			int save = m_Next;
+			int save = m_Next, functions = m_Functions.Count;
 
 			if (declaration != null)
 				Declaration(declaration);
 			else if (f.Init != null)
 				Effect((Expression)f.Init);
+
+			// The first round has its own variables too: a function that was made before it does not see them.
+			if (m_Functions.Count > functions)
+				NextCells(f.Scope);
 
 			m_Next = save;
 			Loop loop = Open(true, false);
@@ -1843,9 +1860,7 @@ namespace JsEngine
 			Note((f.Update ?? f.Test ?? (Node)f).Start);
 
 			// The next iteration has its own variables, for the closures.
-			for (int k = 0; f.Scope != null && k < f.Scope.Count; k++)
-				if (InCell(f.Scope.Variables[k]))
-					Emit(Op.NextCell, f.Scope.Variables[k].Slot, 0, 0);
+			NextCells(f.Scope);
 
 			// i++ and i < n are one instruction.
 			var up = f.Update as UnaryExpression;
@@ -1875,6 +1890,13 @@ namespace JsEngine
 			}
 
 			Close(loop);
+		}
+
+		void NextCells(Scope scope)
+		{
+			for (int k = 0; scope != null && k < scope.Count; k++)
+				if (InCell(scope.Variables[k]))
+					Emit(Op.NextCell, scope.Variables[k].Slot, 0, 0);
 		}
 
 		// Its variable, if it is one of this function in a register that can be assigned to.

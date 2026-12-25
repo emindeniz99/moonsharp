@@ -230,12 +230,12 @@ namespace JsEngine
 				case Op.RestProperties:
 					{
 						var but = new HashSet<object>();
-						int at;
+						int at, first = bp + i.C, count = i.N >= 0 ? i.N : (int)Stack[first++].Number;
 						Name name;
 
-						for (int k = 0; k < i.N; k++)
+						for (int k = 0; k < count; k++)
 						{
-							if (!KeyOf(ref Stack[bp + i.C + k], true, out at, out name))
+							if (!KeyOf(ref Stack[first + k], true, out at, out name))
 								return false;
 
 							but.Add(at >= 0 ? NameOf(NumberText(at), true) : name);

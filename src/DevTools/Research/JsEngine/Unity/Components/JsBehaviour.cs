@@ -30,8 +30,6 @@ namespace JsEngine
 		[NonSerialized] internal bool IsWaiting; // for the end of the file, which has an await at its top
 		[NonSerialized] internal bool IsOn, IsGone; // enabled, and destroyed: JsRunner does not ask Unity for each object in each frame
 		[NonSerialized] bool m_IsOpen;
-		const int MostFailures = 100;
-		int m_Failures, m_FailedIn; // frames with an error, one after the other, and the last one
 
 		/// <summary>Adds a component that runs this class of a script, without a file: <c>JsBehaviour.Create(o, JsGame.Engine.Run("Enemy"))</c>.</summary>
 		[JsHidden]
@@ -192,18 +190,21 @@ namespace JsEngine
 			m_Failures = 0;
 		}
 
-		// update and the like failed.
-		internal void Failed(JsException e, int frame)
+		const int MostFailures = 100;
+		int m_Failures, m_FailedIn; // of the methods that come each frame, one frame after the other
+
+		// An error in a method that comes in each frame. True: it has failed so often that it is not to be called any more.
+		internal bool HasFailedOften()
 		{
-			JsGame.Report(e, this);
-			m_Failures = frame - m_FailedIn <= 1 ? m_Failures + 1 : 1;
-			m_FailedIn = frame;
+			m_Failures = Time.frameCount - m_FailedIn <= 1 ? m_Failures + 1 : 1;
+			m_FailedIn = Time.frameCount;
 
 			if (m_Failures < MostFailures)
-				return;
+				return false;
 
-			UpdateEach = FixedEach = LateEach = null;
-			Debug.LogError((script != null ? script.Path : "a script") + ": update() of " + name + " failed " + MostFailures + " times in a row and is not called any more, until a script changes", this);
+			Debug.LogError((script != null ? script.Path : name) + ": the script of " + name + " failed " + MostFailures + " times in a row. The method is not called any more, until a script changes", this);
+			m_Failures = 0;
+			return true;
 		}
 
 		// For what comes once.

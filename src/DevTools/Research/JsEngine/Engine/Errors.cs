@@ -39,14 +39,14 @@ namespace JsEngine
 	// many instructions further, 1 to 3, and 6 bits how much further in the text, -32 to 31. When that is not enough, 0 and both numbers in 7 bits a byte.
 	static class Places
 	{
-		public static byte[] Pack(List<int> positions)
+		public static byte[] Pack(Rows<int> positions)
 		{
-			var bytes = new List<byte>();
+			var bytes = new Rows<byte>();
 			int last = 0, from = -1;
 
 			for (int k = 0; k < positions.Count; k++)
 			{
-				int step = positions[k] - last;
+				int step = positions.Items[k] - last;
 
 				if (step == 0)
 					continue;
@@ -60,14 +60,14 @@ namespace JsEngine
 					Put(bytes, step < 0 ? ~step << 1 | 1 : step << 1);
 				}
 
-				last = positions[k];
+				last = positions.Items[k];
 				from = k;
 			}
 
 			return bytes.ToArray();
 		}
 
-		static void Put(List<byte> bytes, int n)
+		static void Put(Rows<byte> bytes, int n)
 		{
 			for (; n > 127; n >>= 7)
 				bytes.Add((byte)(n & 127 | 128));
@@ -142,17 +142,9 @@ namespace JsEngine
 		readonly TraceFrame[] m_Traced = new TraceFrame[MostTraced + 1]; // for Frames, empty outside
 		Name NameStack, NameTraceLimit;
 		JsFunction m_ErrorConstructor;
-		readonly HashSet<JsFunction> m_ErrorConstructors = new HashSet<JsFunction>();
+		readonly Many<JsFunction> m_ErrorConstructors = new Many<JsFunction>();
 		JsFunction m_ThrownIn; // where the error that is on its way was thrown
 		int m_ThrownPc;
-
-		// Data of an error is its trace, and numbers as names need that place: the text of the stack becomes a property of its own.
-		void ForgetTrace(JsObject o)
-		{
-			var trace = (Trace)o.Data;
-			Define(o, NameStack, Flags.Writable | Flags.Configurable, Value.Of(TraceText(trace.Header ?? HeaderOf(o), trace.Frames)));
-			o.Data = null;
-		}
 
 		int TraceLimit()
 		{
@@ -207,7 +199,7 @@ namespace JsEngine
 						// `new Error` itself is not a part of the way to the error.
 						if (!found)
 							found = f == until;
-						else if (f != null && (!m_ErrorConstructors.Contains(f) || count > 0))
+						else if (f != null && (m_ErrorConstructors.IndexOf(f) < 0 || count > 0))
 							all[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
 					}
 				}

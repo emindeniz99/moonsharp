@@ -227,6 +227,21 @@ Each can come later without a change to what is here; none can go once it is in.
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
 
+## Bytes and big integers
+
+```cs
+var options = new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers } };
+handler.Call(engine.NewBytes(new ArraySegment<byte>(buffer, 0, length)));   // a packet for a script: a Uint8Array over the same memory
+socket.Send(script.Invoke("pack").AsBytes());                               // and what a script has packed
+```
+
+- **`NewBytes` takes an `ArraySegment<byte>`**, which a `byte[]` turns into by itself, since packets come in buffers that are longer than they are. The script gets a `Uint8Array`, whose elements it can read at once; for
+  other numbers `new DataView(b.buffer, b.byteOffset, b.byteLength)`.
+- **Nothing is copied**, in both directions. It is safe: the memory is an array of .NET, each access is checked, and a script cannot change its length. Who uses the buffer again for the next packet copies what
+  a script is to keep: `new Uint8Array(b)` there. `b.buffer` shows the whole array, not only the part.
+- **`AsBytes` and not `To<byte[]>()`**, because an array of its own would always be a copy. `AsBytes().ToArray()` makes one.
+- **A big integer has the type `JsType.BigInt`** and no conversion: an id of 64 bits goes as a text, `BigInt(text)` and `String(id)`. Both groups are off by default, because a game that does not name them does not contain them.
+
 ## A debugger
 
 `engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. It is a method and no option
@@ -284,6 +299,7 @@ Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
 Engine.NewArray(): public JsValue
+Engine.NewBytes(ArraySegment<byte> bytes): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
@@ -327,6 +343,7 @@ JsExportAttribute.Types: public Type[] { get; }
 JsExportAttribute: sealed class : Attribute
 JsHiddenAttribute..ctor(): public constructor
 JsHiddenAttribute: sealed class : Attribute
+JsLibrary.BigIntegers: public static JsLibrary { get; }
 JsLibrary.TypedArrays: public static JsLibrary { get; }
 JsLibrary: sealed class
 JsNameAttribute..ctor(string name): public constructor
@@ -340,6 +357,7 @@ JsSource..ctor(string name, string code): public constructor
 JsSource.Code: public string { get; }
 JsSource.Name: public string { get; }
 JsSource: sealed class
+JsType.BigInt:  = 8
 JsType.Boolean:  = 2
 JsType.Function:  = 7
 JsType.Null:  = 1
@@ -350,6 +368,7 @@ JsType.Symbol:  = 5
 JsType.Undefined:  = 0
 JsType: enum : int
 JsValue.AsBoolean(): public bool
+JsValue.AsBytes(): public ArraySegment<byte>
 JsValue.AsNumber(): public double
 JsValue.AsString(): public string
 JsValue.Call(): public JsValue

@@ -23,8 +23,8 @@ namespace JsEngine.Generated
 			m_IsListener = isListener;
 		}
 
-		// The engine was disposed: a function that C# still has, in an event for example, does nothing any more and gives default. Else a script that is loaded again would answer twice.
-		public bool IsGone { get { return Registry.Engine.IsDisposed; } }
+		// An event of C# must not fail because the engine of a script that listened is gone.
+		public bool IsOver { get { return Function == null; } }
 
 		internal bool IsListener { get { return m_IsListener; } }
 

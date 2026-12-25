@@ -80,10 +80,10 @@ namespace JsEngine
 					g.Awaits = false;
 					break;
 				case Op.Await:
-					g.Awaits = true;
-
 					if (!Await(g, Stack[bp + i.B]))
 						return false;
+
+					g.Awaits = true;
 
 					m_Result = g.Promise != null ? Value.Of(g.Promise) : Value.Undefined;
 					break;
@@ -250,8 +250,18 @@ namespace JsEngine
 				{
 					// What return() gets is awaited first.
 					g.State = GeneratorState.Done;
-					g.Awaits = true;
-					return Await(g, one.Value);
+
+					if (Await(g, one.Value))
+					{
+						g.Awaits = true;
+						return true;
+					}
+
+					if (m_Stopped)
+						return false;
+
+					Answer(g, false, true, Error);
+					continue;
 				}
 
 				if (!Go(g, one.Mode, one.Value))

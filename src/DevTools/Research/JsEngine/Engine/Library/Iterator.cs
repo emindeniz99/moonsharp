@@ -130,11 +130,13 @@ namespace JsEngine
 			return proto;
 		}
 
-		readonly Dictionary<JsObject, Shape> m_IteratorShapes = new Dictionary<JsObject, Shape>();
+		Dictionary<JsObject, Shape> m_IteratorShapes;
 
 		Value MakeIterator(JsObject proto, LibraryIterator state)
 		{
 			Shape shape;
+
+			m_IteratorShapes = m_IteratorShapes ?? new Dictionary<JsObject, Shape>();
 
 			if (!m_IteratorShapes.TryGetValue(proto, out shape))
 				m_IteratorShapes[proto] = shape = NewRoot(proto);
@@ -478,6 +480,7 @@ namespace JsEngine
 		bool OpenAsync(int at)
 		{
 			Value self = Stack[at];
+			Stack[at + 3].SetBoolean(false);
 
 			if (!self.IsNullish)
 			{
@@ -509,7 +512,7 @@ namespace JsEngine
 		bool NextAsync(int at, int to)
 		{
 			if (Stack[at + 2].IsTrue)
-				return StepIterator(at, to) >= 0;
+				return StepIterator(at, to, true) >= 0;
 
 			if (!Stack[at + 1].IsFunction)
 				return FailType(TextOf(Stack[at + 1]) + " is not a function");
@@ -533,6 +536,15 @@ namespace JsEngine
 
 			Stack[at + 3].SetBoolean(done);
 			return true;
+		}
+
+		// The value of an iterator that is not async was awaited, and that failed. mode: the register with that of yield*, or -1.
+		bool CloseRejected(int at, int mode)
+		{
+			if (!Stack[at + 2].IsTrue || Stack[at + 3].IsTrue || mode >= 0 && Stack[mode].Number == (int)ResumeMode.Return)
+				return true;
+
+			return CloseIterator(at, false) || !m_Stopped;
 		}
 
 		// What to await before the loop is left into Stack[to].

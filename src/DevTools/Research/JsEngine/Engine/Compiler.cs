@@ -12,15 +12,15 @@ namespace JsEngine
 		// What a break or a return leaves: a loop, a switch, a statement with a label, or a try with a finally.
 		sealed class Loop
 		{
-			public List<int> Breaks = new List<int>(), Continues = new List<int>();
+			public readonly Rows<int> Breaks = new Rows<int>(), Continues = new Rows<int>();
 			public bool IsLoop, IsSwitch;
 			public List<string> Labels;
 
 			// For a finally: the register that says how it was entered (Kind), the one after it with the value, the jumps to it, and what goes on after it.
 			public bool IsFinally;
 			public int Kind;
-			public List<int> Entries = new List<int>();
-			public Rows<Exit> Exits = new Rows<Exit>();
+			public Rows<int> Entries;
+			public Rows<Exit> Exits;
 
 			// For for-of: the register of the iterator, which has to be closed when the loop is left early.
 			public int Iterator = -1;
@@ -30,24 +30,24 @@ namespace JsEngine
 		// What a compiler collects before Finish copies it: the function after it takes the same lists, which have their size by then.
 		sealed class Lists
 		{
-			public readonly List<Scope> Scopes = new List<Scope>();
+			public readonly Many<Scope> Scopes = new Many<Scope>();
 			public readonly Rows<Instr> Code = new Rows<Instr>();
 			public readonly Rows<Value> K = new Rows<Value>();
-			public readonly List<Name> Names = new List<Name>();
-			public readonly List<FunctionCode> Functions = new List<FunctionCode>();
+			public readonly Many<Name> Names = new Many<Name>();
+			public readonly Many<FunctionCode> Functions = new Many<FunctionCode>();
 			public readonly Rows<Capture> Captures = new Rows<Capture>();
-			public readonly List<Variable> Captured = new List<Variable>();
+			public readonly Many<Variable> Captured = new Many<Variable>();
 			public readonly Rows<Capture> Taken = new Rows<Capture>();
-			public readonly List<Variable> TakenVariables = new List<Variable>();
-			public readonly List<ObjectLiteral> Objects = new List<ObjectLiteral>();
-			public readonly List<PatternCode> Patterns = new List<PatternCode>();
-			public readonly List<ClassCode> Classes = new List<ClassCode>();
-			public readonly List<Loop> Loops = new List<Loop>();
+			public readonly Many<Variable> TakenVariables = new Many<Variable>();
+			public readonly Many<ObjectLiteral> Objects = new Many<ObjectLiteral>();
+			public readonly Many<PatternCode> Patterns = new Many<PatternCode>();
+			public readonly Many<ClassCode> Classes = new Many<ClassCode>();
+			public readonly Many<Loop> Loops = new Many<Loop>();
 			public readonly Rows<Handler> Handlers = new Rows<Handler>();
-			public readonly List<int> Positions = new List<int>();
-			public readonly List<Identifier> ParameterFields = new List<Identifier>();
-			public readonly List<Variable> InRegisters = new List<Variable>();
-			public readonly Dictionary<string, int> Constants = new Dictionary<string, int>();
+			public readonly Rows<int> Positions = new Rows<int>();
+			public readonly Many<Identifier> ParameterFields = new Many<Identifier>();
+			public readonly Many<Variable> InRegisters = new Many<Variable>();
+			public Dictionary<string, int> Constants; // null until a function has more than Searched
 
 			public void Clear()
 			{
@@ -69,7 +69,7 @@ namespace JsEngine
 				ParameterFields.Clear();
 				InRegisters.Clear();
 
-				if (Constants.Count > 0)
+				if (Constants != null)
 					Constants.Clear();
 			}
 		}
@@ -94,35 +94,35 @@ namespace JsEngine
 		readonly Compiler m_Parent;
 		readonly FunctionKind m_Kind;
 		// The function's scope, and those of the class fields that are compiled into it.
-		readonly List<Scope> m_Scopes;
+		readonly Many<Scope> m_Scopes;
 		ClassNode m_Class; // of a constructor: its fields
 		Dictionary<string, Name> m_Private; // the #names of the class that this function stands in
 		// Computed names of fields are evaluated once, with the class: each in a variable that no script sees.
-		readonly Dictionary<PropertyDefinition, Variable> m_FieldKeys;
+		Dictionary<PropertyDefinition, Variable> m_FieldKeys; // null until a class has one
 		readonly bool m_Strict;
 		Scope m_Scope;
 		readonly Rows<Instr> m_Code;
 		readonly Rows<Value> m_K;
-		const int Searched = 16; // so many constants are looked through; those after them are in m_Constants
-		readonly Dictionary<string, int> m_Constants; // a text, or BitsOf a number: a dictionary of double would be 20 KB of machine code
+		const int Searched = 16; // so many constants are looked through; those after them are in a dictionary
+		// Lists.Constants: a text, or BitsOf a number: a dictionary of double would be 20 KB of machine code
 		readonly Lists m_Lists;
 		readonly Stack<Lists> m_Free; // for the next function
-		readonly List<Name> m_Names;
-		readonly List<FunctionCode> m_Functions;
+		readonly Many<Name> m_Names;
+		readonly Many<FunctionCode> m_Functions;
 		readonly Rows<Capture> m_Captures;
-		readonly List<Variable> m_Captured;
+		readonly Many<Variable> m_Captured;
 		readonly Rows<Capture> m_Taken;
-		readonly List<Variable> m_TakenVariables;
-		readonly List<ObjectLiteral> m_Objects;
-		readonly List<PatternCode> m_Patterns;
-		readonly List<ClassCode> m_Classes;
-		readonly List<Loop> m_Loops;
+		readonly Many<Variable> m_TakenVariables;
+		readonly Many<ObjectLiteral> m_Objects;
+		readonly Many<PatternCode> m_Patterns;
+		readonly Many<ClassCode> m_Classes;
+		readonly Many<Loop> m_Loops;
 		readonly Rows<Handler> m_Handlers;
-		readonly List<int> m_Positions;
-		readonly List<Identifier> m_ParameterFields;
-		readonly List<Variable> m_InRegisters;
+		readonly Rows<int> m_Positions;
+		readonly Many<Identifier> m_ParameterFields;
+		readonly Many<Variable> m_InRegisters;
 		List<string> m_Labels; // before the next statement
-		List<int> m_Chain; // the jumps of the ?. of the chain that is compiled now
+		Rows<int> m_Chain; // the jumps of the ?. of the chain that is compiled now
 		string m_NameHint; // for a function without a name: let f = function () { }
 		string m_Source, m_SourceName;
 		int m_Position, m_Try, m_Length, m_Arguments = -1, m_Generator = -1;
@@ -136,9 +136,8 @@ namespace JsEngine
 		readonly DebugNotes m_Notes; // for a debugger, else null
 		int m_Completion = -1; // of a program: the register with the value of the last statement
 
-		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, HashSet<Variable> external = null, string file = null, bool isDebugged = false)
+		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, string file = null, bool isDebugged = false)
 		{
-			m_External = parent != null ? parent.m_External : external;
 			m_Free = parent != null ? parent.m_Free : new Stack<Lists>();
 			m_Lists = m_Free.Count > 0 ? m_Free.Pop() : new Lists();
 			m_Scopes = m_Lists.Scopes;
@@ -158,12 +157,10 @@ namespace JsEngine
 			m_Positions = m_Lists.Positions;
 			m_ParameterFields = m_Lists.ParameterFields;
 			m_InRegisters = m_Lists.InRegisters;
-			m_Constants = m_Lists.Constants;
 			m_Notes = (parent != null ? parent.m_Notes != null : isDebugged) ? runtime.Debugger.NewNotes() : null;
 			m_File = parent != null ? parent.m_File : file;
 			m_Source = parent != null ? parent.m_Source : null;
 			m_SourceName = parent != null ? parent.m_SourceName : file;
-			m_Globals = parent != null ? parent.m_Globals : file == null ? new HashSet<Variable>() : null;
 			m_Frame = parent != null ? parent.m_Frame : null;
 			m_Bindings = parent != null ? parent.m_Bindings : file == null ? new Dictionary<Variable, ScriptVariable>() : null;
 			m_Runtime = runtime;
@@ -180,8 +177,6 @@ namespace JsEngine
 				m_Types = parent.m_Types;
 				m_FieldKeys = parent.m_FieldKeys;
 			}
-			else
-				m_FieldKeys = new Dictionary<PropertyDefinition, Variable>();
 		}
 
 		// A script as a function of its own. What it declares at its top others see: var and functions as properties of the global object, let, const and class in
@@ -195,8 +190,8 @@ namespace JsEngine
 				throw Refused(error, file);
 
 			RefuseForms(program, source, file);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null };
-			var added = new List<ScriptVariable>();
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null };
+			var added = new Many<ScriptVariable>();
 
 			for (int k = 0; k < program.Scope.Count; k++)
 			{
@@ -207,7 +202,7 @@ namespace JsEngine
 					runtime.CheckDeclaration(v.Name, isGlobal);
 
 				if (isGlobal)
-					c.m_Globals.Add(v);
+					v.IsGlobal = true;
 				else if (!isEval || v.Captured)
 				{
 					c.External(v);
@@ -215,14 +210,17 @@ namespace JsEngine
 				}
 			}
 
-			foreach (ScriptVariable v in added)
-				c.m_Bindings[v.Variable] = v;
+			for (int k = 0; k < added.Count; k++)
+				c.m_Bindings[added[k].Variable] = added[k];
 
 			c.m_Completion = c.Temporary();
 			c.Emit(Op.LoadK, c.m_Completion, c.Constant(Value.Undefined), 0);
 
+			if (!isEval || !program.Scope.Strict)
+				c.CheckFunctions(program.Scope);
+
 			for (int k = 0; k < program.Scope.Count; k++)
-				if (program.Scope.Variables[k].Kind == VariableKind.Var && c.m_Globals.Contains(program.Scope.Variables[k]))
+				if (program.Scope.Variables[k].Kind == VariableKind.Var && program.Scope.Variables[k].IsGlobal)
 					c.Emit(Op.DeclareGlobal, 0, c.Cache(program.Scope.Variables[k].Name), 0);
 
 			c.Prologue(program.Scope);
@@ -246,7 +244,13 @@ namespace JsEngine
 			return new JsFunction { Code = code, Cells = cells, Name = "" };
 		}
 
-		readonly HashSet<Variable> m_Globals; // var and functions of a script, shared with the functions in it
+		// All functions of a script are asked for before anything of it is declared.
+		void CheckFunctions(Scope scope)
+		{
+			for (int k = 0; k < scope.FunctionCount; k++)
+				Emit(Op.DeclareGlobal, 0, Cache(scope.Functions[k].Id.Name), 0, 2);
+		}
+
 		readonly Dictionary<Variable, ScriptVariable> m_Bindings; // the cells of scripts that its code uses
 		Dictionary<string, ScriptVariable> m_Frame;
 
@@ -256,7 +260,7 @@ namespace JsEngine
 			Variable v = id.Variable;
 
 			if (v != null)
-				return m_Globals != null && m_Globals.Contains(v) ? null : v;
+				return v.IsGlobal ? null : v;
 
 			ScriptVariable other;
 
@@ -265,7 +269,7 @@ namespace JsEngine
 				return null;
 
 			m_Bindings[other.Variable] = other;
-			m_External.Add(other.Variable);
+			other.Variable.IsExternal = true;
 			return other.Variable;
 		}
 
@@ -290,6 +294,8 @@ namespace JsEngine
 			foreach (FunctionCode inner in code.Functions)
 				SetSource(inner, source, file);
 		}
+
+		static readonly EvalSite[] s_NoSites = new EvalSite[0];
 
 		static Exception NotYet(string what) { return new NotSupportedException(what + " is not there yet"); }
 
@@ -536,9 +542,6 @@ namespace JsEngine
 		// this, the own name of a function expression, the variables, the functions.
 		void Prologue(Scope scope, Action parameters = null)
 		{
-			if (scope.HasEval)
-				throw NotYet("a direct eval");
-
 			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow && m_Parent != null)
 				Emit(Op.SloppyThis, 0, 0, 0);
 
@@ -556,6 +559,9 @@ namespace JsEngine
 				if (InCell(v))
 					Emit(Op.SetCell, v.Slot, 0, r);
 			}
+
+			if (scope.HasEval)
+				OpenToEval(scope);
 
 			if (parameters != null)
 				parameters();
@@ -629,8 +635,9 @@ namespace JsEngine
 				break;
 			}
 
-			foreach (Identifier id in of.m_ParameterFields)
+			for (int k = 0; k < of.m_ParameterFields.Count; k++)
 			{
+				Identifier id = of.m_ParameterFields[k];
 				int next = m_Next;
 				Emit(Op.SetField, self, Cache(id.Name), Read(id, -1), 1);
 				m_Next = next;
@@ -697,7 +704,7 @@ namespace JsEngine
 
 			var code = new FunctionCode
 			{
-				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
+				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
@@ -738,10 +745,10 @@ namespace JsEngine
 			m_Code.Items[jump] = i;
 		}
 
-		void Patch(List<int> jumps, int target)
+		void Patch(Rows<int> jumps, int target)
 		{
-			foreach (int j in jumps)
-				Patch(j, target);
+			for (int k = 0; k < jumps.Count; k++)
+				Patch(jumps.Items[k], target);
 
 			jumps.Clear();
 		}
@@ -790,8 +797,11 @@ namespace JsEngine
 		{
 			int k;
 
-			if (!m_Constants.TryGetValue(key, out k))
-				m_Constants[key] = k = NewConstant(v);
+			if (m_Lists.Constants == null)
+				m_Lists.Constants = new Dictionary<string, int>();
+
+			if (!m_Lists.Constants.TryGetValue(key, out k))
+				m_Lists.Constants[key] = k = NewConstant(v);
 
 			return k;
 		}
@@ -854,7 +864,7 @@ namespace JsEngine
 				case NodeKind.StringLiteral: v = Value.Of(((StringLiteral)e).Value); return true;
 				case NodeKind.BooleanLiteral: v = Value.Of(((BooleanLiteral)e).Value); return true;
 				case NodeKind.NullLiteral: v = Value.Null; return true;
-				case NodeKind.Identifier: return Of((Identifier)e) == null && !((Identifier)e).Dynamic && ((Identifier)e).Name == "undefined";
+				case NodeKind.Identifier: return ((Identifier)e).Name == "undefined" && Of((Identifier)e) == null && !((Identifier)e).Dynamic;
 				case NodeKind.TemplateLiteral:
 					{
 						var t = (TemplateLiteral)e;
@@ -899,7 +909,7 @@ namespace JsEngine
 		// ---- variables ----
 
 		// For the error when it is used too early.
-		int NameFor(Variable v) { return v.NeedsCheck || m_External != null && m_External.Contains(v) ? Constant(Value.Of(v.Name)) : 0; }
+		int NameFor(Variable v) { return v.NeedsCheck || v.IsExternal ? Constant(Value.Of(v.Name)) : 0; }
 
 		static bool InCell(Variable v) { return v.NeedsCheck || v.Captured && !ByValue(v); }
 
@@ -911,11 +921,11 @@ namespace JsEngine
 				&& v.Holder == null && v.Scope != null && v.Scope.Kind != ScopeKind.Script && v.Scope.Kind != ScopeKind.Module && v.Scope.Kind != ScopeKind.Class;
 		}
 
-		bool IsOwn(Variable v) { return (m_External == null || !m_External.Contains(v)) && m_Scopes.Contains(v.Scope.Function); }
+		bool IsOwn(Variable v) { return !v.IsExternal && (v.Scope.Function == m_Scopes[0] || m_Scopes.Count > 1 && m_Scopes.IndexOf(v.Scope.Function) >= 0); }
 
 		void NewVariable(Variable v)
 		{
-			if (v.Holder != null || m_External != null && m_External.Contains(v) || m_Globals != null && m_Globals.Contains(v))
+			if (v.Holder != null || v.IsOutside || v.IsExternal || v.IsGlobal)
 				return; // a property of a namespace or enum, or its cell is there, or it is a property of the global object
 
 			v.Slot = Temporary();
@@ -950,12 +960,17 @@ namespace JsEngine
 				FunctionNode f = scope.Functions[k];
 				int save = m_Next;
 				Variable v = Of(f.Id);
-				int code = Function(f, f.Id.Name), r = v == null || InCell(v) ? Temporary() : v.Slot;
+				bool isOutside = scope.IsEval && !scope.Strict;
+				int code = Function(f, f.Id.Name), r = v == null || isOutside || InCell(v) ? Temporary() : v.Slot;
 				Emit(Op.Closure, r, code, 0);
 
-				if (v == null)
+				if (v == null || isOutside)
 				{
-					Emit(Op.DeclareGlobal, 0, Cache(f.Id.Name), r, 1);
+					if (isOutside)
+						DeclareOutside(f, r);
+					else
+						Emit(Op.DeclareGlobal, 0, Cache(f.Id.Name), r, 1);
+
 					m_Next = save;
 					continue;
 				}
@@ -1029,7 +1044,7 @@ namespace JsEngine
 			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
 				c = c.m_Parent;
 
-			return c.m_ThisCell >= 0;
+			return c.m_ThisCell >= 0 || c.m_Site != null;
 		}
 
 		int This(int to)
@@ -1064,10 +1079,21 @@ namespace JsEngine
 
 		int Read(Identifier id, int to, bool orUndefined = false)
 		{
-			Variable v = Of(id);
+			if (!id.Dynamic)
+				return ReadPlain(id, to, orUndefined);
 
-			if (id.Dynamic)
-				throw NotYet("a name inside with or eval");
+			if (to < 0)
+				to = Temporary();
+
+			int save = m_Next;
+			ReadFrom(Holder(id), id, to, orUndefined);
+			m_Next = save;
+			return to;
+		}
+
+		int ReadPlain(Identifier id, int to, bool orUndefined = false)
+		{
+			Variable v = Of(id);
 
 			if (v != null && v == m_Rest)
 				m_RestIsRead = true;
@@ -1080,17 +1106,8 @@ namespace JsEngine
 
 			if (v == null && id.Name == "arguments")
 			{
-				if (m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
-					return to < 0 ? m_Arguments : Move(to, m_Arguments);
-
 				if (HasArguments())
-				{
-					if (to < 0)
-						to = Temporary();
-
-					Emit(Op.GetUp, to, CaptureOf(s_Arguments), 0);
-					return to;
-				}
+					return ReadArguments(to);
 			}
 
 			if (to < 0)
@@ -1124,19 +1141,23 @@ namespace JsEngine
 		{
 			Compiler c = this;
 
-			while (c != null && c.m_Kind == FunctionKind.Arrow)
+			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
 				c = c.m_Parent;
 
-			return c != null && c.m_Arguments >= 0;
+			return c.m_Site != null ? c.m_Site.HasArguments : c.m_Arguments >= 0;
 		}
 
 		// rk: a register or a constant.
 		void Write(Identifier id, int rk, bool declares)
 		{
-			Variable v = Of(id);
+			int save = m_Next;
+			WriteTo(Holder(id), id, rk, declares);
+			m_Next = save;
+		}
 
-			if (id.Dynamic)
-				throw NotYet("a name inside with or eval");
+		void WritePlain(Identifier id, int rk, bool declares)
+		{
+			Variable v = Of(id);
 
 			if (v == null && id.Name == "arguments" && m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
 			{
@@ -1332,7 +1353,7 @@ namespace JsEngine
 						}
 
 						if (m_IsGenerator)
-							m_Loops.RemoveAt(m_Loops.Count - 1);
+							m_Loops.Cut(m_Loops.Count - 1);
 
 						int end = Here;
 						Emit(Op.IteratorClose, list, 0, 0);
@@ -1420,7 +1441,7 @@ namespace JsEngine
 		void Close(Loop loop)
 		{
 			Patch(loop.Breaks, Here);
-			m_Loops.RemoveAt(m_Loops.Count - 1);
+			m_Loops.Cut(m_Loops.Count - 1);
 		}
 
 		static bool Ends(Statement s)
@@ -1433,12 +1454,31 @@ namespace JsEngine
 			Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Statement(t.Finalizer) : (Action<int>)null);
 		}
 
+		// A return from here has more to do than to go.
+		bool IsInTryOrOf()
+		{
+			for (int k = 0; k < m_Loops.Count; k++)
+				if (m_Loops[k].IsFinally || m_Loops[k].Iterator >= 0)
+					return true;
+
+			return false;
+		}
+
 		void Jump(JumpStatement n)
 		{
 			Identifier label = n.Label;
 			bool isBreak = n.Kind == NodeKind.BreakStatement;
-			Loop loop = m_Loops.FindLast(l => !l.IsFinally && (label != null ? l.Labels != null && l.Labels.Contains(label.Name) : l.IsLoop || isBreak && l.IsSwitch));
-			Leave(new Exit { Kind = isBreak ? ExitKind.Break : ExitKind.Continue, Loop = loop }, 0);
+			int k = m_Loops.Count - 1;
+
+			while (m_Loops[k].IsFinally || !(label != null ? m_Loops[k].Labels != null && m_Loops[k].Labels.Contains(label.Name) : m_Loops[k].IsLoop || isBreak && m_Loops[k].IsSwitch))
+				k--;
+
+			Leave(new Exit { Kind = isBreak ? ExitKind.Break : ExitKind.Continue, Loop = m_Loops[k] }, 0);
+		}
+
+		static bool HasValue(NodeKind k)
+		{
+			return k == NodeKind.WithStatement || k == NodeKind.IfStatement || k == NodeKind.SwitchStatement || k == NodeKind.TryStatement || k >= NodeKind.WhileStatement && k <= NodeKind.ForOfStatement;
 		}
 
 		void Statement(Statement n)
@@ -1451,6 +1491,10 @@ namespace JsEngine
 
 			if (m_Notes != null && IsStop(n))
 				Note(n.Start);
+
+			// eval("1; if (false) 2") is undefined.
+			if (m_Completion >= 0 && HasValue(n.Kind))
+				Emit(Op.LoadK, m_Completion, Constant(Value.Undefined), 0);
 
 			switch (n.Kind)
 			{
@@ -1504,7 +1548,7 @@ namespace JsEngine
 						Expression e = ((ReturnStatement)n).Argument;
 						int value = e == null ? ~Constant(Value.Undefined) : Result(e);
 
-						if (value >= 0 && m_Loops.Exists(l => l.IsFinally || l.Iterator >= 0) && VariableIn(value) != null)
+						if (value >= 0 && IsInTryOrOf() && VariableIn(value) != null)
 							value = Move(Temporary(), value); // the finally can change the variable
 
 						if (m_IsAsync && m_IsGenerator && e != null)
@@ -1527,14 +1571,17 @@ namespace JsEngine
 				case NodeKind.TryStatement:
 					Try((TryStatement)n);
 					break;
+				case NodeKind.WithStatement:
+					With((WithStatement)n);
+					break;
 				case NodeKind.IfStatement:
 					{
-						var over = new List<int>();
+						var over = new Rows<int>();
 
 						// else if after else if is a chain, not a nest.
 						for (var i = (IfStatement)n; i != null;)
 						{
-							var no = new List<int>();
+							var no = new Rows<int>();
 							m_Position = i.Start;
 
 							if (m_Notes != null && i != n)
@@ -1603,7 +1650,7 @@ namespace JsEngine
 					{
 						var w = (WhileStatement)n;
 						Loop loop = Open(true, false);
-						var yes = new List<int>();
+						var yes = new Rows<int>();
 						Note(w.Test.Start);
 						Condition(w.Test, false, loop.Breaks);
 						m_Next = save;
@@ -1620,7 +1667,7 @@ namespace JsEngine
 					{
 						var w = (WhileStatement)n;
 						Loop loop = Open(true, false);
-						var yes = new List<int>();
+						var yes = new Rows<int>();
 						int body = Here;
 						Statement(w.Body);
 						Patch(loop.Continues, Here);
@@ -1666,7 +1713,7 @@ namespace JsEngine
 				case NodeKind.EmptyStatement: case NodeKind.BlockStatement: case NodeKind.LabeledStatement: case NodeKind.TryStatement: case NodeKind.WhileStatement: case NodeKind.DoWhileStatement: case NodeKind.DebuggerStatement:
 					return false;
 				case NodeKind.DeclarationStatement:
-					return ((DeclarationStatement)n).Declaration is ClassNode;
+					return !(((DeclarationStatement)n).Declaration is FunctionNode) || ((FunctionNode)((DeclarationStatement)n).Declaration).Outer != null;
 				default:
 					return true;
 			}
@@ -1740,7 +1787,7 @@ namespace JsEngine
 			int value = Operand(e);
 			Instr last = m_Code.Count > 0 ? m_Code.Items[m_Code.Count - 1] : default(Instr);
 
-			if (e.Kind == NodeKind.ArrayExpression && last.Op == Op.NewArray && last.A == value && m_ThisCell < 0 && !m_IsAsync && !m_IsGenerator && !m_Loops.Exists(l => l.IsFinally || l.Iterator >= 0))
+			if (e.Kind == NodeKind.ArrayExpression && last.Op == Op.NewArray && last.A == value && m_ThisCell < 0 && !m_IsAsync && !m_IsGenerator && !IsInTryOrOf())
 			{
 				m_Code.Items[m_Code.Count - 1] = new Instr { Op = Op.HandOver, B = last.B, C = last.C };
 				Emit(Op.NewArray, last.A, last.B, last.C);
@@ -1753,7 +1800,7 @@ namespace JsEngine
 		Variable Direct(Node p, bool declares)
 		{
 			var id = declares ? p as Identifier : null;
-			Variable v = id != null ? Of(id) : null;
+			Variable v = id != null && !id.Dynamic ? Of(id) : null;
 			return v != null && !InCell(v) && IsOwn(v) ? v : null;
 		}
 
@@ -1863,7 +1910,7 @@ namespace JsEngine
 		{
 			// Those of a finally stay until its end. An error is in the second one.
 			int kind = Temporary(2), save = m_Next;
-			Loop last = finalizer != null ? new Loop { IsFinally = true, Kind = kind } : null;
+			Loop last = finalizer != null ? new Loop { IsFinally = true, Kind = kind, Entries = new Rows<int>(), Exits = new Rows<Exit>() } : null;
 
 			if (last != null)
 				m_Loops.Add(last);
@@ -1901,7 +1948,7 @@ namespace JsEngine
 			if (last == null)
 				return;
 
-			m_Loops.RemoveAt(m_Loops.Count - 1);
+			m_Loops.Cut(m_Loops.Count - 1);
 			Emit(Op.LoadK, kind, Constant(EnteredAtEnd), 0);
 			int first = Emit(Op.Jmp, 0, 0, 0);
 
@@ -1911,7 +1958,14 @@ namespace JsEngine
 			Emit(Op.LoadK, kind, Constant(EnteredByError), 0);
 			Patch(first, Here);
 			Patch(last.Entries, Here);
+			int completion = m_Completion;
+
+			// The value of a script is not that of a finally, unless it ends there.
+			if (completion >= 0)
+				m_Completion = Move(Temporary(), completion);
+
 			finalizer(kind);
+			m_Completion = completion;
 			int next = Emit(Op.EqJf, kind, ~Constant(EnteredByError), 0);
 			Emit(Op.Throw, kind + 1, 0, 0, 1);
 			Patch(next, Here);
@@ -2024,7 +2078,7 @@ namespace JsEngine
 					Emit(Op.Jmp, 0, 0, body);
 				else
 				{
-					var yes = new List<int>();
+					var yes = new Rows<int>();
 					Condition(f.Test, true, yes);
 					Patch(yes, body);
 				}
@@ -2070,6 +2124,14 @@ namespace JsEngine
 			m_Next = save;
 		}
 
+		// What a promise that is rejected does which an iterator gave that is not async: it closes the iterator. Nothing falls into this code.
+		void CloseAfterWait(int state, int wait, int error, int kind)
+		{
+			m_Handlers.Add(new Handler { From = wait, To = wait + 1, Target = Here, Register = error });
+			Emit(Op.AsyncClose, state, error, kind);
+			Emit(Op.Throw, error, 0, 0, 1);
+		}
+
 		void ForEach(ForEachStatement f)
 		{
 			int state = Temporary(f.Await ? 4 : 2);
@@ -2109,16 +2171,17 @@ namespace JsEngine
 			Node target = declaration != null ? declaration.Declarations[0].Id : f.Left;
 			int save = m_Next;
 			var id = target as Identifier;
-			bool direct = id != null && Of(id) != null && !InCell(Of(id)) && IsOwn(Of(id)) && (declaration != null || InRegister(id) != null);
+			bool direct = id != null && !id.Dynamic && Of(id) != null && !InCell(Of(id)) && IsOwn(Of(id)) && (declaration != null || InRegister(id) != null);
 			int to = direct ? Of(id).Slot : Temporary();
+
+			int value = f.Await ? Temporary() : -1, wait = -1;
 
 			if (f.Await)
 			{
-				int value = Temporary();
 				position = m_Position;
 				m_Position = f.Right.Start;
 				Emit(Op.AsyncNext, state, value, 0);
-				Emit(Op.Await, value, value, 0);
+				wait = Emit(Op.Await, value, value, 0);
 				m_Position = position;
 				Emit(Op.AsyncValue, state, value, 0);
 				loop.Breaks.Add(Emit(Op.JmpT, state + 3, 0, 0));
@@ -2155,6 +2218,13 @@ namespace JsEngine
 			if (!isIn)
 			{
 				CloseOnError(state, start, end, f.Await);
+			}
+
+			if (wait >= 0)
+			{
+				int over = Emit(Op.Jmp, 0, 0, 0);
+				CloseAfterWait(state, wait, value, 1);
+				Patch(over, Here);
 			}
 
 			Close(loop);

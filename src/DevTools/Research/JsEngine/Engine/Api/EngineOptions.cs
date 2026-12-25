@@ -49,6 +49,9 @@ namespace JsEngine
 
 		/// <summary>ArrayBuffer, DataView and the typed arrays such as Uint8Array.</summary>
 		public static JsLibrary TypedArrays { get { return new JsLibrary(Library.Buffers.Install); } }
+
+		/// <summary>Integers of any size: <c>BigInt</c>, and literals such as <c>10n</c>, which are a mistake in the syntax without it.</summary>
+		public static JsLibrary BigIntegers { get { return new JsLibrary(Library.BigInts.Install); } }
 	}
 
 	/// <summary>The text of a module, from <see cref="EngineOptions.ModuleLoader"/>.</summary>

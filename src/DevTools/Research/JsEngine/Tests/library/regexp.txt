@@ -1,0 +1,6 @@
+< flags generic: ["disy",["hasIndices","global","ignoreCase","multiline","dotAll","unicode","sticky","unicodeSets"]]
+> flags generic: ["disv",["hasIndices","global","ignoreCase","multiline","dotAll","unicode","unicodeSets","sticky"]]
+< get errs 2: ["Hit","Hit","ok","Hit","Hit","Hit","Hit","ok","Hit","Hit","ok","ok","ok","Hit","Hit","Hit","Hit","Hit","ok","ok","no","no","no","no","no"]
+> get errs 2: ["Hit","Hit","ok","Hit","Hit","Hit","Hit","ok","Hit","Hit","Hit","Hit","ok","Hit","Hit","Hit","Hit","Hit","ok","ok","no","no","no","no","no"]
+< escape: ["none","none","none","none","none","none","none","none","none","none","none","none","none","none","none","none"]
+> escape: ["\\x31a","\\x61","\\x5a","\\x2d","\\x20","\\n","\\u2028","\\ud800","\\/","\\^\\$\\\\\\.\\*\\+\\?\\(\\)\\[\\]\\{\\}\\|","\\x2c\\x3d\\x3c\\x3e\\x23\\x26\\x21\\x25\\x3a\\x3b\\x40\\x7e\\x27\\x60\\x22","é","_","\\t\\v\\f\\r","\\ufeff","😀"]

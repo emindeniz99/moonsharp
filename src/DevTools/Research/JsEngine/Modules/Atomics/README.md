@@ -52,7 +52,7 @@ nothing of it: a `SharedArrayBuffer` is a buffer of the engine whose object has 
 | 12 | of those, 24 runs | fail: `ArrayBuffer`s that cannot change, a proposal that the engine does not have |
 | 4 | of those, 8 runs | need a second realm, which the engine does not have |
 
-Two things are as the standard says and not as in V8 13: when an argument makes the buffer shorter, a place that is gone is a RangeError, and `Atomics.isLockFree(4.5)` is true.
+`Tests/atomics.js` gives the 368 lines of Node 24 on .NET 10 and as IL2CPP code (Unity 6000.0.85f1, High) for x64 and ARM64 (qemu). Two things are as the standard says and not as in V8 13: when an argument makes the buffer shorter, a place that is gone is a RangeError, and `Atomics.isLockFree(4.5)` is true.
 
 ## Tests
 

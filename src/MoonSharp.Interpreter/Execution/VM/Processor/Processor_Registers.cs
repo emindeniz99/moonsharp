@@ -512,6 +512,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (table.MetaTable != null)
 				return false;
 
+			if (key.Type == LuaValue.IntegerType && value.Type != DataType.Nil && table.TryAppend(key.Integer, ref value))
+				return true;
+
 			RegisterStringWork(ref key);
 			table.SetValue(ref key, value);
 			return true;

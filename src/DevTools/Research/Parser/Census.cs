@@ -131,6 +131,8 @@ static class Census
 		}
 	}
 
+	static bool Has(object o, string field) { return o.GetType().GetField(field, Fields) != null; }
+
 	static object Get(object o, string field)
 	{
 		for (Type t = o.GetType(); t != null; t = t.BaseType)
@@ -222,7 +224,7 @@ static class Census
 		s_Before = s_Seen;
 		s_Seen = new HashSet<object>(new Same());
 		long before = GC.GetTotalMemory(true);
-		foreach (var s in sources) functions.Add(dumps == null ? script.LoadString(s.Value, null, s.Key) : script.LoadStream(new System.IO.MemoryStream(dumps[functions.Count]), null, s.Key));
+		foreach (var s in sources) functions.Add(dumps == null ? script.LoadString(System.IO.File.ReadAllText(System.IO.Path.Combine(root, s.Key)), null, s.Key) : script.LoadStream(new System.IO.MemoryStream(dumps[functions.Count]), null, s.Key));
 		long kept = GC.GetTotalMemory(true) - before;
 
 		foreach (DynValue f in functions)
@@ -239,7 +241,7 @@ static class Census
 			Add("the objects of a chunk", chunk);
 
 			// The order matters for an object that two parts hold: the first one gets it.
-			Walk("text: the source", Get(text, "Code"), true);
+			Walk("text: the source", Get(text, Has(text, "m_Code") ? "m_Code" : "Code"), true);
 			foreach (object p in registers.Cast<object>().Where(p => p != null))
 			{
 				Count("register instructions", ((Array)Get(p, "Code")).Length);
@@ -281,7 +283,7 @@ static class Census
 		Walk("the script's own lists", script, true);
 
 		long bytes = s_Parts.Values.Sum(p => p.Bytes), model = s_Parts.Values.Sum(p => p.Il2cpp);
-		Console.WriteLine("kept per KB: {0:F0} bytes on the heap and the text of the sources, {1:F0} found by the walk; {2:F0} by the model of il2cpp's heap", (kept + (dumps == null ? s_Parts["text: the source"].Bytes : 0)) / kb, bytes / kb, model / kb);
+		Console.WriteLine("kept per KB: {0:F0} bytes on the heap, {1:F0} found by the walk; {2:F0} by the model of il2cpp's heap", kept / kb, bytes / kb, model / kb);
 		Console.WriteLine("{0,8} {1,6} {2,9} {3,8}  per KB of source", "bytes", "share", "objects", "il2cpp");
 
 		foreach (var p in s_Parts.OrderByDescending(p => p.Value.Bytes))

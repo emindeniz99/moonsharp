@@ -833,6 +833,15 @@ namespace MoonSharp.Interpreter
 				text.Chunk = chunk;
 				// Read once: another thread can detach it now.
 				IDebugger debugger = m_Debugger;
+
+				if (debugger == null) // else it asks for the text now
+				{
+					long saved = text.Pack();
+					text.ChargedBytes -= saved;
+					m_SourceBytes -= saved; // the source still holds the text
+					MemoryLeft += saved;
+				}
+
 				HoldText(source, debugger != null);
 
 				if (debugger != null)

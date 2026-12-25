@@ -198,6 +198,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const long Limit = 4 * 1024 * 1024;
 			Script s = NewScript(fused, 0);
 
+			// The \u00e9: a text of ASCII is held as bytes, but as a string with a debugger, which 'unfused' has.
 			// Without the limit: compiling the longest constructor takes more than it allows.
 			DynValue chunk = s.LoadString(@"
 				held = {}
@@ -206,7 +207,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function several() return 1, 2, 3 end
 				local function nothing(n) return table.unpack({ [n] = 1 }, 1, n) end
 				local ok, message = pcall(function() for i = 1, 1e6 do n = i " + statement + @" end end)
-				return ok, message, n", null, "c");
+				return ok, message, n -- " + "\u00e9", null, "c");
 			s.MemoryLimit = Limit;
 			DynValue r = s.Call(chunk);
 

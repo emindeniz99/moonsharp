@@ -829,8 +829,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			SkipUnlessMeasurable();
 			// 576 bytes per line before: a StringBuilder and a string per comment, and a string per line of the source.
-			AssertBudget("load_comment_lines", LoadOf("-- a comment of some words that nobody reads\n"), N, NoAllocation);
-			AssertBudget("load_long_comments", LoadOf("--[[ a comment\nof two lines ]]\n"), N, NoAllocation);
+			// The script holds a text of ASCII as bytes: one for each character, and nothing else.
+			foreach (string comment in new[] { "-- a comment of some words that nobody reads\n", "--[[ a comment\nof two lines ]]\n" })
+				AssertBudget("load_comment_lines", LoadOf(comment), N, comment.Length + NoAllocation);
 		}
 
 		[Test]

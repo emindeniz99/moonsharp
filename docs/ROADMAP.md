@@ -144,8 +144,10 @@ the days, the risk, and the cheapest experiment that could stop it.
    and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
 4. **The call from register code into C#** without the way through the stack engine: on two branches, see above.
 5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register
-   code. Errors, the debugger and dumps read it today. It is 44% of what a script holds of its source, and four smaller changes
-   take another quarter ([ranked](research/2026-12-25-kept-by-a-load.md)).
+   code. Errors, the debugger and dumps read it today. It is 44% of what a script holds of its source, and other changes
+   take another fifth ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
+   text of a source after its load would save 1 KB for each KB of ASCII; it is not built, because then a debugger that attaches later, or a host
+   that shows the line of an error, has no text.
 6. **Reading again on a phone**: `self.pos.x` as one instruction (branch `perf/register-paths`) takes 119 of the 405 write barriers out of
    `game_entities` and gains less than 3% on x64, and a shorter Lua call (`perf/register-calls`) 2.6% over the nine games, which is what
    the layout of the code moves by itself. Neither is built. A phone on which a barrier or a call costs more would change that.

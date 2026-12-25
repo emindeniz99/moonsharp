@@ -202,7 +202,7 @@ namespace MoonSharp.Interpreter.Tree
 				Stack = m_Stack.ToArray(),
 				Sources = m_Sources.ToArray(),
 				K = m_K.ToArray(),
-				Caches = new FieldCache[m_Keys.Count],
+				Caches = m_Keys.Count > 0 ? new FieldCache[m_Keys.Count] : NoItems<FieldCache>.Array,
 				Keys = m_Keys.ToArray(),
 				Functions = m_Functions.Count == 0 ? null : m_Functions.ToArray(),
 				Statements = m_Statements.ToArray(),

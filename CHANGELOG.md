@@ -195,6 +195,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   `System.Linq.Expressions` into it, nor a copy of `List` and `Dictionary` for each of its own structs
   ([measured](docs/research/2026-12-25-il2cpp-generics.md)).
 - An IL2CPP game reads and writes upvalues in 0.92 of the time, and scripts of whole games take 0.985 ([measured](docs/research/2026-12-25-il2cpp-inlining.md)).
+- A loaded script holds 5% less memory: its text, which only a debugger or a host asks for, is held as one byte for each character when it
+  is ASCII ([measured](docs/research/2026-12-25-kept-by-a-load.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
   A stack of numbers stays one: `t[#t] = nil` and `table.remove` take the last value and nothing else changes.

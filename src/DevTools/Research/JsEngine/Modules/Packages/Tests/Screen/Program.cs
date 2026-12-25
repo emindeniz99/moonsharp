@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using JsEngine;
 
-// screen PACKAGES APP [SIZE]: runs app/APP.tsx with the folder PACKAGES that has node_modules, touches the buttons of what it draws, and writes the screen after each. screen.sh compares.
+// screen PACKAGES APP [time]: runs app/APP.tsx with the folder PACKAGES that has node_modules, touches the buttons of what it draws, and writes the screen after each. screen.sh compares.
 static class Program
 {
 	static int Main(string[] args)
@@ -37,6 +37,25 @@ static class Program
 			Console.Error.WriteLine(args[1] + ": " + files.Count + " files, " + files.Values.Sum(f => f.Length) / 1000 + " KB");
 
 		options.Libraries[1] = new JsPackages(files.ContainsKey, path => files[path]) { NodeEnv = source.NodeEnv }.Library;
+
+		// The time for a new engine up to the first screen: when .NET has compiled nothing yet, and later.
+		for (int round = 0; args.Length > 2 && round < 30; round++)
+		{
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			using var one = new Engine(options);
+			JsExports.AddTo(one);
+			var root = new Box("screen");
+			one.Global.Set("screen", one.Export(root));
+			one.Import(entry);
+			double loaded = clock.Elapsed.TotalMilliseconds;
+
+			for (int frame = 0; frame < 5; frame++)
+				one.Tick(0.016);
+
+			if (round % 29 == 0)
+				Console.Error.WriteLine("round " + (round + 1) + ": loaded after " + loaded.ToString("F1") + " ms, drawn after " + clock.Elapsed.TotalMilliseconds.ToString("F1") + (root.Draw().Length == 0 ? " nothing" : ""));
+		}
+
 		using var engine = new Engine(options);
 		JsExports.AddTo(engine);
 		var screen = new Box("screen");

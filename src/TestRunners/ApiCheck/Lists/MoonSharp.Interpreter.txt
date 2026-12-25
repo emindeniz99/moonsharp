@@ -430,6 +430,7 @@ MoonSharp.Interpreter.Debugging.DebugService.GetLocals(int frameIndex): public L
 MoonSharp.Interpreter.Debugging.DebugService.GetUpvalues(int frameIndex): public List<WatchItem>
 MoonSharp.Interpreter.Debugging.DebugService.IsErrorCaught(): public bool
 MoonSharp.Interpreter.Debugging.DebugService.OwnerScript: public Script { get; }
+MoonSharp.Interpreter.Debugging.DebugService.RequestPause(): public void
 MoonSharp.Interpreter.Debugging.DebugService.ResetBreakPoints(SourceCode src, Dictionary<int, DynamicExpression> breakpointLines): public Dictionary<int, DynamicExpression>
 MoonSharp.Interpreter.Debugging.DebugService.SetVariable(SymbolRef variable, DynValue value, int frameIndex): public void
 MoonSharp.Interpreter.Debugging.DebugService: sealed class : IScriptPrivateResource

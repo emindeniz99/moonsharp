@@ -288,15 +288,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Refuses a thread that brings code while another thread is inside the Script, as <see cref="EnterProcessor"/>
-		/// refuses its call: a load changes the code and the sources that the other thread reads. It does not
-		/// enter, so a load is free on any thread while no call runs, and inside a call on the call's thread.
+		/// refuses its call: a load changes the code and the sources that the other thread reads. Until
+		/// <see cref="LeaveLoad"/>, which takes the result, a call or a load of another thread is refused too. A load is
+		/// free on any thread while nothing else runs, and inside a call on the call's thread.
 		/// </summary>
-		internal void CheckLoadingThread()
+		internal bool EnterLoad()
 		{
-			int owner = Volatile.Read(ref m_Debug.OwningThread);
+			if (!m_Script.Options.CheckThreadAccess)
+				return false;
 
-			if (owner != 0 && m_Script.Options.CheckThreadAccess && owner != CurrentThread().Id)
-				throw TwoThreads(owner, CurrentThread().Id);
+			int threadID = CurrentThread().Id;
+			int owner = Interlocked.CompareExchange(ref m_Debug.OwningThread, threadID, 0);
+
+			if (owner != 0 && owner != threadID)
+				throw TwoThreads(owner, threadID);
+
+			return owner == 0;
+		}
+
+		internal void LeaveLoad(bool entered)
+		{
+			// Unless a call on the way, of a debugger, has opened the script and another thread is inside.
+			if (entered)
+				Interlocked.CompareExchange(ref m_Debug.OwningThread, 0, CurrentThread().Id);
 		}
 
 		/// <summary>
@@ -352,8 +366,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
 
-				if (m_Debug.ActiveDebugger != null)
-					m_Debug.Armed = m_Debug.Countdown = 0;
+				AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+				if (attached != null)
+				{
+					LookOrRest(attached);
+
+					if (attached.Watching)
+						m_Debug.Armed = m_Debug.Countdown = 0;
+				}
 
 				m_Debug.ArmProfiler();
 			}

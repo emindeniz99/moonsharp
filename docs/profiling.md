@@ -77,7 +77,8 @@ then shows in which frame the script is slow, and `ScriptProfiler` in which func
 | | |
 |---|---|
 | Off | Nothing per instruction. One look at a field when Lua calls C#: 5 to 10 instructions of the 2,900 of `pcall(math.floor, x)` (Mono, x86-64) |
-| On, nine game programs | 0 to 5%, half of them below 2% (.NET 10 and Mono) |
+| On, eight game programs | 0 to 5%, most of them below 2.5% (.NET 10 and Mono) |
+| On, one that makes a new `gmatch` for each line of text | 4 to 8% in ten runs, 6% in the middle |
 | On, each call from C# into the script | about 0.1 microseconds |
 
 Linux x64 with 4 cores, medians of 121 turns with the profiler on and off in one process, off against off within 1 to 3%. Not measured on IL2CPP or

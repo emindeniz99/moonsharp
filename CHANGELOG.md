@@ -43,10 +43,10 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
-- `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in game programs while it is on; a Unity sample writes the
+- `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in most game programs while it is on; a Unity sample writes the
   ten most expensive ones to the Console ([docs/profiling.md](docs/profiling.md)).
-- An unused debug server no longer stays in a Unity player built with stripping level Medium or High, or in a trimmed .NET program, and a used
-  one needs no `link.xml` ([docs/debugging.md](docs/debugging.md#in-unity), with a component for Unity).
+- Unity: release builds have no debug server, without work for you; `MOONSHARP_DEBUG_SERVER` brings it back
+  ([docs/debugging.md](docs/debugging.md#in-unity), with a component for Unity). A trimmed .NET program loses it when nothing uses it.
 - A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
 - Lua 5.5 scripts: `string.byte` gives the UTF-16 unit above 255 too, and `string.char` takes it. Lua 5.2 scripts keep 63.
 - Lua 5.5 scripts: `string.unpack` and a binary file refuse a character above 255; they took its low byte.
@@ -173,6 +173,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Changed
 
+- A script with a debugger attached runs as fast as without while there is nothing to look for: no breakpoint, no step,
+  no pause. It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register
+  code. `DebugService.RequestPause()` is new, for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text
@@ -213,6 +216,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
+  time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
+  `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact
   length, a block keeps its locals in an array, an operator chain is parsed and
   compiled over shared stacks, and the lexer reads a character of the source
@@ -340,6 +346,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Fixed
 
+- Two threads that load into one `Script` at the same time, or a call during a load, are refused with a clear message; the loads failed now and then with .NET exceptions.
+- A table that takes more than half of the memory limit can add and remove keys, and `Table.CollectDeadKeys` never raises "not enough memory".
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
   index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
   ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).

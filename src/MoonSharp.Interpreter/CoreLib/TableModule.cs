@@ -373,11 +373,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue remove(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue vlist = args.AsType(0, "remove", DataType.Table, false);
-			DynValue vpos = args.AsType(1, "remove", DataType.Number, true);
-
-			int len = GetTableLength(executionContext, vlist);
-			Table list = vlist.Table;
+			Table list = args.TableAt(0) ?? args.AsType(0, "remove", DataType.Table, false).Table;
+			DynValue vpos = args.Count > 1 ? args.AsType(1, "remove", DataType.Number, true) : DynValue.Nil;
+			int len = GetTableLength(executionContext, list);
 
 			int pos = vpos.IsNil() ? len : Bit32Module.ToInt(vpos.Number);
 
@@ -386,7 +384,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (pos != len && (pos < 1 || pos > len + 1))
 				throw new ScriptRuntimeException("bad argument #1 to 'remove' (position out of bounds)");
 
-			DynValue ret = list.Get(pos);
+			LuaValue removed = list.RawGetValue(pos);
 			LuaValue nil = LuaValue.Nil;
 
 			if (pos < len && !list.CanLose(len))
@@ -401,7 +399,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			list.SetValue(pos, nil);
-			return ret;
+			return removed.Type == DataType.Nil ? DynValue.Nil : executionContext.Result(removed);
 		}
 
 
@@ -429,7 +427,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (end < start)
 				return executionContext.Result(string.Empty);
 
-			StringBuilder sb = new StringBuilder();
+			StringBuilder sb = StringLib.LongText.Rent(executionContext.GetScript());
 			int longValue = 1024 - sep.Length;
 			bool lua55 = executionContext.Lua55;
 			LuaValue v = default(LuaValue);
@@ -479,7 +477,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 
-			return executionContext.Result(LongText.ToString(sb));
+			return executionContext.Result(LongText.Release(executionContext.GetScript(), sb));
 		}
 
 		//table.maxn (table)

@@ -72,6 +72,8 @@ namespace MoonSharp.Interpreter
 		// Of the string library: the patterns it used last, and the match state when no match runs (LuaPatterns).
 		internal CoreLib.StringLib.LuaPatternCode[] Patterns;
 		internal CoreLib.StringLib.LuaPatterns FreePatternState;
+		// The builder of concat, rep and char when none of them runs (LongText.Rent).
+		internal System.Text.StringBuilder FreeBuilder;
 		// What a pattern takes that is being taken apart.
 		internal long PatternBytes;
 		// The numbers of the objects that the script shows (RefIdObject): the last one given, and which script counted.

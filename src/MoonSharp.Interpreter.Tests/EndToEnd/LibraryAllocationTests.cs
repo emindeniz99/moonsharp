@@ -670,10 +670,61 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// ---------------------------------------------------------------------------------------------
 		// gsub with a function or a table passes captures and takes results as LuaValues.
 
+		// The builder is the script's own.
 		[Test]
-		public void Concat_AllocatesTheTextAndItsBuilderOnly()
+		public void Text_ConcatRepAndCharAllocateTheirResultOnly()
 		{
-			Budget("concat_separator", "local t = { 'a', 'b', 'c' }\nreturn function(n) for i = 1, n do local s = table.concat(t, ',') end end", 136); // 216 with a DynValue for each argument
+			Budget("concat_separator", "local t = { 'a', 'b', 'c' }\nreturn function(n) for i = 1, n do local s = table.concat(t, ',') end end", 32);
+			Budget("rep", "return function(n) for i = 1, n do local s = ('ab'):rep(3) end end", 40);
+			Budget("char", "return function(n) for i = 1, n do local s = string.char(72, 105) end end", 32);
+			Budget("char_one", "return function(n) for i = 1, n do local s = string.char(65) end end", 0);
+			Budget("remove", "local t = {}\nreturn function(n) for i = 1, n do t[1] = i table.remove(t) end end", 0);
+		}
+
+		[Test]
+		public void GMatch_ALoopAllocatesTheFunctionAndItsStateOnly()
+		{
+			// Before: 232, with a delegate that no loop calls and a DynValue around the function. Stack code calls the delegate.
+			Budget("gmatch_loop", "return function(n) for i = 1, n do for w in ('ab'):gmatch('a') do end end end", Script.DefaultOptions.RegisterVm ? 144 : 352);
+		}
+
+		// Whoever calls the iterator otherwise gets the delegate, also when a host has given the function other data.
+		[Test]
+		public void GMatch_TheIteratorWorksForEverybody()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			AssertLog("a b c nil|true a true b|a b|a b c|1 2", @"
+				local f = ('a b c'):gmatch('%a') log(f(), f(), f(), f())
+				local g = ('a b'):gmatch('%a') local ok, x = pcall(g) local ok2, y = pcall(g) log(ok, x, ok2, y)
+				local h = coroutine.wrap(('a b'):gmatch('%a')) log(h(), 'b')
+				local t = {} for w in ('a b c'):gmatch('%a') do t[#t + 1] = w end log(table.concat(t, ' '))
+				local k, v = ('1=2'):gmatch('(%d)=(%d)')() log(k, v)");
+
+			DynValue iterator = script.DoString("return ('a b c'):gmatch('%a')");
+			Assert.AreEqual("a", script.Call(iterator).String);
+			iterator.Callback.AdditionalData = "of the host";
+			Assert.AreEqual("b", script.Call(iterator).String);
+			script.Globals["it"] = iterator;
+			Assert.AreEqual("c", script.DoString("local s = '' for w in it do s = s .. w end return s").String);
+			Assert.AreEqual("of the host", iterator.Callback.AdditionalData);
+			Assert.IsNotNull(iterator.Callback.ClrCallback);
+			Assert.Greater(script.MeasureMemory(), 0);
+		}
+
+		// The builder of one call is not that of the call inside it, nor of the call after an error.
+		[Test]
+		public void Text_TheBuilderIsUsedByOneCallAtATime()
+		{
+			AssertLog("a,b|x-y|false|1;2|abab|ab 10000", @"
+				log(table.concat({ 'a', 'b' }, ',')) log(table.concat({ 'x', 'y' }, '-'))
+				log((pcall(table.concat, { 'left', {} }))) log(table.concat({ 1, 2 }, ';')) log(('ab'):rep(2))
+				log(string.char(97, 98), #('ab'):rep(5000))");
+
+			Script script = new Script();
+			int asked = 0;
+			script.Options.InterruptHandler = n => { asked++; Assert.AreEqual("1,2", script.DoString("return table.concat({ 1, 2 }, ',')").String); return false; };
+			Assert.IsTrue(script.DoString("local t = {} for i = 1, 60000 do t[i] = 'ab' end return table.concat(t) == ('ab'):rep(60000)").Boolean);
+			Assert.Greater(asked, 5);
 		}
 
 		[Test]

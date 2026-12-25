@@ -41,7 +41,24 @@ namespace MoonSharp.Interpreter
 		/// <value>
 		/// The call back.
 		/// </value>
-		public Func<ScriptExecutionContext, CallbackArguments, DynValue> ClrCallback { get; private set; }
+		public Func<ScriptExecutionContext, CallbackArguments, DynValue> ClrCallback
+		{
+			get { return m_ClrCallback ?? (m_ClrCallback = CoreLib.StringLib.LuaPatterns.CallbackOf(m_AdditionalData)); }
+		}
+
+		// Null for an iterator of gmatch until somebody asks: a loop in register code goes to its state directly.
+		private Func<ScriptExecutionContext, CallbackArguments, DynValue> m_ClrCallback;
+		private object m_AdditionalData;
+
+		/// <summary>
+		/// An iterator of gmatch, whose state is its <see cref="AdditionalData"/>.
+		/// </summary>
+		internal CallbackFunction(object iteratorState, string name)
+		{
+			m_AdditionalData = iteratorState;
+			Name = name;
+			ReusesContext = true;
+		}
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="CallbackFunction" /> class.
@@ -50,7 +67,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="name">The callback name, used in stacktraces, debugger, etc..</param>
 		public CallbackFunction(Func<ScriptExecutionContext, CallbackArguments, DynValue> callBack, string name = null)
 		{
-			ClrCallback = callBack;
+			m_ClrCallback = callBack;
 			Name = name;
 		}
 
@@ -205,7 +222,7 @@ namespace MoonSharp.Interpreter
 			Execution.VM.ValueStack stack, int first, int count, bool isMethodCall)
 		{
 			SetArguments(executionContext, args, stack, first, count, isMethodCall);
-			return ClrCallback(executionContext, args) ?? DynValue.Nil;
+			return (m_ClrCallback ?? ClrCallback)(executionContext, args) ?? DynValue.Nil;
 		}
 
 		/// <summary>
@@ -346,7 +363,17 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets or sets an object used as additional data to the callback function (available in the execution context).
 		/// </summary>
-		public object AdditionalData { get; set; }
+		public object AdditionalData
+		{
+			get { return m_AdditionalData; }
+			set
+			{
+				if (m_ClrCallback == null)
+					m_ClrCallback = ClrCallback; // it is made from the old one
+
+				m_AdditionalData = value;
+			}
+		}
 
 
 		/// <summary>

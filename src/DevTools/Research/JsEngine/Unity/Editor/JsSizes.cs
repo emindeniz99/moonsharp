@@ -20,7 +20,7 @@ namespace JsEngine.Editor
 				case "JSENGINE_NO_TYPESCRIPT": return isHigh ? 26 : 21;
 				case "SMALL": return isHigh ? 130 : 135;
 				case "JSENGINE_TEMPORAL": return isHigh ? 94 : 97;
-				case "JSENGINE_SOURCEMAPS": return isHigh ? 17 : 12;
+				case "JSENGINE_SOURCEMAPS": return isHigh ? 18 : 14;
 				case "JSENGINE_DEBUGGER": return isHigh ? 158 : 156;
 				default: return 0;
 			}

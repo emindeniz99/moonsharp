@@ -17,7 +17,7 @@ namespace JsEngine
 
 		/// <summary>
 		/// Runs these files in place of those of the game with the same path. A mistake in the syntax of one of them is an exception here, and nothing has changed. Else all
-		/// scripts start again with the next frame, as when a file changes in the editor: onDestroy(), a new object, start(). If a script fails until each has had its first
+		/// scripts start again with the next frame, and nothing is kept: onDestroy(), a new object, start(). If a script fails until each has had its first
 		/// update and fixedUpdate, the game's own scripts start again. done gets null when that time has gone well, and the error when not: keep the bytes for the next start
 		/// of the game only after a null, so scripts that stop the game are not there again. null in place of scripts goes back to the game's own.
 		/// </summary>

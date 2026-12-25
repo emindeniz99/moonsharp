@@ -1,0 +1,15 @@
+Fault: each setmetatable with a __mode lists the table again, so a sandboxed script takes all memory of the process
+Test: unit WeakTableTests.Weak_ATableIsListedOnce
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+index 85c9347c..87e406b3 100644
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -3184,7 +3184,6 @@ namespace MoonSharp.Interpreter
+ 			if (Processor.RawGetMetamethod(metatable, "__mode", Processor.MetaMode, out mode) && m_Owner != null)
+ 			{
+ 				m_Owner.AddWeakTable(this);
+-				m_Flags |= WeakListedFlag;
+ 			}
+ 		}
+ 

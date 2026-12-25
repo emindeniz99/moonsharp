@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -44,7 +45,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["reached"] = false;
 
 			AssertInterrupted(s, "pcall(function() while true do end end) reached = true");
-			AssertInterrupted(s, "xpcall(function() while true do end end, function(m) return m end) reached = true");
+			AssertInterrupted(s, "xpcall(function() while true do end end, function(m) reached = true return m end) reached = true");
 			AssertInterrupted(s, "local co = coroutine.create(function() while true do end end) coroutine.resume(co) reached = true");
 			AssertInterrupted(s, "coroutine.wrap(function() while true do end end)() reached = true");
 
@@ -203,18 +204,186 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The handler says it once, and a C# function that catches every exception hid the stop from the script, which went on.
+		[Test]
+		public void Interrupt_AStopHoldsWhenACallbackCatchesIt()
+		{
+			UserData.RegisterType<Catching>();
+
+			foreach (string code in new[]
+			{
+				"try(spin) for i = 1, 1e6 do count() end",
+				"try(spin) count()",
+				"local ok = pcall(try, spin) count()",
+				"pcall(function() try(spin) count() end) count()",
+				"try(spin) try(count)",
+				"try(spin) coroutine.wrap(count)()",
+				"local co = coroutine.wrap(function() try(spin) count() end) co() count()",
+				"local co = coroutine.create(function() coroutine.yield() count() end) coroutine.resume(co) try(spin) coroutine.resume(co)",
+				"try(spin) ('x'):rep(1e5):gsub('x', count)",
+				"local t = setmetatable({}, { __index = function() count() end }) try(spin) local x = t.a",
+				"try(function() try(spin) count() end) count()",
+				"object.Spins = spin count()",
+				"return try(spin)",
+				"try(function() return try(spin) end)",
+				"coroutine.wrap(function() coroutine.yield(try(spin)) end)() count()"
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				int counted = 0, asked = 0;
+				bool stop = false;
+				s.Options.InterruptHandler = n => { bool now = stop; stop = false; asked++; return now; };
+				s.Globals["count"] = (System.Action)(() => counted++);
+				s.Globals["try"] = DynValue.NewCallback((c, a) =>
+				{
+					try { return a[0].Type == DataType.Function ? a[0].Function.Call() : c.Call(a[0]); }
+					catch (System.Exception) { return DynValue.Nil; }
+				});
+				s.Globals["object"] = UserData.Create(new Catching());
+				s.Globals["now"] = (System.Action)(() => stop = true);
+				s.DoString("function spin() now() while true do end end");
+				DynValue run = s.LoadString(code);
+				var ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run), code);
+				Assert.AreEqual(0, counted, code);
+				Assert.Greater(ex.Instructions, 0, code);
+
+				// The next call of the host starts afresh, and so does a coroutine that it resumes.
+				Assert.AreEqual(50000, s.DoString("local n = 0 for i = 1, 50000 do n = n + 1 end return n").Number, code);
+				Assert.AreEqual(3, s.CreateCoroutine(s.LoadString("return 1 + 2")).Coroutine.Resume().Number, code);
+			}
+		}
+
+		public class Catching
+		{
+			public Closure Spins { set { try { value.Call(); } catch (System.Exception) { } } }
+		}
+
+		// The host drives a coroutine: a yield after the stop would have looked like any other.
+		[Test]
+		public void Interrupt_AStopDoesNotEndInAYield()
+		{
+			foreach (string code in new[] { "coroutine.yield(try(spin))", "try(spin) coroutine.yield(1)", "return try(spin)" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				bool stop = false;
+				s.Options.InterruptHandler = n => { bool now = stop; stop = false; return now; };
+				s.Globals["try"] = DynValue.NewCallback((c, a) => { try { a[0].Function.Call(); } catch (System.Exception) { } return DynValue.Nil; });
+				s.Globals["now"] = (System.Action)(() => stop = true);
+				s.DoString("function spin() now() while true do end end");
+				Coroutine co = s.CreateCoroutine(s.LoadString(code)).Coroutine;
+				Assert.Throws<ScriptInterruptedException>(() => co.Resume(), code);
+				Assert.AreEqual(CoroutineState.Dead, co.State, code);
+			}
+		}
+
+		// The time of a script can go by in C#: 50 calls of 20 ms are 200 instructions, and the handler was not asked once.
+		[Test]
+		public void Interrupt_IsAskedAfterSlowCalls()
+		{
+			UserData.RegisterType<SlowObject>();
+
+			foreach (string code in new[] { "for i = 1, 50 do slow() end", "for i = 1, 50 do pcall(slow) end", "for i = 1, 50 do local x = object.Slow end", "for i = 1, 50 do object.Slow = 1 end",
+				"for i = 1, 50 do object:Wait() end", "local o = object for i = 1, 50 do local x = o:Wait() end", "local f = object.Wait for i = 1, 50 do f(object) end",
+				"local t = setmetatable({}, { __index = slow }) for i = 1, 50 do local x = t.a end", "for i = 1, 50 do coroutine.wrap(slow)() end", "for x in slow do end", "local t = {} for i = 1, 50 do t[i] = -i end table.sort(t, less)",
+				"for i = 1, 200 do fast() end for i = 1, 50 do slow() end", "for i = 1, 50 do tail(1, 2) end", "local t = {} for i = 1, 50 do t[i] = -i end table.sort(t, tail)" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				int calls = 0;
+				var counts = new List<long>();
+				s.Options.InterruptHandler = n => { counts.Add(n); return calls >= 5; };
+				System.Func<double> slow = () => { calls++; System.Threading.Thread.Sleep(20); return 1; };
+				s.Globals["slow"] = slow;
+				s.Globals["less"] = (System.Func<double, double, bool>)((a, b) => { slow(); return a < b; });
+				s.Globals["fast"] = (System.Func<double>)(() => 1);
+				DynValue ends = s.DoString("return function(a, b) return a < b end");
+				s.Globals["tail"] = DynValue.NewCallback((c, a) => { slow(); return DynValue.NewTailCallReq(ends, a.GetArray()); });
+				s.Globals["object"] = UserData.Create(new SlowObject { Sleep = slow });
+				Assert.Throws<ScriptInterruptedException>(() => s.DoString(code), code);
+				// the four that a look at the clock can be away, and one more
+				Assert.LessOrEqual(calls, 10, code);
+				// The count is that of its last turn: a budget of instructions sees nothing new.
+				Assert.IsTrue(counts.TrueForAll(n => n == 1), code);
+			}
+		}
+
+		// The handler of xpcall runs on a reserve then, more stack than the limit allows, that has to go back when a stop ends it.
+		[Test]
+		public void Interrupt_AStopEndsTheHandlerOfAMemoryError()
+		{
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Options.RegisterVm = registers;
+				bool handling = false, went = false;
+				s.Options.InterruptHandler = n => handling;
+				s.Globals["handling"] = (System.Action)(() => handling = true);
+				s.Globals["went"] = (System.Action)(() => went = true);
+				s.DoString(@"
+					local function f(n) local a, b, c = n, n, n return 1 + f(n + 1) end
+					function spin() xpcall(f, function(m) pcall(error, 'x') handling() while true do end end, 1) went() end
+					function fine() local ok, m = xpcall(f, function(m) pcall(error, 'x') return 'handled ' .. tostring(m):match('not enough memory') end, 1) return m end");
+
+				for (int room = 200000; room < 3000000; room = room * 5 / 4)
+				{
+					s.MemoryLimit = 0;
+					long held = s.MeasureMemory();
+					s.MemoryLimit = held + room;
+					Assert.Throws<ScriptInterruptedException>(() => s.Call(s.Globals["spin"]));
+					handling = false;
+					Assert.AreEqual("handled not enough memory", s.Call(s.Globals["fine"]).String, registers + " " + room);
+					Assert.LessOrEqual(s.MeasureMemory(), held + 20000, registers + " " + room);
+				}
+
+				Assert.IsFalse(went);
+			}
+		}
+
+		// Both for the time limit, which needs no handler. The first call has no limit, and the last starts with a new one.
+		[Test]
+		public void Interrupt_TheTimeLimitSeesSlowCallsAndHolds()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			int calls = 0, counted = 0;
+			s.Globals["slow"] = (System.Action)(() => { calls++; System.Threading.Thread.Sleep(20); });
+			s.Globals["count"] = (System.Action)(() => counted++);
+			s.Globals["try"] = DynValue.NewCallback((c, a) =>
+			{
+				try { return a[0].Function.Call(); }
+				catch (System.Exception) { return DynValue.Nil; }
+			});
+			s.DoString("for i = 1, 10 do count() end");
+			s.TimeLimitMs = 60;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("for i = 1, 50 do slow() end"));
+			Assert.LessOrEqual(calls, 10);
+			counted = 0;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("try(function() while true do end end) count()"));
+			Assert.AreEqual(0, counted);
+			s.DoString("count()");
+			Assert.AreEqual(1, counted);
+		}
+
+		public class SlowObject
+		{
+			internal System.Func<double> Sleep;
+			public double Slow { get { return Sleep(); } set { Sleep(); } }
+			public double Wait() { return Sleep(); }
+			public int Take(object a, object b) { return 1; }
+		}
+
 		// An operation on a long string or a long table takes long too, and between two looks at the handler
 		// there are 10,000 instructions: upper() of a megabyte, 3,000 times, ran for seconds after a time limit.
 		// Each of these loops must ask the handler long before it has run 10,000 instructions.
 		[Test]
 		public void Interrupt_CountsTheLengthOfWhatACallGoesOver()
 		{
+			UserData.RegisterType<SlowObject>();
+
 			string[] chunks =
 			{
 				"s:upper()", "s:lower()", "s:reverse()", "s:sub(2)", "s:rep(1)", "s:byte(1, 2)", "local x = s .. 'x'", "local x = u[s]", "u[s] = 1",
 				"tonumber(n)", "local x = n + 1", "local x = -n", "for i = 1, n do break end", "for i = n, 1, -1 do break end", "('b'):find(s)", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
 				"b:match('%b()')", "b:find(('a?'):rep(50000))", "('a'):rep(100):gsub('a', p)", "table.insert(t, 1, 1)", "table.remove(t, 1)", "table.unpack(t, 1, 50000)",
-				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "load('return [' .. b)",
+				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "o:Take(1, s)", "o:Take(s, 1)", "load('return [' .. b)",
 				"local u, k = u, s local x = u[k]", "local u, k = u, s if u[k] then end", "local u, k = u, s u[k] = 1", "load(os.date)", "load(os.time)", "dynamic.eval(d)", "dynamic.eval(w)", "collectgarbage()", "pcall(function() error(s) end)",
 			};
 
@@ -223,6 +392,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script s = new Script(CoreModules.Preset_Complete);
 				bool armed = false;
 				s.Options.InterruptHandler = n => armed;
+				s.Globals["o"] = new SlowObject();
 				s.DoString(@"
 					s, n, b, p, u = ('aB'):rep(100000), ('1'):rep(100000), ('('):rep(100000), ('%0'):rep(5000), {}
 					t = {} for i = 1, 100000 do t[i] = i end
@@ -282,7 +452,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(0, missed.Count, string.Join("; ", missed.ToArray()));
 		}
 
-		// Errors caught deep in a recursion cost a stack trace each: a second of them fits between two looks.
+		// Each caught error counts 1,000 steps and the calls it keeps, at most 201, so ten of them bring the next look.
 		[Test]
 		public void Interrupt_CountsTheStackTracesOfCaughtErrors()
 		{
@@ -300,7 +470,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				deep(20000)"));
 
-			Assert.Less(s.Globals.Get("errors").Number, 5);
+			Assert.Less(s.Globals.Get("errors").Number, 11);
 		}
 
 		// A traceback has 21 lines at most, but it walks the whole stack.
@@ -679,30 +849,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// A constructor copies the values of a '...' or of a C# function without a call that counts them. Stack code does not
-		// count them there.
+		// Everything that copies a list of any length counts its values, in both engines. A script from source chooses stack code for a
+		// function with one constructor like that of z, so a time limit that comes late there is one that it can get past.
 		[Test]
-		public void Interrupt_RegisterCodeCountsTheValuesOfAConstructor()
+		public void Interrupt_CountsTheValuesThatAreNoArguments()
 		{
-			foreach (string constructor in new[] { "{ ... }", "{ ready() }" })
+			string[] forms =
 			{
-				Script s = new Script();
-				bool armed = false;
-				var values = new DynValue[50000];
+				"local t = { ... }", "local t = { x = 1, 1, ... }", "local t = { ready() }", "local t = { select(2, ...) }", "local t = { pcall(ready) }",
+				"local t = { t = { ... } }", "local v = object[...]", "local v = object[ready()]", "local v = math.max(...)", "local v = indexed[ready()]", "local t = { back(...) }",
+			};
+			// '...' of a named list is read out of its table, and the script sets its length.
+			string[] forms55 = { "local v = named()", "named()", "local v = many(...)" };
 
-				for (int i = 0; i < values.Length; i++)
-					values[i] = DynValue.NewNumber(i);
+			UserData.RegisterType<ManyIndexes>();
 
-				DynValue tuple = DynValue.NewTuple(values);
-				s.Options.RegisterVm = true;
-				s.Options.InterruptHandler = n => armed;
-				s.Globals["arm"] = (System.Action)(() => armed = true);
-				s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
-				DynValue run = s.DoString("return function(...) arm() while true do local t = " + constructor + " end end");
+			foreach (bool registers in new[] { true, false })
+				foreach (string line in new[] { "", "local z = { none(), x = none() } " })
+					foreach (string form in Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? forms.Concat(forms55) : forms)
+					{
+						Script s = new Script(CoreModules.Preset_Complete);
+						bool armed = false;
+						var values = new DynValue[50000];
 
-				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), constructor);
-				Assert.Less(ex.Instructions, 5000, constructor);
-			}
+						for (int i = 0; i < values.Length; i++)
+							values[i] = DynValue.NewNumber(i);
+
+						DynValue tuple = DynValue.NewTuple(values);
+						s.Options.RegisterVm = registers;
+						s.Options.InterruptHandler = n => armed;
+						s.Globals["arm"] = (System.Action)(() => armed = true);
+						s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
+						s.Globals["object"] = new ManyIndexes();
+						s.DoString("indexed = setmetatable({}, { __index = function() end })");
+						DynValue run = s.DoString("local function none() end local function back(...) return ... end "
+							+ (forms55.Contains(form) ? "local function named(...list) list.n = 50000 " + line + "local v = ... return v end local function many(...list) return list end " : "")
+							+ "return function(...) " + line + "arm() while true do " + form + " end end");
+
+						string what = form + (registers ? " in register code" : " in stack code") + (line == "" ? "" : ", chosen by the script");
+						ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), what);
+						Assert.Less(ex.Instructions, 5000, what);
+					}
+		}
+
+		public class ManyIndexes
+		{
+			public int this[params int[] indexes] { get { return indexes.Length; } }
 		}
 
 		// %b looks for its closing character up to the end of the text, and does so again from every character: one call
@@ -814,9 +1006,82 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			List<int> calls = new List<int>();
 			int round = 0;
 			s.Globals["round"] = (System.Action<int>)(n => round = n);
-			s.Options.InterruptHandler = n => { calls.Add(round); return false; };
+			var counts = new HashSet<long> { 1 };
+			// Not when it gets a count again: that is a question by the clock, on a machine that was busy.
+			s.Options.InterruptHandler = n => { if (counts.Add(n)) calls.Add(round); return false; };
 			s.DoString("local t = ('a'):rep(50) for i = 1, 3000 do round(i) t:find('a-b') end");
 			return calls;
+		}
+
+		// Each call that the stop refuses leaves nothing: neither a level of C# calls nor work for the next call of the host.
+		[Test]
+		public void Interrupt_AStopLeavesNothingForTheNextCall()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			var asked = new System.Collections.Generic.List<long>();
+			bool stop = false;
+			s.Options.InterruptHandler = n => { asked.Add(n); return stop; };
+			s.DoString("function spin() while true do end end function work() for i = 1, 30000 do end end function deep(n) if n > 0 then return (nest(n - 1)) end return 0 end");
+			s.Globals["nest"] = DynValue.NewCallback((c, a) => c.Call(s.Globals.Get("deep"), a[0]));
+			s.Globals["try"] = DynValue.NewCallback((c, a) =>
+			{
+				for (int i = 0; i < 1000; i++)
+					try { s.Call(s.Globals.Get("spin")); } catch (ScriptInterruptedException) { }
+
+				return DynValue.Nil;
+			});
+
+			s.Call(s.Globals.Get("work"));
+			string before = string.Join(" ", asked);
+			stop = true;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("try()"));
+			stop = false;
+			asked.Clear();
+			s.Call(s.Globals.Get("work"));
+			Assert.AreEqual(before, string.Join(" ", asked));
+			Assert.AreEqual(0, s.DoString("return deep(50)").Number);
+		}
+
+		// A stop inside C# code that catches it, then the clean-up of the host: it can use the library to its end.
+		[Test]
+		public void Interrupt_TheCloseFunctionsOfTheHostRunToTheirEnd()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			int closed = 0;
+			bool stop = false;
+			s.Options.InterruptHandler = n => stop;
+			DynValue text = s.DoString("return ('x'):rep(1e5)");
+			DynValue rep = s.Globals.Get("string").Table.Get("rep");
+			s.Globals["guard"] = DynValue.NewCallback((c, a) =>
+			{
+				Assert.AreEqual(1000000, c.Call(rep, text, DynValue.NewNumber(10)).String.Length);
+				closed++;
+				return DynValue.Nil;
+			});
+			DynValue run = s.LoadString("local a <close> = setmetatable({}, { __close = guard }) local b <close> = a while true do end");
+			stop = true;
+			Assert.Throws<ScriptInterruptedException>(() => s.Call(run));
+			Assert.AreEqual(2, closed);
+		}
+
+		// The handler is asked early after 10 ms in C# functions. The time that the host takes between two calls is not in them.
+		[Test]
+		public void Interrupt_TheTimeBetweenTwoCallsIsNotTheScripts()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			int asked = 0;
+			s.Options.InterruptHandler = n => { asked++; return false; };
+			s.Globals["quick"] = (System.Action)(() => { });
+			DynValue run = s.DoString("return function() for i = 1, 5 do quick() end end");
+			asked = 0;
+
+			for (int i = 0; i < 10; i++)
+			{
+				System.Threading.Thread.Sleep(30);
+				s.Call(run);
+			}
+
+			Assert.Less(asked, 5); // a busy machine can take 10 ms in one
 		}
 	}
 }

@@ -124,7 +124,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			double descriptor = AllocationBudgetTests.BytesPerIteration(n =>
 			{
-				for (long i = 0; i < n; i++) new MethodMemberDescriptor(add.Method, InteropAccessMode.Reflection);
+				// All of it: the text that orders overloads is made when somebody asks for it.
+				for (long i = 0; i < n; i++) GC.KeepAlive(new MethodMemberDescriptor(add.Method, InteropAccessMode.Reflection).SortDiscriminant);
 			}, 200);
 			double conversion = AllocationBudgetTests.BytesPerIteration(n =>
 			{
@@ -172,7 +173,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			using (new RegistrySnapshot(typeof(Node), typeof(Other)))
 			{
-				Script s = NewNodeScript();
+				Script s = NewNodeScript().AllowingDumps();
 				Assert.AreEqual("a1 b1 other1 table1 a1 b2 other2 table2", s.DoString(@"
 					local t = { GetName = function(self, x) return 'table' .. x end }
 					local r = {}

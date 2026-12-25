@@ -183,12 +183,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				else
 				{
 					CheckMatch(lcontext, openBracketToken, closeToken, isLambda ? "|" : ")");
-					break;
+					return;
 				}
 			}
 
-			if (lcontext.Lexer.Current.Type == closeToken)
-				lcontext.Lexer.Next();
+			lcontext.Lexer.Next();
 		}
 
 		// More parameters than this are compared through a set of their names.
@@ -209,7 +208,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			// The first locals, in order: a call leaves the arguments where they are (Processor.StartFunction).
 			for (int i = 0; i < ret.Length; i++)
+			{
 				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
+				ret[i].i_VarArgs = paramnames[i] == WellKnownSymbols.VARARGS; // the parser's own name: no parameter of a script has it
+			}
 
 			return ret;
 		}

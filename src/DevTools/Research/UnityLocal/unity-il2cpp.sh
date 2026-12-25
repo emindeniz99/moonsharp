@@ -78,7 +78,7 @@ cp "$U"/MonoBleedingEdge/lib/mono/unityaot-linux/*.dll "$U"/MonoBleedingEdge/lib
 
 args=(--out="$OUT/linked" --search-directory="$IN" --include-directory="$IN" --dotnetruntime=il2cpp
   --dotnetprofile=unityaot-linux --use-editor-options --rule-set="${RULE_SET:-Minimal}" --platform=Linux --architecture=x64)
-for xml in "$OUT/app.xml" "$CORE/link.xml" "$DEBUGGER/link.xml"; do args+=(--include-link-xml="$xml"); done
+for xml in "$OUT/app.xml" "$CORE/link.xml"; do args+=(--include-link-xml="$xml"); done
 for name in app.exe MoonSharp.Interpreter.dll MoonSharp.VsCodeDebugger.dll; do args+=(--include-unity-root-assembly="$IN/$name"); done
 tool() {
   local name="$1"; shift

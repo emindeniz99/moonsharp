@@ -107,6 +107,14 @@ static class Limits
 		public Host()
 		{
 			Script = new Script(CoreModules.Preset_Complete);
+
+			// WATCHED=1: with a time limit that does not end, and the profiler on. Nothing may change.
+			if (Environment.GetEnvironmentVariable("WATCHED") == "1")
+			{
+				Script.TimeLimitMs = 600000;
+				new MoonSharp.Interpreter.Diagnostics.ScriptProfiler(Script).Enabled = true;
+			}
+
 			Script.Options.InterruptHandler = Interrupt;
 			Script.MemoryLimit = NoLimit;
 			Table g = Script.Globals;
@@ -370,6 +378,7 @@ static class Limits
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		if (args.Length < 1)
 		{
 			Console.Error.WriteLine("usage: limits programs.txt [seed] [findings to show of a kind] [only this program]");

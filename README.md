@@ -69,10 +69,10 @@ assemblies with one name.
 
 Unity finds a package in `Packages` by itself, without a line in `manifest.json`
 ([embedded packages](https://docs.unity3d.com/2021.3/Documentation/Manual/upm-embed.html)). Commit the folder with your
-game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with six
+game. To update, run the same lines again. The package is in Window > Package Manager, under In Project, with seven
 samples ([source](src/Unity/Samples)): a first script, game rules that change while the game plays, scripts from players with limits,
-new scripts for an app that is in the store, a script that waits for C#, and script functions that run over many frames
-([docs/frames.md](docs/frames.md)). Import copies one to `Assets/Samples`. Add the component
+new scripts for an app that is in the store, a script that waits for C#, script functions that run over many frames
+([docs/frames.md](docs/frames.md)), and which function costs the time ([docs/profiling.md](docs/profiling.md)). Import copies one to `Assets/Samples`. Add the component
 with the name of its `.cs` file to an object, such as a cube, and press Play.
 
 **Do not install it as a tarball in Unity 6.7 or later:** the package has no signature, and by default Unity blocks such
@@ -174,6 +174,7 @@ In the order in which a game needs it. Each page stands on its own.
 | find a mistake | [debugging.md](docs/debugging.md) |
 | have completion and checks in your code editor | [luacats.md](docs/luacats.md#in-unity): **MoonSharp > Generate LuaCATS Definitions** |
 | have no hitches | [frame-garbage.md](docs/frame-garbage.md): the same game with 37 KB of garbage in a frame and with 1.2 |
+| know which Lua function costs the time | [profiling.md](docs/profiling.md): a profiler for a development build, and where its numbers mislead |
 | start faster | [game-start.md](docs/game-start.md): when to ship bytecode, and how to load without a pause |
 | know how Unity finds `.lua` files, or what code stripping and the incremental collector do | [unity-setup.md](docs/unity-setup.md) |
 | know where a script behaves otherwise than in real Lua | [lua-differences.md](docs/lua-differences.md) |
@@ -261,7 +262,7 @@ Give the version another number each time you pack: NuGet keeps the first packag
 
 - **Lua 5.5** with 64-bit integers, or **Lua 5.2** per script, coroutines and most of the standard library included.
   Scripts written for MoonSharp's Lua 5.2 need [one line or a few changes](docs/lua-5.2-to-5.5.md). [What differs](docs/lua-differences.md) is written down,
-  [28 libraries from LuaRocks](docs/libraries.md) were run against real Lua, and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option)
+  [30 libraries from LuaRocks](docs/libraries.md) were run against real Lua, and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option)
   is an option.
 - **C# from Lua and Lua from C#** ([docs/csharp-types.md](docs/csharp-types.md)). Scripts reach the types that you name and
   nothing else ([docs/registration.md](docs/registration.md)).
@@ -269,7 +270,8 @@ Give the version another number each time you pack: NuGet keeps the first packag
   code on Linux x64. One option turns it off ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
-- **Limits** on time, instructions and memory for scripts you do not trust ([docs/safe-scripts.md](docs/safe-scripts.md)).
+- **A sandbox in one line** for scripts you do not trust, a mod or a level from a player: `Script.CreateSandboxed()` has no files, no
+  bytecode, read-only libraries, 100 ms for each call and 16 MB ([docs/safe-scripts.md](docs/safe-scripts.md)).
 - **Bytecode**, which loads in about a third of the time of source and runs on the older engine for now ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
 

@@ -1,0 +1,17 @@
+Fault: a struct with an Equals of its own and no GetHashCode is not found as a key
+Test: unit StructKeyTests.StructKeys_AStructWithoutAHashIsFoundByItsEquals
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/UserData.cs b/src/MoonSharp.Interpreter/DataTypes/UserData.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/UserData.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/UserData.cs
+@@ -185,9 +185,9 @@ namespace MoonSharp.Interpreter
+ 					{
+ 						// A struct that has an Equals of its own and no GetHashCode breaks the rule that equal values have equal hashes.
+ 						MethodInfo hash = Framework.Do.GetMethod(t, "GetHashCode", new Type[0]);
+ 
+-						if (hash != null && hash.DeclaringType == equals.DeclaringType)
++						if (hash != null)
+ 							result = (int)HashSource.Value;
+ 					}
+ 
+ 					if (Framework.Do.IsValueType(t))

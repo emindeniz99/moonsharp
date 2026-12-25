@@ -73,13 +73,13 @@ A method that returns `void` gives nil first: `local _, x, y, z = enemy:GetPosit
 | `local p = world.Player` in each frame | 63 | read it once and keep it in a local | 0 |
 
 A C# object that Lua gets from C# costs 63 bytes each time, the same object too. So keep what you use often. Writing a
-struct that you kept, `t.Position = home`, is free; changing a field of it, `home.X = 1`, costs 67 bytes for a struct like
+struct that you kept, `t.Position = home`, is free; changing a field of it, `home.X = 1`, costs 78 bytes for a struct like
 Unity's `Vector3`.
 
 ### 2. One call from C# in a frame
 
 A call from C# takes time, so let Lua go over the objects. `script.Call(update, self, deltaTime)` with up to four
-numbers, strings, booleans or Lua tables makes no garbage when `update` is a function that you keep; `script.Globals["update"]` in each frame costs 45 bytes. A
+numbers, strings, booleans or Lua tables makes no garbage when `update` is a function that you keep; `script.Globals["update"]` in each frame costs 48 bytes. A
 delegate is the fastest:
 
 ```csharp
@@ -133,7 +133,7 @@ function update_coroutines(dt)
 end
 ```
 
-`coroutine.create` takes 3.4 KB. For a delay, a list of times and functions is enough.
+`coroutine.create` takes 3.5 KB. For a delay, a list of times and functions is enough.
 
 [frames.md](frames.md) has this scheduler grown up, as a file of a sample: it also waits for a condition, stops the
 coroutines of an object that is destroyed, and uses the coroutine of a function that has ended for the next one, so
@@ -141,7 +141,7 @@ that a start takes nothing either.
 
 ### 4. Values instead of tables
 
-`{ x = 1, y = 2 }` takes 464 bytes, one with four fields the same, one with five 719. An event that passes `who, amount` as arguments
+`{ x = 1, y = 2 }` takes 401 bytes, one with four fields the same, one with five 713. An event that passes `who, amount` as arguments
 passes them for nothing.
 What comes and goes, like a bullet, can be used again:
 
@@ -171,7 +171,7 @@ A table that is filled again costs nothing. Do this for what is made many times 
 
 ### 5. Text when it changes
 
-`"Score: " .. score` costs 111 bytes. Remember what the label shows, and write it when the score is another one.
+`"Score: " .. score` costs 65 bytes. Remember what the label shows, and write it when the score is another one.
 
 ### 6. Functions made once
 
@@ -182,7 +182,7 @@ function outside and pass it a value.
 
 Arithmetic, reading and writing fields of tables, `for i = 1, #list`, calls between Lua functions, `local a, b = f()`,
 `math.max`, `pcall` of a Lua function, and C# methods, properties and events with numbers, strings, booleans and tables. A
-`for ... in pairs(t)`, `ipairs(t)` or `next, t` is free too, however it ends. With a metatable on `t`, `pairs` and `ipairs` make 128 to 168 bytes a loop.
+`for ... in pairs(t)`, `ipairs(t)` or `next, t` is free too, however it ends. With a metatable on `t`, a loop with `pairs` makes 176 bytes and one with `ipairs` 416.
 
 ## Find it in your game
 

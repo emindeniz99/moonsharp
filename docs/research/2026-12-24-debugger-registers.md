@@ -96,6 +96,13 @@ Branch `feat/debugger-traps`, 2026-12-25, on batch 2026-12-25-c. The switch and 
 
 Branch `feat/debugger-register-steps`, 2026-12-25, on step 1.
 
+- [C] **Register code from a dump** (merged with `batch/2026-12-25-g`) is debugged in the same way. A dump holds no trap: a loaded
+  function runs its `Code` until a breakpoint is set (`ReadRegisterFunction`). The two addresses that a scope has for a debugger at a
+  statement without code (`RScope.FromAddress`, `ToAddress`) are not in the dump; a load takes them from the statements
+  (`LastStatements` in `Processor_RegisterDump.cs`). `RegisterVm_ADumpChangesNoInstruction` compares them with those of the compiler
+  over the corpus and TestMore, in both language versions: all equal. Measured apart, 3 of 40,002 scopes that end would differ, all
+  in tests of this branch: the last statement of a block has no code, as a label.
+
 - [C] **Register code listens where it is.** While a debugger looks the countdown is 0, and `RegisterCheckpoint` shows it each
   statement that starts at the instruction (`AtStatement`, `ListenDebugger` with the statement's address in stack code). The
   step rule is the one of stack code: frame depth, coroutine, "a new line". A frame is no longer moved to stack code for a

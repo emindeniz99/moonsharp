@@ -32,6 +32,8 @@ namespace MoonSharp.SourceGenerator
 		/// <summary>The type the receiver is cast to (for <see cref="Receiver.Reference"/>).</summary>
 		public ITypeSymbol ReceiverType;
 		public int Id;
+		/// <summary>The property whose get_X or set_X this is, when the code for the property serves both.</summary>
+		public ValuePlan AccessorOf;
 		/// <summary>Position in the struct's generated interface switch, for <see cref="Receiver.StructAccess"/>.</summary>
 		public int StructId = -1;
 	}
@@ -236,6 +238,10 @@ namespace MoonSharp.SourceGenerator
 					if (m_Hidden.Contains(name) || !IsCompatible(mi) || !(Visibility(mi) ?? mi.DeclaredAccessibility == Accessibility.Public))
 						continue;
 
+					// get_X of a hidden property is hidden with it, unless it says otherwise itself.
+					if (mi.AssociatedSymbol != null && (m_Hidden.Contains(mi.AssociatedSymbol.MetadataName) || Visibility(mi.AssociatedSymbol) == false) && Visibility(mi) != true)
+						continue;
+
 					if (name == "op_Implicit" || name == "op_Explicit")
 						name = Names.ConversionMethodName(mi.ReturnType);
 
@@ -302,21 +308,39 @@ namespace MoonSharp.SourceGenerator
 			{
 				foreach (MethodPlan m in m_Plan.Constructors.Concat(m_Plan.Methods))
 				{
+					if (m.Fallback != null)
+						continue;
+
+					m.AccessorOf = m_Plan.Properties.FirstOrDefault(v => IsAccessorOf(m, v));
+
+					if (m.AccessorOf != null)
+						continue;
+
 					m.Id = m_Plan.MethodCount++;
-					if (m.Fallback == null && m.Receiver == Receiver.StructAccess)
+					if (m.Receiver == Receiver.StructAccess)
 						m.StructId = m_Plan.StructMethodCount++;
 				}
 
 				foreach (ValuePlan v in m_Plan.Properties.Concat(m_Plan.Fields))
 				{
-					v.Id = m_Plan.ValueCount++;
 					if (v.Fallback != null)
 						continue;
+					v.Id = m_Plan.ValueCount++;
 					if (v.CanRead && v.GetReceiver == Receiver.StructAccess)
 						v.StructGetId = m_Plan.StructValueCount++;
 					if (v.CanWrite && v.SetFallback == null && v.SetReceiver == Receiver.StructAccess)
 						v.StructSetId = m_Plan.StructValueCount++;
 				}
+			}
+
+			static bool IsAccessorOf(MethodPlan m, ValuePlan v)
+			{
+				if (v.Fallback != null || !SymbolEqualityComparer.Default.Equals(m.Symbol.AssociatedSymbol, v.Symbol))
+					return false;
+
+				return m.Symbol.MethodKind == MethodKind.PropertyGet
+					? v.CanRead && m.Receiver == v.GetReceiver && m.Name == "get_" + v.Name
+					: m.Symbol.MethodKind == MethodKind.PropertySet && v.CanWrite && v.SetFallback == null && m.Receiver == v.SetReceiver && m.Name == "set_" + v.Name;
 			}
 
 			/// <summary>
@@ -384,8 +408,8 @@ namespace MoonSharp.SourceGenerator
 			/// <summary>EngineMembers.IsHidden for a member of an engine's class, which may be the type itself.</summary>
 			static bool IsHiddenEngineMember(INamedTypeSymbol declaring, ISymbol m, bool own)
 			{
-				if (m.IsStatic)
-					return !own && !EngineMemberNames.IsOperator(m.MetadataName);
+				if (m.IsStatic && !own)
+					return !EngineMemberNames.IsOperator(m.MetadataName);
 
 				var method = m as IMethodSymbol;
 				return method != null && EngineMemberNames.ReachesByName(declaring.ToDisplayString(), method.MetadataName)

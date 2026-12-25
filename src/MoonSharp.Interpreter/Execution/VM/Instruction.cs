@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.IO;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -115,7 +116,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			wr.Write(id);
 		}
 
-		private static SymbolRef ReadSymbol(BinaryReader rd, SymbolRef[] deserializedSymbols)
+		private static SymbolRef ReadSymbol(BinDumpBinaryReader rd, SymbolRef[] deserializedSymbols)
 		{
 			int id = rd.ReadInt32();
 
@@ -123,7 +124,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return deserializedSymbols[id];
 		}
 
-		internal static void ReadBinary(out Instruction that, BinaryReader rd, int baseAddress, Table envTable, SymbolRef[] deserializedSymbols)
+		internal static void ReadBinary(out Instruction that, BinDumpBinaryReader rd, int baseAddress, Table envTable, SymbolRef[] deserializedSymbols)
 		{
 			that = default(Instruction);
 
@@ -154,6 +155,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if ((usage & ((int)InstructionFieldUsage.SymbolList)) != 0)
 			{
 				int len = rd.ReadInt32();
+
+				// A symbol of the list takes a byte or more: the count is not believed before the array is made.
+				if (len < 0 || len > rd.Left)
+					throw new ArgumentException("Invalid symbol count");
+
 				that.SymbolList = new SymbolRef[len];
 
 				for (int i = 0; i < that.SymbolList.Length; i++)
@@ -164,7 +170,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// In the place of a DataType: an integer constant of a Lua 5.5 chunk.
 		const byte DumpedInteger = 0xFF;
 
-		private static DynValue ReadValue(BinaryReader rd, Table envTable)
+		private static DynValue ReadValue(BinDumpBinaryReader rd, Table envTable)
 		{
 			bool isnull = !rd.ReadBoolean();
 

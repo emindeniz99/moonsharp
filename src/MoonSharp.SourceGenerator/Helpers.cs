@@ -39,7 +39,8 @@ namespace MoonSharp.SourceGenerator
 		{
 			string name = Names.Of(t);
 			string a = "args, " + i;
-			string n = a + ", \"" + parameter + "\"";
+			string argument = parameter == null ? "name" : "\"" + parameter + "\""; // null: the code has the name in a variable
+			string n = a + ", " + argument;
 
 			switch (t.SpecialType)
 			{
@@ -82,7 +83,7 @@ namespace MoonSharp.SourceGenerator
 
 			// Dynamic, nullable, decimal, char, arrays, delegates: the general conversion. "dynamic" is no type to C#'s typeof.
 			NoConv(); // TypeOf is written with the first helper
-			return "((" + name + ")args.ToObject(" + i + ", " + prefix + "TypeOf<" + (t.TypeKind == TypeKind.Dynamic ? "object" : name) + ">.Value, \"" + parameter + "\"))";
+			return "((" + name + ")args.ToObject(" + i + ", " + prefix + "TypeOf<" + (t.TypeKind == TypeKind.Dynamic ? "object" : name) + ">.Value, " + argument + "))";
 		}
 
 		/// <summary>CLR -> script: an expression converting <paramref name="x"/> as ClrToScriptConversions.ObjectToDynValue does.</summary>
@@ -220,13 +221,34 @@ namespace MoonSharp.SourceGenerator
 			}
 		}
 
-		// A whole number that the type holds, integer or float, which is nearly every argument: the rules for the rest come after
-		// it. Every integer of 32 bits is exact as a double; one of 64 bits is when it is below 2^53.
-		static string WholeFirst(string integral, string type = null)
+		// The number where it lies, which is nearly every argument: the rules for the rest come after it.
+		// A method of its own, so that it is small enough to become part of the code that calls it.
+		static string InPlaceFirst(string under, string type, string name)
 		{
-			bool wide = integral == "long" || integral == "ulong";
-			return "				" + integral + " whole = unchecked((" + integral + ")d);\n" +
-				"				if (whole == d" + (wide ? " && d < 9007199254740992.0 && d > -9007199254740992.0" : "") + ") return " + (type == null ? "whole" : "(" + type + ")whole") + ";\n";
+			string read = "TryGetInt32", local = "int", test = "", cast = under == type ? "" : "(" + type + ")";
+
+			switch (under)
+			{
+				case "double": read = "TryGetDouble"; local = "double"; break;
+				case "float": read = "TryGetDouble"; local = "double"; cast = "(float)"; break;
+				case "int": break;
+				case "long": read = "TryGetInt64"; local = "long"; break;
+				case "ulong": read = "TryGetInt64"; local = "long"; test = " && at >= 0"; cast = "(" + type + ")"; break;
+				case "uint": read = "TryGetInt64"; local = "long"; test = " && at >= 0 && at <= uint.MaxValue"; cast = "(" + type + ")"; break;
+				default: test = " && at >= " + under + ".MinValue && at <= " + under + ".MaxValue"; cast = "(" + type + ")"; break;
+			}
+
+			return Header(type, name) +
+"			" + local + " at;\n" +
+"			return args." + read + "(i, out at)" + test + " ? " + cast + "at : " + name + "Else(args, i, name);\n" +
+"		}\n" + Header(type, name + "Else");
+		}
+
+		static string Header(string type, string name)
+		{
+			return
+"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
+"		{\n";
 		}
 
 		string NumberArgumentHelper(string type, string name, string min, string max, string convert, string extraTest = null, string integral = null)
@@ -241,12 +263,11 @@ namespace MoonSharp.SourceGenerator
 				: "				if (" + string.Join(" && ", tests) + ")\n					return " + convert + ";\n";
 
 			return
-"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
-"		{\n" +
+InPlaceFirst(type, type, name) +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<" + type + ">.Value))\n" +
 "			{\n" +
 "				double d = args.NumberAt(i);\n" +
-(integral != null ? WholeFirst(type) + "				long n;\n				if (args.MayHaveIntegers && args.TryGetIntegral(i, " + integral + ", name, out n)) return unchecked((" + type + ")n);\n" : "") +
+(integral != null ? "				long n;\n				if (args.MayHaveIntegers && args.TryGetIntegral(i, " + integral + ", name, out n)) return unchecked((" + type + ")n);\n" : "") +
 body +
 "			}\n" +
 "			return (" + type + ")args.ToObject(i, TypeOf<" + type + ">.Value, name);\n" +
@@ -257,8 +278,9 @@ body +
 		{
 			NoConv();
 			return
-"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
-"		{\n" +
+Header(type, name) + (dataType == "Boolean" ? "" :
+"			return args.TryGetObject(i, global::MoonSharp.Interpreter.DataType." + dataType + ") as " + type + " ?? " + name + "Else(args, i, name);\n" +
+"		}\n" + Header(type, name + "Else")) +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType." + dataType + " && NoConv(global::MoonSharp.Interpreter.DataType." + dataType + ", TypeOf<" + type + ">.Value))\n" +
 "				return " + read + ";\n" +
 "			return (" + type + ")args.ToObject(i, TypeOf<" + type + ">.Value, name);\n" +
@@ -291,9 +313,11 @@ body +
 			return
 "		internal static T " + name + "<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name) where T : " + constraint + "\n" +
 "		{\n" +
-"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, TypeOf<T>.Value))\n" +
+"			global::MoonSharp.Interpreter.UserData ud = args.TryGetObject(i, global::MoonSharp.Interpreter.DataType.UserData) as global::MoonSharp.Interpreter.UserData;\n" +
+"			if (ud == null && args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, TypeOf<T>.Value))\n" +
+"				ud = args.UserDataAt(i);\n" +
+"			if (ud != null)\n" +
 "			{\n" +
-"				global::MoonSharp.Interpreter.UserData ud = args.UserDataAt(i);\n" +
 "				object o = ud.Object;\n" +
 "				if (o is T && ud.Descriptor.IsTypeCompatible(TypeOf<T>.Value, o))\n" +
 "					return (T)o;\n" +
@@ -419,19 +443,17 @@ first +
 			string name = EnumHelperName(t);
 
 			return
-"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
-"		{\n" +
+InPlaceFirst(Names.Of(t.EnumUnderlyingType), type, name) +
+"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData)\n" +
+"				return ToUserDataValue<" + type + ">(args, i, name);\n" +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<" + type + ">.Value))\n" +
 "			{\n" +
 "				double d = args.NumberAt(i);\n" +
-WholeFirst(Names.Of(t.EnumUnderlyingType), type) +
 "				long n;\n" +
 "				if (args.MayHaveIntegers && args.TryGetIntegral(i, " + range + ", name, out n)) return unchecked((" + type + ")n);\n" +
 "				if (" + tests + ")\n" +
 "					return (" + type + ")" + convert + ";\n" +
 "			}\n" +
-"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData)\n" +
-"				return ToUserDataValue<" + type + ">(args, i, name);\n" +
 "			return (" + type + ")args.ToObject(i, TypeOf<" + type + ">.Value, name);\n" +
 "		}\n";
 		}

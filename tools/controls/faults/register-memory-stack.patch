@@ -1,16 +1,17 @@
-Fault: register code: the memory limit does not see a value stack that calls make larger
+Fault: the memory limit does not see a value stack that calls make larger
 Test: unit MemoryLimitTests.MemoryLimit_Stacks REGISTER_VM=1
 Test: unit MemoryLimitTests.MemoryLimit_Stacks REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
-diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index ecc283c0..72f81063 100644
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -2479,7 +2479,6 @@ namespace MoonSharp.Interpreter.Execution.VM
- 							{
- 								m_ValueStack.Resize(top);
- 								items = m_ValueStack.Items;
--								ChargeStack();
- 							}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+index bcc16c5e..b4a0c3e3 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+@@ -191,7 +191,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (requiredCapacity <= m_Reserve && bytes > m_Script.MemoryLeft)
+ 					newCapacity = m_Reserve;
+ 				else
+-					m_Script.Charge(bytes);
++					m_Script.Charge(0);
+ 			}
  
- 							{
+ 			Move(newCapacity);

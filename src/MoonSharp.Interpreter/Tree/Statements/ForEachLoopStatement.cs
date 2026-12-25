@@ -17,6 +17,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal int CallAddress = -1;
 		internal int LoopAddress = -1; // where each round starts
 		SourceRef m_RefFor, m_RefEnd;
+		int m_Line; // where the values after 'in' start, the line of the call of the iterator in Lua
 		internal bool m_Lua55;
 		internal bool m_Generalized;
 		internal int ToCloseAddress = -1, PrepareAddress = -1;
@@ -47,6 +48,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 
 			CheckTokenType(lcontext, TokenType.In);
+			m_Line = lcontext.Lexer.Current.FromLine;
 
 			m_RValues = Expression.ExprList(lcontext);
 
@@ -155,8 +157,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Copy(2);
 
 			// calls f(s, var) - stack : f, s, var, iteration result
-			bc.Emit_Call(2, Processor.IteratorCallName);
+			bc.Emit_IterCall();
 			CallAddress = bc.GetJumpPointForLastInstruction();
+			bc.SetLuaLine(CallAddress, m_Line);
 
 			// perform assignment of iteration result- stack : f, s, var, iteration result
 			for (int i = 0; i < m_NameExps.Length; i++)

@@ -1,0 +1,16 @@
+Fault: a binding of an older generator that shows the accessors of a hidden event is not refused
+Test: unit SandboxBindingTests.SandboxBindings_AnOldBindingThatShowsAHiddenMethodIsRefused
+
+diff --git a/src/MoonSharp.Interpreter/Interop/UserDataRegistries/OldBindings.cs b/src/MoonSharp.Interpreter/Interop/UserDataRegistries/OldBindings.cs
+index fa77df8e..dc335d28 100644
+--- a/src/MoonSharp.Interpreter/Interop/UserDataRegistries/OldBindings.cs
++++ b/src/MoonSharp.Interpreter/Interop/UserDataRegistries/OldBindings.cs
+@@ -33,7 +33,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
+ 			MethodInfo[] methods = type.GetMethods(all);
+ 			MethodInfo[] shown = EngineMembers.IsOfEngine(type) ? EngineMembers.WithoutHidden(type, methods, EngineMembers.ShownBy(type)) : methods;
+ 			List<string> ignored = type.GetCustomAttributes(typeof(MoonSharpHideMemberAttribute), true).Select(a => ((MoonSharpHideMemberAttribute)a).MemberName).ToList();
+-			var accessors = StandardUserDataDescriptor.GetHiddenAccessors(type.GetProperties(all).Concat<MemberInfo>(type.GetEvents(all)), ignored) ?? new List<MethodInfo>();
++			var accessors = StandardUserDataDescriptor.GetHiddenAccessors(type.GetProperties(all), ignored) ?? new List<MethodInfo>();
+ 			List<MethodInfo> hidden = methods.Where(m => Array.IndexOf(shown, m) < 0 || accessors.Contains(m) && m.GetVisibilityFromAttributes() != true).ToList();
+ 
+ 			foreach (string name in hidden.Select(m => m.Name).Distinct())

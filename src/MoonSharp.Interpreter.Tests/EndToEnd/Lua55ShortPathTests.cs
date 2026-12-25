@@ -295,7 +295,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return checked, table.concat(mismatches, '\n'), describe(pcall(load('return 3 // 0'))), math.type(60 * 60 * 24),
 					0x7fffffffffffffff + 1 == math.mininteger, 7 // -2, 1 / 0";
 
-			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code);
+			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).AllowingDumps().DoString(code);
 			Assert.AreEqual("", r.Tuple[1].String);
 			Assert.AreEqual(13 * 13 * 5 * 2, r.Tuple[0].Number);
 			Assert.AreEqual("error: attempt to divide by zero", r.Tuple[2].String);
@@ -307,7 +307,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// A dump holds the instructions as the compiler wrote them: the integer instructions, the one that
 		// became a float instruction while it ran and the folded literals are not in it, so the number
-		// of the format (0x162, 0x161) stays. The dump of a function is the same bytes before and after it ran with floats.
+		// of the format and its flags stay. The dump of a function is the same bytes before and after it ran with floats.
 		[Test]
 		public void Lua55_ADumpDoesNotHoldWhatAnInstructionBecame()
 		{
@@ -323,7 +323,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local p, q, c = g(3, 4, { 3, 4 })
 				return before == string.dump(f), table.concat(r, ' '), math.type(q) .. ':' .. q";
 
-			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code);
+			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).AllowingDumps().DoString(code);
 			Assert.AreEqual(true, r.Tuple[0].Boolean);
 			Assert.AreEqual("float:16.0,integer:3,true float:25.0,float:5.25,true float:16.0,float:3.5,true float:16.0,integer:15,true", r.Tuple[1].String);
 			Assert.AreEqual("integer:15", r.Tuple[2].String);
@@ -382,8 +382,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				{ "%5-d", "42", "false invalid conversion specification: '%5-d'" },
 				{ "%1 2d", "42", "false invalid conversion specification: '%1 2d'" },
 				{ "%z", "42", "false invalid conversion '%z' to 'format'" },
-				{ "%---------------------d", "42", "false invalid format (repeated flags)" },
-				{ "%000000000000000000000000000000d", "42", "false invalid format string to 'format'" },
+				{ "%---------------------d", "42", "false invalid format (too long)" },
+				{ "%--------------------d", "42", "true [42]" },
+				{ "%000000000000000000000000000000d", "42", "false invalid format (too long)" },
 				{ "%-0d", "42", "true [42]" },
 				{ "%00d", "42", "true [42]" },
 				{ "%5.e", "2.5", "true [2e+00]" },

@@ -55,10 +55,18 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue @char(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			StringBuilder sb = new StringBuilder(args.Count);
+			StringBuilder sb = LongText.Rent(executionContext.GetScript());
 
 			for (int i = 0; i < args.Count; i++)
 			{
+				LuaValue number = args.GetLuaValue(i);
+
+				if (number.Type == DataType.Number)
+				{
+					sb.Append(unchecked((char)Interop.Converters.NumericConversions.TruncateToInt32(number.Number)));
+					continue;
+				}
+
 				DynValue v = args[i];
 				double d = 0d;
 
@@ -79,7 +87,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				sb.Append(unchecked((char)Interop.Converters.NumericConversions.TruncateToInt32(d)));
 			}
 
-			return executionContext.Result(sb.ToString());
+			return executionContext.Result(LongText.Release(executionContext.GetScript(), sb));
 		}
 
 
@@ -135,6 +143,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (s.Length >= TableModule.MaxUnpackResults)
 				throw new ScriptRuntimeException("stack overflow (string slice too long)");
 
+			executionContext.CheckResults(s.Length);
 			DynValue[] rets = new DynValue[s.Length];
 
 			for (int i = 0; i < s.Length; ++i)
@@ -256,7 +265,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			try
 			{
-				StringBuilder result = new StringBuilder((int)length);
+				Script script = executionContext.GetScript();
+				StringBuilder result = length <= 1024 ? LongText.Rent(script) : new StringBuilder((int)length);
+				int turn = s.Length + (sep != null ? sep.Length : 0);
 
 				for (int i = 0; i < count; ++i)
 				{
@@ -268,9 +279,12 @@ namespace MoonSharp.Interpreter.CoreLib
 					// Lets the host's interrupt handler stop string.rep('x', 1e9).
 					if ((i & 1023) == 1023)
 						executionContext.LibraryWork(1024);
+
+					if (turn >= 1024)
+						executionContext.StringWork(turn);
 				}
 
-				return executionContext.Result(result.ToString());
+				return executionContext.Result(length <= 1024 ? LongText.Release(script, result) : result.ToString());
 			}
 			catch (OutOfMemoryException)
 			{
@@ -358,7 +372,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return executionContext.Result(arg_s1.String.Contains(arg_s2.String));
+			return executionContext.Result(LuaPatterns.IndexOfPlain(executionContext.Processor, arg_s1.String, arg_s2.String, 0) >= 0);
 		}
 
 	}

@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		/// generated bindings needs nowhere else at its start. So TryGetRegistered makes it at the first look, with the
 		/// access mode that was the default when the type was named here.
 		/// </summary>
-		private struct Pending
+		private sealed class Pending // not a struct: il2cpp makes a dictionary of its own for each
 		{
 			public InteropAccessMode AccessMode;
 			public string FriendlyName;
@@ -87,7 +87,11 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				if (!KeepsFirstDescriptor(s_RegistrationPolicy))
 					RegisterType_Impl(typeof(T), accessMode, friendlyName, null);
 				else if (!s_TypeRegistry.ContainsKey(typeof(T)) && !s_Pending.ContainsKey(typeof(T)))
+				{
 					AddPending<T>(s_Pending, accessMode == InteropAccessMode.Default ? s_DefaultAccessMode : accessMode, friendlyName);
+					// As a registration does: a "no descriptor" that was remembered for the type or a class of it ends here.
+					ClearResolvedCache();
+				}
 			}
 		}
 
@@ -287,6 +291,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				}
 				else
 				{
+					OldBindings.Check(descriptor as DispatchingUserDataDescriptor);
 					PerformRegistration(type, descriptor, oldDescriptor);
 					return descriptor;
 				}
@@ -410,8 +415,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 				if (allowAutoRegistration && RegistrationPolicy.AllowTypeAutoRegistration(type))
 				{
-					// no autoreg of delegates
-					if (!Framework.Do.IsAssignableFrom((typeof(Delegate)), type))
+					// No autoreg of delegates, nor of types, members and assemblies: GetType(), which every object has,
+					// would give a script all of C#.
+					if (!Framework.Do.IsAssignableFrom((typeof(Delegate)), type) && !Framework.Do.IsAssignableFrom(typeof(ICustomAttributeProvider), type))
 					{
 						return RegisterType_Impl(type, DefaultAccessMode, type.FullName, null);
 					}

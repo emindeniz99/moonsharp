@@ -1,6 +1,4 @@
-﻿//#define DEBUG_OVERLOAD_RESOLVER
-
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -249,9 +247,6 @@ namespace MoonSharp.Interpreter.Interop
 
 				if (item != null && CheckMatch(obj != null, args, item))
 				{
-#if DEBUG_OVERLOAD_RESOLVER
-					System.Diagnostics.Debug.WriteLine(string.Format("[OVERLOAD] : CACHED! slot {0}, hits: {1}", i, choices.Hits));
-#endif
 					item.HitIndexAtLastHit = ++choices.Hits;
 					return item.Method;
 				}
@@ -364,28 +359,32 @@ namespace MoonSharp.Interpreter.Interop
 
 		private byte[] GetIntegerKinds()
 		{
-			var types = new HashSet<TypeCode>();
+			int types = 0; // a bit for each TypeCode
 
 			foreach (IOverloadableMemberDescriptor overload in m_Overloads)
 				foreach (ParameterDescriptor p in overload.Parameters)
 				{
 					Type type = p.IsVarArgs ? overload.VarArgsElementType ?? p.NonByRefType : p.NonByRefType;
-					types.Add(IntegerConversions.CodeOf(Nullable.GetUnderlyingType(type) ?? type));
+					types |= 1 << (int)IntegerConversions.CodeOf(Nullable.GetUnderlyingType(type) ?? type);
 				}
 
 			var kinds = new byte[s_IntegerRanges.Length];
 
 			for (int i = 0; i < kinds.Length; i++)
-				while (types.Any(t => !WeighsTheSame(s_IntegerRanges[i], s_IntegerRanges[kinds[i]], t)))
+				while (!WeighTheSame(s_IntegerRanges[i], s_IntegerRanges[kinds[i]], types))
 					kinds[i]++;
 
 			Volatile.Write(ref m_IntegerKinds, kinds); // another thread must not see it before its numbers
 			return kinds;
 		}
 
-		static bool WeighsTheSame(long a, long b, TypeCode type)
+		static bool WeighTheSame(long a, long b, int types)
 		{
-			return IntegerConversions.Fits(a, type) == IntegerConversions.Fits(b, type);
+			for (int type = 0; types >> type != 0; type++)
+				if ((types >> type & 1) != 0 && IntegerConversions.Fits(a, (TypeCode)type) != IntegerConversions.Fits(b, (TypeCode)type))
+					return false;
+
+			return true;
 		}
 
 		private bool TryGetSignature(bool hasObject, CallbackArguments args, out long signature)
@@ -710,9 +709,6 @@ namespace MoonSharp.Interpreter.Interop
 					totalScore += ScriptToClrConversions.SCORE_TAKES_ALL_ARGUMENTS;
 			}
 
-#if DEBUG_OVERLOAD_RESOLVER
-			System.Diagnostics.Debug.WriteLine(string.Format("[OVERLOAD] : Score {0} for method {1}", totalScore, method.SortDiscriminant));
-#endif
 			return totalScore;
 		}
 
@@ -759,7 +755,30 @@ namespace MoonSharp.Interpreter.Interop
 			// Argument conversion reads the arguments during the call only; a CallbackArguments parameter gets
 			// a copy (CallbackArguments.SkipMethodCall).
 			// The overload that runs gets a context of its own if it may keep it (see Execute).
-			return new CallbackFunction(GetCallback(script, obj), this.Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true };
+			var bound = new Bound(this, script, obj);
+			return new CallbackFunction(bound.Call, this.Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true, Method = bound };
+		}
+
+		/// <summary>
+		/// The overloads with the object and the script of a call.
+		/// </summary>
+		internal sealed class Bound
+		{
+			internal readonly OverloadedMethodMemberDescriptor Overloads;
+			internal readonly Script Script;
+			internal readonly object Object;
+
+			internal Bound(OverloadedMethodMemberDescriptor overloads, Script script, object obj)
+			{
+				Overloads = overloads;
+				Script = script;
+				Object = obj;
+			}
+
+			internal DynValue Call(ScriptExecutionContext context, CallbackArguments args)
+			{
+				return Overloads.PerformOverloadedCall(Script, Object, context, args);
+			}
 		}
 
 		private CallbackFunction m_MethodCallback;
@@ -777,11 +796,34 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
+		private CallbackFunction m_CallbackForScripts;
+
+		/// <summary>
+		/// What debug.getinfo gives a script for <see cref="MethodCallback"/>, which the VM calls with an object of the
+		/// class: a script calls it with anything.
+		/// </summary>
+		internal CallbackFunction CallbackForScripts
+		{
+			get
+			{
+				return m_CallbackForScripts ?? (m_CallbackForScripts = new CallbackFunction((context, args) =>
+				{
+					UserData self = args.UserDataAt(0);
+					var descriptor = self?.Descriptor as DispatchingUserDataDescriptor;
+
+					if (descriptor == null || descriptor.FindMethodForCall(Name) != MethodCallback)
+						throw new ScriptRuntimeException("calling '" + Name + "' on bad self");
+
+					return PerformOverloadedCall(context.GetScript(), self.Object, context, new CallbackArguments(args.GetArray(1), false));
+				}, Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true });
+			}
+		}
+
 		private CallbackFunction NewMethodCallback()
 		{
 			var callback = new CallbackFunction(
 				(context, args) => PerformOverloadedCall(context.GetScript(), args.UserDataAt(0).Object, context, args), this.Name)
-				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true };
+				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true, Method = new Bound(this, null, null) };
 
 			Volatile.Write(ref m_MethodCallback, callback);
 			return callback;

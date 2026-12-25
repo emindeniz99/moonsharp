@@ -5,7 +5,8 @@ What the first steps in [README.md](../README.md#unity-package-upm) leave out.
 ## When scripts are read
 
 The default loader, `UnityAssetsScriptLoader`, reads `Resources`, which Unity does not allow in the initialiser of a field:
-create a `Script` in `Start` or `Awake`. It reads them once in each play session, the first time a script is loaded. A
+create a `Script` in `Start` or `Awake`. It reads them once in each play session: when the game first uses `Script`, and in a later session
+of the same process when it first loads a script. A
 script you change while the game plays is read in the next session, also when Domain Reload is turned off or does not exist
 (Unity 7); `script.Options.ScriptLoader = new UnityAssetsScriptLoader()` reads at once.
 
@@ -76,6 +77,34 @@ The packages keep the standard library and the debugger at every Managed Strippi
 types you name in `UserData.RegisterType<T>()` or `UserData.RegisterType(typeof(T))` (measured with Unity's linker, not in
 a player). At Low, Medium and High, a type that scripts get in another way, such as `RegistrationPolicy.Automatic`, needs
 `[Preserve]` on its members or your own `link.xml` under `Assets`.
+
+## IL2CPP of Unity 2021.3 and 2022.3
+
+Two things that work in the Editor and in Unity 6 do not work in a player of these versions. Both are il2cpp's, not
+MoonSharp's ([measured](research/2026-12-24-il2cpp-older-unity.md)):
+
+- **2021.3 and 2022.3: an exception filter that says no** (`catch (Exception e) when (...)`) **loses the stack trace**: the log lacks the
+  method that threw. MoonSharp repairs that for every C# exception that leaves a script, so look only at such filters in your own
+  code. Seen with 2021.3.45f2 and 2022.3.62f3; 6000.0.85f1 keeps the trace.
+- **2021.3: a delegate compiled from an expression tree over value types**, such as `Expression.Lambda<Func<int, int>>(...).Compile()`,
+  throws `ExecutionEngineException` when it is called, from a script or from C#. One over reference types works. Write the
+  function in C# instead.
+
+## Scripts on a thread with a small stack
+
+A script that calls itself through C# (`string.gsub` or `table.sort` with a Lua function, a delegate) stops with "C stack overflow" after 200
+levels, and on a thread with a small stack earlier. Mono on ARM64, such as the Editor on an Apple machine, counts the levels by the size
+of the stack ([why](research/2026-12-25-mono-arm64-stack.md)):
+
+| Stack of the thread | Levels on Mono for ARM64 |
+|---|---:|
+| 256 KB | 13 |
+| 512 KB, and every thread that Mono did not start and that is not the main thread | 50 |
+| 1 MB | 123 |
+| 2 MB and more, the main thread, `new Thread(...)` without a size | 200 |
+
+In an IL2CPP player nothing protects a small stack but the 200 levels. They need up to 705 KB on ARM64, so give a thread that runs scripts 1 MB or
+more there.
 
 ## Players for 32-bit devices
 

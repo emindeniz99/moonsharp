@@ -1,0 +1,16 @@
+Fault: the string that a C# function returns to register code does not count for the memory limit
+Test: unit RegisterClrCallTests.ClrCall_AResultCountsForTheMemoryLimit
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
+@@ -93,9 +93,6 @@
+ 
+ 			if (count == 0 && ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && IsOneResult(CallResult.Type))
+ 			{
+-				if (m_Script.MemoryLimit != 0)
+-					ChargeResult(callback, CallResult, arguments);
+-
+ 				// An interrupt handler that calls Lua leaves CallResult as it is (Processor.Call).
+ 				if (CallResult.Type == DataType.String)
+ 					StringWork(((string)CallResult.Object).Length);

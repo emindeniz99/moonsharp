@@ -33,6 +33,7 @@ namespace DotNetCoreTestRunner.Dap
 		public DebuggedHost(LuaVersion version, string code, string name = File)
 		{
 			Script = new Script(CoreModules.Preset_Complete, version);
+			Script.Options.RegisterVm = true; // the tests name the stops of register code, also in a run with REGISTER_VM=0
 			Server.Start();
 			Port = Server.Port;
 			Server.AttachToScript(Script, "main");

@@ -3,15 +3,15 @@ Test: unit Lua52ConformanceTests.MultipleAssignment_EvaluatesTargetsFirst REGIST
 Test: unit Lua52ConformanceTests.MultipleAssignment_EvaluatesTargetsFirst REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-index 38f5bef4..76468557 100644
+index ed104af7..1c0060fe 100644
 --- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
 +++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-@@ -653,7 +653,7 @@ namespace MoonSharp.Interpreter.Tree
- 			for (int k = 0; k < targets.Count; k++)
+@@ -684,7 +684,7 @@ namespace MoonSharp.Interpreter.Tree
+ 			for (int k = 0; k < targets.Length; k++)
  			{
  				if (targets[k] is IndexExpression)
 -					tables[k] = Table((IndexExpression)targets[k], ref keys[k], true);
 +					tables[k] = Table((IndexExpression)targets[k], ref keys[k], false);
  			}
  
- 			int from = Temporary(targets.Count);
+ 			int from = Temporary(targets.Length);

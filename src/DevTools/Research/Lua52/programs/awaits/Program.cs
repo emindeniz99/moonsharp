@@ -138,6 +138,14 @@ static class Awaits
 		{
 			m_Loop = loop;
 			Script = new Script(CoreModules.Preset_Complete);
+
+			// WATCHED=1: with a time limit that does not end, and the profiler on. Nothing may change.
+			if (Environment.GetEnvironmentVariable("WATCHED") == "1")
+			{
+				Script.TimeLimitMs = 600000;
+				new MoonSharp.Interpreter.Diagnostics.ScriptProfiler(Script).Enabled = true;
+			}
+
 			object processor = typeof(Script).GetField("m_MainProcessor", Any).GetValue(Script);
 			m_Debug = processor.GetType().GetField("m_Debug", Any).GetValue(processor);
 			m_Next = m_Debug.GetType().GetField("NextInterruptCheck", Any);
@@ -160,7 +168,8 @@ static class Awaits
 
 			// Each program has its own count of instructions, but the handler does not know whose it is told: the same
 			// limit for both. Called between two instructions, where Arm asked for it, or for the steps of a library function.
-			Script.Options.InterruptHandler = executed => executed >= MaxInstructions || Programs[0].StopAt < MaxInstructions && executed >= Programs[0].StopAt && (long)m_Next.GetValue(m_Debug) == executed + 10000;
+			// After slow C# functions it is asked by the clock, with a count that comes from the next turn, which Arm has moved.
+			Script.Options.InterruptHandler = executed => executed >= MaxInstructions || Programs[0].StopAt < MaxInstructions && executed >= Programs[0].StopAt && (long)m_Next.GetValue(m_Debug) == executed + 10000 && (long)m_Executed.GetValue(m_Debug) == executed;
 		}
 
 		/// <summary>Every entry into the Script starts a new count of instructions: any Lua code clears the mark.</summary>
@@ -488,6 +497,7 @@ static class Awaits
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		if (args.Length < 2)
 		{
 			Console.Error.WriteLine("usage: awaits harness.lua programs.txt [seed] [differences to show of a kind] [only this program]");

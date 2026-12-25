@@ -718,6 +718,46 @@ checkresume(6, false, 'cannot resume dead coroutine');
 			return new System.WeakReference(table.Table);
 		}
 
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		static System.WeakReference RunOne(Script s, string body)
+		{
+			DynValue co = s.CreateCoroutine(s.DoString("return function() " + body + " end"));
+			co.Coroutine.Resume();
+			Assert.AreEqual(CoroutineState.Dead, co.Coroutine.State, body);
+			return new System.WeakReference(co.Coroutine);
+		}
+
+		// The state of the pattern matcher, which a script uses again, kept the last coroutine that had matched.
+		[Test]
+		public void Coroutine_AFinishedOneIsNotKeptByTheLibrary()
+		{
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Options.RegisterVm = registers;
+
+				foreach (string body in new[] { "local x = ('abc'):find('b+')", "local x = ('abc'):match('(b)')", "local x = ('abc'):gsub('%a', function(c) return c .. c end)", "for w in ('a b'):gmatch('%a') do end",
+					"local x = string.format('%5.2f %s', 1.5, {})", "local t = { 3, 1, 2 } table.sort(t, function(a, b) return a < b end)", "local x = table.concat({ 1, 2 }, ', ')", "pcall(string.rep)", "local x = tostring(setmetatable({}, { __tostring = function() return 'x' end }))" })
+				{
+					var coroutines = new System.WeakReference[10];
+
+					for (int i = 0; i < coroutines.Length; i++)
+						coroutines[i] = RunOne(s, body);
+
+					int alive = 0;
+					System.GC.Collect();
+					System.GC.WaitForPendingFinalizers();
+					System.GC.Collect();
+
+					foreach (System.WeakReference one in coroutines)
+						alive += one.IsAlive ? 1 : 0;
+
+					// Unity's and Mono's collectors, with fewer generations, may keep a few, as below.
+					Assert.LessOrEqual(alive, System.GC.MaxGeneration < 2 ? 5 : 0, registers + " " + body);
+				}
+			}
+		}
+
 		[Test]
 		public void Coroutine_ASuspendedOneDoesNotKeepWhatItYielded()
 		{

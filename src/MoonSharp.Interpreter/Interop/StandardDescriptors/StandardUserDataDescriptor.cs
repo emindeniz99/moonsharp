@@ -30,7 +30,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (accessMode == InteropAccessMode.NoReflectionAllowed)
 				throw new ArgumentException("Can't create a StandardUserDataDescriptor under a NoReflectionAllowed access mode");
 
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT())
+			if (Converters.CompiledAccess.IsOff)
 				accessMode = InteropAccessMode.Reflection;
 
 			if (accessMode == InteropAccessMode.Default)
@@ -108,6 +108,27 @@ namespace MoonSharp.Interpreter.Interop
 			if (member is FieldInfo)
 				return FieldMemberDescriptor.TryCreateIfVisible((FieldInfo)member, this.AccessMode);
 			return EventMemberDescriptor.TryCreateIfVisible((EventInfo)member, this.AccessMode);
+		}
+
+		// get_X, set_X, add_X and remove_X are public methods too, and get_Item is what x[1] calls: those of a hidden
+		// member are hidden with it. Null when there are none.
+		internal static List<MethodInfo> GetHiddenAccessors(IEnumerable<MemberInfo> data, List<string> membersToIgnore)
+		{
+			List<MethodInfo> accessors = null;
+
+			foreach (MemberInfo member in data)
+			{
+				if (member is FieldInfo || !(membersToIgnore.Contains(member.Name) || member.GetVisibilityFromAttributes() == false))
+					continue;
+
+				PropertyInfo property = member as PropertyInfo;
+				EventInfo ev = member as EventInfo;
+				accessors = accessors ?? new List<MethodInfo>();
+				accessors.Add(property != null ? property.GetGetMethod(true) : ev.GetAddMethod(true));
+				accessors.Add(property != null ? property.GetSetMethod(true) : ev.GetRemoveMethod(true));
+			}
+
+			return accessors;
 		}
 
 		private const BindingFlags INHERITED_STATICS = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
@@ -220,6 +241,8 @@ namespace MoonSharp.Interpreter.Interop
 			events.CopyTo(data, properties.Length + fields.Length);
 			Dictionary<string, MemberInfo> shared = GetSharedNames(methods, data);
 
+			List<MethodInfo> hiddenAccessors = GetHiddenAccessors(data, membersToIgnore);
+
 			// add methods to method list and metamethods
 			foreach (MethodInfo mi in methods)
 			{
@@ -227,6 +250,9 @@ namespace MoonSharp.Interpreter.Interop
 					continue;
 
 				if (membersToIgnore.Contains(mi.Name)) continue;
+
+				if (hiddenAccessors != null && hiddenAccessors.Contains(mi) && mi.GetVisibilityFromAttributes() != true)
+					continue;
 
 				MethodMemberDescriptor md = MethodMemberDescriptor.TryCreateIfVisible(mi, this.AccessMode);
 
@@ -331,6 +357,7 @@ namespace MoonSharp.Interpreter.Interop
 				t.Set("visibility", DynValue.NewString(this.Type.GetClrVisibility()));
 
 				t.Set("class", DynValue.NewString(this.GetType().FullName));
+				t.Set("rules", DynValue.NewNumber(1)); // HardwiredUserDataDescriptor
 				DynValue tm = DynValue.NewPrimeTable();
 				t.Set("members", tm);
 				DynValue tmm = DynValue.NewPrimeTable();

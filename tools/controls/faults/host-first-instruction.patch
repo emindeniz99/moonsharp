@@ -2,16 +2,15 @@ Fault: a debugger misses the first 10,000 instructions of a call
 Test: unit DebuggerTests.Debugger_StepIn_EntersAFunctionAtItsFirstStatement
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
-index 31a06e4b..3e6970cc 100755
+index 6baf1a15..f636303e 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
-@@ -357,9 +357,6 @@ namespace MoonSharp.Interpreter.Execution.VM
- 				if (attached != null)
+@@ -372,8 +372,6 @@ namespace MoonSharp.Interpreter.Execution.VM
  				{
  					LookOrRest(attached);
--
+ 
 -					if (attached.Watching)
 -						m_Debug.Armed = m_Debug.Countdown = 0;
  				}
- 			}
  
+ 				m_Debug.ArmProfiler();

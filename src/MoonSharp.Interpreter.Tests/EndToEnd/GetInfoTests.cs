@@ -39,6 +39,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void GetInfo_TheSourceOfAFileStartsWithAnAt()
+		{
+			// Lua's mark for a file. busted and luaunit read it to leave their own frames out of what a failed test shows.
+			// With Lua's locations only: without them load names its chunk as a file is named, and nothing tells the two apart.
+			const string code = "local i = debug.getinfo(1, 'S') return i.source .. ' ' .. i.short_src";
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua55, LuaVersion.Lua52 })
+			{
+				var script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.UseLuaErrorLocations = true;
+
+				Assert.AreEqual("@mods/a.lua mods/a.lua", script.DoString(code, null, "mods/a.lua").String);
+				Assert.AreEqual("@mods/a.lua mods/a.lua", script.DoString(code, null, "@mods/a.lua").String);
+				Assert.AreEqual("=console console", script.DoString(code, null, "=console").String);
+				Assert.AreEqual("=[string \"x\"] [string \"x\"]", script.DoString("return load(\"" + code + "\", 'x')()").String);
+			}
+
+			Assert.AreEqual("mods/a.lua mods/a.lua", Run(code, "mods/a.lua"));
+		}
+
+		[Test]
 		public void GetInfo_FromBytecode()
 		{
 			var script = new Script(CoreModules.Preset_Complete);
@@ -120,6 +141,86 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			foreach (CoreModules modules in new[] { CoreModules.Preset_HardSandbox, CoreModules.Preset_SoftSandbox, CoreModules.Preset_Default })
 				Assert.AreEqual(DataType.Nil, new Script(modules).DoString("return debug").Type, modules.ToString());
+		}
+
+		// Register code finds the event from the instruction: each operator, with a constant on either side and without one.
+		[Test]
+		public void GetInfo_NamesTheMetamethodOfEachOperator()
+		{
+			const string Arithmetic = "add sub mul div mod pow idiv ";
+
+			Assert.AreEqual(Arithmetic + Arithmetic + Arithmetic + "band bor bxor shl shr bnot unm concat len eq lt le", new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(@"
+				local out, m = {}, {}
+				local function f() local i = debug.getinfo(1, 'n') out[#out + 1] = i.name:gsub('^__', '') return 1 end
+				for n in ('add sub mul div mod pow idiv band bor bxor shl shr bnot unm concat len eq lt le'):gmatch('%a+') do m['__' .. n] = f end
+				local a, b, x = setmetatable({}, m), setmetatable({}, m)
+				x = a + 1 x = a - 1 x = a * 1 x = a / 1 x = a % 1 x = a ^ 1 x = a // 1
+				x = 1 + a x = 1 - a x = 1 * a x = 1 / a x = 1 % a x = 1 ^ a x = 1 // a
+				x = a + b x = a - b x = a * b x = a / b x = a % b x = a ^ b x = a // b
+				x = a & b x = a | 1 x = 1 ~ a x = a << 1 x = a >> b x = ~a x = -a x = a .. 'x' x = #a
+				x = a == b x = a < b x = a <= b
+				return table.concat(out, ' ')").String);
+		}
+
+		// return pcall(f) keeps its frame, as each tail call of a C function does, and return f() inside pcall does not.
+		[EveryLuaVersion]
+		[Test]
+		public void GetInfo_LevelsAroundPcallAndATailCall()
+		{
+			Assert.AreEqual("Lua 4 | C -1 | Lua 6 | main 7 || C -1 | main 11", Run(@"local out = {}
+local function levels(from)
+  for i = from, 9 do local d = debug.getinfo(i, 'Sl') if not d then break end out[#out + 1] = d.what .. ' ' .. d.currentline end end
+local function inner() levels(2) out[#out + 1] = '|' end
+local function outer()
+  return pcall(inner) end
+local r = outer()
+-- the function that pcall called has ended in a tail call: level 3 is pcall itself
+local trace
+local function last() levels(3) trace = debug.traceback('', 2) end
+pcall(function() return last() end)
+assert(trace:find('^%s*stack traceback:%s*%[C%]: in function .pcall'), trace)
+return (table.concat(out, ' | '):gsub('| | |', '||'))", "c"));
+		}
+
+		class Caller
+		{
+			public int Sum = 0;
+			public DynValue Add(int n, Closure f) { Sum += n; return f != null ? f.Call() : DynValue.NewNumber(Sum); }
+		}
+
+		class Another
+		{
+			public int Sum = 100;
+		}
+
+		// The function that the VM calls for obj:Add() takes the object as it is. A script that got it calls it with anything.
+		[Test]
+		public void GetInfo_TheFunctionOfAMethodTakesItsOwnObjectsOnly()
+		{
+			using (new RegistrySnapshot(typeof(Caller), typeof(Another)))
+			{
+				UserData.RegisterType<Caller>(InteropAccessMode.Reflection);
+				UserData.RegisterType<Another>(InteropAccessMode.Reflection);
+
+				foreach (bool registers in new[] { true, false })
+				{
+					var script = new Script(CoreModules.Preset_Complete);
+					script.Options.RegisterVm = registers;
+					script.Globals["obj"] = new Caller();
+					script.Globals["other"] = new Another();
+					Assert.AreEqual("calling 'Add' on bad self|calling 'Add' on bad self|calling 'Add' on bad self|calling 'Add' on bad self|true|5", script.DoString(@"
+						local function who() return debug.getinfo(2, 'f').func end
+						local F, G = obj:Add(1, who), obj:Add(1, who)
+						local out = {}
+						for _, args in ipairs{ {}, {1, 2}, {{}, 2}, {other, 2} } do
+							local ok, e = pcall(F, (table.unpack or unpack)(args))
+							out[#out + 1] = tostring(e):match(""calling 'Add' on bad self$"") or tostring(e)
+						end
+						out[#out + 1] = tostring(F == G)
+						out[#out + 1] = tostring(F(obj, 3))
+						return table.concat(out, '|')").String.Replace("5.0", "5"), "registers " + registers);
+				}
+			}
 		}
 	}
 }

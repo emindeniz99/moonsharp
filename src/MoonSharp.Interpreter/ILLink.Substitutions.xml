@@ -14,9 +14,12 @@
     <type fullname="MoonSharp.Interpreter.Interop.PropertyMemberDescriptor">
       <method signature="System.Void OptimizeGetter()" body="stub" />
       <method signature="System.Void OptimizeSetter()" body="stub" />
+      <method signature="System.Void OptimizeUnboxedSetter()" body="stub" />
     </type>
     <type fullname="MoonSharp.Interpreter.Interop.FieldMemberDescriptor">
       <method signature="System.Void OptimizeGetter()" body="stub" />
+      <method signature="System.Void OptimizeSetter()" body="stub" />
+      <method signature="System.Void OptimizeUnboxedSetter()" body="stub" />
     </type>
   </assembly>
 </linker>

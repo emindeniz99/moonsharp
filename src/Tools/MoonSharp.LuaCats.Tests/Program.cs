@@ -6,6 +6,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.Interop.RegistrationPolicies;
 using Sample;
 
 namespace MoonSharp.LuaCats.Tests
@@ -18,7 +20,8 @@ namespace MoonSharp.LuaCats.Tests
 	/// 3. scripts/good.lua and good-5.5.lua or good-5.2.lua, which use only declared API, run on the sample script;
 	/// 4. with --luals, lua-language-server finds nothing in the definitions or those files, and exactly the
 	///    marked problems in bad.lua and bad-5.5.lua or bad-5.2.lua (each line with "-- expect: code");
-	/// 5. with all modules, the standard library has exactly the gaps that docs/luacats.md lists.
+	/// 5. the report of what a script can reach is the one in expected/reach.txt, and marks what it should mark;
+	/// 6. with all modules, the standard library has exactly the gaps that docs/luacats.md lists.
 	/// </summary>
 	public static class Program
 	{
@@ -35,7 +38,7 @@ namespace MoonSharp.LuaCats.Tests
 		// CoreModules.Preset_Complete with Debug, in both versions (docs/luacats.md).
 		static readonly string[] ExpectedGaps =
 		{
-			"debug.gethook", "debug.getlocal", "debug.sethook", "debug.setlocal", "io.popen",
+			"debug.gethook", "debug.sethook", "io.popen",
 		};
 
 		static int s_Failures;
@@ -54,6 +57,7 @@ namespace MoonSharp.LuaCats.Tests
 
 			string server = luals >= 0 && luals + 1 < args.Length ? args[luals + 1] : null;
 
+			CheckReachMarks(); // before the sample locks the registration to its own types
 			CheckVersion("5.5", SampleApi.CreateScript, expected, update, server);
 			CheckVersion("5.2", SampleApi.CreateLua52Script, expected.TrimEnd('/', '\\') + "-5.2", update, server);
 
@@ -73,6 +77,7 @@ namespace MoonSharp.LuaCats.Tests
 				result.WriteTo(expected);
 
 			CheckFiles(result, expected);
+			CheckReach(create, Path.Combine(expected, "reach.txt"), update);
 			CheckDeterministic(result, create);
 			CheckWarnings(result);
 			CheckGaps(create().Options.LanguageVersion);
@@ -84,6 +89,60 @@ namespace MoonSharp.LuaCats.Tests
 
 			if (luals != null)
 				CheckWithLanguageServer(result, luals, version);
+		}
+
+		static void CheckReach(Func<Script> create, string file, bool update)
+		{
+			string report = ReachReport.Create(create());
+
+			if (update)
+				File.WriteAllText(file, report);
+
+			string[] now = report.Split('\n'), before = File.ReadAllText(file).Replace("\r\n", "\n").Split('\n');
+			Check(now.SequenceEqual(before), "what a script can reach is in " + file,
+				"new:\n  " + string.Join("\n  ", now.Except(before)) + "\ngone:\n  " + string.Join("\n  ", before.Except(now)));
+			Check(ReachReport.Create(create()) == report, "a second report is the same");
+		}
+
+		static void CheckReachMarks()
+		{
+			Type[] types = { typeof(UnityEngine.Thing), typeof(Reaching.Tools), typeof(System.Reflection.MethodInfo) };
+
+			foreach (Type type in types)
+				UserData.RegisterType(type);
+
+			var script = new Script(CoreModules.None);
+			script.Globals["same"] = script.Globals;
+			script.Globals["code"] = script.DoString("return function() end");
+			script.Globals["many"] = new Table(script, UserData.Create(new Reaching.Tools()));
+			string[] lines = ReachReport.Create(script).Split('\n');
+
+			foreach (string line in new[]
+			{
+				"Reaching.Tools.Any: Object [object]",
+				"Reaching.Tools.All(): System.Collections.Generic.List<Object> [object]",
+				"Reaching.Tools.Make(Type kind): Reaching.Tools [type] [static]",
+				"Reaching.Tools.Kinds: Type[], read-only [type]",
+				"Reaching.Tools.Run(String methodName): Void [name]",
+				"Reaching.Tools.Invoke(String what): Void [name]",
+				"Reaching.Tools.Name(String text): Void",
+				"UnityEngine.Thing.Find(String text): UnityEngine.Thing [engine] [static]",
+				"UnityEngine.Thing.Tag: String [engine]",
+				"type UnityEngine.Thing [engine]",
+				"type System.Reflection.MethodInfo [type]",
+				"global code: Lua function",
+				"global many[1]: Reaching.Tools",
+			})
+				Check(lines.Contains(line), "report: " + line, string.Join("\n", lines.Where(l => l.StartsWith(line.Substring(0, Math.Min(line.Length, 18))))));
+
+			Check(!lines.Any(l => l.StartsWith("!")), "report: no word about a policy that registers nothing");
+			IRegistrationPolicy policy = UserData.RegistrationPolicy;
+			UserData.RegistrationPolicy = InteropRegistrationPolicy.Automatic;
+			Check(ReachReport.Create(script).Contains("\n! The registration policy registers a type"), "report: a policy that registers types by itself");
+			UserData.RegistrationPolicy = policy;
+
+			foreach (Type type in types)
+				UserData.UnregisterType(type);
 		}
 
 		static void CheckGaps(LuaVersion version)
@@ -245,5 +304,29 @@ namespace MoonSharp.LuaCats.Tests
 
 			return found.OrderBy(f => int.Parse(f.Split(' ')[0])).ThenBy(f => f, StringComparer.Ordinal).ToList();
 		}
+	}
+}
+
+// Stand-ins for what the report marks.
+namespace UnityEngine
+{
+	public class Thing
+	{
+		public string Tag;
+		public static Thing Find(string text) { return null; }
+	}
+}
+
+namespace Reaching
+{
+	public class Tools
+	{
+		public object Any;
+		public System.Type[] Kinds { get { return null; } }
+		public System.Collections.Generic.List<object> All() { return null; }
+		public static Tools Make(System.Type kind) { return null; }
+		public void Run(string methodName) { }
+		public void Invoke(string what) { }
+		public void Name(string text) { }
 	}
 }

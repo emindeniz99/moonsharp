@@ -1,4 +1,4 @@
-﻿#if (!PCL) && ((!UNITY_5) || UNITY_STANDALONE)
+﻿#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_DEBUG_SERVER // see ReleaseBuild.cs
 
 using System;
 using System.Collections.Generic;
@@ -253,10 +253,10 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				supportsFunctionBreakpoints: false,
 				supportsConditionalBreakpoints: true,
 				supportsEvaluateForHovers: true,
-				exceptionBreakpointFilters: new object[]
+				exceptionBreakpointFilters: new[]
 				{
-					new { filter = "all", label = "All errors", @default = false },
-					new { filter = "uncaught", label = "Uncaught errors", @default = true },
+					ProtocolObject.Object("filter", "all", "label", "All errors", "default", false),
+					ProtocolObject.Object("filter", "uncaught", "label", "Uncaught errors", "default", true),
 				},
 				supportsExceptionInfoRequest: true,
 				supportsDelayedStackTraceLoading: true,

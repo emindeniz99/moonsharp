@@ -5,7 +5,7 @@
 #
 #   tools/quick-check.sh
 #
-# Needs the .NET SDK (run it through mise, or where mise is active), Python 3 and rsync. Every check runs, also after
+# Needs the .NET SDK (run it through mise, or where mise is active), Python 3, rsync and, once, the network. Every check runs, also after
 # one that failed; the exit code is 1 when one did, and the logs of those that failed stay.
 set -uo pipefail
 
@@ -34,7 +34,7 @@ report() {
   else
     failed=1
     echo "FAILED $2, $seconds s, exit code $code, all of it in $logs/$1.log:"
-    { grep -E ' - [A-Za-z.]*Exception|^FAIL|^RegisterLoop calls|error [A-Z]+[0-9]+|_FAIL|^stale|^Unhandled' "$logs/$1.log" || tail -n 15 "$logs/$1.log"; } | head -n 15 | sed 's/^/         /'
+    { grep -E ' - [A-Za-z.]*Exception|^FAIL|official-suite.txt says: |^RegisterLoop calls|error [A-Z]+[0-9]+|_FAIL|^stale|^Unhandled' "$logs/$1.log" || tail -n 15 "$logs/$1.log"; } | head -n 15 | sed 's/^/         /'
   fi
 }
 
@@ -56,11 +56,16 @@ unit55() { (unit 5.5); }
 unit52() { (unit 5.2); }
 
 corpus() { timeout 300 dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures; }
+loops() { dotnet run -c Release -v quiet --project $runners/LibraryLoops; }
 inlining() { timeout 60 python3 src/DevTools/Research/VmLoops/inlining.py src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll; }
 api() { dotnet run -c Release -v quiet --project $runners/ApiCheck; }
-as_unity() { dotnet build -c Release -clp:ErrorsOnly $runners/UnityTestSources && dotnet run -c Release --project $runners/Il2cppInstructions; }
+# The package against the .NET Framework, as Unity's editor compiles it (CS0104 in Unity 6000.3).
+as_editor() { dotnet build -c Release -clp:ErrorsOnly -p:UnitySources=true -p:NetFramework=true -p:OutputType=Library $runners/UnityImporterCheck; }
+as_unity() { dotnet build -c Release -clp:ErrorsOnly $runners/UnityTestSources && as_editor && dotnet run -c Release --project $runners/Il2cppInstructions; }
 soak() { dotnet build -c Release -nologo -v quiet src/DevTools/Soak && timeout 300 dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll 100000 5000; }
 phone() { timeout 600 python3 $runners/PhoneCheck/check.py; }
+# Downloads the suite once (150 KB, checked against its SHA-256) into ~/.cache/moonsharp-lua-tests.
+official() { timeout 600 python3 src/DevTools/Research/Lua55/official-suite.py; }
 
 definitions() {
   local host
@@ -80,12 +85,14 @@ report unit55 "unit suite as Lua 5.5"
 report unit52 "unit suite as Lua 5.2"
 
 check corpus "conformance corpus"
+check loops "loops of the library that ask no limit"
 check inlining "what .NET inlines in the loop of register code"
 check api "public API against its lists"
 check definitions "LuaCATS definitions of the sample hosts"
 check as_unity "compiled as Unity compiles it, and no IL that il2cpp cannot convert"
 check soak "100,000 frames of a made-up game"
 check phone "phone test without a phone"
+check official "the official tests of Lua 5.5.1: what passed still passes, what stops stops where it did"
 
 [ "$failed" -eq 0 ] && { rm -rf "$logs"; echo "all ok, $SECONDS s"; }
 exit "$failed"

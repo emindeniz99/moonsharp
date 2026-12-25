@@ -69,8 +69,8 @@ concat nil: ERROR game:(75,42-59): attempt to concatenate a nil value
 compare mixed: ERROR game:(76,32-46): attempt to compare number with string
 tostring table: string table: string function:
 type: userdata userdata userdata function nil thread
-os: number number 1970 string true true true 1577880000
-date table: 1970 1 2 boolean
+os: number number 1969 string true true true 1577880000
+date table: 1970 1 1 boolean
 string.dump debug: false true true true
 dynamic: 3
 json: 1 2.5 true 10 {"x":1}
@@ -181,7 +181,7 @@ HideMembers: ERROR chunk_13:(1,0-22): cannot access field X of userdata<Unregist
 hard sandbox: nil	nil	nil	nil	nil	table	table	table	nil	nil	nil	nil
 lua locations: ERROR chunk_1:2: attempt to index a nil value
 tail calls: deep, stats True
-recursion: EXCEPTION IndexOutOfRangeException: Inde
+recursion: EXCEPTION IndexOutOfRangeException: Index was outside the bounds of the array.
 other thread: IndexOutOfRangeException
 platform: StandardPlatformAccessor std aot False
 limited: ERROR chunk_1:(1,0-51): attempt to call a nil value

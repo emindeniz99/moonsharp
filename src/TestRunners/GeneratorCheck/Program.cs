@@ -50,6 +50,7 @@ namespace MoonSharp.GeneratorCheck
 			failures += Run("new binding", Generate(Compile("New", api, Library()), out _), s_NewCalls);
 			failures += CheckOldLibrary(api);
 			failures += CheckOneAtATime();
+			failures += CheckHiddenSince();
 
 			Console.WriteLine(s_Calls.Length / 2 + " calls through the previous and the new binding, and the new generator with an old library: " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
@@ -74,6 +75,33 @@ public static class Start { public static void Up() { UserData.RegisterType(Gene
 			}
 
 			return failures;
+		}
+
+		// A property is hidden, and a binding from before MoonSharp hid its accessors is still there: registering it has to fail.
+		// One that says that it knows the rules is not looked at.
+		static int CheckHiddenSince()
+		{
+			const string shown = @"using MoonSharp.Interpreter; [MoonSharpUserData] public class Safe { public int Code { get; set; } }";
+			string hidden = shown.Replace("public int", "[MoonSharpHidden] public int");
+			string[] made = Generate(Compile("Safe", shown, Library()), out _).SyntaxTrees.Skip(1).Select(t => t.ToString()).ToArray();
+			string[] old = made.Select(t => t.Replace("base(typeof(global::Safe), 1)", "base(typeof(global::Safe))")).ToArray();
+
+			if (old.SequenceEqual(made))
+				return Wrong("the generator does not say which rules it knows");
+
+			var file = new MemoryStream();
+			Compile("OldSafe", new[] { hidden }.Concat(old).ToArray(), Library()).Emit(file);
+
+			try
+			{
+				Assembly.Load(file.ToArray()).GetType("MoonSharp.Generated.GeneratedUserData").GetMethod("RegisterAll").Invoke(null, null);
+			}
+			catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException && ex.InnerException.Message.Contains("shows scripts what is hidden: get_Code, set_Code."))
+			{
+				return 0;
+			}
+
+			return Wrong("an old binding with the accessors of a hidden property registers without a word");
 		}
 
 		static int Run(string name, Compilation compilation, string[] more = null)

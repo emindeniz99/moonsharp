@@ -56,21 +56,37 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		internal static DynValue Format(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			string fmt = LuaPatterns.CheckString(executionContext, args, 0, "format");
+			Script script = executionContext.GetScript();
+			char[] buffer = script.JoinBuffer();
+			int i, arg;
+			int written = FormatShort(script, buffer, fmt, args, out i, out arg);
+
+			if (i == fmt.Length)
+				return executionContext.Result(new string(buffer, 0, written));
 
 			StringBuilder sb = t_Builder;
 			if (sb == null)
 				t_Builder = sb = new StringBuilder(128);
 			sb.Length = 0;
+			sb.Append(buffer, 0, written);
 
 			string result = null;
 
 			try
 			{
-				FormatInto(executionContext, sb, fmt, args);
+				FormatInto(executionContext, sb, fmt, args, i, arg);
 				result = LongText.ToString(sb);
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (OutOfMemoryException) // a filter loses the stack trace of every exception: see Processing_LoopValue
+			{
+				if (!(t_Builder == sb))
+					throw;
+
+#else
 			catch (OutOfMemoryException) when (t_Builder == sb) // no __tostring has run: see ToLuaString
 			{
+#endif
 				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 			finally
@@ -81,6 +97,164 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 
 			return executionContext.Result(result);
+		}
+
+		/// <summary>
+		/// The start of the text as long as it is what a line on a screen has: letters, %d and %.1f with or without a width and '0',
+		/// %s of a string or a number. Stops before the first conversion that is anything else, or an error, or too long for the
+		/// buffer: <paramref name="i"/> is its '%', <paramref name="arg"/> the number of arguments that are written. Runs no code of
+		/// the script. Returns the length of the text.
+		/// </summary>
+		static int FormatShort(Script script, char[] buffer, string fmt, CallbackArguments args, out int i, out int arg)
+		{
+			const int Room = 100; // of a number: a width of 99
+
+			int last = buffer.Length - Room, at = 0;
+			bool lua55 = script.Lua55;
+			arg = 0;
+
+			for (i = 0; i < fmt.Length && at <= last; i++)
+			{
+				char c = fmt[i];
+
+				if (c != '%')
+				{
+					buffer[at++] = c;
+					continue;
+				}
+
+				int k = i + 1, width = 0, decimals = -1;
+				c = k < fmt.Length ? fmt[k] : '\0';
+
+				if (c == '%')
+				{
+					buffer[at++] = c;
+					i = k;
+					continue;
+				}
+
+				bool zero = c == '0';
+
+				if (zero)
+					c = ++k < fmt.Length ? fmt[k] : '\0';
+
+				for (int d = 0; d < 2 && IsDigit(c) && (d > 0 || c != '0'); d++)
+				{
+					width = width * 10 + (c - '0');
+					c = ++k < fmt.Length ? fmt[k] : '\0';
+				}
+
+				if (c == '.')
+				{
+					decimals = 0;
+					c = ++k < fmt.Length ? fmt[k] : '\0';
+
+					if (IsDigit(c))
+					{
+						decimals = c - '0';
+						c = ++k < fmt.Length ? fmt[k] : '\0';
+					}
+				}
+
+				if (arg + 1 >= args.Count)
+					return at;
+
+				LuaValue v = args.GetLuaValue(arg + 1);
+				bool negative;
+				ulong digits;
+
+				if (c == 'd' && decimals < 0)
+				{
+					long l;
+
+					if (v.Type == LuaValue.IntegerType)
+						l = v.Integer;
+					else if (!lua55 && v.Type == DataType.Number && v.Number > -1e15 && v.Number < 1e15)
+						l = (long)v.Number;
+					else
+						return at;
+
+					decimals = 0;
+					negative = l < 0;
+					digits = negative ? (ulong)-(l + 1) + 1 : (ulong)l;
+				}
+				else if (c == 'f' && decimals <= 6 && (v.Type == DataType.Number || v.Type == LuaValue.IntegerType))
+				{
+					double d = v.Type == DataType.Number ? v.Number : v.Integer;
+					negative = BitConverter.DoubleToInt64Bits(d) < 0;
+					d = Math.Abs(d);
+
+					if (!(d < 1e12))
+						return at;
+
+					if (decimals < 0)
+						decimals = 6;
+
+					digits = Rounded(d, -decimals);
+				}
+				else
+				{
+					if (c != 's' || k != i + 1)
+						return at;
+
+					// C, and so Lua 5.2, ends a string at a zero. A number can have a __tostring.
+					if (v.Type == DataType.String ? !lua55 && ((string)v.Object).IndexOf('\0') >= 0 : script.GetTypeMetatable(DataType.Number) != null)
+						return at;
+
+					int end = NumberFormatting.Append(buffer, at, ref v, lua55);
+
+					if (end < 0)
+						return at;
+
+					at = end;
+					arg++;
+					i = k;
+					continue;
+				}
+
+				at = AppendShort(buffer, at, digits, decimals, negative, width, zero);
+				arg++;
+				i = k;
+			}
+
+			return at;
+		}
+
+		// digits / 10^decimals, with padding before the sign, or zeros after it.
+		static int AppendShort(char[] buffer, int at, ulong digits, int decimals, bool negative, int width, bool zero)
+		{
+			int length = 1;
+
+			for (ulong t = digits; t >= 10; t /= 10)
+				length++;
+
+			if (length <= decimals)
+				length = decimals + 1;
+
+			int number = length;
+			length += (decimals > 0 ? 1 : 0) + (negative ? 1 : 0);
+			int pad = width - length;
+
+			if (negative && zero)
+				buffer[at++] = '-';
+
+			for (; pad > 0; pad--)
+				buffer[at++] = zero ? '0' : ' ';
+
+			if (negative && !zero)
+				buffer[at++] = '-';
+
+			int end = at + number + (decimals > 0 ? 1 : 0);
+
+			for (int k = 0, p = end; k < number; k++, digits /= 10)
+			{
+				if (k == decimals && k > 0)
+					buffer[--p] = '.';
+
+				buffer[--p] = (char)('0' + (int)(digits % 10));
+			}
+
+			return end;
 		}
 
 		// Numbers and strings are read without creating a DynValue; anything else converts or fails as before.
@@ -183,6 +357,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return c == '-' ? MinusFlag : c == '+' ? PlusFlag : c == ' ' ? SpaceFlag : c == '#' ? HashFlag : c == '0' ? ZeroFlag : 0;
 		}
 
+		// Lua 5.5's getformat refuses a specification of 21 or more flags, digits and periods.
+		const int MaxSpec55 = 21;
+
 		// Lua 5.4's checkformat: each conversion takes the flags that C defines for it, a width of two digits
 		// that does not start with '0', and a precision where it means something. i is after the '%'.
 		static void CheckSpec55(string fmt, int i, CallbackArguments args, int arg)
@@ -222,7 +399,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				default: seen = -1; break; // the rarer conversions, and what is none
 			}
 
-			if ((seen & ~allowed) == 0 && digits <= 2 && at - i < 22)
+			if ((seen & ~allowed) == 0 && digits <= 2 && at - i < MaxSpec55)
 				return;
 
 			int end = i;
@@ -230,8 +407,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			while (end < fmt.Length && (IsDigit(fmt[end]) || fmt[end] == '.' || Flag(fmt[end]) != 0))
 				end++;
 
-			if (end - i >= 22)
-				throw new ScriptRuntimeException("invalid format string to 'format'");
+			if (end - i >= MaxSpec55)
+				throw new ScriptRuntimeException("invalid format (too long)");
 
 			char conversion = end < fmt.Length ? fmt[end] : '\0';
 			int flags;
@@ -288,16 +465,27 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 		}
 
-		static void FormatInto(ScriptExecutionContext executionContext, StringBuilder sb, string fmt, CallbackArguments args)
+		// The interrupt handler can call Lua, and that string.format.
+		static void Work(ScriptExecutionContext executionContext, StringBuilder sb, int units)
+		{
+			t_Builder = null;
+			executionContext.LibraryWork(units);
+			t_Builder = sb;
+		}
+
+		// From character i of the format string on, after the conversions of arg arguments.
+		static void FormatInto(ScriptExecutionContext executionContext, StringBuilder sb, string fmt, CallbackArguments args, int i, int arg)
 		{
 			int n = fmt.Length;
-			int i = 0;
-			int arg = 0;
 			int argCount = args.Count;
 			bool lua55 = executionContext.Lua55;
+			int turns = 0;
 
 			while (i < n)
 			{
+				if ((++turns & 63) == 0)
+					Work(executionContext, sb, 512); // 1.5 us for a long float
+
 				executionContext.CheckBuffer(sb.Length);
 				int pct = fmt.IndexOf('%', i);
 				if (pct < 0)
@@ -339,7 +527,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					else break;
 				}
 
-				if (i - flagStart >= 6)
+				if (i - flagStart >= 6 && !lua55) // Lua 5.5 counts the characters instead, in CheckSpec55
 					throw new ScriptRuntimeException("invalid format (repeated flags)");
 
 				for (int d = 0; d < 2 && i < n && IsDigit(fmt[i]); d++, i++)
@@ -421,7 +609,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 							break;
 						}
 
-						AppendQuoted(sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
+						AppendQuoted(executionContext, sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
 						break;
 					case 's':
 						string text = ToLuaString(executionContext, args, arg);
@@ -1045,11 +1233,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				return;
 			}
 
-			int len = s.IndexOf('\0');
+			int most = spec.Precision >= 0 ? Math.Min(spec.Precision, s.Length) : s.Length;
+			int len = s.IndexOf('\0', 0, most);
 			if (len < 0)
-				len = s.Length;
-			if (spec.Precision >= 0 && spec.Precision < len)
-				len = spec.Precision;
+				len = most;
 
 			int pad = spec.Width - len;
 			if (!spec.Left && pad > 0)
@@ -1063,11 +1250,17 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// %q as Lua 5.2's addquoted: '"', '\\' and a newline get a backslash, other control characters (0-31, 127)
 		/// become \ddd (three digits when a digit follows), and flags, width and precision are ignored.
 		/// </summary>
-		static void AppendQuoted(StringBuilder sb, string s)
+		static void AppendQuoted(ScriptExecutionContext executionContext, StringBuilder sb, string s)
 		{
 			sb.Append('"');
 			for (int k = 0; k < s.Length; k++)
 			{
+				if ((k & 16383) == 16383)
+				{
+					Work(executionContext, sb, 2048);
+					executionContext.CheckBuffer(sb.Length);
+				}
+
 				char c = s[k];
 				if (c == '"' || c == '\\' || c == '\n')
 				{

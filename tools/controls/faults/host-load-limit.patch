@@ -1,0 +1,16 @@
+Fault: the host answers a source that compiles past its time limit without saying which limit it was
+Test: corpus load-time-limit.suite.json
+
+diff --git a/src/Hosting/MoonSharp.Hosting/ScriptHost.cs b/src/Hosting/MoonSharp.Hosting/ScriptHost.cs
+index e8cd0f87..84c2d090 100644
+--- a/src/Hosting/MoonSharp.Hosting/ScriptHost.cs
++++ b/src/Hosting/MoonSharp.Hosting/ScriptHost.cs
+@@ -429,7 +429,7 @@ namespace MoonSharp.Hosting
+ 			{
+ 				kind = interpreterEx.Kind.ToString().ToLowerInvariant();
+ 				// Without a text of CheckLimits it was the clock of the Script, which also runs while the host's source compiles.
+-				message = ex is ScriptInterruptedException ? m_Interruption ?? TimeIsOver() : interpreterEx.DecoratedMessage ?? ex.Message;
++				message = ex is ScriptInterruptedException ? m_Interruption ?? ex.Message : interpreterEx.DecoratedMessage ?? ex.Message;
+ 
+ 				// The text of a message is the script's: error("other.lua:(99,1): ...", 0) has no position.
+ 				position = new ScriptPosition(interpreterEx.ChunkName, interpreterEx.Line, interpreterEx.Column, interpreterEx.EndLine, interpreterEx.EndColumn);

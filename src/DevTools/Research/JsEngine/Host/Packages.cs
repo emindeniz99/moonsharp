@@ -27,6 +27,7 @@ static class Packages
 			Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsJsx.From(Environment.GetEnvironmentVariable("JS_JSX") ?? "react"), packages.Library },
 		};
 
+#if !UNITY_5_3_OR_NEWER // Collect is for who builds a game
 		if (Environment.GetEnvironmentVariable("JS_BUNDLE") != null)
 		{
 			var mistakes = new List<string>();
@@ -49,6 +50,7 @@ static class Packages
 
 			options.Libraries[options.Libraries.Count - 1] = bundle.Library;
 		}
+#endif
 
 		using var engine = new Engine(options);
 

@@ -22,6 +22,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			var service = new DebugService(m_Script, this);
 			m_Debug.DebuggerAttached = new AttachedDebugger(debugger, service);
 			m_Debug.Rearm(0); // a running loop takes the slow path at its next instruction
+			AllTrapsChanged();
 			debugger.SetDebugService(service);
 		}
 
@@ -33,24 +34,152 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				attached.Debugger.SetDebugService(null);
 				m_Debug.DebuggerAttached = null;
+				AllTrapsChanged();
 			}
 		}
 
 		/// <summary>
-		/// Sets or takes away a breakpoint and counts it: with none, a debugger that runs does not look at the
-		/// instructions (<see cref="LookOrRest"/>).
+		/// The breakpoints of a source have changed, or the debugger that they are for. Any thread: the script's thread
+		/// sets the traps before its next instruction (<see cref="ApplyTraps"/>), or when its next call begins.
 		/// </summary>
-		private void SetBreakpoint(SourceRef source, bool on)
+		internal void TrapsChanged(SourceCode source)
 		{
-			if (source.Breakpoint != on)
-			{
-				source.Breakpoint = on;
-				m_Debug.Breakpoints += on ? 1 : -1;
+			SourceText text = source.TextOrNull;
 
-				// The first one: a running loop takes the slow path at its next instruction, as when a debugger is attached.
-				if (on && m_Debug.Breakpoints == 1)
-					m_Debug.Wake();
+			if (text != null && text.Chunk != null)
+				TrapsChanged(text.Chunk);
+		}
+
+		internal void TrapsChanged(ByteCode chunk)
+		{
+			lock (m_Debug.StaleTraps)
+			{
+				ByteCode stale = null;
+
+				foreach (WeakReference<ByteCode> w in m_Debug.StaleTraps)
+				{
+					if (w.TryGetTarget(out stale) && stale == chunk)
+						break;
+
+					stale = null;
+				}
+
+				if (stale == null)
+					m_Debug.StaleTraps.Add(new WeakReference<ByteCode>(chunk));
+
+				m_Debug.TrapsStale = true;
 			}
+
+			m_Debug.Wake();
+		}
+
+		private void AllTrapsChanged()
+		{
+			for (int k = 0; k < m_Script.SourceCodeCount; k++)
+				TrapsChanged(m_Script.GetSourceCode(k));
+		}
+
+		private void ApplyTraps()
+		{
+			WeakReference<ByteCode>[] chunks;
+
+			lock (m_Debug.StaleTraps)
+			{
+				chunks = m_Debug.StaleTraps.ToArray();
+				m_Debug.StaleTraps.Clear();
+				m_Debug.TrapsStale = false;
+			}
+
+			AttachedDebugger attached = m_Debug.DebuggerAttached;
+
+			foreach (WeakReference<ByteCode> w in chunks)
+			{
+				ByteCode chunk;
+
+				if (!w.TryGetTarget(out chunk))
+					continue;
+
+				if (attached != null)
+					BreakpointTraps.Set(chunk, attached.LineBased);
+				else
+					BreakpointTraps.Clear(chunk);
+			}
+		}
+
+		private void StackTrap(int address)
+		{
+			TrapSite site;
+
+			if (m_RunningChunk.Traps != null && m_RunningChunk.Traps.TryGetValue(address, out site) && site.IsTrap)
+				TrapNote(address, site.First);
+		}
+
+		/// <summary>
+		/// A line can begin at <paramref name="address"/>, in stack code or in register code, of a function with a
+		/// breakpoint: what <see cref="ListenDebugger"/> does there for a debugger that looks at every instruction,
+		/// without the pause and the steps, which make a debugger look.
+		/// </summary>
+		private void TrapNote(int address, bool first)
+		{
+			AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+			if (attached == null)
+				return;
+
+			SourceRef here = m_RunningChunk.SourceOf(address);
+			ref FrameTrace trace = ref TraceOfFrame(attached, first);
+
+			if (address <= trace.InstructionPtr)
+				trace.Statement = null;
+
+			trace.InstructionPtr = address;
+
+			// A statement of register code can be one that nobody wrote, as the return at the end of a function.
+			if (here == null || here.CannotBreakpoint || here == trace.Header)
+				return;
+
+			bool isNew = trace.Statement == null || !IsSameStop(attached, trace.Statement, here);
+			trace.Statement = here;
+			bool stop = false;
+
+			if (trace.HeaderBreakpoint)
+			{
+				trace.HeaderBreakpoint = false;
+
+				if (!(here.Breakpoint && IsSameStop(attached, trace.Header, here)))
+					stop = IsBreakpointHit(attached, trace.Header);
+			}
+
+			if (isNew && here.Breakpoint)
+				stop |= IsBreakpointHit(attached, here);
+
+			if (stop)
+				BreakInDebugger(attached, address);
+		}
+
+		/// <summary>
+		/// The debugger's record of the frame that runs. A frame that it has not seen before gets a new one;
+		/// <paramref name="atStart"/> says that the frame is at its first statement, where a breakpoint on the function's
+		/// own line is hit.
+		/// </summary>
+		private ref FrameTrace TraceOfFrame(AttachedDebugger attached, bool atStart)
+		{
+			ref FrameTrace trace = ref attached.TraceOf(this);
+
+			if (m_ExecutionStack.Count == 0)
+				return ref trace;
+
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+
+			// The flag is the frame's, the record another debugger's after one was attached in the middle of a call.
+			if ((frame.Flags & CallStackItemFlags.Traced) == 0 || !trace.HasHeader)
+			{
+				frame.Flags |= CallStackItemFlags.Traced;
+				SourceRef header = HeaderOfFrame();
+				trace = new FrameTrace() { Header = header, HasHeader = true, HeaderBreakpoint = atStart && header != null && header.Breakpoint };
+			}
+
+			return ref trace;
 		}
 
 		/// <summary>
@@ -62,7 +191,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void LookOrRest(AttachedDebugger attached)
 		{
-			bool watch = attached.CurrentAction != DebuggerAction.ActionType.Run || m_Debug.Breakpoints > 0
+			bool watch = attached.CurrentAction != DebuggerAction.ActionType.Run
 				|| attached.PauseRequested || attached.Debugger.IsPauseRequested();
 
 			// What the debugger knew about the frames is old after a rest.
@@ -105,14 +234,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ListenDebugger(AttachedDebugger attached, int instructionPtr)
+		private void ListenDebugger(AttachedDebugger attached, int instructionPtr, bool registers = false, bool first = false)
 		{
 			SourceRef here = m_RunningChunk.SourceOf(instructionPtr);
-			OpCode opcode = m_RunningChunk.Code[instructionPtr].OpCode;
-			ref FrameTrace trace = ref attached.TraceOf(this);
+			// Register code comes where a statement starts, with the address of the statement in stack code.
+			OpCode opcode = registers ? OpCode.Nop : m_RunningChunk.Code[instructionPtr].OpCode;
+			ref FrameTrace trace = ref TraceOfFrame(attached, registers && first);
 
 			if (opcode == OpCode.Meta || opcode == OpCode.BeginFn)
-				trace = new FrameTrace() { Header = here, HeaderBreakpoint = here != null && here.Breakpoint };
+				trace = new FrameTrace() { Header = here, HeaderBreakpoint = here != null && here.Breakpoint, HasHeader = true };
+
+			// No statement is under way where one starts.
+			if (registers)
+				attached.InStatement = false;
 
 			if (attached.InStatement)
 			{
@@ -156,6 +290,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (stop || IsStepDone(attached, instructionPtr, inStatement, isNew))
 				BreakInDebugger(attached, instructionPtr);
+		}
+
+		private SourceRef HeaderOfFrame()
+		{
+			Closure function = m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().Function : null;
+
+			if (function == null)
+				return null;
+
+			int meta = function.EntryPointByteCodeLocation;
+			return m_RunningChunk.FindMeta(ref meta) ? m_RunningChunk.SourceOf(meta) : null;
 		}
 
 		private static bool IsSameStop(AttachedDebugger attached, SourceRef a, SourceRef b)
@@ -319,18 +464,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (lineBreakpoints.TryGetValue(srf.FromLine, out var condition))
 				{
-					SetBreakpoint(srf, true);
+					srf.Breakpoint = true;
 					srf.BreakpointCondition = condition;
 
 					result[srf.FromLine] = condition; // a line can have several statements
 				}
 				else
 				{
-					SetBreakpoint(srf, false);
+					srf.Breakpoint = false;
 					srf.BreakpointCondition = null;
 				}
 			}
 
+			TrapsChanged(src);
 			return result;
 		}
 
@@ -350,7 +496,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					//System.Diagnostics.Debug.WriteLine(string.Format("BRK: found {0} for {1} on contains", srf, srf.Type));
 
-					SetBreakpoint(srf, state ?? !srf.Breakpoint);
+					srf.Breakpoint = state ?? !srf.Breakpoint;
 
 					if (srf.Breakpoint)
 					{
@@ -362,6 +508,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 			}
+
+			TrapsChanged(src);
 
 			if (!found)
 			{
@@ -386,7 +534,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					//System.Diagnostics.Debug.WriteLine(string.Format("BRK: found {0} for {1} on distance {2}", nearest, nearest.Type, minDistance));
 
-					SetBreakpoint(nearest, state ?? !nearest.Breakpoint);
+					nearest.Breakpoint = state ?? !nearest.Breakpoint;
+					TrapsChanged(src);
 
 					if (nearest.Breakpoint)
 					{

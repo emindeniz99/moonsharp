@@ -13,13 +13,16 @@ At fc6cb8a7: an empty program, and one with the library and one script (`tools/s
 
 | | machine code | native file | metadata | file and metadata, compressed |
 |---|---:|---:|---:|---:|
-| ARM64, `-Os`, Minimal | 2,305,012 | 4,006,704 | 679,404 | 1,455,836 |
-| ARM64, `-Os`, High | 2,260,472 | 3,881,416 | 638,928 | 1,423,246 |
-| x64, `-O3`, Minimal | 2,534,512 | 4,100,744 | 679,404 | 1,606,745 |
-| x64, `-O3`, High | 2,513,730 | 4,000,064 | 638,928 | 1,582,664 |
+| ARM64, `-Os`, Minimal | 2,131,564 | 3,734,424 | 655,912 | 1,378,560 |
+| ARM64, `-Os`, High | 2,092,504 | 3,618,848 | 618,764 | 1,344,311 |
+| x64, `-O3`, Minimal | 2,342,720 | 3,812,888 | 655,912 | 1,519,913 |
+| x64, `-O3`, High | 2,327,714 | 3,722,496 | 618,764 | 1,496,726 |
 
 In a game the engine and the game's own code use a part of the .NET library too, so the library can add less there [U]. The debugger
 package is not in these numbers.
+
+A first measurement gave 1,455,836 for the first row. 77 KB of it were not the library's: the stand-in for UnityEngine reads files in
+`Resources.LoadAll`, which in Unity is a method of the engine. `size.sh` builds it without that body.
 
 ## The game, as IL2CPP code
 

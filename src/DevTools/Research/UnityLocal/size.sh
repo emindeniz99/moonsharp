@@ -16,7 +16,7 @@ H=$(cd "$(dirname "$0")/il2cpp" && pwd); CORE=$ROOT/.upm-staging/org.moonsharp.m
 rm -rf "$IN" "$OUT/linked" "$OUT/cpp"; mkdir -p "$IN"
 csc() {
   dotnet "$U/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 -optimize+ -deterministic -warn:0 \
-    "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;UNITY_STANDALONE_LINUX;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1" \
+    "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;UNITY_STANDALONE_LINUX;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1;MEASURE_SIZE" \
     "-r:$U/NetStandard/ref/2.1.0/netstandard.dll" $(find "$U/NetStandard/compat/2.1.0/shims" "$IN" -name '*.dll' | sed 's/^/-r:/') "$@"
 }
 roots=(app.exe); xmls=("$OUT/app.xml")

@@ -98,7 +98,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   does not have them, so `using.txt` was checked by hand, and test262 has 700 runs.
 
 - **Modules.** `import x from "./x.json" with { type: "json" }` reads JSON. The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
-  that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
+  that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`): the functions of all modules are made before the first one runs.
 
 - **A module can get another text while its objects live** (`Reload.cs`, for the host `Engine.Reload`): [what it keeps](API.md#new-code-while-the-game-runs). The new text is compiled twice, once to see what
   it has. A function that lives gets the code of its successor and the cells it wants, by the names of the variables; so each function is on a weak list and each variable at the top in a cell, which is only so
@@ -128,8 +128,7 @@ script walk up to the functions of the game that called it, and both need a look
 
 A write into a hole does not call a setter that a script put at that place of `Array.prototype` or `Object.prototype`, since the loop would have to look at the hole before each write; a write behind the end does.
 
-Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
-cycle is there only when that module starts; generators inside generators go 200 deep.
+Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; generators inside generators go 200 deep.
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
   items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says

@@ -2101,8 +2101,7 @@ namespace JsEngine
 					if (l.IsAsync)
 					{
 						int waits = Temporary();
-						Emit(Op.AsyncClose, l.Iterator, waits, 0);
-						Emit(Op.Await, waits, waits, 0);
+						AwaitClose(l.Iterator, waits, true);
 					}
 					else
 						Emit(Op.IteratorClose, l.Iterator, 0, 0);
@@ -2361,6 +2360,28 @@ namespace JsEngine
 			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && (m_Waiting == null || !m_Waiting.Contains(v)) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
 		}
 
+		// Leaves a for await. An iterator without return() is not waited for, and what return() gives has to be an object unless there is an error already.
+		void AwaitClose(int iterator, int waits, bool checks)
+		{
+			Emit(Op.AsyncClose, iterator, waits, 0);
+			int none = Emit(Op.JmpF, iterator + 3, 0, 0);
+			Emit(Op.Await, waits, waits, 0);
+			AwaitAgain(iterator, waits);
+
+			if (checks)
+				Emit(Op.AsyncClose, iterator, waits, 3);
+
+			Patch(none, Here);
+		}
+
+		// An iterator that is not async is in an async one, by the letter, and its promise takes a turn more.
+		void AwaitAgain(int iterator, int value)
+		{
+			int isAsync = Emit(Op.JmpF, iterator + 2, 0, 0);
+			Emit(Op.Await, value, value, 0);
+			Patch(isAsync, Here);
+		}
+
 		// After a loop over an iterator, or a pattern: what an error between start and end does.
 		void CloseOnError(int iterator, int start, int end, int loops, bool isAsync)
 		{
@@ -2371,8 +2392,7 @@ namespace JsEngine
 			if (isAsync)
 			{
 				int waits = Temporary(), from = Here;
-				Emit(Op.AsyncClose, iterator, waits, 0);
-				Emit(Op.Await, waits, waits, 0);
+				AwaitClose(iterator, waits, false);
 				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here, Register = waits });
 				Emit(Op.Throw, error, 0, 0, 1);
 			}
@@ -2388,6 +2408,8 @@ namespace JsEngine
 		{
 			m_Handlers.Add(new Handler { From = wait, To = wait + 1, Target = Here, Register = error });
 			Emit(Op.AsyncClose, state, error, kind);
+			Emit(Op.LoadK, state + 3, Constant(Value.Undefined), 0);
+			AwaitAgain(state, state + 3);
 			Emit(Op.Throw, error, 0, 0, 1);
 		}
 
@@ -2456,6 +2478,7 @@ namespace JsEngine
 				m_Position = f.Right.Start;
 				Emit(Op.AsyncNext, state, value, 0);
 				wait = Emit(Op.Await, value, value, 0);
+				AwaitAgain(state, value);
 				m_Position = position;
 				Emit(Op.AsyncValue, state, value, 0);
 				loop.Breaks.Add(Emit(Op.JmpT, state + 3, 0, 0));

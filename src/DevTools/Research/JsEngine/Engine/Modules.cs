@@ -29,6 +29,7 @@ namespace JsEngine
 		public List<int> Stars = new List<int>(); // export * from
 		public Dictionary<string, Cell> Own = new Dictionary<string, Cell>();
 		public JsFunction Function;
+		public Generator Start; // the call that has made the functions, until it goes on
 		public JsObject Namespace;
 		public ModuleState State;
 		public Value Error;
@@ -47,6 +48,7 @@ namespace JsEngine
 			Exports = next.Exports;
 			Stars = next.Stars;
 			Own = next.Own;
+			Start = null;
 		}
 
 		// A new text that fails leaves the module as it is, with the functions that work.
@@ -121,6 +123,7 @@ namespace JsEngine
 			{
 				meter.Count(200);
 				meter.Add(m.Function);
+				meter.Add(m.Start);
 				meter.Add(m.Namespace);
 				meter.Add(m.Promise);
 				meter.Add(m.Error.Object);
@@ -130,8 +133,8 @@ namespace JsEngine
 			}
 		}
 
-		// Stack[to] = the promise that import(specifier) is.
-		public bool Import(string specifier, string type, string referrer, int to)
+		// Stack[to] = the promise that import(specifier) is. later: the module runs after the script that asks for it, as import() has it.
+		public bool Import(string specifier, string type, string referrer, int to, bool later = false)
 		{
 			JsObject promise = NewPromise();
 			Module m = null;
@@ -157,7 +160,15 @@ namespace JsEngine
 			{
 				var order = new List<Module>();
 				Order(m, order, new HashSet<Module>());
-				ok = RunModules(order, 0, m, promise);
+
+				if (later)
+				{
+					JsObject now = NewPromise();
+					FulfillPromise(now, Value.Undefined);
+					React((PromiseData)now.Data, new Reaction { OnFulfilled = GoOn(order, 0, m, promise) });
+				}
+				else
+					ok = RunModules(order, 0, m, promise);
 			}
 
 			if (!ok)
@@ -337,11 +348,15 @@ namespace JsEngine
 					ok = ok && (c.From < 0 || CellOf(one, c, out cell));
 			}
 
+			foreach (Module one in all)
+				ok = ok && Start(one);
+
 			if (!ok)
 				foreach (Module one in all)
 				{
 					one.State = ModuleState.New;
 					one.Namespace = null;
+					one.Start = null;
 				}
 
 			return ok;
@@ -362,6 +377,20 @@ namespace JsEngine
 
 			foreach (Module i in m.Imported)
 				MakeCells(i, all);
+		}
+
+		// Makes the functions of a module.
+		bool Start(Module m)
+		{
+			int to, before;
+
+			if (!Hold(1, out to, out before))
+				return false;
+
+			bool ok = MakeFunction(m) && Call(m.Function, to, 0, to);
+			m.Start = ok ? (Generator)Stack[to].Object : null;
+			m_NativeTop = before;
+			return ok;
 		}
 
 		// The cells of its function, after everything is linked: a cycle can need the variables of a module that comes later.
@@ -502,6 +531,13 @@ namespace JsEngine
 			return o;
 		}
 
+		// Whether the module of a namespace object has come to where a name gets its value. Who asks for more than the name gets an error before.
+		bool IsThere(NamespaceCells all, Name name)
+		{
+			Cell cell;
+			return name == null || !all.Cells.TryGetValue(name, out cell) || !cell.Value.IsHole || Fail("ReferenceError", "Cannot access '" + name + "' before initialization");
+		}
+
 		// ---- running ----
 
 		// What a module imports comes before it.
@@ -514,6 +550,29 @@ namespace JsEngine
 				Order(i, order, seen);
 
 			order.Add(m);
+		}
+
+		// The function that runs the modules from k on, after one that is done.
+		static JsFunction GoOn(List<Module> order, int k, Module m, JsObject promise, Module one = null)
+		{
+			return new JsFunction
+			{
+				Name = "", Data = promise, Native = (r, at, n, to) =>
+				{
+					if (one != null)
+						one.Finish();
+
+					if (!r.RunModules(order, k, m, promise))
+					{
+						if (r.m_Stopped)
+							return false;
+
+						r.RejectPromise(promise, r.Error);
+					}
+
+					return r.Return(to, Value.Undefined);
+				}
+			};
 		}
 
 		// Runs the modules from k on, one after the other; one with an await at its top holds up those after it. Then promise gets the namespace of m.
@@ -537,7 +596,11 @@ namespace JsEngine
 					if (!Hold(1, out to, out before))
 						return false;
 
-					bool ok = MakeFunction(one) && Call(one.Function, to, 0, to);
+					Generator start = one.Start;
+					bool ok = start != null || Start(one), done;
+					start = start ?? one.Start;
+					one.Start = null;
+					ok = ok && Resume(start, ResumeMode.Next, Value.Undefined, to, out done);
 					Value result = Stack[to];
 					m_NativeTop = before;
 
@@ -559,23 +622,7 @@ namespace JsEngine
 				int next = k + 1;
 				React((PromiseData)one.Promise.Data, new Reaction
 				{
-					OnFulfilled = new JsFunction
-					{
-						Name = "", Data = promise, Native = (r, at, n, to) =>
-						{
-							one.Finish();
-
-							if (!r.RunModules(order, next, m, promise))
-							{
-								if (r.m_Stopped)
-									return false;
-
-								r.RejectPromise(promise, r.Error);
-							}
-
-							return r.Return(to, Value.Undefined);
-						}
-					},
+					OnFulfilled = GoOn(order, next, m, promise, one),
 					OnRejected = new JsFunction
 					{
 						Name = "", Data = promise, Native = (r, at, n, to) =>

@@ -321,7 +321,7 @@ namespace JsEngine
 
 		void SetupObjectProto()
 		{
-			Method(ObjectProto, "toString", 0, (r, at, n, to) =>
+			m_ObjectText = Method(ObjectProto, "toString", 0, (r, at, n, to) =>
 			{
 				Value v = r.Stack[at], inner = Unbox(v);
 				JsObject x;

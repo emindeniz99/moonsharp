@@ -96,11 +96,17 @@ one comes, so `next` goes on from it. Machine instructions, NativeAOT, x64, with
 | the same as the second, with texts | 1,115 | 1,117 |
 | a queue, `t[a] = nil a = a + 1` | 1,663 | 1,661 |
 
+Joined with `perf/list-access-f` on `5670f868`, both still gain what they did alone: 1,144 to 987, 1,117 to 947, 1,265 to 861, `table.remove` 3,067 to 2,920, `t = {} t[1] = 5` 916 to 770; the games 0.9994. The lead
+session measured 0.67 for one push and pop and 0.84 for the first value.
+
 The games 0.9999, the other loops 0.9997. A queue loses its first value, not its last, and is an ordinary table as before. The larger gain is memory: 8 bytes a value for good instead of 24. Not timed as IL2CPP
 code yet.
 
 `ListOfNumbers_IsLikeAnyOtherTableAfterRandomSteps` does the same random steps on a list and on a table that never was one, and asks both `next` for every key after each. With the tests beside it, it notices each of
-eleven planted faults.
+twelve planted faults.
+
+Under a memory limit, 24,000 random calls of `table.move`, `insert` and `remove` on lists of 4,000 numbers [S]: a refused call changes nothing, unless it writes past the end and the growth is refused, which leaves the part
+that was done. That is as before, and the same calls do so. Twice as many calls fit under the limit.
 
 ## Proof
 

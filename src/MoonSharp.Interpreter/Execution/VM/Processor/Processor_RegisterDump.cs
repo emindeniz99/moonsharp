@@ -80,6 +80,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.NewObject:
 				case ROp.InitName:
 				case ROp.InitArray:
+				case ROp.Concat: // N: how many more Concats the loop joins with this one
 					return OPERAND_A | OPERAND_B | OPERAND_C | OPERAND_N;
 				default:
 					return OPERAND_A | OPERAND_B | OPERAND_C;

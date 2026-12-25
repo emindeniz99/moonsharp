@@ -353,6 +353,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).ToPrintString(), source);
 		}
 
+		// a .. b .. c .. d is three Concats, and the first says that two more follow: the loop then joins the four values at
+		// once. It reads no opcode of the two and writes only the last result, so the check proves what it takes for granted.
+		[Test]
+		public void CheckedRegisters_AJoinOfConcatsIsOneJoin()
+		{
+			const string source = "local a, b, c, d = ... return a .. b .. c .. d";
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				string loaded = Changed(source, null, version);
+				StringAssert.StartsWith("loaded", loaded);
+
+				StringAssert.Contains("CONCAT: a join of more than it has", Changed(source, f => f.The("Concat").N = 7, version));
+				StringAssert.Contains("CONCAT: a join of more than it has", Changed(source, f => f.The("Concat").N = -1, version));
+				// The third instruction after it is the return.
+				StringAssert.Contains("CONCAT: a join with what is no part of it", Changed(source, f => f.The("Concat").N = 3, version));
+				// The N of a later part is for a join that starts there: the compiler stops counting at six.
+				StringAssert.StartsWith("loaded", Changed(source, f => f.The("Concat", 1).N = 0, version));
+				StringAssert.Contains("CONCAT: a join with what is no part of it", Changed(source, f => f.The("Concat", 1).C = 0, version));
+				StringAssert.Contains("CONCAT: a join with what is no part of it", Changed(source, f => f.The("Concat", 2).Op = f.The("Ret1").Op, version));
+				// The loop would take the operand before the part that writes it has run.
+				StringAssert.Contains("CONCAT: a join that reads its own result", Changed(source, f => f.The("Concat", 2).B = f.The("Concat").A, version));
+				// A result between is written only when the join is done piece by piece: the return reads the one of the second part.
+				StringAssert.Contains("a register without a value", Changed(source, f =>
+				{
+					f.The("Concat", 2).A = f.The("Concat", 1).A + 1;
+					f.FrameSize = Math.Max(f.FrameSize, f.The("Concat", 2).A + 1);
+				}, version));
+
+				foreach (string chain in new[]
+				{
+					"local a, b, c, d = 'a', 2, 'c', 4.5 return a .. b .. c .. d",
+					"local t = {} for i = 1, 12 do t[i] = i end return t[1] .. t[2] .. t[3] .. t[4] .. t[5] .. t[6] .. t[7] .. t[8] .. t[9] .. t[10] .. t[11] .. t[12]",
+					"local a, b = 'x', 'y' local s = a .. (b .. a) .. (a .. b .. (a .. b)) s = s .. a .. s .. b return s",
+					"local m = setmetatable({}, { __concat = function(l, r) return (type(l) == 'table' and 'T' or l) .. (type(r) == 'table' and 'T' or r) end }) return 1 .. m .. 2 .. 'z' .. m",
+					"local a, n = 'p', 0 for i = 1, 3 do if i == 2 then goto skip end a = a .. i .. a .. n n = n + 1 ::skip:: end return a",
+				})
+					RunsFromItsDump(chain, version, false);
+			}
+		}
+
 		[Test]
 		public void CheckedRegisters_CodeOfTheCompilerKeepsTheRules()
 		{

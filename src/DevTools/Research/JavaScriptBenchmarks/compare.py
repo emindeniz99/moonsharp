@@ -43,7 +43,7 @@ else:
 def best(n, e, k):
     good = [r[k] for r in R[n, e] if not isinstance(r, str)]; return min(good) if good else None
 short = lambda x, d=0: '-' if x is None else f'{x:,.{d}f}'
-last = engines[-1]; mean = lambda l: math.exp(sum(map(math.log, l)) / len(l)) if l else float('nan')
+last = engines[-1]; mean = lambda l: math.exp(sum(map(math.log, l)) / len(l)) if l else 0
 print('| Program | ' + ' | '.join(f'{e}, ms' for e in engines) + ' | ' + ' | '.join(f'{e} / {last}' for e in engines[:-1]) + ' | Load: ' + ' / '.join(engines) + ' | Garbage, MB | Peak, MB: ' + ' / '.join(engines) + ' |')
 print('|---|' + '---:|' * (2 * len(engines) + 2)); ratios = {(e, s): [] for e in engines for s in ('octane', 'jetstream')}
 for n in names:

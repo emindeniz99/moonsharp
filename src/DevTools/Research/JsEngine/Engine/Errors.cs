@@ -120,8 +120,13 @@ namespace JsEngine
 		{
 			line = 1;
 			int start = 0;
+			Count(source, 0, position, ref line, ref start);
+			column = position - start + 1;
+		}
 
-			for (int k = 0; k < position && k < source.Length; k++)
+		public static void Count(string source, int from, int to, ref int line, ref int start)
+		{
+			for (int k = from; k < to && k < source.Length; k++)
 			{
 				char c = source[k];
 
@@ -131,7 +136,37 @@ namespace JsEngine
 					start = k + 1;
 				}
 			}
+		}
+	}
 
+	// For the lines of stacks in a long text, such as a bundle of megabytes: the line at each 16,384th character, and where it begins.
+	sealed class LineMarks
+	{
+		const int Step = 1 << 14;
+		public const int Shortest = 2 * Step;
+		public readonly string Source;
+		readonly int[] m_Lines, m_Starts;
+
+		public LineMarks(string source)
+		{
+			Source = source;
+			m_Lines = new int[source.Length / Step + 1];
+			m_Starts = new int[m_Lines.Length];
+			int line = m_Lines[0] = 1, start = 0;
+
+			for (int k = 1; k < m_Lines.Length; k++)
+			{
+				Places.Count(source, (k - 1) * Step, k * Step, ref line, ref start);
+				m_Lines[k] = line;
+				m_Starts[k] = start;
+			}
+		}
+
+		public void LineOf(int position, out int line, out int column)
+		{
+			int k = Math.Min(Math.Max(position, 0) / Step, m_Lines.Length - 1), start = m_Starts[k];
+			line = m_Lines[k];
+			Places.Count(Source, k * Step, position, ref line, ref start);
 			column = position - start + 1;
 		}
 	}
@@ -346,10 +381,29 @@ namespace JsEngine
 			return "Object";
 		}
 
-		static string PlaceOf(FunctionCode code, int pc)
+		readonly LineMarks[] m_LineMarks = new LineMarks[4]; // the last long texts that were asked for
+		int m_NextMarks;
+
+		void LineOf(string source, int position, out int line, out int column)
+		{
+			if (source.Length < LineMarks.Shortest)
+			{
+				Places.LineOf(source, position, out line, out column);
+				return;
+			}
+
+			LineMarks marks = Array.Find(m_LineMarks, m => m != null && (object)m.Source == source);
+
+			if (marks == null)
+				m_LineMarks[m_NextMarks++ & 3] = marks = new LineMarks(source);
+
+			marks.LineOf(position, out line, out column);
+		}
+
+		string PlaceOf(FunctionCode code, int pc)
 		{
 			int line, column;
-			Places.LineOf(code.Source, Places.Find(code.Places, Math.Max(pc, 0)), out line, out column);
+			LineOf(code.Source, Places.Find(code.Places, Math.Max(pc, 0)), out line, out column);
 			return code.File + ":" + line + ":" + column;
 		}
 
@@ -803,7 +857,7 @@ namespace JsEngine
 
 			FunctionCode code = f.Code;
 			int line, column;
-			Places.LineOf(code.Source, Places.Find(code.Places, pc), out line, out column);
+			LineOf(code.Source, Places.Find(code.Places, pc), out line, out column);
 			string place = code.File + ":" + line + ":" + column;
 			return new JsError(text + " (" + place + ")") { Text = text, Name = name, File = code.File, Line = line, Column = column, ScriptStack = stack ?? text + "\n    at " + place };
 		}

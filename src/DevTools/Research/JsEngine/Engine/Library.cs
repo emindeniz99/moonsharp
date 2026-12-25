@@ -103,6 +103,16 @@ namespace JsEngine
 			VisitWeak(meter);
 			VisitModules(meter);
 			VisitTimers(meter);
+			meter.Count(m_HeldBytes);
+
+			foreach (Name symbol in m_SymbolsByKey.Values)
+				meter.Add(symbol);
+
+			foreach (string label in m_Timers.Keys)
+				meter.Add(label);
+
+			foreach (string label in m_Counters.Keys)
+				meter.Add(label);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);
@@ -329,6 +339,13 @@ namespace JsEngine
 			foreach (Name key in literal.Keys)
 				s = s.With(key);
 
+			// With more names than shapes have in common the shape belongs to this one object, and the next one needs its own.
+			if (s.IsOwn)
+			{
+				Charge(80 * s.Count);
+				return s;
+			}
+
 			return literal.Shape = s;
 		}
 
@@ -364,7 +381,7 @@ namespace JsEngine
 
 			JsArray o = (JsArray)Stack[a].Object;
 
-			if (a + o.Length + 1 > Stack.Length && !Grow(a + o.Length + 1))
+			if (!Work(o.Length >> 2) || a + o.Length + 1 > Stack.Length && !Grow(a + o.Length + 1))
 				return -1;
 
 			for (int k = 0; k < o.Length; k++)

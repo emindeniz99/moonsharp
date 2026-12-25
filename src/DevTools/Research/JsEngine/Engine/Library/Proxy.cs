@@ -448,6 +448,14 @@ namespace JsEngine
 
 		bool ProxyKeys(ProxyTarget p, Rows<Value> keys)
 		{
+			long held = m_HeldBytes;
+			bool ok = AskForKeys(p, keys);
+			m_HeldBytes = held;
+			return ok;
+		}
+
+		bool AskForKeys(ProxyTarget p, Rows<Value> keys)
+		{
 			JsFunction trap;
 			Value v;
 			double length;
@@ -487,7 +495,12 @@ namespace JsEngine
 					return FailType(TextOf(key) + " is not a valid property name");
 
 				if (key.IsText)
+				{
 					key = Value.Of(Rope.TextOf(key.Object));
+
+					if (!HoldText((string)key.Object))
+						return false;
+				}
 
 				if (!seen.Add(key.Object))
 					return FailType("'ownKeys' on proxy: trap returned duplicate entries");

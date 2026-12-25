@@ -43,14 +43,15 @@ static class ThroughBytecode
 
 	static JsBytecode Parts { get { return s_Parts == "code" ? JsBytecode.Code : s_Parts == "places" ? JsBytecode.Places : JsBytecode.Source; } }
 
-	public static string Jsx = "react"; // as App.InstallJsx got it last
+	public static string Jsx = ""; // as App.InstallJsx got it last
+	public static Action<Runtime> InstallJsx;
 
 	static Runtime NewRuntime()
 	{
 		var r = new Runtime();
 		Library.Buffers.Install(r);
 		Library.BigInts.Install(r);
-		App.InstallJsx(r, Jsx);
+		InstallJsx?.Invoke(r);
 		return r;
 	}
 

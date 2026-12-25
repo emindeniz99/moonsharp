@@ -66,9 +66,11 @@ static class App
 	// JS_JSX: where the elements of .jsx and .tsx files come from, "preact", or the function that they call, "=h =Fragment". Else it is react/jsx-runtime.
 	public static void InstallJsx(Runtime runtime, string form)
 	{
-		ThroughBytecode.Jsx = form;
 		string[] names = form.Split(' ');
-		(form[0] == '=' ? JsJsx.Classic(names[0].Substring(1), names[1].Substring(1)) : JsJsx.From(form)).Install(runtime);
+		JsLibrary library = form[0] == '=' ? JsJsx.Classic(names[0].Substring(1), names[1].Substring(1)) : JsJsx.From(form);
+		library.Install(runtime);
+		ThroughBytecode.Jsx = form;
+		ThroughBytecode.InstallJsx = library.Install;
 	}
 
 	static double Since(ref long from)

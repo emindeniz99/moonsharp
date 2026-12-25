@@ -106,7 +106,7 @@ print other messages, which are in `Tests/bytecode-places.txt`: the name of what
 **100,000 damaged files** of 14 scripts, their hash made right again, under 100 ms and 16 MB, then saved, and with a profile (.NET, 2026-12-25): 32% are found when they are loaded, 37% while they run and 1% by `Save`, 17% give a value and 9% an error of the script, 4% meet the limit
 for memory and 0.2% that for time. None ends in another way or takes longer than 161 ms. 20,000 on IL2CPP gave the same, and so did 20,000 with version 4 of the format. Earlier runs found five faults, among them one endless recursion of the library, which would have ended the game.
 
-**test262** (version 3 of the format), 82,908 runs, each result compared with the one from a text: with the text in the file one test more fails, a module that imports itself as text, and without the text two runs more, of a test that has the text of a function as a key.
+**test262**, 82,908 runs, each result compared with the one from a text: with the text in the file one test more fails, a module that imports itself as text, and without the text two runs more, of a test that has the text of a function as a key.
 
 ## Measured
 

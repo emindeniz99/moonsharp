@@ -593,7 +593,10 @@ namespace JsEngine.Parsing
 									if (commaAtEnd && arguments.Length > 0 && arguments[arguments.Length - 1].Kind == NodeKind.RestElement)
 										Fail("Rest parameter must be last formal parameter");
 
-									m_RefCount = RemoveRef(name, refMark);
+									// `async` goes, and those after it move up: the first of the parameters is at refMark - 1 then.
+									int left = RemoveRef(name, refMark);
+									refMark -= m_RefCount - left;
+									m_RefCount = left;
 									return ParseArrow(start, arguments, true, refMark, scopeMark);
 								}
 

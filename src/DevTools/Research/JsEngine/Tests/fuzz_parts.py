@@ -24,7 +24,7 @@ const forms = [
 ];
 for (const k in forms) { const f = forms[k]; forms[k] = Object.assign(f, {}); }
 const call = function (a, b) { if (left-- < 0) throw new TypeError; const f = forms[turn % forms.length]; turn += G.step; L('c'); return f === forms[22] ? new f(a, b) : f.call(this, a, b); };
-Object.assign(G, { m: call, get g() { L('G'); return call(3, 4); }, async a(a, b) { return call(a, b); } });
+Object.defineProperties(G, Object.getOwnPropertyDescriptors({ m: call, step: 0, get g() { L('G'); return call(3, 4); }, async a(a, b) { return call(a, b); } }));
 const tests = [], NAMES = ['L', 'it', 'G', 'call', 'forms', 'H'];
 const add = (kind, body) => { let f; try { f = kind === 'top' ? (() => { Object.assign(globalThis, { L, it, G, call, forms, H }); let n = 0; return () => (0, eval)(body.replace(/\bq(\d+)\b/g, `q$1_${tests.length}_${n++}`)); })() : new Function(...NAMES, body); } catch (e) { f = () => { throw 'refused ' + e.name; }; } tests.push(f); };
 let H = null; // the function of this run, called directly

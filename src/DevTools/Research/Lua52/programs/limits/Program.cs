@@ -370,6 +370,7 @@ static class Limits
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		if (args.Length < 1)
 		{
 			Console.Error.WriteLine("usage: limits programs.txt [seed] [findings to show of a kind] [only this program]");

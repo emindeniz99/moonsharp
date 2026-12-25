@@ -226,6 +226,7 @@ static class Reload
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		int seed = args.Length > 0 ? int.Parse(args[0]) : 1, rounds = args.Length > 1 ? int.Parse(args[1]) : 300;
 
 		if (typeof(Closure).GetField("Chunk", s_Any) == null)

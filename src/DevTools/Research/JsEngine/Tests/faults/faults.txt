@@ -1069,3 +1069,155 @@ file Engine/Library/Json.cs
 test buffers-big.js
 - else if (o.Shape.IsOwn || o.Kind == ObjectKind.View || ElementsOf(o) != null)
 + else if (o.Shape.IsOwn || ElementsOf(o) != null)
+
+# ---- short ways of the speed work ----
+
+== speed-instance-own: instanceof forgets a Symbol.hasInstance that the class or a base has
+file Engine/Properties.cs
+test instances.js
+- if (o.Shape.Find(SymbolHasInstance) >= 0)
++ if (o == null)
+
+== speed-instance-epoch: instanceof does not notice that a class got a Symbol.hasInstance later
+file Engine/Properties.cs
+test instances.js
+- if (ReferenceEquals(known.First.Shape, type.Shape) && known.Kind == CacheKind.Instance && known.First.Epoch == Epoch)
++ if (ReferenceEquals(known.First.Shape, type.Shape) && known.Kind == CacheKind.Instance)
+
+== speed-second-epoch: a place that knows several shapes misses a change of a prototype
+file Engine/Properties.cs
+test classes.js
+- if (!ReferenceEquals(second.First.Shape, shape) || !ReferenceEquals(second.Name, name) || second.Kind != kind || second.First.Epoch != Epoch)
++ if (!ReferenceEquals(second.First.Shape, shape) || !ReferenceEquals(second.Name, name) || second.Kind != kind)
+
+== speed-unpack-hole: [a, b] = [, 2] with an item in the prototype
+file Engine/Runtime.cs
+test pairs.js
+- if (items[k].IsHole)
+- return false;
++ if (items[k].IsHole)
++ break;
+
+== speed-unpack-result: the result of a call before it goes into [a, b] = list
+file Engine/Runtime.cs
+test pairs.js
+- return next.Op == Op.Unpack && next.C == 0 ? code.Patterns[next.B] : null;
++ return next.Op == Op.Unpack ? code.Patterns[next.B] : null;
+
+== speed-unpack-iterator: [a, b] of an array with an iterator of its own
+file Engine/Runtime.cs
+test pairs.js
+- if (pattern.Keys != null || !IteratesPlainly(o))
++ if (pattern.Keys != null)
+
+== speed-pair-iterator: for (const [k, v] of map) after a change of how arrays are iterated
+file Engine/Library/Iterator.cs
+test pairs.js
+- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
++ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext))
+
+== speed-pair-next: for (const [k, v] of map) after a change of the iterator's next
+file Engine/Library/Iterator.cs
+test pairs.js
+- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
++ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
+
+== speed-pair-third: the third variable of a pair keeps what its register had
+file Engine/Library/Iterator.cs
+test pairs.js
+- for (int k = 2; step > 0 && k < registers.Length; k++)
++ for (int k = 3; step > 0 && k < registers.Length; k++)
+
+== speed-math-changed: Math.floor that the script has replaced
+file Engine/Library/Math.cs
+test mathcalls.js
+- if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0 || !ReferenceEquals(o.At(own.Slot).Object, m_MathFunctions[i.N]))
++ if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0)
+
+== speed-math-zero: Math.max(-0, 0)
+file Engine/Library/Math.cs
+test mathcalls.js
+- case 16: d = x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN; break;
++ case 16: d = x > y ? x : y > x ? y : x == y ? x : double.NaN; break;
+
+== speed-math-hypot: hypot with a number that is none and one without an end
+file Engine/Library/Math.cs
+test mathcalls.js
+- if (double.IsInfinity(x) || double.IsInfinity(y))
++ if (double.IsInfinity(x) && double.IsInfinity(y))
+
+== speed-math-operands: the first argument of Math.max changes while the second is computed
+file Engine/Compiler.Expressions.cs
+test mathcalls.js
+- int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
++ int a = arguments.Length == 0 ? 0 : Operand(arguments[0]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+
+== speed-each-kept: find gives what the function made of its parameter
+file Engine/Library/Array.cs
+test records.js
+- bool keeps = walk == Walk.Filter || walk == Walk.Find || walk == Walk.FindLast; // the item: the function can change its parameter
++ bool keeps = walk == Walk.Filter;
+
+== speed-each-seen: the callback of forEach does not get the array
+file Engine/Library/Array.cs
+test records.js
+- if (seen > 2)
+- Stack[call + 3].Set(ref Stack[at]);
++ if (seen > 3)
++ Stack[call + 3].Set(ref Stack[at]);
+
+== speed-enter-count: a parameter without an argument keeps what its register had
+file Engine/Runtime.cs
+test calls.js
+- if (count != code.PlainCount || k >= frames.Length || end >= Stack.Length)
++ if (code.PlainCount < 0 || k >= frames.Length || end >= Stack.Length)
+
+== speed-new-constructs: a constructor that gives back a number
+file Engine/Runtime.cs
+test classes.js
+- made.Constructs = true;
++ made.Constructs = false;
+
+== speed-jump-far: a jump beyond instruction 32,767
+file Engine/Runtime.cs
+test far-jumps.js
+- target &= 0xffff;
++ target &= 0x7fff;
+
+== speed-weak-place: a WeakMap has a key that is gone
+file Engine/Library/Collections.cs
+test collections.js
+- return slot >= 0 && key.Slot(slot).IsHole ? -1 : slot;
++ return slot;
+
+== speed-same-bits: null === undefined
+file Engine/Runtime.cs
+test language.js
+- stack[bp + i.A].SetBoolean((l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) ? Value.SameBits(ref l, ref r) : AreSame(ref l, ref r)) != (i.N != 0));
++ stack[bp + i.A].SetBoolean((l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) || AreSame(ref l, ref r)) != (i.N != 0));
+
+== speed-generator-registers: a generator loses its this at a yield
+file Engine/Generators.cs
+test iterators.js
+- for (int k = 0; k < target.Length; k++)
++ for (int k = 1; k < target.Length; k++)
+
+== speed-math-fround: Math.fround keeps all bits
+file Engine/Library/Math.cs
+test known-math.js
+- case 14: d = (float)x; break;
++ case 14: d = x; break;
+
+== speed-through-hole: a hole of the array in list[i].x or m[i][j]
+file Engine/Runtime.cs
+test chains.js
+- if (!key.IsNumber || at != key.Number || (uint)at >= (uint)o.Length || (uint)at >= (uint)items.Length || items[at].IsHole)
++ if (!key.IsNumber || at != key.Number || (uint)at >= (uint)o.Length || (uint)at >= (uint)items.Length)
+
+== speed-through-holder: a.b.c with b or c in the prototype
+file Engine/Runtime.cs
+test chains.js
+- if (!ReferenceEquals(o.Shape, c.Shape) || c.Holder != null || c.Slot < 0)
+- return 0;
++ if (!ReferenceEquals(o.Shape, c.Shape) || c.Slot < 0)
++ return 0;

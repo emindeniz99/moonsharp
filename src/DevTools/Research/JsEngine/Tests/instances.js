@@ -36,6 +36,15 @@ console.log(all[1] instanceof Bound, all[4] instanceof Bound);
 for (const f of [() => 1, {}, 5, null, Math.max, new (class { m() { } })().m])
   for (let k = 0; k < 2; k++)
     try { console.log(all[0] instanceof f); } catch (e) { console.log(e.name + ": " + e.message); }
+// A Symbol.hasInstance that has no value at first, and one of a base.
+class Later { static [Symbol.hasInstance] = undefined; } class Under extends Later { }
+const later = [new Later(), new Under()], both = () => [later[0] instanceof Later, later[1] instanceof Under, later[0] instanceof Under, 5 instanceof Under].join();
+console.log(both(), both()); Later[Symbol.hasInstance] = v => v === 5; console.log(both()); Later[Symbol.hasInstance] = undefined; console.log(both());
+class Alone { static [Symbol.hasInstance] = undefined; } const alone = new Alone(), is = () => alone instanceof Alone;
+console.log(is(), is()); Alone[Symbol.hasInstance] = () => false; console.log(is()); Alone[Symbol.hasInstance] = undefined; console.log(is());
+let given; class Asked { static get [Symbol.hasInstance]() { return given; } } class AskedToo extends Asked { } const asked = new AskedToo(), says = () => [asked instanceof Asked, asked instanceof AskedToo].join();
+console.log(says(), says()); given = () => false; console.log(says()); given = undefined; console.log(says());
+// Last: from the first Proxy on the engine asks each time.
 const seen = [];
 const P = new Proxy(Heir, { get(t, k) { seen.push(String(k)); return t[k]; } });
 console.log(all[1] instanceof P, all[1] instanceof Heir, seen.join());

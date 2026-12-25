@@ -1,0 +1,6 @@
+import type { Shape } from './shapes.mts'; import type Default from './shapes.mts'; import { type Shape as S2, Circle, Kind, type Radius, Geo, area as size, Flag } from './shapes.mts';
+import def, * as all from './shapes.mts'; import { OnlyType, unusedValue } from './shapes.mts'; import * as onlyTypes from './types.mts'; import { Thing } from './types.mts'; import './side.mts';
+declare function print(x: unknown): void;
+const c: Shape & S2 = new Circle(2 as Radius); let t: OnlyType | Default | onlyTypes.Thing | Thing = 1 as any; print(size(c)); print(Kind.Round); print(Kind[1]); print(Geo.count); Geo.bump(); print(Geo.count); print(def.name + t);
+print(Object.keys(all).join()); print(Flag.On | Flag.Off); print(all.Kind === Kind); export type { Shape } from './shapes.mts'; export { Circle, type Radius } from './shapes.mts'; export * from './types.mts'; export {}; print((await import('./shapes.mts')).area(c));
+import Alias = Geo.Inner; print(Alias.v); export import Exported = Geo.Inner; enum Own { A = 4 } namespace N { export const x = Own.A + Geo.count; } print(N.x); export default abstract class { static s: number = 3; } export const enum CE { Q = 2 } print(CE.Q); print(all.default.s);

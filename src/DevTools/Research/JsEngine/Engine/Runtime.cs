@@ -71,7 +71,8 @@ namespace JsEngine
 		// Before an allocation whose size the script chooses.
 		public bool Room(long bytes)
 		{
-			return (m_MemoryLeft -= bytes) >= 0 || Interrupt();
+			// What the walk finds is without the new one.
+			return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
 		}
 
 		// A library function or a regular expression has done as much work as so many instructions.
@@ -160,9 +161,13 @@ namespace JsEngine
 			bool ok;
 			m_NativeDepth++;
 
+			if (at + 1 + count > m_Used)
+				m_Used = at + 1 + count;
+
 			if (f.Native != null)
 			{
 				m_NativeTop = at + 1 + count;
+				NewTarget = null;
 				ok = f.Native(this, at, count, to);
 			}
 			else
@@ -198,50 +203,7 @@ namespace JsEngine
 		// new f(..) from a library function: count arguments from Stack[at + 1] on.
 		public bool Construct(JsFunction f, int at, int count, int to)
 		{
-			if (!f.IsConstructor)
-				return FailType(f.Name + " is not a constructor");
-
-			if (m_NativeDepth >= MaxNativeDepth)
-				return Fail("RangeError", "Maximum call stack size exceeded");
-
-			int top = m_NativeTop;
-			bool ok;
-			m_NativeDepth++;
-
-			if (f.Native != null)
-			{
-				m_NativeTop = at + 1 + count;
-				NewTarget = f;
-				ok = f.Native(this, at, count, to);
-			}
-			else
-			{
-				Shape shape = f.Code.Kind == Parsing.FunctionKind.DerivedConstructor ? null : f.Instance ?? MakeInstance(f);
-
-				if (shape == null)
-					Stack[at].SetEmpty(Tag.Hole);
-				else
-				{
-					Charge(PlainObject.Bytes);
-					Stack[at].SetObject(Tag.Object, new PlainObject(shape));
-				}
-
-				m_NativeTop = 0;
-				ok = Enter(f, at, count, 0, true, true);
-
-				if (ok)
-				{
-					m_Frames[m_FrameCount - 1].NewTarget = f;
-					ok = Run();
-				}
-
-				if (ok)
-					Stack[to].Set(ref m_Result);
-			}
-
-			m_NativeDepth--;
-			m_NativeTop = top;
-			return ok;
+			return f.IsConstructor ? Construct(f, at, count, f, to) : FailType(f.Name + " is not a constructor");
 		}
 
 		// For C# code outside: an error that no try caught is a JsError.
@@ -634,6 +596,13 @@ namespace JsEngine
 						{
 							Value key;
 
+							// a[k] += 1: a comes before the text of k.
+							if (i.N != 0 && stack[bp + i.B].IsNullish)
+							{
+								FailType("Cannot read properties of " + TextOf(stack[bp + i.B]));
+								goto raise;
+							}
+
 							if (!ToPrimitive(ref stack[bp + i.A], true, out key))
 								goto raise;
 
@@ -896,7 +865,7 @@ namespace JsEngine
 							{
 								int at = (int)key.Number;
 
-								if (at == key.Number && (uint)at < (uint)o.Length && !o.Odd)
+								if (at == key.Number && (uint)at < (uint)o.Length && o.Odd == null)
 								{
 									o.Items[at].Set(ref value);
 									continue;
@@ -1540,7 +1509,7 @@ namespace JsEngine
 						m_IsNew = i.N == 0; // 1: the end of a finally, which goes on with an old error
 						goto raise;
 					case Op.Fail:
-						FailType((string)K[i.A].Object);
+						Fail(i.N == 0 ? "TypeError" : "ReferenceError", (string)K[i.A].Object);
 						goto raise;
 
 					case Op.Closure:
@@ -1594,7 +1563,7 @@ namespace JsEngine
 						}
 						continue;
 					case Op.RegExp:
-						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((RegExpProgram)K[i.B].Object));
+						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((Pattern)K[i.B].Object));
 						continue;
 					case Op.ForOfPrep:
 						if (i.N != 0)
@@ -1638,7 +1607,12 @@ namespace JsEngine
 								if (!item.IsHole)
 									stack[bp + i.B].Set(ref item);
 								else
-									stack[bp + i.B].SetEmpty(Tag.Undefined);
+								{
+									if (!ReadHole(bp + i.A, k, bp + i.B))
+										goto raise;
+
+									stack = Stack;
+								}
 
 								if (--m_Countdown <= 0 && !Interrupt())
 									goto raise;

@@ -361,6 +361,9 @@ namespace JsEngine.Parsing
 
 		void ResolveReferences()
 		{
+			if (m_Holders != null)
+				ResolveHolders();
+
 			for (int i = 0; i < m_RefCount; i++)
 			{
 				Identifier id = m_Refs[i];
@@ -381,6 +384,7 @@ namespace JsEngine.Parsing
 					{
 						id.Variable = v;
 						id.Dynamic = dynamic;
+						v.Used = true;
 
 						if (outer != null)
 							v.Captured = true;
@@ -2022,7 +2026,6 @@ namespace JsEngine.Parsing
 
 			if (L.Kind == T.String)
 			{
-				n.Specifiers = Take<ModuleSpecifier>(mark);
 				n.Source = ParseStringLiteral();
 				n.Attributes = ParseImportAttributes();
 				Semicolon();
@@ -2188,7 +2191,17 @@ namespace JsEngine.Parsing
 			if (Eat(T.Default))
 			{
 				var d = new ExportDefaultDeclaration();
-				AddExport("default", start);
+
+				if (m_TS && IsName(n_interface) && PeekSameLine() == T.Name)
+					return ParseTypeScriptStatement();
+
+				if (m_TS && IsName(n_abstract) && PeekSameLine() == T.Class)
+				{
+					L.Next();
+					d.Declaration = ParseClass(NodeKind.ClassDeclaration, false);
+					AddExport("default", start);
+					return Finish(d, start);
+				}
 
 				if (L.Kind == T.Function || (IsName(n_async) && PeekSameLine() == T.Function))
 				{
@@ -2199,6 +2212,9 @@ namespace JsEngine.Parsing
 						L.Next();
 
 					d.Declaration = ParseFunction(NodeKind.FunctionDeclaration, at, isAsync, false);
+
+					if (d.Declaration == null)
+						return Finish(new EmptyStatement(), start); // an overload
 				}
 				else if (L.Kind == T.Class || L.Kind == T.At)
 				{
@@ -2212,6 +2228,7 @@ namespace JsEngine.Parsing
 					Semicolon();
 				}
 
+				AddExport("default", start);
 				return Finish(d, start);
 			}
 
@@ -2286,7 +2303,7 @@ namespace JsEngine.Parsing
 			if (m_TS && n.Declaration.Kind == NodeKind.EmptyStatement)
 				return n.Declaration; // a type, an overload, a declare
 
-			if (n.Declaration is VariableDeclaration variables)
+			if (n.Declaration is VariableDeclaration variables && m_Scope.Kind == ScopeKind.Module)
 			{
 				foreach (VariableDeclarator v in variables.Declarations)
 					AddExports(v.Id);

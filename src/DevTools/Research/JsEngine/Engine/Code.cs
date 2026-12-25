@@ -8,7 +8,7 @@ namespace JsEngine
 		LoadK,      // R(A) = K[B]
 		GetGlobal,  // R(A) = the global with the name of cache C
 		SetGlobal,  // the global with the name of cache B = RK(C)
-		ToKey,      // R(A) as a key, so that a key that is an object is asked once
+		ToKey,      // R(A) as a key, so that a key that is an object is asked once; N = 1: of R(B), which must not be undefined or null
 		GetValue,   // R(A) = the value B that the closure took with it: Values
 		GetUp,      // R(A) = the variable B of the closure, whose name is K[C]
 		SetUp,      // the variable A of the closure, whose name is K[B], = RK(C); N = 1: that declares it
@@ -50,7 +50,7 @@ namespace JsEngine
 		Spread,     // the elements of R(A) into R(A) ..; N = 1: those of the rest parameter R(B), which can be under the frame (RestOnStack)
 		Ret,        // return RK(A)
 		Throw,      // throw RK(A)
-		Fail,       // the TypeError K[A]
+		Fail,       // the TypeError K[A]; N = 1: a ReferenceError
 		Closure,    // R(A) = function B
 		Class,      // R(A) = class B, which extends R(C) if C >= 0
 		NewObject,  // R(A) = the literal C with its values from R(B) on; N = 1: a Ret of it follows
@@ -78,6 +78,8 @@ namespace JsEngine
 		DeclareGlobal, // the global B = undefined if it is not there; N = 1: = the function R(C)
 		SetHome,    // super in the function R(A) starts at the prototype of R(B)
 		GetSuper,   // R(A) = super[RK(C)] for the object R(B)
+		SetSuper,   // super[RK(B)] = RK(C) for the object R(A)
+		CheckResult, // an error if a derived constructor gives back RK(B) and that is neither an object nor undefined
 		SuperConstructor, // R(A) = what this class extends, or N = 1: the class R(B)
 		GetNewTarget, // R(A) = new.target
 		GetGlobalOr, // as GetGlobal, but undefined when there is none

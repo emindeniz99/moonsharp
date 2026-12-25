@@ -75,8 +75,27 @@ namespace JsEngine
 						if (!KeyOf(ref c, false, out at, out name))
 							return false;
 
+						if (self.Home.Shape.Proto == null)
+							return FailType("Cannot read properties of null (reading '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+
 						return GetFrom(self.Home.Shape.Proto, b, at >= 0 ? NameOf(NumberText(at), false) : name, a);
 					}
+				case Op.SetSuper:
+					{
+						int at;
+						Name name;
+						bool done;
+
+						if (!KeyOf(ref b, true, out at, out name))
+							return false;
+
+						if (self.Home.Shape.Proto == null)
+							return FailType("Cannot set properties of null (setting '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+
+						return SetWithReceiver(self.Home.Shape.Proto, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + (at >= 0 ? NumberText(at) : name.ToString()) + "' of object"));
+					}
+				case Op.CheckResult:
+					return b.HasProperties || b.IsUndefined || FailType("Derived constructors may only return object or undefined");
 				case Op.GetGlobalOr:
 					{
 						Name name = function.Names[i.C];
@@ -151,29 +170,25 @@ namespace JsEngine
 						if (!KeyOf(ref b, true, out at, out name))
 							return false;
 
+						// A method with a number as its name is found among the elements.
 						if (at >= 0)
 						{
-							Flags flags, enumerable = (i.N & 8) != 0 ? Flags.Enumerable : Flags.None;
-							Value found;
 							f.Home = target;
 
 							if (string.IsNullOrEmpty(f.Name))
 								f.Name = NumberText(at);
 
-							if ((i.N & 3) == 0)
-								return DefineOwn(target, at, null, Flags.Writable | Flags.Configurable | enumerable, c);
-
-							bool before = GetOwn(target, at, null, out flags, out found) && (flags & Flags.Accessor) != 0;
-							var pair = new Accessor { Getter = before ? ((Accessor)found.Object).Getter : null, Setter = before ? ((Accessor)found.Object).Setter : null };
-
-							if ((MemberKind)(i.N & 3) == MemberKind.Getter)
-								pair.Getter = f;
-							else
-								pair.Setter = f;
-
-							Charge(32);
-							return DefineOwn(target, at, null, Flags.Configurable | Flags.Accessor | enumerable, Value.Of(Tag.Literal, pair));
+							bool isMethod = (i.N & 3) == (int)MemberKind.Method, isGetter = (i.N & 3) == (int)MemberKind.Getter, done;
+							var d = new Descriptor { Flags = Flags.Configurable | (isMethod ? Flags.Writable : 0) | ((i.N & 8) != 0 ? Flags.Enumerable : 0) };
+							d.Has = Parts.Configurable | Parts.Enumerable | (isMethod ? Parts.Writable | Parts.Value : isGetter ? Parts.Getter : Parts.Setter);
+							d.Value = c;
+							d.Getter = f;
+							d.Setter = f;
+							return DefineOwn(target, at, null, ref d, true, out done);
 						}
+
+						if (!CanDefine(target, name))
+							return false;
 
 						if (string.IsNullOrEmpty(f.Name))
 							f.Name = name.Text ?? "[" + name.Description + "]";
@@ -284,68 +299,60 @@ namespace JsEngine
 			if (!KeyOf(ref key, true, out at, out name))
 				return false;
 
-			return DefineOwn(o, at, name, Flags.All, value);
+			if (at >= 0)
+				return SetElement(o, at, ref value);
+
+			if (!CanDefine(o, name))
+				return false;
+
+			Define(o, name, Flags.All, value);
+			return true;
+		}
+
+		// static ["prototype"] of a class is none.
+		bool CanDefine(JsObject o, Name name)
+		{
+			int slot = o.Shape.Find(name);
+
+			if (slot < 0)
+				return !o.IsClosed || FailType("Cannot define property " + name + ", object is not extensible");
+
+			return (o.Shape.FlagsOf(slot) & Flags.Configurable) != 0 || FailType(name == NamePrototype && o is JsFunction && ((JsFunction)o).IsClass ? "Classes may not have a static property named 'prototype'" : "Cannot redefine property: " + name);
 		}
 
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
-		// all: also those that are not enumerable, and the length of an array: Object.getOwnPropertyNames.
-		bool OwnKeys(JsObject o, List<Value> items, HashSet<string> seen, bool all = false)
+		bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
 			JsArray elements = ElementsOf(o);
 			int before = items.Count;
-			List<int> places = null; // those that are not in Items
-
-			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
-
-			if (far != null)
-				places = new List<int>(far.Keys);
-
-			if (o.HasOdd)
-			{
-				places = places ?? new List<int>();
-
-				for (int k = 0; k < o.Shape.Count; k++)
-					if (o.Shape.KeyOf(k).Index >= 0)
-					{
-						if (all || (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
-							places.Add(o.Shape.KeyOf(k).Index);
-						else if (seen != null)
-							seen.Add(o.Shape.KeyOf(k).Text);
-					}
-			}
-
-			if (places != null)
-				places.Sort();
-
-			int next = 0;
 
 			for (int k = 0; elements != null && k < elements.Length; k++)
 			{
 				if ((k & 1023) == 0 && !Room(48 * Math.Min(1024, elements.Length - k)))
 					return false;
 
-				bool odd = places != null && next < places.Count && places[next] == k;
-
-				if (odd)
-					next++;
-
-				if ((odd || !elements.Items[k].IsHole) && (seen == null || seen.Add(NumberText(k))))
+				if ((!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null) && (elements.Odd == null || (elements.Odd.FlagsOf(k) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(k))))
 					items.Add(Value.Of(NumberText(k)));
 			}
 
-			for (; places != null && next < places.Count; next++)
-				if (seen == null || seen.Add(NumberText(places[next])))
-					items.Add(Value.Of(NumberText(places[next])));
+			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
 
-			if (all && o.Kind == ObjectKind.Array)
-				items.Add(Value.Of(NameLength.Text));
+			if (far != null)
+			{
+				var places = new List<int>(far.Keys);
+				places.Sort();
+
+				foreach (int place in places)
+					if ((elements.Odd == null || (elements.Odd.FlagsOf(place) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(place))))
+						items.Add(Value.Of(NumberText(place)));
+			}
 
 			for (int k = 0; k < o.Shape.Count; k++)
 			{
-				Name name = o.Shape.KeyOf(k);
+				string text = o.Shape.KeyOf(k).Text;
 
-				if (name.Text != null && name.Index < 0 && (seen == null || seen.Add(name.Text)) && (all || (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0))
-					items.Add(Value.Of(name.Text));
+				if (text != null && (seen == null || seen.Add(text)) && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+					items.Add(Value.Of(text));
 			}
 
 			Charge(16 * (items.Count - before));
@@ -354,7 +361,7 @@ namespace JsEngine
 
 		bool KeysIn(int at)
 		{
-			var items = new List<Value>();
+			var items = new Rows<Value>();
 
 			if (Stack[at].IsText)
 			{
@@ -403,7 +410,7 @@ namespace JsEngine
 			if (o == null)
 				return true;
 
-			var keys = new List<Value>();
+			var keys = new Rows<Value>();
 
 			if (!OwnKeys(o, keys, null))
 				return false;
@@ -413,8 +420,9 @@ namespace JsEngine
 				if (o.Shape.KeyOf(k).Text == null && !o.Shape.KeyOf(k).IsPrivate && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
 					keys.Add(Value.Of(Tag.Symbol, o.Shape.KeyOf(k)));
 
-			foreach (Value one in keys)
+			for (int next = 0; next < keys.Count; next++)
 			{
+				Value one = keys.Items[next];
 				Value key = one;
 
 				if (but != null && but.Contains(key.IsText ? NameOf((string)key.Object, true) : key.Object))

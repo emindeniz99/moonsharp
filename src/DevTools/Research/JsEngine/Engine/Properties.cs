@@ -145,6 +145,20 @@ namespace JsEngine
 			Changed(o);
 		}
 
+		// Only these flags stay, on all names. Private ones are no properties.
+		void RestrictNames(JsObject o, Flags keep)
+		{
+			Shape old = o.Shape, shape = old.Root;
+			Charge(Shape.Bytes + 40 * old.Count);
+			m_Countdown -= old.Count;
+
+			for (int k = 0; k < old.Count; k++)
+				shape = shape.With(old.KeyOf(k), old.KeyOf(k).IsPrivate ? old.FlagsOf(k) : old.FlagsOf(k) & (keep | Flags.Accessor));
+
+			o.Shape = shape;
+			Changed(o);
+		}
+
 		// The shape without names of objects with this prototype.
 		Shape NewRoot(JsObject proto)
 		{
@@ -153,10 +167,6 @@ namespace JsEngine
 				// Until now nothing told the caches about changes of this object.
 				proto.IsProto = true;
 				Epoch++;
-				JsArray elements = ElementsOf(proto);
-
-				if (proto.HasOdd || elements != null && elements.Odd)
-					m_OddProtos = true;
 			}
 
 			return new Shape(proto);
@@ -167,14 +177,28 @@ namespace JsEngine
 			if (o.Shape.Proto == proto)
 				return true;
 
-			if (o.IsClosed)
-				return FailType("the object is not extensible");
+			if (o == ObjectProto)
+				return FailType("Immutable prototype object 'Object.prototype' cannot have their prototype set");
+
+			if (!CanHavePrototype(o, proto))
+				return FailType(o.IsClosed ? KindText(o) + " is not extensible" : "Cyclic __proto__ value");
+
+			Rebuild(o, proto, -1, false, 0);
+			return true;
+		}
+
+		bool CanHavePrototype(JsObject o, JsObject proto)
+		{
+			if (o.Shape.Proto == proto)
+				return true;
+
+			if (o.IsClosed || o == ObjectProto)
+				return false;
 
 			for (JsObject p = proto; p != null; p = p.Shape.Proto)
 				if (p == o)
-					return FailType("Cyclic __proto__ value");
+					return false;
 
-			Rebuild(o, proto, -1, false, 0);
 			return true;
 		}
 
@@ -223,10 +247,22 @@ namespace JsEngine
 			Define(o, name, flags | Flags.Accessor, Value.Of(Tag.Literal, pair));
 		}
 
+		// Null: an error.
 		Shape MakeInstance(JsFunction f)
 		{
 			JsObject properties = PropertiesOf(f);
-			JsObject proto = ObjectOf(ref properties.Slot(properties.Shape.Find(NamePrototype)));
+			int slot = properties.Shape.Find(NamePrototype), at;
+
+			// Something can have given a bound function a prototype with a getter, which is asked each time.
+			if (slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
+			{
+				if (!Spare(1, out at) || !CallGetter((Accessor)properties.Slot(slot).Object, Value.Of(f), at))
+					return null;
+
+				return NewRoot(ObjectOf(ref Stack[at]) ?? ObjectProto);
+			}
+
+			JsObject proto = slot >= 0 ? ObjectOf(ref properties.Slot(slot)) : null;
 			return f.Instance = NewRoot(proto ?? ObjectProto);
 		}
 
@@ -234,7 +270,8 @@ namespace JsEngine
 		bool Adopt(int at, JsFunction target)
 		{
 			JsObject o = ObjectOf(ref Stack[at]);
-			return SetPrototype(o, (target.Instance ?? MakeInstance(target)).Proto);
+			Shape shape = target.Instance ?? MakeInstance(target);
+			return shape != null && SetPrototype(o, shape.Proto);
 		}
 
 		// ---- reading ----
@@ -451,6 +488,11 @@ namespace JsEngine
 			}
 
 			string text;
+			Value simple;
+
+			// An object can stand for a symbol.
+			if (key.HasProperties)
+				return ToPrimitive(ref key, true, out simple) && KeyOf(ref simple, add, out at, out name);
 
 			if (!ToText(ref key, out text))
 				return false;
@@ -487,6 +529,12 @@ namespace JsEngine
 			var far = o.Data as Dictionary<int, Value>;
 			value = Value.Undefined;
 			return far != null && far.TryGetValue(at, out value);
+		}
+
+		static Accessor AccessorAt(JsObject o, int at)
+		{
+			JsArray elements = ElementsOf(o);
+			return elements != null && elements.Odd != null ? elements.Odd.AccessorAt(at) : null;
 		}
 
 		bool ReadElement(ref Value v, ref Value key, int to)
@@ -546,16 +594,10 @@ namespace JsEngine
 					return true;
 				}
 
-				Flags flags;
+				Accessor pair = m_HasOdd ? AccessorAt(o, at) : null;
 
-				if (o.HasOdd && GetOwn(o, at, null, out flags, out found))
-				{
-					if ((flags & Flags.Accessor) != 0)
-						return CallGetter((Accessor)found.Object, self, to);
-
-					Stack[to].Set(ref found);
-					return true;
-				}
+				if (pair != null)
+					return CallGetter(pair, self, to);
 			}
 
 			Stack[to].SetEmpty(Tag.Undefined);
@@ -584,8 +626,7 @@ namespace JsEngine
 			for (; o != null && !found; o = o.Shape.Proto)
 			{
 				Value item;
-				Flags flags;
-				found = at >= 0 ? GetOwn(o, at, null, out flags, out item) : name != null && o.Shape.Find(name) >= 0;
+				found = at >= 0 ? FindItem(o, at, out item) || m_HasOdd && AccessorAt(o, at) != null : name != null && o.Shape.Find(name) >= 0;
 			}
 
 			Stack[to].SetBoolean(found);
@@ -616,6 +657,9 @@ namespace JsEngine
 			{
 				if (name.IsPrivate && slot >= 0)
 					return FailType("Cannot initialize " + name + " twice on the same object");
+
+				if (slot < 0 && o.IsClosed)
+					return FailType("Cannot define property " + name + ", object is not extensible");
 
 				Define(o, name, Flags.All, value);
 			}
@@ -654,13 +698,13 @@ namespace JsEngine
 					var pair = (Accessor)o.Slot(slot).Object;
 
 					if (pair.Setter == null)
-						return Refuse("Cannot set property " + name + " of an object which has only a getter");
+						return Refuse("Cannot set property " + name + " of " + KindText(start) + " which has only a getter");
 
 					return CallWith(pair.Setter, v, 1, value, Top());
 				}
 
 				if ((flags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + name + "' of object");
+					return Refuse("Cannot assign to read only property '" + name + "' of object '" + KindText(start) + "'");
 
 				if (o != start && !name.IsPrivate)
 					break;
@@ -696,36 +740,22 @@ namespace JsEngine
 			if (d < 0 || d != Math.Floor(d) || d > uint.MaxValue)
 				return Fail("RangeError", "Invalid array length");
 
+			if (o.Odd != null)
+			{
+				bool done;
+
+				if (o.Odd.LengthIsFixed)
+					return d == o.Length || Refuse("Cannot assign to read only property 'length' of object '[object Array]'");
+
+				if (!CutTo(o, d, out done))
+					return false;
+
+				if (!done)
+					return Refuse("Cannot delete property '" + (o.Length - 1) + "' of [object Array]");
+			}
+
 			if (d > o.Length + 1000000)
 				return Fail("RangeError", "arrays with holes as large as this are not there yet");
-
-			if (d == o.Length)
-				return true;
-
-			if (o.FixedLength)
-				return Refuse("Cannot assign to read only property 'length' of object");
-
-			if (o.Odd && d < o.Length)
-			{
-				// From the end, up to one that has to stay.
-				for (int k = o.Length - 1; k >= d; k--)
-				{
-					Flags flags;
-					Value item;
-
-					if (!GetOwn(o, k, null, out flags, out item))
-						continue;
-
-					if ((flags & Flags.Configurable) == 0)
-					{
-						Value least = Value.Of(k + 1.0);
-						return (k + 1 == o.Length || SetLength(o, ref least)) && Refuse("Cannot delete property '" + k + "' of an array");
-					}
-
-					if (o.Items[k].IsHole)
-						Rebuild(o, o.Shape.Proto, o.Shape.Find(NameOf(NumberText(k), false)), true, 0);
-				}
-			}
 
 			for (int k = (int)d; k < o.Length; k++)
 				o.Items[k].SetEmpty(Tag.Undefined);
@@ -744,172 +774,23 @@ namespace JsEngine
 			return true;
 		}
 
-		// ---- elements with flags, and own properties as they are: for Object.defineProperty and its like ----
-
-		// Something that is a prototype has an element that can refuse a write.
-		bool m_OddProtos;
-
-		// The own property of o at the place `at`, or if that is negative with the name. With Flags.Accessor value.Object is an Accessor.
-		public bool GetOwn(JsObject o, int at, Name name, out Flags flags, out Value value)
-		{
-			flags = Flags.All;
-
-			if (at >= 0)
-			{
-				if (FindItem(o, at, out value))
-				{
-					flags = ElementsOf(o).ItemFlags;
-					return true;
-				}
-
-				if (!o.HasOdd)
-					return false;
-
-				name = NameOf(NumberText(at), false);
-			}
-
-			value = Value.Undefined;
-
-			if (name == NameLength && o.Kind == ObjectKind.Array)
-			{
-				flags = ((JsArray)o).FixedLength ? Flags.None : Flags.Writable;
-				value = Value.Of((double)((JsArray)o).Length);
-				return true;
-			}
-
-			int slot = name != null ? o.Shape.Find(name) : -1;
-
-			if (slot < 0)
-				return false;
-
-			flags = o.Shape.FlagsOf(slot);
-			value = o.Slot(slot);
-			return true;
-		}
-
-		// Makes or replaces an own property. Whether that is allowed the caller has asked. For an accessor value is Value.Of(Tag.Literal, an Accessor). Not for the length
-		// of an array: SetLength, FixedLength.
-		public bool DefineOwn(JsObject o, int at, Name name, Flags flags, Value value)
-		{
-			if (at < 0)
-			{
-				Define(o, name, flags, value);
-				return true;
-			}
-
-			JsArray elements = ElementsOf(o);
-			name = o.HasOdd || flags != Flags.All ? NameOf(NumberText(at), true) : null;
-			int slot = o.HasOdd ? o.Shape.Find(name) : -1;
-
-			if (flags == Flags.All)
-			{
-				if (slot >= 0)
-					Rebuild(o, o.Shape.Proto, slot, true, 0);
-
-				return SetElement(o, at, ref value);
-			}
-
-			Value none;
-
-			if (slot < 0 && elements != null && FindItem(o, at, out none))
-			{
-				if (elements.ItemFlags == flags)
-				{
-					elements.Items[at].Set(ref value);
-					return true;
-				}
-
-				if (at < elements.Length)
-					elements.Items[at].SetEmpty(Tag.Hole);
-				else
-					((Dictionary<int, Value>)elements.Data).Remove(at);
-			}
-			else if (o == elements && at >= elements.Length)
-			{
-				Value hole = Value.Of(Tag.Hole, null);
-
-				if (!SetItem(elements, at, ref hole))
-					return false;
-			}
-
-			o.HasOdd = true;
-
-			if (elements != null)
-				elements.Odd = true;
-
-			if (o.IsProto)
-				m_OddProtos = true;
-
-			Define(o, name, flags, value);
-			return true;
-		}
-
-		// For Object.seal and Object.freeze: the elements of o allow nothing but this from now on. Its names, those of odd elements too, are the caller's.
-		public void RestrictElements(JsObject o, Flags allowed)
-		{
-			JsArray elements = ElementsOf(o);
-
-			if (elements == null)
-				return;
-
-			elements.ItemFlags &= allowed;
-			elements.Odd = true;
-
-			if (o == elements && (allowed & Flags.Writable) == 0)
-				elements.FixedLength = true;
-
-			if (o.IsProto)
-				m_OddProtos = true;
-		}
-
-		// self[at] = value for an object.
-		bool PutElement(Value self, int at, ref Value value)
-		{
-			JsObject o = ObjectOf(ref self);
-			JsArray elements = ElementsOf(o);
-
-			if (elements != null && at < elements.Length && !elements.Items[at].IsHole)
-			{
-				if ((elements.ItemFlags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + at + "' of object");
-
-				elements.Items[at].Set(ref value);
-				return true;
-			}
-
-			for (JsObject p = o; p != null && (o.HasOdd || m_OddProtos); p = p.Shape.Proto)
-			{
-				Flags flags;
-				Value found;
-
-				if (!GetOwn(p, at, null, out flags, out found))
-					continue;
-
-				if ((flags & Flags.Accessor) != 0)
-				{
-					JsFunction setter = ((Accessor)found.Object).Setter;
-					return setter == null ? Refuse("Cannot set property " + at + " of an object which has only a getter") : CallWith(setter, self, 1, value, Top());
-				}
-
-				if ((flags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + at + "' of object");
-
-				if (p != o || flags == Flags.All)
-					break;
-
-				o.Slot(o.Shape.Find(NameOf(NumberText(at), false))).Set(ref value);
-				return true;
-			}
-
-			if (o == elements && elements.FixedLength && at >= elements.Length)
-				return Refuse("Cannot add property " + at + ", object is not extensible");
-
-			return (!o.IsClosed || Refuse("Cannot add property " + at + ", object is not extensible")) && (o.IsClosed || SetElement(o, at, ref value));
-		}
-
 		bool SetElement(JsObject o, int at, ref Value value)
 		{
 			JsArray elements = ElementsOf(o);
+
+			if (m_HasOdd)
+			{
+				bool handled;
+
+				if (!SetOdd(o, at, ref value, out handled))
+					return false;
+
+				if (handled)
+					return true;
+
+				if (elements != null && elements.Odd != null)
+					elements.Odd.Set(at, Flags.All, null);
+			}
 
 			if (elements == null)
 			{
@@ -920,7 +801,7 @@ namespace JsEngine
 					return Refuse("Cannot add property " + at + ", object is not extensible");
 
 				Charge(JsArray.Bytes);
-				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0) { Odd = o.HasOdd };
+				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
 			}
 
 			return SetItem(elements, at, ref value, o == elements);
@@ -929,7 +810,7 @@ namespace JsEngine
 		// The element at a place that is not among those that there are, or on a hole. Far ones are for objects only: isArray says that o is no part of one.
 		public bool SetItem(JsArray o, int at, ref Value value, bool isArray = true)
 		{
-			if (o.IsClosed && at >= o.Length)
+			if ((o.IsClosed || o.Odd != null && o.Odd.LengthIsFixed) && at >= o.Length)
 				return Refuse("Cannot add property " + at + ", object is not extensible");
 
 			if (at >= o.Items.Length)
@@ -992,7 +873,7 @@ namespace JsEngine
 			if (at < 0 || !self.HasProperties)
 				return Put(ref self, name ?? NameOf(NumberText(at), true), ref copy);
 
-			return PutElement(self, at, ref copy);
+			return SetElement(ObjectOf(ref self), at, ref copy);
 		}
 
 		bool DeleteElement(ref Value v, ref Value key, int to)
@@ -1014,22 +895,17 @@ namespace JsEngine
 			else if (at >= 0)
 			{
 				JsArray elements = ElementsOf(o);
+				Descriptor d;
 
-				if (o.HasOdd || elements != null && elements.Odd)
+				if (elements != null && elements.Odd != null && GetOwn(o, at, null, out d))
 				{
-					Flags flags;
-					Value item;
-
-					if (GetOwn(o, at, null, out flags, out item) && (flags & Flags.Configurable) == 0)
+					if ((d.Flags & Flags.Configurable) == 0)
 					{
 						Stack[to].SetBoolean(false);
-						return Refuse("Cannot delete property '" + at + "'");
+						return Refuse("Cannot delete property '" + at + "' of " + KindText(o));
 					}
 
-					int slot = o.HasOdd ? o.Shape.Find(NameOf(NumberText(at), true)) : -1;
-
-					if (slot >= 0)
-						Rebuild(o, o.Shape.Proto, slot, true, 0);
+					elements.Odd.Remove(at);
 				}
 
 				var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
@@ -1049,7 +925,7 @@ namespace JsEngine
 					if ((o.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
 					{
 						Stack[to].SetBoolean(false);
-						return Refuse("Cannot delete property '" + name + "'");
+						return Refuse("Cannot delete property '" + name + "' of " + KindText(o));
 					}
 
 					Rebuild(o, o.Shape.Proto, slot, true, 0);
@@ -1070,7 +946,10 @@ namespace JsEngine
 				if (!Spare(1, out own) || !Get(ref f, SymbolHasInstance, own))
 					return false;
 
-				if (Stack[own].IsFunction)
+				if (!Stack[own].IsNullish && !Stack[own].IsFunction)
+					return FailType("Symbol.hasInstance is not a function");
+
+				if (Stack[own].IsFunction && Stack[own].Object != m_HasInstance)
 				{
 					if (!CallWith((JsFunction)Stack[own].Object, right, 1, left, own))
 						return false;
@@ -1082,6 +961,23 @@ namespace JsEngine
 
 			if (!f.IsFunction)
 				return FailType("Right-hand side of 'instanceof' is not " + (f.HasProperties ? "callable" : "an object"));
+
+			return IsInstance(ref v, ref f, to);
+		}
+
+		// The same when the function has nothing to say about it.
+		bool IsInstance(ref Value v, ref Value f, int to)
+		{
+			var bound = ((JsFunction)f.Object).Native != null ? ((JsFunction)f.Object).Native.Target as BoundFunction : null;
+
+			if (bound != null)
+			{
+				Value target = Value.Of(bound.Target);
+				return InstanceOf(ref v, ref target, to);
+			}
+
+			if (!v.HasProperties)
+				return Return(to, Value.Of(false));
 
 			Value self = v;
 			int at = Top();

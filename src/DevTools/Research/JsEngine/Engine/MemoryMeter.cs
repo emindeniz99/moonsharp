@@ -64,6 +64,7 @@ namespace JsEngine
 				case JsArray o:
 					m_Bytes += JsArray.Bytes;
 					Add(o.Items, o.Length);
+					Add(o.Odd);
 					AddFields(o);
 					break;
 				case Name name:
@@ -89,6 +90,9 @@ namespace JsEngine
 
 					if (f.Values != null)
 						Add(f.Values, f.Values.Length);
+
+					if (f.Native != null)
+						Add(f.Native.Target as IHeld);
 
 					if (f.Cells != null)
 						foreach (Cell cell in f.Cells)

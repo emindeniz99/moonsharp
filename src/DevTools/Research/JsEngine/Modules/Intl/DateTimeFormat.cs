@@ -158,8 +158,16 @@ namespace JsEngine
 		bool FormatDate(DateTimeFormatter f, Value v)
 		{
 			double time = 0;
+			ITemporalValue value = TemporalOf(v);
 
-			if (v.IsUndefined)
+			if (value != null)
+			{
+				if (!ForTemporal(f, value, out f))
+					return false;
+
+				time = value.Milliseconds;
+			}
+			else if (v.IsUndefined)
 				time = Runtime.Now();
 			else if (!TimeOf(v, out time))
 				return false;
@@ -182,11 +190,25 @@ namespace JsEngine
 			if (a.IsUndefined || b.IsUndefined)
 				return R.FailType((a.IsUndefined ? "startDate" : "endDate") + " cannot be undefined");
 
-			if (!R.ToNumber(ref a, out from) || !R.ToNumber(ref b, out end) || !TimeOf(Value.Of(from), out from) || !TimeOf(Value.Of(end), out end))
+			ITemporalValue first = TemporalOf(a), second = TemporalOf(b);
+			DateTimeFormatter f = self.Formatter;
+
+			if (first != null || second != null)
+			{
+				if (first == null || second == null || first.Kind != second.Kind)
+					return R.FailType("a range of Temporal needs two values of one kind");
+
+				if (!ForTemporal(f, first, out _) || !ForTemporal(f, second, out f))
+					return false;
+
+				from = first.Milliseconds;
+				end = second.Milliseconds;
+			}
+			else if (!R.ToNumber(ref a, out from) || !R.ToNumber(ref b, out end) || !TimeOf(Value.Of(from), out from) || !TimeOf(Value.Of(end), out end))
 				return false;
 
 			m_Output.Clear();
-			self.Formatter.FormatRange(from, end, m_Output);
+			f.FormatRange(from, end, m_Output);
 			return true;
 		}
 
@@ -225,8 +247,8 @@ namespace JsEngine
 			return patterns;
 		}
 
-		// CreateDateTimeFormat.
-		bool NewDateTimeFormatter(Value locales, Value given, Wants required, Wants defaults, out DateTimeFormatter f)
+		// CreateDateTimeFormat. ownZone: that of a Temporal.ZonedDateTime, which writes it when a script asks for nothing.
+		bool NewDateTimeFormatter(Value locales, Value given, Wants required, Wants defaults, out DateTimeFormatter f, string ownZone = null)
 		{
 			List<string> requested;
 			Value options, zone = Value.Undefined;
@@ -249,7 +271,18 @@ namespace JsEngine
 			f.FindZone = FindZone;
 			char hour = r.Values[1] == null ? HourLetterFor(r.Locale) : "KhHk"[Array.IndexOf(s_HourCycles, r.Values[1])];
 
-			if (!options.IsUndefined && !Get(options, "timeZone", out zone) || !SetZone(f, zone))
+			if (!options.IsUndefined && !Get(options, "timeZone", out zone))
+				return false;
+
+			if (ownZone != null)
+			{
+				if (!zone.IsUndefined)
+					return R.FailType("a Temporal.ZonedDateTime has a time zone of its own, so timeZone cannot be an option");
+
+				zone = Value.Of(ownZone);
+			}
+
+			if (!SetZone(f, zone))
 				return false;
 
 			var skeleton = new StringBuilder();
@@ -296,6 +329,8 @@ namespace JsEngine
 				return false;
 
 			f.Prepare(m_Languages);
+			f.Asked = skeleton.ToString();
+			f.Hour = hour;
 
 			if (f.DateStyle >= 0 || f.TimeStyle >= 0)
 			{
@@ -317,11 +352,15 @@ namespace JsEngine
 			if (needsDefaults && (defaults & Wants.Time) != 0)
 				skeleton.Append(hour).Append("ms");
 
+			if (needsDefaults && ownZone != null && f.Asked.IndexOfAny(s_ZoneLetter) < 0)
+				skeleton.Append('z');
+
 			SetPattern(f, f.Patterns.Best(skeleton.ToString(), true), hour);
 			return true;
 		}
 
 		static readonly int[] s_WordLengths = { 5, 3, 4 };
+		static readonly char[] s_ZoneLetter = { 'z', 'O', 'v' };
 
 		static string FirstPart(char letter)
 		{

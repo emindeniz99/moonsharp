@@ -52,13 +52,16 @@ static class IntlTests
 			return 64;
 		}
 
+		JsZones zones = Zones();
 		using var engine = new Engine(new EngineOptions
 		{
-			Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsIntl.For(args.Length > 2 ? args[2] : "en-US", Zones(), null, files) }, Console = (level, text) => Console.WriteLine(text), TimeLimitMs = 120000
+			Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsTemporal.With(zones), JsIntl.For(args.Length > 2 ? args[2] : "en-US", zones, null, files) }, Console = (level, text) => Console.WriteLine(text), TimeLimitMs = 120000
 		});
 
 		try
 		{
+			// The parts in TypeScript come at the first touch of Intl, and a script can call toLocaleUpperCase without one.
+			engine.Run("Intl");
 			JsValue v = engine.Run(File.ReadAllText(args[1]), Path.GetFileName(args[1]));
 			Console.WriteLine(v.Type == JsType.Function ? v.Call().ToString() : v.ToString());
 			return 0;

@@ -68,6 +68,7 @@ namespace JsEngine
 			SetupDisplayNames();
 			SetupDurationFormat();
 			SetupTexts();
+			SetupTemporal();
 
 			if (m_Scripts.Length > 0)
 				OfferScripts();
@@ -179,7 +180,7 @@ namespace JsEngine
 			{
 				Mark m = text.Marks.Items[k];
 				var o = new PlainObject(m_Plain);
-				Put(o, "type", Output.NameOf(m.Field));
+				Put(o, "type", Output.NameOf(m.PartName));
 				Put(o, "value", new string(text.Text, from, m.End - from));
 
 				if (source)

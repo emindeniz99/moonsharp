@@ -143,7 +143,7 @@ namespace JsEngine
 				if (k > 0)
 					AddBetween(f, items.Count == 2 ? f.Two : k == 1 ? f.Start : k == items.Count - 1 ? f.End : f.Middle, items[k], to);
 
-				to.AddApart(items[k], Field.Element);
+				to.AddApart(items[k], PartName.Element);
 			}
 		}
 
@@ -160,7 +160,7 @@ namespace JsEngine
 					between = " u ";
 			}
 
-			to.Add(between, Field.Literal);
+			to.Add(between, PartName.Literal);
 		}
 
 		static bool SoundsLikeI(string s)

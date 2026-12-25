@@ -89,7 +89,7 @@ namespace JsEngine
 		// A percent sign as the unit of a compact number, "5 Mio. %", or the usual pattern for the unit percent.
 		bool HasPercentUnit { get { return Notation == Notation.Compact && (Style == Style.Percent || IsPercentUnit); } }
 		bool IsPercentUnit { get { return Style == Style.Unit && Unit == "percent" && UnitWidth != 'l'; } }
-		Field PercentField { get { return Style == Style.Unit ? Field.Unit : Field.PercentSign; } }
+		PartName PercentField { get { return Style == Style.Unit ? PartName.Unit : PartName.PercentSign; } }
 		bool HasLongName { get { return Style == Style.Currency && CurrencyDisplay == CurrencyDisplay.Name; } }
 
 		// Once all options are there.
@@ -390,7 +390,7 @@ namespace JsEngine
 				to.Add(isBefore ? pattern.Substring(0, place) : pattern.Substring(place + 3), OutsideField);
 		}
 
-		Field OutsideField { get { return Style == Style.Currency ? Field.Currency : PercentField; } }
+		PartName OutsideField { get { return Style == Style.Currency ? PartName.Currency : PercentField; } }
 
 		// True: the pattern says itself where the sign is.
 		bool PatternFor(Rounded r, bool isAbout, out string before, out string after)
@@ -422,10 +422,10 @@ namespace JsEngine
 		void WriteSign(int sign, bool isAbout, Output to)
 		{
 			if (isAbout)
-				to.Add(Symbols[Approximately], Field.ApproximatelySign);
+				to.Add(Symbols[Approximately], PartName.ApproximatelySign);
 
 			if (sign != 0)
-				to.Add(Symbols[sign < 0 ? Minus : Plus], sign < 0 ? Field.MinusSign : Field.PlusSign);
+				to.Add(Symbols[sign < 0 ? Minus : Plus], sign < 0 ? PartName.MinusSign : PartName.PlusSign);
 		}
 
 		void WriteAffix(string s, Rounded r, Output to, bool isBefore, bool isDigit, bool isAbout)
@@ -433,10 +433,10 @@ namespace JsEngine
 			// Between a currency that ends in a letter and the number there is a space that no pattern has.
 			bool hasGap = isDigit && m_CurrencyText != null && s.Length > 0 && s[isBefore ? s.Length - 1 : 0] == '¤' && !IsSignOrSpace(m_CurrencyText, isBefore ? m_CurrencyText.Length - 1 : 0);
 			int plain = 0;
-			Field letters = r.Compact != null ? Field.Compact : Field.Literal; // what is no sign belongs to a compact number, or is only written, as a bracket
+			PartName letters = r.Compact != null ? PartName.Compact : PartName.Literal; // what is no sign belongs to a compact number, or is only written, as a bracket
 
 			if (hasGap && !isBefore)
-				to.Add('\u00a0', Field.Literal);
+				to.Add('\u00a0', PartName.Literal);
 
 			for (int k = 0; k <= s.Length; k++)
 			{
@@ -449,13 +449,13 @@ namespace JsEngine
 				plain = k + 1;
 
 				if (c == '¤')
-					to.Add(m_CurrencyText, Field.Currency);
+					to.Add(m_CurrencyText, PartName.Currency);
 				else if (c == '%')
 					to.Add(Symbols[Percent], PercentField);
 				else if (c == '-')
 					WriteSign(r.Sign, isAbout, to);
 				else if (c == '+')
-					to.Add(Symbols[Plus], Field.PlusSign);
+					to.Add(Symbols[Plus], PartName.PlusSign);
 				else if (c == '\'')
 				{
 					int end = s.IndexOf('\'', k + 1);
@@ -470,7 +470,7 @@ namespace JsEngine
 			}
 
 			if (hasGap && isBefore)
-				to.Add('\u00a0', Field.Literal);
+				to.Add('\u00a0', PartName.Literal);
 		}
 
 		// Of the categories S and Z of Unicode, as far as signs of currencies have them.
@@ -534,7 +534,7 @@ namespace JsEngine
 				o.Add(right);
 
 			o.Source = 0;
-			o.Add(between, Field.Literal);
+			o.Add(between, PartName.Literal);
 			o.Source = 2;
 
 			if (!isShared)
@@ -563,13 +563,13 @@ namespace JsEngine
 
 			if (d.IsNaN)
 			{
-				to.Add(Symbols[Nan], Field.Nan);
+				to.Add(Symbols[Nan], PartName.Nan);
 				return;
 			}
 
 			if (d.IsInfinite)
 			{
-				to.Add(Symbols[Infinity], Field.Infinity);
+				to.Add(Symbols[Infinity], PartName.Infinity);
 				return;
 			}
 
@@ -577,25 +577,25 @@ namespace JsEngine
 
 			for (int power = whole - 1; power >= 0; power--)
 			{
-				WriteDigit(d.At(power), to, Field.Integer);
+				WriteDigit(d.At(power), to, PartName.Integer);
 
 				if (m_First > 0 && power >= m_First && (power - m_First) % m_Next == 0 && whole - m_First >= m_Least)
-					to.Add(m_Group, Field.Group);
+					to.Add(m_Group, PartName.Group);
 			}
 
 			if (r.Decimals > 0)
-				to.Add(m_Decimal, Field.Decimal);
+				to.Add(m_Decimal, PartName.Decimal);
 
 			for (int k = 1; k <= r.Decimals; k++)
-				WriteDigit(d.At(-k), to, Field.Fraction);
+				WriteDigit(d.At(-k), to, PartName.Fraction);
 
 			if (Notation != Notation.Scientific && Notation != Notation.Engineering)
 				return;
 
-			to.Add(Symbols[Exponential], Field.ExponentSeparator);
+			to.Add(Symbols[Exponential], PartName.ExponentSeparator);
 
 			if (r.Exponent < 0)
-				to.Add(Symbols[Minus], Field.ExponentMinusSign);
+				to.Add(Symbols[Minus], PartName.ExponentMinusSign);
 
 			int left = Math.Abs(r.Exponent), step = 1;
 
@@ -603,13 +603,13 @@ namespace JsEngine
 				step *= 10;
 
 			for (; step > 0; step /= 10)
-				WriteDigit((char)('0' + left / step % 10), to, Field.ExponentInteger);
+				WriteDigit((char)('0' + left / step % 10), to, PartName.ExponentInteger);
 		}
 
-		void WriteDigit(char c, Output to, Field field) { WriteDigit(m_Digits, c, to, field); }
+		void WriteDigit(char c, Output to, PartName field) { WriteDigit(m_Digits, c, to, field); }
 
 		// digits: the first one when the others follow it, or all ten. Some are outside of the first 65,536 characters.
-		public static void WriteDigit(string digits, char c, Output to, Field field)
+		public static void WriteDigit(string digits, char c, Output to, PartName field)
 		{
 			int n = c - '0', each = char.IsHighSurrogate(digits[0]) ? 2 : 1;
 

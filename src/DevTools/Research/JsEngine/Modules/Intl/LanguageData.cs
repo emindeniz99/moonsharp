@@ -370,6 +370,9 @@ namespace JsEngine
 			return end < 0 ? "" : file.Substring(Head.Length, end - Head.Length);
 		}
 
+		// Of the texts in TypeScript, Script/shared.ts.
+		public static bool IsShared(string script) { return script.StartsWith("// " + Head + "shared", StringComparison.Ordinal); }
+
 		static readonly char[] s_Ends = { ' ', '\r', '\n' };
 
 		// The first lines: "JsIntl 1 language tr", the copyright and "=PARENT=NAME NAME", names of locales that are as PARENT. Then the lines of the language, and

@@ -176,6 +176,14 @@ namespace JsEngine
 				return R.Work(text.Length) && (ReadDuration(text) || FailRange("Invalid time value: " + Runtime.Shortened(text))) && IsDuration();
 			}
 
+			var parts = DataOf<ITemporalDuration>(v);
+
+			if (parts != null)
+			{
+				Array.Copy(parts.Parts, m_Duration, UnitCount);
+				return true;
+			}
+
 			if (!v.HasProperties)
 				return R.FailType("The duration must be an object or a text");
 
@@ -453,7 +461,7 @@ namespace JsEngine
 			if (hasMinutes)
 			{
 				if (hasHours)
-					item.Add(f.Colon, Field.Literal);
+					item.Add(f.Colon, PartName.Literal);
 
 				WriteUnit(f, Minutes, minutes, 0, false, isNegative, item);
 				isNegative = false;
@@ -462,7 +470,7 @@ namespace JsEngine
 			if (hasSeconds)
 			{
 				if (hasMinutes)
-					item.Add(f.Colon, Field.Literal);
+					item.Add(f.Colon, PartName.Literal);
 
 				WriteUnit(f, Seconds, whole, nanos, hasFraction, isNegative, item);
 			}

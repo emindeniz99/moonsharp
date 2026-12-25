@@ -21,6 +21,9 @@ namespace JsEngine
 		public Func<string, DateZone> FindZone;
 		public char HourLetter; // h, H, K or k, \0 when there is no hour
 		public string Pattern, Skeleton;
+		public string Asked; // the skeleton of what a script asked for, without what it gets when that is nothing
+		public char Hour; // the letter that an hour would have
+		public DateTimeFormatter[] ForKinds; // for values of Temporal, by kind; null until there is one
 		public int DateStyle = -1, TimeStyle = -1;
 		public string[] Symbols;
 		public DatePatterns Patterns;
@@ -31,6 +34,16 @@ namespace JsEngine
 		{
 			Symbols = NumberFormatter.SymbolsOf(all, Data, System);
 			m_Digits = NumberFormatter.DigitsOf(all, System);
+		}
+
+		// The same for values of Temporal of one kind. The pattern is to be set.
+		public DateTimeFormatter For(DateZone zone)
+		{
+			var other = (DateTimeFormatter)MemberwiseClone();
+			other.Zone = zone;
+			other.m_Range = null;
+			other.ForKinds = null;
+			return other;
 		}
 
 		// ---- the calendar ----
@@ -84,7 +97,7 @@ namespace JsEngine
 					// Two of them are one.
 					if (k < pattern.Length && pattern[k] == '\'')
 					{
-						to.Add('\'', Field.Literal);
+						to.Add('\'', PartName.Literal);
 						k++;
 					}
 					else
@@ -95,7 +108,7 @@ namespace JsEngine
 
 				if (isQuoted || !DatePatterns.FieldOf(letter, out field))
 				{
-					to.Add(letter, Field.Literal);
+					to.Add(letter, PartName.Literal);
 					continue;
 				}
 
@@ -113,44 +126,44 @@ namespace JsEngine
 			switch (field)
 			{
 				case DateField.Era:
-					to.Add(Dates.EraName(width, c.Era), Field.Era);
+					to.Add(Dates.EraName(width, c.Era), PartName.Era);
 					break;
 				case DateField.Year:
 					if (hasFirstYear)
-						to.Add(c.YearOfEra == 1 ? "元" : c.YearOfEra.ToString(), Field.Year);
+						to.Add(c.YearOfEra == 1 ? "元" : c.YearOfEra.ToString(), PartName.Year);
 					else
-						Number(length == 2 ? c.YearOfEra % 100 : c.YearOfEra, length, Field.Year, to);
+						Number(length == 2 ? c.YearOfEra % 100 : c.YearOfEra, length, PartName.Year, to);
 
 					break;
 				case DateField.Month:
 					if (length < 3)
-						Number(c.Month + 1, length, Field.Month, to);
+						Number(c.Month + 1, length, PartName.Month, to);
 					else
-						to.Add(Names('M', letter, length)[c.Month], Field.Month);
+						to.Add(Names('M', letter, length)[c.Month], PartName.Month);
 					break;
 				case DateField.Weekday:
-					to.Add(Names('E', letter, Math.Max(length, 3))[c.Weekday], Field.Weekday);
+					to.Add(Names('E', letter, Math.Max(length, 3))[c.Weekday], PartName.Weekday);
 					break;
 				case DateField.Day:
-					Number(c.Day, length, Field.Day, to);
+					Number(c.Day, length, PartName.Day, to);
 					break;
 				case DateField.DayPeriod:
-					to.Add((letter == 'B' ? PartOfDay(c, width, hasMinutes, hasSeconds) : null) ?? Dates.Parts("a" + width)[c.Hour < 12 ? 0 : 1], Field.DayPeriod);
+					to.Add((letter == 'B' ? PartOfDay(c, width, hasMinutes, hasSeconds) : null) ?? Dates.Parts("a" + width)[c.Hour < 12 ? 0 : 1], PartName.DayPeriod);
 					break;
 				case DateField.Hour:
-					Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : (c.Hour + 11) % 12 + 1, length, Field.Hour, to);
+					Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : (c.Hour + 11) % 12 + 1, length, PartName.Hour, to);
 					break;
 				case DateField.Minute:
-					Number(c.Minute, length, Field.Minute, to);
+					Number(c.Minute, length, PartName.Minute, to);
 					break;
 				case DateField.Second:
-					Number(c.Second, length, Field.Second, to);
+					Number(c.Second, length, PartName.Second, to);
 					break;
 				case DateField.Fraction:
-					Number(length == 1 ? c.Milli / 100 : length == 2 ? c.Milli / 10 : c.Milli, length, Field.FractionalSecond, to);
+					Number(length == 1 ? c.Milli / 100 : length == 2 ? c.Milli / 10 : c.Milli, length, PartName.FractionalSecond, to);
 					break;
 				case DateField.Zone:
-					to.Add(ZoneText(letter, length, c), Field.TimeZoneName);
+					to.Add(ZoneText(letter, length, c), PartName.TimeZoneName);
 					break;
 			}
 		}
@@ -161,7 +174,7 @@ namespace JsEngine
 			return (letter != usual ? Dates.Parts("" + new string(letter, length)) : null) ?? Dates.Parts("" + new string(usual, length));
 		}
 
-		void Number(int n, int least, Field field, Output to)
+		void Number(int n, int least, PartName field, Output to)
 		{
 			int digits = 1;
 
@@ -289,7 +302,7 @@ namespace JsEngine
 		void Two(int n, bool isPadded, StringBuilder text)
 		{
 			var digits = new Output();
-			Number(n, isPadded ? 2 : 1, Field.Literal, digits);
+			Number(n, isPadded ? 2 : 1, PartName.Literal, digits);
 			text.Append(digits.Text, 0, digits.Length);
 		}
 
@@ -332,7 +345,7 @@ namespace JsEngine
 							k += 2;
 						}
 						else
-							to.Add(both[k], Field.Literal);
+							to.Add(both[k], PartName.Literal);
 				}
 				else
 					Between(m_Range.Whole, a, b, to);
@@ -360,7 +373,7 @@ namespace JsEngine
 					k += 2;
 				}
 				else
-					to.Add(between[k], Field.Literal);
+					to.Add(between[k], PartName.Literal);
 		}
 
 		// What is there twice belongs to one of the two times, with everything between such parts.
@@ -370,8 +383,8 @@ namespace JsEngine
 			Mark[] marks = o.Marks.Items;
 
 			for (int k = 0; k < count; k++)
-				for (int n = k + 1; n < count && marks[k].Field != Field.Literal; n++)
-					if (marks[k].Field == marks[n].Field)
+				for (int n = k + 1; n < count && marks[k].PartName != PartName.Literal; n++)
+					if (marks[k].PartName == marks[n].PartName)
 					{
 						from1 = Math.Min(from1, k);
 						to1 = Math.Max(to1, k);

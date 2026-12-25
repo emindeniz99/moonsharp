@@ -3,7 +3,7 @@ using System;
 namespace JsEngine
 {
 	// What a part of a formatted text is: the "type" of formatToParts.
-	enum Field
+	enum PartName
 	{
 		Literal, Integer, Group, Decimal, Fraction, PlusSign, MinusSign, PercentSign, Currency, Unit, Compact, ExponentSeparator, ExponentMinusSign, ExponentInteger, Infinity, Nan, ApproximatelySign,
 		Element, Era, Year, RelatedYear, YearName, Month, Weekday, Day, DayPeriod, Hour, Minute, Second, FractionalSecond, TimeZoneName
@@ -12,7 +12,7 @@ namespace JsEngine
 	struct Mark
 	{
 		public int End;
-		public Field Field;
+		public PartName PartName;
 		public int Source; // of a range: 0 shared, 1 the start, 2 the end
 		public string Unit; // of RelativeTimeFormat and DurationFormat
 	}
@@ -32,7 +32,7 @@ namespace JsEngine
 			"element", "era", "year", "relatedYear", "yearName", "month", "weekday", "day", "dayPeriod", "hour", "minute", "second", "fractionalSecond", "timeZoneName"
 		};
 
-		public static string NameOf(Field field) { return s_Fields[(int)field]; }
+		public static string NameOf(PartName field) { return s_Fields[(int)field]; }
 
 		const int MostKept = 4096;
 
@@ -54,11 +54,11 @@ namespace JsEngine
 		}
 
 		// Spaces and marks for the direction around a sign or a unit are parts of their own.
-		public void Add(string s, Field field)
+		public void Add(string s, PartName field)
 		{
 			int from = 0, to = s.Length;
 
-			if (field >= Field.PlusSign && field <= Field.ApproximatelySign && field != Field.ExponentInteger)
+			if (field >= PartName.PlusSign && field <= PartName.ApproximatelySign && field != PartName.ExponentInteger)
 			{
 				while (from < to && IsSpace(s[from]))
 					from++;
@@ -67,12 +67,12 @@ namespace JsEngine
 					to--;
 			}
 
-			Add(s, 0, from, Field.Literal);
+			Add(s, 0, from, PartName.Literal);
 			Add(s, from, to - from, field);
-			Add(s, to, s.Length - to, Field.Literal);
+			Add(s, to, s.Length - to, PartName.Literal);
 		}
 
-		public void Add(string s, int from, int length, Field field)
+		public void Add(string s, int from, int length, PartName field)
 		{
 			if (length == 0)
 				return;
@@ -95,7 +95,7 @@ namespace JsEngine
 				Length += m.End - from;
 				from = m.End;
 				Unit = m.Unit;
-				End(m.Field);
+				End(m.PartName);
 			}
 
 			Unit = null;
@@ -114,15 +114,15 @@ namespace JsEngine
 		}
 
 		// A part of its own, also when it is empty or the one before is of the same kind: an element of a list.
-		public void AddApart(string s, Field field)
+		public void AddApart(string s, PartName field)
 		{
 			Fit(s.Length);
 			s.CopyTo(0, Text, Length, s.Length);
 			Length += s.Length;
-			Marks.Add(new Mark { End = Length, Field = field, Source = Source, Unit = Unit });
+			Marks.Add(new Mark { End = Length, PartName = field, Source = Source, Unit = Unit });
 		}
 
-		public void Add(char c, Field field)
+		public void Add(char c, PartName field)
 		{
 			Fit(1);
 			Text[Length++] = c;
@@ -136,14 +136,14 @@ namespace JsEngine
 		}
 
 		// The text since the last mark is of this kind. Two of one kind beside each other are one part.
-		void End(Field field)
+		void End(PartName field)
 		{
 			int last = Marks.Count - 1;
 
-			if (last >= 0 && Marks.Items[last].Field == field && Marks.Items[last].Source == Source && ReferenceEquals(Marks.Items[last].Unit, Unit))
+			if (last >= 0 && Marks.Items[last].PartName == field && Marks.Items[last].Source == Source && ReferenceEquals(Marks.Items[last].Unit, Unit))
 				Marks.Items[last].End = Length;
 			else
-				Marks.Add(new Mark { End = Length, Field = field, Source = Source, Unit = Unit });
+				Marks.Add(new Mark { End = Length, PartName = field, Source = Source, Unit = Unit });
 		}
 
 		public static bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\u00a0' || c == '\u202f' || c == '\u200f' || c == '\u200e' || c == '\u061c' || c == '\u2009'; }

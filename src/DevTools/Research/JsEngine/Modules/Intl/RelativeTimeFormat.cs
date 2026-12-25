@@ -94,7 +94,7 @@ namespace JsEngine
 
 				if (word != null)
 				{
-					m_Output.Add(word, Field.Literal);
+					m_Output.Add(word, PartName.Literal);
 					return true;
 				}
 			}
@@ -107,15 +107,15 @@ namespace JsEngine
 
 			if (place < 0)
 			{
-				m_Output.Add(pattern, Field.Literal);
+				m_Output.Add(pattern, PartName.Literal);
 				return true;
 			}
 
-			m_Output.Add(pattern, 0, place, Field.Literal);
+			m_Output.Add(pattern, 0, place, PartName.Literal);
 			m_Output.Unit = unit;
 			self.Numbers.Write(m_Digits, r, m_Output);
 			m_Output.Unit = null;
-			m_Output.Add(pattern, place + 3, pattern.Length - place - 3, Field.Literal);
+			m_Output.Add(pattern, place + 3, pattern.Length - place - 3, PartName.Literal);
 			return true;
 		}
 	}

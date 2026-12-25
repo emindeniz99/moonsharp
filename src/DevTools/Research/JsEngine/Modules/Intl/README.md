@@ -13,10 +13,12 @@ JsIntl.For("tr-TR", JsZones.Read(zones), "Europe/Istanbul", tr)   // and time zo
 **Without the module** `toLocaleString`, `localeCompare` and `toLocaleUpperCase` stay as they are and there is no `Intl`. **With it** they are replaced on the prototypes by functions of the module, so the core has no question to ask.
 `localeCompare` waits for `Collator`.
 
-**Not there yet:** dates of `Temporal`, `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
+**With `Temporal`**, if the game adds that module before this one, `format` takes its values, and their `toLocaleString` writes the player's language: `Temporal.PlainDate.from("2026-07-04").toLocaleString("tr", { dateStyle: "long" })` is `4 Temmuz 2026`.
+
+**Not there yet:** `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
 Chinese and other calendars, and the order of Chinese and Japanese characters.
 
-There are two kinds: this one in C#, and one in TypeScript, for games that want the smallest first download, of which two classes are there. [Script/README.md](Script/README.md) has the measurements.
+There are two kinds: this one in C#, and one in TypeScript, for games that want the smallest first download, of which all is there but numbers, plurals, tags and time zones. [Script/README.md](Script/README.md) has the measurements.
 
 ## The data
 
@@ -100,6 +102,7 @@ Paraguay, Cuba, Kamchatka, Samara and one place in Antarctica (`Tests/zone-names
 | 9007199254740990 seconds and 999,999,999 nanoseconds | rounds to the next second | exact |
 | `resolvedOptions()` of a date | sees a "d" in the words of a pattern | only its fields |
 | `en-u-hc-h23` with `hourCycle: "h11"` and a `timeStyle` | `00:00 AM`: the width from the tag, the letter from the option | `0:00 AM` |
+| values of `Temporal` with Chinese or Korean `dateStyle` and the like, Node 26: 53 of 1,331 lines | `2027/1/15`: it makes the pattern again from the parts of its pattern | `2027年1月15日`, as for a `Date` |
 | `resolvedOptions().timeZone` for `Asia/Kolkata` | `Asia/Calcutta` | `Asia/Kolkata`, as the standard has it since `Temporal` |
 | the calendars `buddhist`, `japanese` and `roc` before 15 October 1582 | the Julian calendar | the Gregorian one, as `gregory` has it in both |
 | `japanese` before Meiji, 23 October 1868 | the 231 eras since 645 | the Gregorian eras |
@@ -136,10 +139,11 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game wi
 ## Tests
 
 ```sh
-Tests/check.sh                  # 40 seconds, with Node 24.22.1: 143,000 lines, hostile calls, files and the limits, for both kinds
+Tests/check.sh                  # 50 seconds, with Node 24.22.1: 143,000 lines, hostile calls, files and the limits, for both kinds
 Tests/check.sh dates numbers    # some of them
-Tests/faults.py                 # 55 planted faults, 8 of them in the TypeScript, all noticed: 2 minutes
-PROGRAM=. ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
+TEMPORAL_NODE=node26 Tests/check.sh temporal    # needs a Node with Temporal: 26.15.1 has the same ICU
+Tests/faults.py                 # 63 planted faults, 14 of them in the TypeScript, all noticed: 3 minutes
+PROGRAM=". ../Zones ../Temporal" ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
 Data/fetch.sh; node Data/make.mjs ~/.cache/cldr/48.2.0/x    # the data files anew
 ```
 

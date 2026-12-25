@@ -51,7 +51,7 @@ namespace JsEngine
 	{
 		internal readonly Action<Runtime> Install;
 
-		JsLibrary(Action<Runtime> install) { Install = install; }
+		internal JsLibrary(Action<Runtime> install) { Install = install; }
 
 		/// <summary>ArrayBuffer, DataView and the typed arrays such as Uint8Array.</summary>
 		public static JsLibrary TypedArrays { get { return new JsLibrary(Library.Buffers.Install); } }

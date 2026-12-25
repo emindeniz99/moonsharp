@@ -198,23 +198,23 @@ namespace JsEngine
 
 		// ---- what the instructions make ----
 
-		JsObject NewProto() { return new PlainObject(ObjectShape) { IsProto = true }; }
+		internal JsObject NewProto() { return new PlainObject(ObjectShape) { IsProto = true }; }
 
 		// ---- for Library/*.cs: what a script finds ----
 
-		JsFunction Method(JsObject o, string name, int length, Native native) { return Method(o, NameOf(name, true), name, length, native); }
+		internal JsFunction Method(JsObject o, string name, int length, Native native) { return Method(o, NameOf(name, true), name, length, native); }
 
 		// The same for a symbol, or with other flags.
-		JsFunction Method(JsObject o, Name key, string name, int length, Native native, Flags flags = Flags.Writable | Flags.Configurable)
+		internal JsFunction Method(JsObject o, Name key, string name, int length, Native native, Flags flags = Flags.Writable | Flags.Configurable)
 		{
 			var f = new JsFunction { Native = native, Name = name, Length = length };
 			Define(o, key, flags, Value.Of(f));
 			return f;
 		}
 
-		void Getter(JsObject o, string name, Native getter, Native setter = null) { Getter(o, NameOf(name, true), name, getter, setter); }
+		internal void Getter(JsObject o, string name, Native getter, Native setter = null) { Getter(o, NameOf(name, true), name, getter, setter); }
 
-		void Getter(JsObject o, Name key, string name, Native getter, Native setter = null)
+		internal void Getter(JsObject o, Name key, string name, Native getter, Native setter = null)
 		{
 			Value on = Value.Of(o), get = Value.Of(new JsFunction { Native = getter, Name = "get " + name });
 			Value set = setter == null ? Value.Undefined : Value.Of(new JsFunction { Native = setter, Name = "set " + name, Length = 1 });
@@ -222,7 +222,7 @@ namespace JsEngine
 		}
 
 		// A global function that new can call, with proto as its prototype.
-		JsFunction Constructor(string name, int length, JsObject proto, Native native)
+		internal JsFunction Constructor(string name, int length, JsObject proto, Native native)
 		{
 			JsFunction f = Method(Global, name, length, native);
 			f.Constructs = true;
@@ -404,7 +404,7 @@ namespace JsEngine
 			return Value.Of(made);
 		}
 
-		JsArray MakeArray(Value[] items, int count)
+		internal JsArray MakeArray(Value[] items, int count)
 		{
 			return new JsArray(ArrayShape, items, count);
 		}
@@ -441,7 +441,7 @@ namespace JsEngine
 		// ---- for Library/*.cs: arguments, results, registers ----
 
 		// count registers after everything in use, for the rest of a library function, all undefined. A call into a script can use those after them.
-		bool Reserve(int count, out int at)
+		internal bool Reserve(int count, out int at)
 		{
 			at = m_NativeTop;
 
@@ -468,7 +468,7 @@ namespace JsEngine
 
 		Value m_Missing;
 
-		Value Argument(int at, int count, int k) { return k < count ? Stack[at + 1 + k] : Value.Undefined; }
+		internal Value Argument(int at, int count, int k) { return k < count ? Stack[at + 1 + k] : Value.Undefined; }
 
 		// The C# object behind this: `Data` of a Map, a Date ..
 		bool ThisData<T>(int at, string what, out T data) where T : class
@@ -477,32 +477,32 @@ namespace JsEngine
 			return data != null || FailType(what + " was called on something else");
 		}
 
-		bool Return(int to, Value v)
+		internal bool Return(int to, Value v)
 		{
 			Stack[to].Set(ref v);
 			return true;
 		}
 
 		// Without a Value in between, whose reference would be one store more.
-		bool Return(int to, string s)
+		internal bool Return(int to, string s)
 		{
 			Stack[to].SetObject(Tag.String, s);
 			return true;
 		}
 
-		bool Return(int to, JsObject o)
+		internal bool Return(int to, JsObject o)
 		{
 			Stack[to].SetObject(o.Kind == ObjectKind.Array ? Tag.Array : o.Kind == ObjectKind.Function ? Tag.Function : Tag.Object, o);
 			return true;
 		}
 
-		bool Return(int to, double d)
+		internal bool Return(int to, double d)
 		{
 			Stack[to].SetNumber(d);
 			return true;
 		}
 
-		bool Return(int to, bool b)
+		internal bool Return(int to, bool b)
 		{
 			Stack[to].SetBoolean(b);
 			return true;

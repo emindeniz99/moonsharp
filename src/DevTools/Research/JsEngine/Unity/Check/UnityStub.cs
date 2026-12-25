@@ -504,6 +504,34 @@ namespace UnityEditor
 	public class MenuItem : Attribute { public MenuItem(string itemName, bool isValidateFunction, int priority) { } }
 	public static class ProjectWindowUtil { public static void CreateAssetWithContent(string filename, string content) { } }
 	public class AssetPostprocessor { }
+	public enum BuildTargetGroup { Standalone = 1, iOS = 4, Android = 7, WebGL = 13 }
+	public static class EditorUserBuildSettings { public static BuildTargetGroup selectedBuildTargetGroup = BuildTargetGroup.Android; }
+	public enum SettingsScope { User, Project }
+	public class SettingsProviderAttribute : Attribute { }
+
+	public class SettingsProvider
+	{
+		public SettingsProvider(string path, SettingsScope scopes, IEnumerable<string> keywords = null) { settingsPath = path; }
+		public string settingsPath { get; }
+		public Action<string> guiHandler { get; set; }
+	}
+
+	public static class PlayerSettings
+	{
+		public static readonly Dictionary<string, string[]> Defines = new Dictionary<string, string[]>();
+		public static void GetScriptingDefineSymbols(Build.NamedBuildTarget buildTarget, out string[] defines) { if (!Defines.TryGetValue(buildTarget.TargetName, out defines)) defines = new string[0]; }
+		public static void SetScriptingDefineSymbols(Build.NamedBuildTarget buildTarget, string[] defines) { Defines[buildTarget.TargetName] = defines; }
+	}
+
+	public static class EditorGUILayout
+	{
+		public static readonly List<string> Shown = new List<string>();
+		public static string Click; // the tick that the next look at the page changes
+		public static bool ToggleLeft(string label, bool value, params UnityEngine.GUILayoutOption[] options) { Shown.Add((value ? "[x] " : "[ ] ") + label); return label == Click ? !value : value; }
+		public static void LabelField(string label, UnityEngine.GUIStyle style, params UnityEngine.GUILayoutOption[] options) { }
+	}
+
+	public static class EditorStyles { public static UnityEngine.GUIStyle wordWrappedLabel { get { return null; } } }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
 	public static class EditorUtility { public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
 	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
@@ -521,6 +549,23 @@ namespace Unity.Profiling
 		public void Begin() { Open.Add(m_Name); Seen.Add(m_Name); }
 		public void End() { if (Open.Count == 0 || Open[Open.Count - 1] != m_Name) throw new InvalidOperationException("the end of " + m_Name); Open.RemoveAt(Open.Count - 1); }
 	}
+}
+
+namespace UnityEditor.Build
+{
+	public struct NamedBuildTarget
+	{
+		public static readonly NamedBuildTarget Standalone = new NamedBuildTarget { TargetName = "Standalone" }, Server = new NamedBuildTarget { TargetName = "Server" }, iOS = new NamedBuildTarget { TargetName = "iPhone" },
+			Android = new NamedBuildTarget { TargetName = "Android" }, WebGL = new NamedBuildTarget { TargetName = "WebGL" };
+		public string TargetName { get; private set; }
+		public static NamedBuildTarget FromBuildTargetGroup(BuildTargetGroup group) { return new NamedBuildTarget { TargetName = group.ToString() }; }
+	}
+}
+
+namespace UnityEngine
+{
+	public class GUILayoutOption { }
+	public class GUIStyle { }
 }
 
 namespace UnityEditor.AssetImporters

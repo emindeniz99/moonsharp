@@ -167,6 +167,16 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 `Documentation~/API.md` has everything that is public, with what it costs.
 
+## Parts that are off
+
+*Project Settings > JavaScript Engine* has a tick for each part of the language that most games do not need. Without the tick nothing of it is compiled. With it the game also adds the part, before the first script:
+
+```csharp
+JsGame.Options.Libraries.Add(JsTemporal.Library); // Temporal: dates and times
+```
+
+A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms.
+
 ## On a phone
 
 **Android:** a new project builds with Mono for 32 bits. Choose in *Project Settings > Player > Android > Other Settings* the *Scripting Backend* **IL2CPP**, and under *Target Architectures* **ARM64**. Nothing else

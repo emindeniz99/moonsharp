@@ -28,7 +28,7 @@ namespace JsEngine
 		int m_FrameCount;
 		int m_Pc; // behind the instruction of the top frame that called something here; one of another frame is in it
 		int m_Used; // how far registers were used, to let go of objects
-		int m_NativeTop; // while a library function runs: the end of its arguments
+		internal int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
 		DebugHook m_Debugger;
 		Watcher m_Watcher; // the debugger, the profiler, or null
@@ -334,7 +334,7 @@ namespace JsEngine
 		}
 
 		// For a getter, a setter, valueOf: up to one argument.
-		bool CallWith(JsFunction f, Value self, int count, Value argument, int to)
+		internal bool CallWith(JsFunction f, Value self, int count, Value argument, int to)
 		{
 			int at = Top();
 

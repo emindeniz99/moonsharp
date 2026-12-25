@@ -197,7 +197,7 @@ namespace JsEngine
 		}
 
 		// The shape without names of objects with this prototype.
-		Shape NewRoot(JsObject proto)
+		internal Shape NewRoot(JsObject proto)
 		{
 			if (proto != null && !proto.IsProto)
 			{

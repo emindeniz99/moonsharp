@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -349,6 +350,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				script.Options.UseLuaErrorLocations = true;
 				Assert.AreEqual(name[1] + ":2: x", Assert.Throws<ScriptRuntimeException>(() => script.DoString("\nerror('x')", null, name[0])).DecoratedMessage);
 				Assert.AreEqual(name[1] + ":2: unexpected symbol near '='", Assert.Throws<SyntaxErrorException>(() => script.DoString("\nx = =", null, name[0])).DecoratedMessage);
+			}
+		}
+
+		// Lua 5.5 gives a call the line where its arguments start, Lua 5.2 the line where the expression starts:
+		// in `local r = t` / `:y()` / `:z()` the call of z is on line 4 and on line 2. The lines of lua 5.5.1 and 5.2.4.
+		[Test]
+		public void LuaLocations_ACallOverSeveralLinesHasTheLineOfItsVersion()
+		{
+			string[] code =
+			{
+				"a\n(\n23)",
+				"local t = {y = function(s) return s end}\nlocal r = t\n  :y()\n  :z()\n",
+				"local f = nil\nlocal x = f(\n1,\n2\n)",
+				"local a = {x = 13}\na\n.\nx\n(\n23\n)\n",
+				"local f\nf\n'x'",
+				"local function g() error('e', 2) end\nlocal function f()\n  g\n  (\n  )\nend\nf()",
+			};
+
+			foreach (bool lua55 in new[] { true, false })
+			{
+				var script = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				script.Options.UseLuaErrorLocations = true;
+				var lines = new List<string>();
+
+				foreach (string chunk in code)
+				{
+					string message = Assert.Throws<ScriptRuntimeException>(() => script.DoString(chunk, null, "=c"), chunk).DecoratedMessage;
+					lines.Add(message.Substring(0, message.IndexOf(' ')));
+				}
+
+				Assert.AreEqual(lua55 ? "c:2: c:4: c:2: c:5: c:3: c:4:" : "c:1: c:2: c:2: c:2: c:2: c:3:", string.Join(" ", lines));
 			}
 		}
 

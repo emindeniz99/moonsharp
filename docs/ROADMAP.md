@@ -165,6 +165,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **A call from C#**: a function that ends without `return` takes the general way out, 70 instructions on IL2CPP, and `Update` and `OnClick`
   end like that ([what is left](research/2026-12-24-host-calls.md#what-is-left)).
 - **Several results** into globals, fields, upvalues or C# make a tuple: 160 bytes for two.
+- **Library functions throw for a wrong argument**, and an exception of .NET is 81% of that error on IL2CPP; a C# method called through reflection
+  raises it four times ([measured](research/2026-12-25-caught-errors.md#where-the-rest-goes)). `error`, `assert` and the errors of the VM do not throw.
 - **`pcall` of a value with `__call`, and `xpcall` without a function as its handler** take the long way through the library.
 - **Library functions** make a `DynValue` for each string, table or large number that they take: 40 of the 72 bytes of
   `string.upper('abc')`. `gsub` with a C# function, or with more than four captures, makes one for each capture.

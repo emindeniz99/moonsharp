@@ -36,6 +36,7 @@ namespace MoonSharp.UnityImporterCheck
 #endif
 				Definitions(dir);
 				Bytecode(dir);
+				PlayMode(dir);
 				LinkXml(new InterpreterLinkXml(), "org.moonsharp.moonsharp", dir);
 			}
 			finally
@@ -137,6 +138,65 @@ namespace MoonSharp.UnityImporterCheck
 		const string Scripts = "Assets/Resources/MoonSharp/Scripts/", Dump = "MoonSharp_dump_b64::";
 
 		// MoonSharp > Compile Scripts at Build, in a project folder.
+		// A script that is saved in play mode goes on in the game that runs.
+		static void PlayMode(string dir)
+		{
+			string before = Directory.GetCurrentDirectory(), project = Path.Combine(dir, "play");
+
+			foreach (string folder in new[] { Scripts + "ai", "ProjectSettings" })
+				Directory.CreateDirectory(Path.Combine(project, folder));
+
+			Directory.SetCurrentDirectory(project);
+
+			// Unity calls it when it has loaded the editor code.
+			typeof(ReloadInPlayMode).GetMethod("EditorStarts", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, null);
+
+			try
+			{
+				File.WriteAllText(Scripts + "main.lua", "local enemy = require 'enemy'\nlocal n = 0\nfunction update() n = n + 1 return enemy.name(n) end");
+				File.WriteAllText(Scripts + "ai/enemy.lua", "local M = { speed = 5 }\nfunction M.name(n) return 'old ' .. M.speed .. ' ' .. n end\nreturn M");
+				File.WriteAllText(Scripts + "later.lua", "return 'old'");
+				AssetDatabase.Refresh();
+
+				EditorApplication.Play(true);
+				RuntimeInitializeOnLoadMethodAttribute.Run(typeof(Script).Assembly, RuntimeInitializeLoadType.SubsystemRegistration);
+				Script game = Game();
+				game.DoFile("main.lua");
+				string first = game.Call(game.Globals.Get("update")).String;
+				Debug.Logged.Clear();
+				string text = File.ReadAllText(Scripts + "ai/enemy.lua");
+				File.WriteAllText(Scripts + "ai/enemy.lua", text.Replace("speed = 5", "speed = 7").Replace("old", "new"));
+				File.WriteAllText(Scripts + "later.lua", "return 'new'");
+				AssetDatabase.Refresh();
+				Equal("a script saved in play mode", "old 5 1, new 7 2", first + ", " + game.Call(game.Globals.Get("update")).String);
+				Equal("the line in the console", "enemy.lua: 1 function, 0 statements and 1 field changed", string.Join("|", Debug.Logged));
+#if UNITY_5_3_OR_NEWER
+				Equal("a file that is loaded later", "new", game.DoFile("later.lua").String);
+#endif
+
+				Debug.Logged.Clear();
+				File.WriteAllText(Scripts + "ai/enemy.lua", "local M = { speed = 9 }\nfunction M.name(n) x y end\nreturn M");
+				AssetDatabase.Refresh();
+				Equal("a script with an error", "new 7 3", game.Call(game.Globals.Get("update")).String);
+				Equal("the error in the console", "error: The old text of enemy.lua goes on: enemy.lua:(2,21-22): syntax error near 'y'", string.Join("|", Debug.Logged));
+
+				ReloadInPlayMode.Toggle();
+				File.WriteAllText(Scripts + "ai/enemy.lua", text);
+				AssetDatabase.Refresh();
+				Equal("with the menu item off", "new 7 4", game.Call(game.Globals.Get("update")).String);
+				EditorApplication.Play(false);
+				EditorApplication.Play(true);
+				Equal("the option with the menu item off", "False", Script.DefaultOptions.HotReload.ToString());
+				ReloadInPlayMode.Toggle();
+				EditorApplication.Play(false);
+				Equal("the option in edit mode", "False", Script.DefaultOptions.HotReload.ToString());
+			}
+			finally
+			{
+				Directory.SetCurrentDirectory(before);
+			}
+		}
+
 		static void Bytecode(string dir)
 		{
 			string before = Directory.GetCurrentDirectory(), project = Path.Combine(dir, "game");

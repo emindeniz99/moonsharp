@@ -103,6 +103,11 @@ namespace UnityEngine
 			Logged.Add("warning: " + message);
 		}
 
+		public static void LogError(object message)
+		{
+			Logged.Add("error: " + message);
+		}
+
 		public static void LogErrorFormat(string format, params object[] args)
 		{
 			Console.WriteLine("LogError: " + format, args);
@@ -147,11 +152,33 @@ namespace UnityEditor
 	{
 	}
 
+	public class AssetPostprocessor
+	{
+	}
+
+	public enum PlayModeStateChange
+	{
+		EnteredEditMode,
+		ExitingEditMode,
+		EnteredPlayMode,
+		ExitingPlayMode
+	}
+
 	public static class EditorApplication
 	{
 		public delegate void CallbackFunction();
 
 		public static CallbackFunction delayCall;
+		public static bool isPlaying, isPlayingOrWillChangePlaymode;
+		public static event Action<PlayModeStateChange> playModeStateChanged;
+
+		public static void Play(bool play)
+		{
+			isPlayingOrWillChangePlaymode = play;
+			playModeStateChanged?.Invoke(play ? PlayModeStateChange.ExitingEditMode : PlayModeStateChange.ExitingPlayMode);
+			isPlaying = play;
+			playModeStateChanged?.Invoke(play ? PlayModeStateChange.EnteredPlayMode : PlayModeStateChange.EnteredEditMode);
+		}
 
 		/// <summary>The next frame of the editor.</summary>
 		public static void Frame()
@@ -230,6 +257,8 @@ namespace UnityEditor
 		{
 			string[] files = GetAllAssetPaths().Where(p => AssetImporter.GetAtPath(p) != null).ToArray();
 
+			var imported = new List<string>();
+
 			foreach (string gone in s_Assets.Keys.Except(files).ToArray())
 				s_Assets.Remove(gone);
 
@@ -245,11 +274,17 @@ namespace UnityEditor
 				new MoonSharp.UnityImporter.LuaImporter().OnImportAsset(ctx);
 				s_Importing = false;
 				Imports++;
+				imported.Add(file);
 				s_Assets[file] = new Asset { Source = source, Dependency = ctx.CustomDependency, Hash = HashOf(ctx.CustomDependency), Text = (UnityEngine.TextAsset)ctx.mainObject };
 			}
 
 			UnityEngine.Resources.Assets.Clear();
 			UnityEngine.Resources.Assets.AddRange(s_Assets.Where(a => a.Key.Contains("/Resources/MoonSharp/Scripts/")).Select(a => a.Value.Text));
+
+			// Unity finds the method by its name.
+			if (imported.Count > 0)
+				typeof(MoonSharp.UnityImporter.ReloadInPlayMode).GetMethod("OnPostprocessAllAssets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+					.Invoke(null, new object[] { imported.ToArray(), new string[0], new string[0], new string[0] });
 		}
 
 		static UnityEngine.Hash128 HashOf(string dependency)

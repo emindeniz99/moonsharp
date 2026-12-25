@@ -418,7 +418,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An error that a script catches has no list of its calls](#an-error-that-a-script-catches-has-no-list-of-its-calls)
 
 </details>
-<details><summary><b>The language</b> (39)</summary>
+<details><summary><b>The language</b> (40)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [No name has a meaning for the interpreter](#no-name-has-a-meaning-for-the-interpreter)
@@ -459,6 +459,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
 - [Build symbols that are gone](#build-symbols-that-are-gone)
 - [A named field after a call or `...` cuts it to one value in Lua 5.5](#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)
+- [In Play mode a script is loaded so that it can change](#in-play-mode-a-script-is-loaded-so-that-it-can-change)
 
 </details>
 <!-- end of the index -->
@@ -6397,3 +6398,14 @@ and the dumps 505 KB, not 908.
 
 **Affected:** Lua 5.5 scripts with a call or `...` as the last value of a list and a named field after it. There is no error, the other values are
 missing. Put the call last, `{x = 1, f()}`, or use `table.pack(...)`, which has `n`. Bytecode that an earlier build made keeps the old result.
+
+## In Play mode a script is loaded so that it can change
+
+**Before:** the Unity editor read a changed script in the next Play session.
+
+**After:** the package sets `Script.DefaultOptions.HotReload` when Play mode starts, and a `.lua` file that you save goes on in the running game
+([script-reload.md](script-reload.md)). Outside of the editor the option is false, and nothing changes.
+
+**Affected:** only what looks at the local variables at the top of a file, in Play mode: an error says "upvalue 'speed'" where it said "local 'speed'",
+`debug.getlocal` does not list them, a debugger shows them among the upvalues, and they live as long as the script does. As with any upvalue in Lua, `t[i], n = f(), 1`
+reads such a variable when its turn comes. The menu item MoonSharp > Reload Scripts in Play Mode, or `HotReload = false` in your code, turns it off.

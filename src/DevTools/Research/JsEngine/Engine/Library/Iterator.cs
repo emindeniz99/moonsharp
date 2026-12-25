@@ -247,8 +247,21 @@ namespace JsEngine
 			if (!Stack[at].HasProperties)
 				return FailType("Result of the Symbol.iterator method is not an object");
 
-			self = Stack[at];
-			return Get(ref self, NameNext, at + 1);
+			return ReadNext(at);
+		}
+
+		bool ReadNext(int at)
+		{
+			Value self = Stack[at];
+
+			if (!Get(ref self, NameNext, at + 1))
+				return false;
+
+			// A number there would mean an array.
+			if (Stack[at + 1].IsNumber)
+				Stack[at + 1].SetEmpty(Tag.Null);
+
+			return true;
 		}
 
 		void ForgetIterator(int at)
@@ -449,8 +462,7 @@ namespace JsEngine
 					if (!Stack[at].HasProperties)
 						return FailType("Result of the Symbol.asyncIterator method is not an object");
 
-					self = Stack[at];
-					return Get(ref self, NameNext, at + 1);
+					return ReadNext(at);
 				}
 			}
 

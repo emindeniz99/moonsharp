@@ -365,7 +365,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.ImportExpression:
-					Emit(Op.Import, to, Register(((ImportExpression)e).Source), ~Constant(Value.Of(m_File)));
+					Emit(Op.Import, to, Register(((ImportExpression)e).Source), ~Constant(Value.Of(m_File ?? "")));
 					break;
 				case NodeKind.MetaProperty:
 					if (((MetaProperty)e).Property != "target")
@@ -375,7 +375,10 @@ namespace JsEngine
 					}
 
 					if (m_Kind == FunctionKind.Arrow)
-						throw NotYet("new.target in an arrow function");
+					{
+						Emit(Op.GetUp, to, CaptureOf(s_NewTarget), 0);
+						break;
+					}
 
 					Emit(Op.GetNewTarget, to, 0, 0);
 					break;
@@ -592,7 +595,7 @@ namespace JsEngine
 		}
 
 		// Evaluates the object and the key. then: what runs before they are used.
-		Reference MakeReference(MemberExpression m, Node then, int objectTo = -1)
+		Reference MakeReference(MemberExpression m, Node then, int objectTo = -1, bool twice = false)
 		{
 			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super };
 			// The key can change the variable of the object, and `then` that of both.
@@ -614,7 +617,18 @@ namespace JsEngine
 			else if (m.Property.Kind == NodeKind.StringLiteral && Runtime.IndexOf(((StringLiteral)m.Property).Value) < 0)
 				r.Name = m_Runtime.NameOf(((StringLiteral)m.Property).Value, true);
 			else
+			{
 				r.Key = then != null ? OperandBefore(m.Property, then) : Operand(m.Property);
+
+				// For x[k] += 1, which uses the key two times.
+				if (twice && r.Key >= 0)
+				{
+					if (VariableIn(r.Key) != null)
+						r.Key = Move(Temporary(), r.Key);
+
+					Emit(Op.ToKey, r.Key, 0, 0);
+				}
+			}
 
 			return r;
 		}
@@ -682,7 +696,7 @@ namespace JsEngine
 					Read(id, to);
 				else
 				{
-					r = MakeReference((MemberExpression)a.Left, a.Right);
+					r = MakeReference((MemberExpression)a.Left, a.Right, -1, true);
 					GetMember(r, to);
 				}
 
@@ -732,7 +746,7 @@ namespace JsEngine
 
 			if (a.Left.Kind == NodeKind.MemberExpression)
 			{
-				Reference r = MakeReference((MemberExpression)a.Left, a.Right);
+				Reference r = MakeReference((MemberExpression)a.Left, a.Right, -1, o != Operator.None);
 
 				if (o != Operator.None)
 				{
@@ -768,7 +782,7 @@ namespace JsEngine
 
 			if (id == null)
 			{
-				member = MakeReference((MemberExpression)u.Argument, null);
+				member = MakeReference((MemberExpression)u.Argument, null, -1, true);
 				r = Temporary();
 				GetMember(member, r);
 			}
@@ -821,7 +835,7 @@ namespace JsEngine
 			int list = Temporary();
 			var id = spread == arguments.Length - 1 && plain == spread ? ((SpreadElement)arguments[spread]).Argument as Identifier : null;
 
-			if (id != null && id.Variable != null && id.Variable == m_Rest)
+			if (id != null && Of(id) != null && Of(id) == m_Rest)
 			{
 				Emit(Op.Spread, list, m_Rest.Slot, 0, 1);
 				return ~plain;
@@ -847,19 +861,34 @@ namespace JsEngine
 
 			if (callee.Kind == NodeKind.Super)
 			{
-				if (m_Kind != FunctionKind.DerivedConstructor)
-					throw NotYet("super() in an arrow function");
+				bool isArrow = m_Kind == FunctionKind.Arrow;
+				int target = -1;
 
-				// The object goes to register 0, after the check that there is none yet.
-				Emit(Op.SuperConstructor, f, 0, 0);
+				if (isArrow)
+				{
+					Emit(Op.GetUp, f, CaptureOf(s_Callee), 0);
+					Emit(Op.SuperConstructor, f, f, 0, 1);
+				}
+				else
+					Emit(Op.SuperConstructor, f, 0, 0);
+
 				int count = Arguments(arguments), made = Temporary();
-				Emit(Op.New, f, made, 1, count);
-				Emit(Op.SetThis, 0, made, 0);
+
+				if (isArrow)
+					Emit(Op.GetUp, target = Temporary(), CaptureOf(s_NewTarget), 0);
+
+				Emit(Op.New, f, made, target, count);
+
+				if (isArrow)
+					Emit(Op.SetThis, 0, made, CaptureOf(s_This), 2);
+				else
+					Emit(Op.SetThis, 0, made, m_ThisCell >= 0 ? m_ThisCell : 0, m_ThisCell >= 0 ? 1 : 0);
+
 				bool before = m_ThisIsThere;
 				m_ThisIsThere = true;
 				Fields();
+				Move(to, isArrow ? made : 0);
 				m_ThisIsThere = before;
-				Move(to, 0);
 				return;
 			}
 
@@ -910,20 +939,26 @@ namespace JsEngine
 
 		void Yield(YieldExpression y, int to)
 		{
-			int state = y.Delegate ? Temporary(2) : 0, t = Temporary(3);
+			int state = y.Delegate ? Temporary(m_IsAsync ? 4 : 2) : 0, t = Temporary(3);
 
 			if (y.Delegate)
 			{
-				if (m_IsAsync)
-					throw NotYet("yield* in an async generator");
-
 				Expr(y.Argument, state);
-				Emit(Op.ForOfPrep, state, 0, 0);
+				Emit(m_IsAsync ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0);
 				Emit(Op.LoadK, t, Constant(Value.Undefined), 0);
 				Emit(Op.LoadK, t + 1, Constant((int)ResumeMode.Next), 0);
 				int begin = Here;
-				Emit(Op.Delegate, state, t, 0);
-				int ended = Emit(Op.JmpT, t + 2, 0, 0);
+
+				if (m_IsAsync)
+				{
+					Emit(Op.AsyncDelegate, state, t, 0);
+					Emit(Op.Await, t, t, 0);
+					Emit(Op.AsyncDelegated, state, t, 0);
+				}
+				else
+					Emit(Op.Delegate, state, t, 0);
+
+				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
 				Emit(Op.Yield, t, t, 0);
 				int over = Emit(Op.Jmp, 0, 0, begin);
@@ -949,7 +984,7 @@ namespace JsEngine
 			// return() on the generator: a return here, with every finally around it.
 			int next = Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), 0);
 
-			if (m_IsAsync)
+			if (m_IsAsync && !y.Delegate)
 				Emit(Op.Await, t, t, 0);
 
 			Leave(new Exit { Kind = ExitKind.Return }, t);
@@ -962,7 +997,7 @@ namespace JsEngine
 		// The object of an enum or a namespace: the one that there is, or a new one. In a register.
 		int SharedObject(Identifier id)
 		{
-			Variable v = id.Variable;
+			Variable v = Of(id);
 			bool isNew = m_Shared.Add(v) && v.Kind != VariableKind.Class && v.Kind != VariableKind.Function;
 			int o = isNew ? Temporary() : Read(id, Temporary()), save = m_Next;
 			int over = isNew ? -1 : Emit(Op.JmpT, o, 0, 0);
@@ -1281,7 +1316,7 @@ namespace JsEngine
 					int f = inner.Temporary(3);
 					inner.Emit(Op.SuperConstructor, f, 0, 0);
 					inner.Emit(Op.Spread, f + 2, inner.m_Rest.Slot, 0, 1);
-					inner.Emit(Op.New, f, f, 1, ~0);
+					inner.Emit(Op.New, f, f, -1, ~0);
 					inner.Emit(Op.SetThis, 0, f, 0);
 				}
 

@@ -86,14 +86,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// An address for the position of the register instruction, or of the statement that a debugger looks at (ByteCode.AddressOfPosition),
 		/// when <paramref name="address"/> is one of the return addresses of register code (ByteCode.FirstFunction) or the one before
-		/// it; else <paramref name="address"/>. The frame is the one at <paramref name="level"/> or the first script function below.
+		/// it; else <paramref name="address"/>. The frame is that of the innermost script function.
 		/// </summary>
-		private int PlaceAddress(int address, int level = 0)
+		private int PlaceAddress(int address)
 		{
 			if ((uint)address >= ByteCode.FirstFunction)
 				return address;
 
-			for (; level < m_ExecutionStack.Count; level++)
+			for (int level = 0; level < m_ExecutionStack.Count; level++)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 

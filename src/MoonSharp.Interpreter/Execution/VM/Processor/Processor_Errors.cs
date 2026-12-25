@@ -28,22 +28,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return SourceOfFrame(returnAddress - 1);
 		}
 
-		/// <summary>
-		/// The chunk of the innermost Lua function from <paramref name="depth"/> frames below the top on, or null.
-		/// </summary>
-		private ByteCode ChunkAt(int depth)
-		{
-			for (int i = depth; i < m_ExecutionStack.Count; i++)
-			{
-				Closure function = m_ExecutionStack.Peek(i).Function;
-
-				if (function != null)
-					return function.Chunk;
-			}
-
-			return null;
-		}
-
 		// Whether a frame of this loop has the handler of a pcall for the error, and no debugger looks at it first.
 		private bool IsCaughtHere(InterpreterException ex)
 		{

@@ -1594,10 +1594,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void EnterTopChunk()
 		{
-			ByteCode chunk = ChunkAt(0);
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+			{
+				Closure function = m_ExecutionStack.Peek(i).Function;
 
-			if (chunk != null && chunk != m_RunningChunk)
-				m_RunningChunk = chunk;
+				if (function != null)
+				{
+					if (function.Chunk != m_RunningChunk)
+						m_RunningChunk = function.Chunk;
+
+					return;
+				}
+			}
 		}
 
 		/// <summary>

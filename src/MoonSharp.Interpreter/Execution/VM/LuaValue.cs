@@ -292,7 +292,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// By reference, see ValueStack.VarArg.
 			if (stack != null)
-				return stack.VarArg(Number, 0);
+				return stack.FirstVarArg(Number);
 
 			DynValue[] values = ((DynValue)Object).Tuple;
 

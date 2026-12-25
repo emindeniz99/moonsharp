@@ -673,12 +673,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_W2End = w2End;
 		}
 
-		int Register(int pc, int register)
+		void Register(int pc, int register)
 		{
 			if ((uint)register >= (uint)m_RFrame)
 				throw RBad(pc, "a register the function does not have", m_R[pc].Op);
-
-			return register;
 		}
 
 		// A register whose value the instruction takes. With <paramref name="hidden"/> it can be the iterator of a loop.

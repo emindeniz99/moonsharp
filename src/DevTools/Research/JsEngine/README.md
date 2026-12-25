@@ -114,7 +114,7 @@ Of the draft of December 2026 all functions are there that work without a second
 test262, with the runner of `research/javascript-conformance`: its [own.md](../JavaScriptConformance/own.md) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
 
 Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
-cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
+cycle is there only when that module starts; generators inside generators go 200 deep; an array cannot have holes of more than a million places.
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
   items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says
@@ -187,7 +187,7 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
    For what a script may forbid use `Descriptors.cs`: `GetOwn` and `DefineOwn` with a `Descriptor`, `OwnKeysOf`, `CreateProperty`, `PutKey` (a write as strict code does it), `ToObject`, `Box` and `Unbox` for
    `new Number(5)`, `Construct` for what `new` does. **An array whose `Odd` is not null can be frozen: write to it with `SetElement` or `PutKey`, never into `Items`**, and a hole in it can be an accessor.
 11. Names: `NameOf(text, true)` for a name that is kept, `KeyOf(ref value, add, out at, out name)` for a key of a script, which is a place (`at >= 0`) or a name. No state in static fields.
-12. A group that few scripts need is a nested class of `Runtime` that `Library.<Group>.Install(runtime)` makes, as `Buffers.cs` does. The core may name only an abstract class of `Objects.cs`
+12. A large part of the language that few games need is a [module](Modules/README.md), with an assembly of its own. A smaller group that few scripts need is a nested class of `Runtime` that `Library.<Group>.Install(runtime)` makes, as `Buffers.cs` does. The core may name only an abstract class of `Objects.cs`
    (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
 13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
 14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 23 libraries of npm, each one file, against Node: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,

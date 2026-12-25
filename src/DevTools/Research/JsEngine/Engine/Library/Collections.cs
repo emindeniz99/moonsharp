@@ -424,16 +424,18 @@ namespace JsEngine
 
 		bool GetOrInsertWeak(int at, int n, int to, bool isComputed)
 		{
+			int c;
 			Weak weak = ThisWeak(at, false, "WeakMap", isComputed ? "getOrInsertComputed" : "getOrInsert");
 
 			if (weak == null)
 				return false;
 
 			JsObject key = WeakKey(at, n);
-			int slot = PlaceIn(weak, key), c;
 
 			if (key == null)
 				return FailType("Invalid value used as weak map key");
+
+			int slot = PlaceIn(weak, key);
 
 			Value value = Argument(at, n, 1);
 
@@ -452,13 +454,12 @@ namespace JsEngine
 			}
 
 			// The function can have set it.
-			Name entry = weak.Entry;
-			slot = key.Shape.Find(entry);
+			slot = key.Shape.Find(weak.Entry);
 
 			if (slot >= 0)
 				key.Slot(slot).Set(ref value);
 			else
-				AddProperty(key, entry, Flags.Writable, value);
+				AddProperty(key, weak.Entry, Flags.Writable, value);
 
 			return Return(to, value);
 		}

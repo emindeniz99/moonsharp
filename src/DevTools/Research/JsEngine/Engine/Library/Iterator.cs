@@ -220,7 +220,7 @@ namespace JsEngine
 		// an error the first one is undefined.
 
 		// Registers for the engine itself, which has no Reserve: nested calls stay above them until m_NativeTop is `before` again.
-		bool Hold(int count, out int at, out int before)
+		internal bool Hold(int count, out int at, out int before)
 		{
 			before = m_NativeTop;
 

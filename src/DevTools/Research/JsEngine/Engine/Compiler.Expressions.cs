@@ -75,6 +75,9 @@ namespace JsEngine
 		{
 			if (++m_Depth > MaxDepth || (m_Depth & 15) == 0 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
 				throw Refused("The code is nested too deep");
+
+			if ((++m_Runtime.Compiled & 1023) == 0 && !m_Runtime.CompilesOn())
+				throw Refused("The script is too long for the limits");
 		}
 
 		// ---- what an expression does with a variable that no other function sees ----

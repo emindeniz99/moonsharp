@@ -1603,13 +1603,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						programs.Add(System.IO.File.ReadAllText(file));
 				}
 
+				// The corpus of the hosts too, where the tests run in a checkout: its scripts, and each source of a case.
+				int few = programs.Count;
+				string fixtures = FixturesFolder();
+
+				if (fixtures != null)
+				{
+					foreach (string file in System.IO.Directory.GetFiles(System.IO.Path.Combine(fixtures, "scripts"), "*.lua", System.IO.SearchOption.AllDirectories))
+						programs.Add(System.IO.File.ReadAllText(file));
+
+					foreach (string file in System.IO.Directory.GetFiles(fixtures, "*.suite.json"))
+						SourcesOf(MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.ParseString(System.IO.File.ReadAllText(file)), programs);
+
+					Assert.Greater(programs.Count, few + 300);
+				}
+
 				int count = 0;
 
 				foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+					foreach (LuauFeatures luau in new[] { LuauFeatures.None, LuauFeatures.All })
 					foreach (string program in programs)
 					{
 						Script source = new Script(CoreModules.Preset_Default, version), loaded = new Script(CoreModules.Preset_Default, version);
 						source.Options.RegisterVm = loaded.Options.RegisterVm = true;
+						source.Options.LuauFeatures = loaded.Options.LuauFeatures = luau;
 						var stream = new System.IO.MemoryStream();
 
 						DynValue function;
@@ -1626,13 +1643,40 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 						stream.Position = 0;
 						string expected = RegisterCodeOf(function);
-						Assert.Greater(expected.Length, 100);
-						Assert.AreEqual(expected, RegisterCodeOf(loaded.LoadStream(stream, null, "program")));
+						Assert.Greater(expected.Length, 100, program);
+						Assert.AreEqual(expected, RegisterCodeOf(loaded.LoadStream(stream, null, "program")), program);
 						count++;
 					}
 
 				Assert.Greater(count, programs.Count);
 			});
+		}
+
+		static string FixturesFolder()
+		{
+			for (var folder = new System.IO.DirectoryInfo(System.IO.Directory.GetCurrentDirectory()); folder != null; folder = folder.Parent)
+			{
+				string fixtures = System.IO.Path.Combine(folder.FullName, "src", "Hosting", "fixtures");
+
+				if (System.IO.Directory.Exists(System.IO.Path.Combine(fixtures, "scripts")))
+					return fixtures;
+			}
+
+			return null;
+		}
+
+		static void SourcesOf(DynValue json, List<string> sources)
+		{
+			if (json.Type != DataType.Table)
+				return;
+
+			foreach (TablePair pair in json.Table.Pairs)
+			{
+				if (pair.Key.Type == DataType.String && pair.Key.String == "source" && pair.Value.Type == DataType.String)
+					sources.Add(pair.Value.String);
+				else
+					SourcesOf(pair.Value, sources);
+			}
 		}
 
 		[Test]

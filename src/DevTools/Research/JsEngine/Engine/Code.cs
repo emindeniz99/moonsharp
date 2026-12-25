@@ -149,7 +149,7 @@ namespace JsEngine
 		public int Epoch;
 	}
 
-	enum CacheKind : byte { Read, Write, Define }
+	enum CacheKind : byte { Read, Write, Define, Instance }
 
 	// What a place in a script that meets objects of several shapes finds without a search: see Runtime.SecondOf.
 	struct SecondCache

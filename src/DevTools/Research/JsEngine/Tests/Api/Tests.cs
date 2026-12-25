@@ -186,6 +186,20 @@ static partial class Tests
 		Check.Same("later", late);
 	}
 
+	// Math.floor is an instruction: not when another script has a Math of its own.
+	static void AnotherMath()
+	{
+		using var engine = new Engine();
+		engine.Run("var f = x => Math.floor(x); f(1.5)");
+		Check.Same("1", engine.Run("f(1.5)").ToString());
+		engine.Run("const Math = { floor: () => 'mine' };");
+		Check.Same("mine", engine.Run("f(1.5)").ToString());
+		using var host = new Engine();
+		host.Run("var f = x => Math.floor(x); f(1.5)");
+		host.Global.Get("Math").Set("floor", host.NewFunction("floor", a => "of C#"));
+		Check.Same("of C#", host.Run("f(1.5)").ToString());
+	}
+
 	static void Limits()
 	{
 		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50, MemoryLimit = 4000000 });
@@ -273,7 +287,7 @@ static partial class Tests
 		Check.Same("12abcdixy", log());
 		engine.Tick(double.NaN);
 		engine.Tick(-5);
-		Check.Same("12abcdixyi", log().Substring(0, 10));
+		Check.Same("12abcdixyi", log()); // once more for all that it missed, and not once for each
 		engine.Tick(1);
 		engine.Tick(1);
 		Check.Same("12abcdixyii", log());

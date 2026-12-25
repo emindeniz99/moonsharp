@@ -5,10 +5,32 @@ lines of C# 9 without `unsafe`, that compiles JavaScript source to register code
 [games.js](../VmLoops/games.js) uses and a little around it. Everything else is refused with a `NotSupportedException` or an error that says "this
 trial". Nothing here is for use in a game.
 
-**Answer: yes on .NET 10 and NativeAOT, x64. IL2CPP, which decides for Unity, is not measured yet.** Over the nine games the trial takes about 0.8 of
-QuickJS-ng's time and 0.2 of Jint's. Against our Lua engine it is somewhere between 0.87 and 1.0, depending on how one counts.
+**Answer: yes, also as IL2CPP code.** Over the nine games the trial takes 0.93 of the time of our Lua engine there, QuickJS-ng 0.96 and Jint 9.8. On .NET 10 and
+NativeAOT it is further ahead of QuickJS-ng.
 
 ## Numbers
+
+**As IL2CPP code**, which is what counts in Unity: Unity 6000.0.85f1, x64, stripping level Minimal, incremental collector on; commit `0eb978f8` with
+[javascript.sh](../Rivals/javascript.sh), six rounds of four link orders, 40 repetitions, the best. Nanoseconds per step, in brackets the ratio to our Lua engine, which gave 1.00
+when it ran a second time.
+
+| Game | our Lua 5.5 | trial | QuickJS-ng 0.19.0 | Jint 4.18.2 |
+|---|---:|---:|---:|---:|
+| `game_entities` | 5182 | 3920 (0.76) | 4836 (0.93) | 45313 (8.74) |
+| `game_vectors` | 785 | 479 (0.61) | 405 (0.52) | 4725 (6.02) |
+| `game_particles` | 2941 | 2769 (0.94) | 3906 (1.33) | 50533 (17.18) |
+| `game_path` | 102349 | 58100 (0.57) | 83293 (0.81) | 807174 (7.89) |
+| `game_events` | 490 | 654 (1.33) | 933 (1.90) | 9931 (20.27) |
+| `game_inventory` | 7717 | 6056 (0.78) | 5045 (0.65) | 20216 (2.62) |
+| `game_results` | 167 | 382 (2.29) | 299 (1.79) | 2673 (16.01) |
+| `game_behaviour` | 367 | 254 (0.69) | 242 (0.66) | 5692 (15.51) |
+| `game_parse` | 1803 | 2286 (1.27) | 1644 (0.91) | 15990 (8.87) |
+| **geometric mean** | **1.00** | **0.93** | **0.96** | **9.80** |
+
+`game_results`, `game_events` and `game_parse` are behind the Lua engine. All three make many small objects or lists, and each of those is two allocations in the trial: the
+object and the array of its values. That is a guess, nobody has profiled it; the first thing to try is an object with room for a few values in itself.
+
+**On .NET 10 and NativeAOT:**
 
 Nanoseconds per step, in brackets the ratio to our Lua engine. Lower is faster. The **median of 12 processes**, each the best of 40 repetitions, in a new order
 each round, on one core of a shared virtual machine (Intel Xeon, 2.1 GHz); `DOTNET_TieredCompilation=0`.
@@ -47,7 +69,8 @@ What the nine games do not ask, in [more.js](more.js), as a ratio to QuickJS-ng 
 
 **Loading.** games.js (7.8 KB) takes 0.42 ms, of which the parser has 0.24; QuickJS-ng needs 0.29 for all. For 156 KB: 11.4 ms, 6.6 and 6.7. NativeAOT, the best of 200.
 
-**Size.** The DLL has 63 KB, Acornima 374 and Jint 2,692 (`netstandard2.1`). The parser is six times the engine.
+**Size.** The DLL has 63 KB, Acornima 374 and Jint 2,692 (`netstandard2.1`). The parser is six times the engine. As IL2CPP code, nothing stripped, trial and parser add 2.1 MB of program
+and 0.3 MB of metadata to an empty program, Jint 15.6 and 2.6, our Lua engine 3.9 and 0.7.
 
 ## Is it JavaScript?
 
@@ -136,9 +159,9 @@ row is the least certain. For size I would aim at 500 KB with parser and library
 **Target in test262:** `language/` and `built-ins/` for ECMAScript 2023, in strict and sloppy mode. **Left out for good:** `intl402`, `Temporal`, `with`, direct `eval` (it takes from the
 compiler what it knows about variables; `new Function` can stay), tail calls, `SharedArrayBuffer` and `Atomics`, and most of `annexB`.
 
-**Would I do it?** Yes, on one condition: the IL2CPP number first. If the trial is not near QuickJS-ng there, a binding to QuickJS-ng is the better product, for it is complete, small and exists. What
-a C# engine has over it: calls to C# without marshalling, one garbage collector, no native library for each platform, and a fault that is an exception and not a crash. Those are worth
-it only when the speed is about equal.
+**Would I do it?** Yes. My condition was that the trial is near QuickJS-ng as IL2CPP code, and it is. A binding to QuickJS-ng stays the cheaper way to a complete JavaScript: it is small and
+exists. What a C# engine has over it: calls to C# without marshalling, one garbage collector, no native library for each platform, and a fault that is an exception and not a
+crash. Not known yet: phones, where QuickJS-ng is compiled for ARM and nothing of this was measured, and what a complete object model and memory counting take from the speed.
 
 ## How
 

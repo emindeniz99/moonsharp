@@ -860,13 +860,19 @@ namespace JsEngine
 							{
 								PlainObject o = (PlainObject)v.Object;
 
-								if (o.Shape == c.Shape && c.Holder != null && c.Epoch == Epoch)
+								if (o.Shape == c.Shape)
 								{
-									if (i.B != i.A + 1)
-										stack[bp + i.A + 1].Set(ref v);
+									// Math.floor is the object's own, a method is of the prototype.
+									PlainObject holder = c.Holder == null ? c.Slot >= 0 ? o : null : c.Epoch == Epoch ? c.Holder : null;
 
-									stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
-									continue;
+									if (holder != null)
+									{
+										if (i.B != i.A + 1)
+											stack[bp + i.A + 1].Set(ref v);
+
+										stack[bp + i.A].Set(ref holder.At(c.Slot));
+										continue;
+									}
 								}
 							}
 

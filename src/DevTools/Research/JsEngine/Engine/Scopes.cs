@@ -169,6 +169,21 @@ namespace JsEngine
 					}
 
 					return;
+				case TryStatement t:
+					Visit(t.Block, scope);
+
+					if (t.Handler != null)
+					{
+						Scope caught = Inner(t.Handler, scope);
+
+						if (t.Handler.Param != null)
+							Pattern(t.Handler.Param, caught, VariableKind.Let, 0);
+
+						Visit(t.Handler.Body, caught);
+					}
+
+					Visit(t.Finalizer, scope);
+					return;
 				case BlockStatement b:
 					{
 						Scope inner = Inner(n, scope);

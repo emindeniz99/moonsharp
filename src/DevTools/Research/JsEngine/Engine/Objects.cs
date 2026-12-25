@@ -1,0 +1,428 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+namespace JsEngine
+{
+	sealed class Cell
+	{
+		public Value Value;
+	}
+
+	// What a property allows. It is part of the shape, so an access that found a plain value once needs no look at it again.
+	[Flags]
+	enum Flags : byte { None = 0, Writable = 1, Enumerable = 2, Configurable = 4, All = 7, Accessor = 8 }
+
+	// The value in the slot of a property with a getter or a setter.
+	sealed class Accessor
+	{
+		public JsFunction Getter, Setter;
+	}
+
+	// The name of a property: one object for each text (Runtime.NameOf), or a symbol, whose Text is null. Compared by reference.
+	sealed class Name
+	{
+		public readonly string Text, Description;
+		public readonly int Hash;
+		public Name Next; // in the table of the runtime
+
+		public const int Bytes = 48;
+
+		public Name(string text, string description, int hash)
+		{
+			Text = text;
+			Description = description;
+			Hash = hash;
+		}
+
+		public override string ToString() { return Text ?? "Symbol(" + Description + ")"; }
+	}
+
+	sealed class Names
+	{
+		readonly Name[] m_Recent = new Name[64];
+		Name[] m_Buckets = new Name[256];
+		int m_Count;
+
+		// add: make it if there is none; else null then.
+		public Name Find(string text, bool add)
+		{
+			// Most keys are literals of the program, which are the very texts of their names.
+			ref Name recent = ref m_Recent[text.Length == 0 ? 0 : 7 * text.Length + text[0] + 3 * text[text.Length - 1] & (m_Recent.Length - 1)];
+
+			if (recent != null && ReferenceEquals(recent.Text, text))
+				return recent;
+
+			int hash = text.GetHashCode();
+
+			for (Name n = m_Buckets[hash & (m_Buckets.Length - 1)]; n != null; n = n.Next)
+				if (n.Hash == hash && string.Equals(n.Text, text))
+				{
+					recent = n;
+					return n;
+				}
+
+			if (!add)
+				return null;
+
+			if (m_Count++ == m_Buckets.Length)
+			{
+				Name[] old = m_Buckets;
+				m_Buckets = new Name[2 * old.Length];
+
+				foreach (Name first in old)
+					for (Name n = first, next; n != null; n = next)
+					{
+						next = n.Next;
+						Put(n);
+					}
+			}
+
+			var name = new Name(text, null, hash);
+			Put(name);
+			return name;
+		}
+
+		void Put(Name n)
+		{
+			ref Name first = ref m_Buckets[n.Hash & (m_Buckets.Length - 1)];
+			n.Next = first;
+			first = n;
+		}
+
+		public void Visit(MemoryMeter meter)
+		{
+			foreach (Name first in m_Buckets)
+				for (Name n = first; n != null; n = n.Next)
+					meter.Add(n);
+		}
+	}
+
+	sealed class ByReference : IEqualityComparer<object>, IEqualityComparer<Name>
+	{
+		public static readonly ByReference Comparer = new ByReference();
+
+		bool IEqualityComparer<object>.Equals(object a, object b) { return ReferenceEquals(a, b); }
+		bool IEqualityComparer<Name>.Equals(Name a, Name b) { return ReferenceEquals(a, b); }
+		int IEqualityComparer<Name>.GetHashCode(Name n) { return n.Hash; }
+		int IEqualityComparer<object>.GetHashCode(object o) { return RuntimeHelpers.GetHashCode(o); }
+	}
+
+	// What the objects with the same prototype and the same names, added in the same order with the same flags, share. Slot k of the object has the value of
+	// the k-th name, so the order of the names is the order that Object.keys gives. 
+	//
+	// An object with more than MostShared names, one that is used as a map, gets a shape of its own that grows with it: IsOwn. A cache may remember the
+	// slot of a name that such an object has, but not that it lacks one.
+	sealed class Shape
+	{
+		public readonly JsObject Proto;
+		public readonly Shape Root; // without names
+		public int Count { get; private set; }
+		public readonly bool IsOwn;
+		public bool IsNew; // its memory is not charged yet
+		public const int MostShared = 64, Bytes = 128;
+		const int MostNext = 256;
+		readonly Shape m_Parent;
+		readonly Name m_Key;
+		readonly Flags m_Flags;
+		Name[] m_Keys;
+		Flags[] m_AllFlags;
+		int[] m_Index; // slot + 1 of a name at the place that its hash gives, or at the next free one
+		// The shapes with one name more: the last one used, and all by their name. Those with the same name and other flags hang on m_Other.
+		Shape m_Next, m_Other;
+		Dictionary<Name, Shape> m_More;
+
+		public Shape(JsObject proto)
+		{
+			Proto = proto;
+			Root = this;
+		}
+
+		Shape(Shape parent, Name key, Flags flags)
+		{
+			Proto = parent.Proto;
+			Root = parent.Root;
+			Count = parent.Count + 1;
+			m_Parent = parent;
+			m_Key = key;
+			m_Flags = flags;
+		}
+
+		// The names of another one, for one object only.
+		Shape(Shape from)
+		{
+			Proto = from.Proto;
+			Root = from.Root;
+			Count = from.Count;
+			IsOwn = true;
+			m_Keys = new Name[2 * Count];
+			Array.Copy(from.Keys, m_Keys, Count);
+			m_AllFlags = new Flags[2 * Count];
+			Array.Copy(from.m_AllFlags, m_AllFlags, Count);
+			MakeIndex();
+		}
+
+		public Shape With(Name key, Flags flags = Flags.All)
+		{
+			if (IsOwn || Count >= MostShared)
+			{
+				Shape own = IsOwn ? this : new Shape(this);
+
+				if (own.Count == own.m_Keys.Length)
+				{
+					Array.Resize(ref own.m_Keys, 2 * own.Count);
+					Array.Resize(ref own.m_AllFlags, 2 * own.Count);
+				}
+
+				own.m_Keys[own.Count] = key;
+				own.m_AllFlags[own.Count] = flags;
+				own.Count++;
+
+				if (own.m_Index.Length < 2 * own.Count)
+					own.MakeIndex();
+				else
+					own.Index(own.Count - 1);
+
+				return own;
+			}
+
+			if (m_Next != null && m_Next.m_Key == key && m_Next.m_Flags == flags)
+				return m_Next;
+
+			Shape first = null;
+
+			if (m_More != null)
+			{
+				m_More.TryGetValue(key, out first);
+
+				for (Shape s = first; s != null; s = s.m_Other)
+					if (s.m_Flags == flags)
+						return m_Next = s;
+			}
+			else
+				m_More = new Dictionary<Name, Shape>(ByReference.Comparer);
+
+			var next = new Shape(this, key, flags) { m_Other = first, IsNew = true };
+
+			// So many names after this one are no layout that objects share: do not keep them all.
+			if (m_More.Count < MostNext || first != null)
+				m_More[key] = next;
+
+			return m_Next = next;
+		}
+
+		public Name KeyOf(int slot) { return Keys[slot]; }
+
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Add(Proto);
+			meter.Add(m_Parent);
+			meter.Add(m_Next);
+			meter.Add(m_Other);
+
+			if (m_More != null)
+				foreach (Shape s in m_More.Values)
+					meter.Add(s);
+		}
+
+		// Count of them; there can be room for more after them.
+		Name[] Keys
+		{
+			get
+			{
+				if (m_Keys == null)
+				{
+					var keys = new Name[Count];
+					var flags = new Flags[Count];
+					Shape s = this;
+
+					for (int k = Count - 1; k >= 0; k--, s = s.m_Parent)
+					{
+						keys[k] = s.m_Key;
+						flags[k] = s.m_Flags;
+					}
+
+					m_AllFlags = flags;
+					m_Keys = keys;
+				}
+
+				return m_Keys;
+			}
+		}
+
+		public Flags FlagsOf(int slot)
+		{
+			Name[] keys = Keys; // makes both
+			return m_AllFlags[slot];
+		}
+
+		public int Find(Name name)
+		{
+			Name[] keys = m_Keys ?? Keys;
+
+			if (Count > 8)
+			{
+				int[] index = m_Index ?? MakeIndex();
+
+				for (int at = name.Hash; ; at++)
+				{
+					int slot = index[at & (index.Length - 1)] - 1;
+
+					if (slot < 0 || keys[slot] == name)
+						return slot;
+				}
+			}
+
+			for (int k = 0; k < Count; k++)
+				if (keys[k] == name)
+					return k;
+
+			return -1;
+		}
+
+		int[] MakeIndex()
+		{
+			int size = 32;
+
+			while (size < 2 * Count)
+				size *= 2;
+
+			if (IsOwn)
+				size *= 2;
+
+			m_Index = new int[size];
+
+			for (int k = 0; k < Count; k++)
+				Index(k);
+
+			return m_Index;
+		}
+
+		void Index(int slot)
+		{
+			int at = m_Keys[slot].Hash;
+
+			while (m_Index[at & (m_Index.Length - 1)] != 0)
+				at++;
+
+			m_Index[at & (m_Index.Length - 1)] = slot + 1;
+		}
+	}
+
+	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error }
+
+	// Everything with properties. Each of the kinds of value that a script can hold as an object has one sealed class, so the loop casts to exactly that,
+	// which is one comparison; whatever is not in a hurry uses this one.
+	abstract class JsObject
+	{
+		public Shape Shape; // null for a function until somebody asks: Runtime.PropertiesOf
+		public Value[] Slots;
+		// PlainObject and JsFunction: the elements, if a script used small whole numbers as names, as an array of their own; or the program of a
+		// regular expression. JsArray: the elements that are too far away for Items.
+		public object Data;
+		public readonly ObjectKind Kind;
+		// Another object has it as its prototype: what changes its names or their flags raises Runtime.Epoch.
+		public bool IsProto;
+		public bool IsClosed; // no new properties: Object.preventExtensions
+
+		protected static readonly Value[] None = new Value[0];
+
+		protected JsObject(ObjectKind kind, Shape shape)
+		{
+			Kind = kind;
+			Shape = shape;
+			Slots = None;
+		}
+
+		// The value of the k-th name of the shape.
+		public virtual ref Value Slot(int k) { return ref Slots[k]; }
+		// For how many of them there is a place.
+		public virtual int Places { get { return Slots.Length; } }
+	}
+
+	sealed class PlainObject : JsObject
+	{
+#if JS_NO_INLINE
+		public const int Inline = 0;
+#else
+		// The first four values, so that a small object is one allocation.
+		public const int Inline = 4;
+		Value m_S0, m_S1, m_S2, m_S3;
+#endif
+		// What one takes in memory, for the limit: about what .NET and IL2CPP give it.
+		public const int Bytes = 48 + 16 * Inline;
+
+		public PlainObject(Shape shape, ObjectKind kind = ObjectKind.Plain) : base(kind, shape) { }
+
+		public override ref Value Slot(int k) { return ref At(k); }
+		public override int Places { get { return Room; } }
+
+		// The same without a virtual call.
+		public int Room { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return Slots.Length + Inline; } }
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public ref Value At(int k)
+		{
+#if JS_NO_INLINE
+			return ref Slots[k];
+#else
+			if (k >= Inline)
+				return ref Slots[k - Inline];
+
+			if (k < 2)
+				return ref (k == 0 ? ref m_S0 : ref m_S1);
+
+			return ref (k == 2 ? ref m_S2 : ref m_S3);
+#endif
+		}
+
+		// Room for count values.
+		public void Make(int count)
+		{
+			if (count > Inline)
+				Slots = new Value[count - Inline];
+		}
+	}
+
+	sealed class JsArray : JsObject
+	{
+		// Holes among them are Tag.Hole.
+		public Value[] Items;
+		public int Length;
+
+		public const int Bytes = 56 + 24;
+
+		public JsArray(Shape shape, Value[] items, int length) : base(ObjectKind.Array, shape)
+		{
+			Items = items;
+			Length = length;
+		}
+	}
+
+	// A library function. this is Stack[at], count arguments follow it, and the result goes to Stack[to]; Stack can be another array after a call into a script, so
+	// keep no reference into it across one. False: the error is in Runtime.Error (Runtime.Fail). Never a .NET exception.
+	delegate bool Native(Runtime runtime, int at, int count, int to);
+
+	sealed class JsFunction : JsObject
+	{
+		public FunctionCode Code;
+		public Cell[] Cells;
+		public Native Native;
+		public string Name;
+		public bool IsClass;
+		public bool Constructs; // a library function that new may call: Runtime.NewTarget is the function after new then
+		// What new gives an object: made at the first one, and how many slots the last ones had.
+		public Shape Instance;
+		public int InstanceSlots;
+
+		public const int Bytes = 104;
+
+		public JsFunction() : base(ObjectKind.Function, null) { }
+	}
+
+	// For C# outside: what a script did not catch.
+	sealed class JsError : Exception
+	{
+		public JsError(string message) : base(message) { }
+	}
+}

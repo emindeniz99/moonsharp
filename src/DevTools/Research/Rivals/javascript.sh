@@ -2,7 +2,7 @@
 # javascript.sh build|run|net: the nine games of ../VmLoops/games.js in two JavaScript engines without a JIT beside MoonSharp and real Lua.
 #   build: downloads Jint, QuickJS-ng and Lua (checked against a hash) and makes $WORK/bin/{ours,jint,qjs,lua}/app-{0..3}
 #   COLUMNS=jsreg build, COLUMNS="ours jsreg jint qjs" run 5: with the trial of ../JavaScriptOnRegisters
-#   js16, js24 and jsinline: the engine of ../JsEngine with values of 16 and 24 bytes, and with four values inside an object
+#   js16, js24 and jsnoinline: the engine of ../JsEngine, with values of 24 bytes, and without the four values inside an object
 #   run ROUNDS: all of them in turn on one core, into $WORK/res
 #   net ROUNDS: Jint and MoonSharp on .NET 10, with tiered compilation off, into $WORK/res-net
 #   size: what Jint and MoonSharp add to an empty IL2CPP program, nothing of them stripped (after build)
@@ -36,7 +36,7 @@ jsengine() { # name, defines: ../JsEngine
 }
 build_js16() { jsengine js16 ""; }
 build_js24() { jsengine js24 JS_VALUE24; }
-build_jsinline() { jsengine jsinline JS_INLINE; }
+build_jsnoinline() { jsengine jsnoinline JS_NO_INLINE; }
 
 c_program() { # name, flags and sources
   local name="$1" order; shift

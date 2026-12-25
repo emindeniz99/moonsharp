@@ -20,6 +20,20 @@ namespace JsEngine
 			return o == null ? JsValue.Null : new JsValue(this, Value.Of(Registry.ObjectOf(o)));
 		}
 
+		/// <summary>
+		/// Makes an object of a script's class for an object that C# has already, such as a component that Unity made: what <c>new</c> does, but <c>super()</c> takes this
+		/// one and makes none. The class has to extend the exported class of o. From then on it is the script's object for o.
+		/// </summary>
+		public JsValue Attach(object o, JsValue type)
+		{
+			if (o == null || type.Type != JsType.Function)
+				throw new ArgumentException(o == null ? "no object" : "the value is " + type + " and not a class");
+
+			return new JsValue(this, Outside(Doing.Attach, type.For(this), Value.Undefined, 0, o));
+		}
+
+		internal Action<JsException> UnhandledError { get { return m_UnhandledError; } }
+
 		// The error that a promise is rejected with for an exception of C#.
 		internal Value ErrorFor(Exception e)
 		{
@@ -56,9 +70,27 @@ namespace JsEngine
 			T result = null;
 
 			if (engine != null)
-				result = m_Value.IsFunction ? engine.Registry.DelegateOf((JsFunction)m_Value.Object, typeof(T)) as T : m_Value.IsObject ? ((PlainObject)m_Value.Object).Data as T : null;
+				result = m_Value.IsFunction ? engine.Registry.DelegateOf(engine.Registry.Handle((JsFunction)m_Value.Object), typeof(T)) as T : m_Value.IsObject ? ((PlainObject)m_Value.Object).Data as T : null;
 
 			return result ?? throw Wrong("a " + typeof(T).Name);
+		}
+
+		/// <summary>
+		/// The method with this name as a delegate that calls it on this object, null if there is none. It is the method of now: another one that the script puts in its
+		/// place later is not called. Each call of To makes a new delegate, so keep it.
+		/// </summary>
+		public T To<T>(string method) where T : Delegate
+		{
+			JsValue f = Get(method);
+
+			if (f.IsNullish)
+				return null;
+
+			if (f.Type != JsType.Function || !m_Value.IsObject)
+				throw f.Wrong("a function");
+
+			JsRegistry registry = Owner.Registry;
+			return registry.DelegateOf(new JsFunctionHandle(registry, (JsFunction)f.m_Value.Object, (PlainObject)m_Value.Object), typeof(T)) as T ?? throw f.Wrong("a " + typeof(T).Name);
 		}
 	}
 }

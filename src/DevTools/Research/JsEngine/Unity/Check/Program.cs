@@ -32,13 +32,14 @@ static class SampleCheck
 		new GameObject("Sample").AddComponent<SpinnerSample>();
 		Frames(4);
 		Transform cube = Scene.Objects.Find(o => o.name == "Cube").transform;
-		Is("Spinner", cube.Turned + " " + Lines(), "67.5 Hello from Cube");
+		Is("Spinner", cube.Turned + " " + Lines(), "90 Hello from Cube");
 		string spinner = "Assets/Spinner/Resources/Spinner.js", code = File.ReadAllText(spinner);
 		Change(spinner, code.Replace("90 *", "10 *"));
 		cube.Turned = 0;
 		Frames(4);
 #if UNITY_EDITOR
-		Is("changed", cube.Turned < 90 && Lines() == "Hello from Cube; JavaScript: started again with the changed files", true);
+		// start() comes with the next frame
+		Is("changed", (cube.Turned < 90) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
 		Frames(4);
 		Change(spinner, code.Replace("90 *", "90 * *"));
 		cube.Turned = 0;
@@ -50,11 +51,11 @@ static class SampleCheck
 		Is("an error with its place", error, "JsException: TypeError: Cannot read properties of null (reading 'x') (" + spinner + ":13:57) |  at Spinner.update () (at " + spinner + ":13)");
 		Frames(200);
 		Is("the same error in every frame", string.Join(" | ", Lines().Split("; ").Select(l => l.Split('(')[0])),
-			"Error: 10 times: TypeError: Cannot read properties of null  | Error: 100 times: TypeError: Cannot read properties of null  | Error: " + spinner + ": update");
+			"Error: 10 times: TypeError: Cannot read properties of null  | Error: 100 times: TypeError: Cannot read properties of null  | Error: " + spinner + ": the script of Cube failed 100 times in a row. The method is not called any more, until a script changes");
 		Change(spinner, code);
 		cube.Turned = 0;
 		Frames(4);
-		Is("a repaired script", cube.Turned > 0 && Lines() == "Hello from Cube; JavaScript: started again with the changed files", true);
+		Is("a repaired script", cube.Turned > 0 && Lines() == "JavaScript: started again with the changed files; Hello from Cube", true);
 #else
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif
@@ -65,7 +66,7 @@ static class SampleCheck
 		Import(cube, "Assets/End.js", "export default class { constructor(self) { this.self = self; } onDestroy() { console.log(`end of ${this.self.transform.name}`); } }");
 		Scene.Stop();
 		Is("the end of a script", Lines(), "end of Cube");
-		Is("the end", Lines() + JsGame.Behaviours.Count + (JsGame.Current == null), "0True");
+		Is("the end", Lines() + JsGame.Behaviours.Count + (JsGame.Runner == null), "0True");
 
 #if UNITY_EDITOR
 		// The debugger, which stays when a file changes and goes with the game
@@ -101,7 +102,7 @@ static class SampleCheck
 		Scene.Play();
 		new GameObject("Sample").AddComponent<ArenaSample>();
 		Frames(9);
-		Is("Arena", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + Math.Round(Scene.Objects.Find(o => o.name == "Enemy 1").transform.position.z, 4).ToString("F4"), "3 1.8765");
+		Is("Arena", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + Math.Round(Scene.Objects.Find(o => o.name == "Enemy 1").transform.position.z, 4).ToString("F4"), "3 1.4861");
 #if UNITY_EDITOR
 		Lines();
 		Recompile();
@@ -130,10 +131,11 @@ static class SampleCheck
 
 #if UNITY_EDITOR
 		string types = JsEngine.Editor.ScriptTypes.Text();
-		foreach (string line in new[] { "declare class Enemy extends Component {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
+		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);
 #endif
 
+		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
 		return s_Bad;
 	}
@@ -147,7 +149,7 @@ static class SampleCheck
 
 		foreach (Component c in Scene.Objects.SelectMany(o => o.Components).ToArray())
 		{
-			foreach (string name in new[] { "m_IsOpen", "m_Engine", "m_Module", "m_Instance" })
+			foreach (string name in new[] { "m_IsOpen", "IsOn", "IsWaiting", "m_Module", "m_Instance", "StartOnce", "UpdateEach", "FixedEach", "LateEach", "m_Enable", "m_Disable", "m_Destroy" })
 			{
 				FieldInfo f = c.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
 

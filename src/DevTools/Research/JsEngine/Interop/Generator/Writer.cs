@@ -162,7 +162,10 @@ namespace JsEngine.Generator
 
 			Line("return new " + Types.Full(d) + "((" + string.Join(", ", Enumerable.Range(0, count).Select(n => "a" + n)) + ") =>");
 			Line("{");
-			Line(invoke.ReturnsVoid ? "if (f.IsGone) return;" : "if (f.IsGone) return default(" + Types.Full(invoke.ReturnType) + ");");
+
+			if (invoke.ReturnType.SpecialType == SpecialType.System_Void)
+				Line("if (f.IsOver) return;");
+
 			Line("var i = new JsInvoke(f, " + count + ");");
 
 			for (int n = 0; n < count; n++)
@@ -171,11 +174,13 @@ namespace JsEngine.Generator
 				Store(t, "a" + n, "i.Set", n + ", ", "_a" + n);
 			}
 
-			Line("i.Run();");
+			if (invoke.ReturnType.SpecialType != SpecialType.System_Void)
+				Line("i.Run();");
+
 			ITypeSymbol result = invoke.ReturnType;
 
 			if (result.SpecialType == SpecialType.System_Void)
-				Line("i.End();");
+				Line("i.RunToEnd();");
 			else
 				Finish(result);
 
@@ -443,7 +448,7 @@ namespace JsEngine.Generator
 					Event(e);
 			}
 
-			m_TypeScript.End();
+			m_TypeScript.End(t);
 			structs = m_Types.Structs.Count;
 			string body = m_Out.ToString(head, m_Out.Length - head);
 			m_Out.Length = head;
@@ -826,6 +831,9 @@ namespace JsEngine.Generator
 
 		void Property(ISymbol m, ITypeSymbol type, bool reads, bool writes, bool getterChanges)
 		{
+			if (m_Class.TypeKind != TypeKind.Struct && reads && UnityEvent(m, type))
+				return;
+
 			string reason, name = m_Types.NameOf(m);
 			Kind kind = m_Types.KindOf(type, out reason);
 
@@ -894,11 +902,58 @@ namespace JsEngine.Generator
 
 			Declare(e, 'm', 1, name);
 			m_TypeScript.Event(e, name, e.Type);
-			Begin(e);
-			Read(e.Type, 0, null);
-			Line(Target(e) + ".@" + e.Name + " += a0;");
-			Line("return c.ReturnFunction(() => " + Target(e) + ".@" + e.Name + " -= a0);");
+			Listen(e, e.Type, Target(e) + ".@" + e.Name + " += a0;", Target(e) + ".@" + e.Name + " -= a0");
+		}
+
+		void Listen(ISymbol m, ITypeSymbol type, string add, string remove)
+		{
+			Begin(m);
+			Line("global::System.Delegate d;");
+			Line("if (!c.Listener(0, JsExports.D" + DelegateNumber(type) + ", out d)) return false;");
+			Line("var a0 = (" + Types.Full(type) + ")d;");
+			Line(add);
+			Line("return c.ReturnFunction(() => " + remove + ");");
 			Line("}");
+		}
+
+		// The delegate of AddListener for a field or property with a UnityEvent, or null.
+		static ITypeSymbol UnityEventOf(ITypeSymbol t)
+		{
+			bool isEvent = false;
+			ITypeSymbol listener = null;
+
+			for (ITypeSymbol b = t; b != null; b = b.BaseType)
+			{
+				isEvent |= b.ToDisplayString() == "UnityEngine.Events.UnityEventBase";
+				listener = listener ?? b.GetMembers("AddListener").OfType<IMethodSymbol>().FirstOrDefault(m => m.DeclaredAccessibility == Accessibility.Public && m.Parameters.Length == 1)?.Parameters[0].Type;
+			}
+
+			return isEvent ? listener : null;
+		}
+
+		// button.onClick(f), as with an event of C#.
+		bool UnityEvent(ISymbol m, ITypeSymbol type)
+		{
+			ITypeSymbol listener = UnityEventOf(type);
+
+			if (listener == null)
+				return false;
+
+			string reason, name = m_Types.NameOf(m);
+
+			if (Types.Attribute(m, "JsNameAttribute") == null && !(name.Length > 2 && name.StartsWith("on") && char.IsUpper(name[2])))
+				name = "on" + char.ToUpperInvariant(name[0]) + name.Substring(1);
+
+			if (m_Types.KindOf(listener, out reason) != Kind.Delegate)
+				m_LeftOut(m, reason);
+			else if (Take(m, name))
+			{
+				Declare(m, 'm', 1, name);
+				m_TypeScript.Event(m, name, listener);
+				Listen(m, listener, "var e = " + Target(m) + ".@" + m.Name + "; e.AddListener(a0);", "e.RemoveListener(a0)");
+			}
+
+			return true;
 		}
 
 		// a{k} = argument k.

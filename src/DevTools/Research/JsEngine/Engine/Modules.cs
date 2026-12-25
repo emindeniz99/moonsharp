@@ -63,7 +63,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		readonly Dictionary<string, Module> m_Modules = new Dictionary<string, Module>();
+		Dictionary<string, Module> m_Modules; // null until there is one
 
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
 		public Func<string, string, ModuleSource> ModuleLoader;
@@ -83,6 +83,9 @@ namespace JsEngine
 
 		void VisitModules(MemoryMeter meter)
 		{
+			if (m_Modules == null)
+				return;
+
 			foreach (Module m in m_Modules.Values)
 			{
 				meter.Count(200);
@@ -200,6 +203,8 @@ namespace JsEngine
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));
 
 			string key = type == null ? source.Name : source.Name + " as " + type;
+
+			m_Modules = m_Modules ?? new Dictionary<string, Module>();
 
 			if (m_Modules.TryGetValue(key, out m))
 				return true;

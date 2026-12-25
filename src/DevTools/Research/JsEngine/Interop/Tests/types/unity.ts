@@ -1,4 +1,4 @@
-// Checked by tsc against ../../../Unity/Types/unity.d.ts.
+// Checked by tsc against unity.d.ts, which Unity/types.sh writes.
 declare const cube: GameObject;
 export {};
 
@@ -15,3 +15,20 @@ if (Input.getKeyDown("space") && Debug.isAlive(copy)) UnityObject.destroy(copy, 
 new Transform();
 // @ts-expect-error it can only be read
 Time.deltaTime = 1;
+
+class Mover extends JsBehaviour {
+	speed = 2;
+	private readonly t = this.transform;
+	private readonly p = new Vector3();
+	override start() { this.gameObject.name = "mover"; }
+	override update(deltaTime: number) {
+		const p = this.t.getPosition(this.p);
+		p.x += this.speed * deltaTime;
+		this.t.position = p;
+		if (p.x > 10) this.enabled = false;
+	}
+}
+// @ts-expect-error the loop gives a number
+class Wrong extends JsBehaviour { override update(deltaTime: string) { } }
+// @ts-expect-error no such message
+class Unknown extends JsBehaviour { override upd() { } }

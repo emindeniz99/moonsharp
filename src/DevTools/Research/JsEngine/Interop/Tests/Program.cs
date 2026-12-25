@@ -96,6 +96,97 @@ static class InteropTests
 		return new WeakReference(enemy);
 	}
 
+	// Events: how a function is let go, and what an engine that is gone leaves behind.
+	static void Events()
+	{
+		var told = new System.Collections.Generic.List<string>();
+		var engine = new Engine(new EngineOptions { UnhandledError = e => told.Add(e.Message) });
+		JsExports.AddTo(engine);
+		var enemy = new Enemy();
+		engine.Global.Set("e", engine.Export(enemy));
+		Func<string, string> run = code => engine.Run(code).ToString();
+		run("let seen = ''; const f = n => { seen += n; }; const off = e.onDied(f), off2 = e.onDied(f);");
+		enemy.Hp = 0; enemy.Hit(1);
+		Equal("twice the same", run("seen"), "11");
+		run("off(); off();"); enemy.Hit(2);
+		Equal("off takes one away, once", run("seen"), "112");
+		run("off2();"); enemy.Hit(3);
+		Equal("off", run("seen"), "112");
+		int after = 0;
+		run("e.onDied(n => { throw new Error('in a listener ' + n); });");
+		enemy.Died += n => after = n;
+		enemy.Hit(4);
+		Equal("an error in a listener", after + string.Join("", told), "4Error: in a listener 4 (script.js:1:23)");
+		Equal("no function", Thrown(() => engine.Run("e.onDied(null)")).Split(" (")[0], "TypeError: Enemy.onDied wants a function as argument 1, not null");
+		var held = new WeakReference[20];
+		for (int k = 0; k < held.Length; k++) held[k] = Hold(engine, enemy);
+		Collect();
+		Equal("a listener keeps what it uses", Alive(held), 20);
+		engine.Dispose();
+		enemy.Hit(5);
+		Equal("an event after Dispose", after + "" + told.Count, "51");
+		Collect();
+		engine = null; run = null;
+		Collect();
+		Equal("the event keeps nothing of the engine", Alive(held) <= MayStay, true);
+		GC.KeepAlive(enemy);
+
+		// many functions that are gone are not remembered
+		var many = new Engine();
+		JsExports.AddTo(many);
+		many.Global.Set("e", many.Export(new Enemy()));
+		many.Run("for (let i = 0; i < 5000; i++) e.onDied(() => i)();");
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	static WeakReference Hold(Engine engine, Enemy source)
+	{
+		var other = new Bag();
+		engine.Run("(function (bag) { e.onDied(() => { bag; }); })").To<TakesBag>()(other);
+		return new WeakReference(other);
+	}
+
+	// The collector of IL2CPP takes an old value on the stack for a reference: one or two objects can stay without a reason. A leak would keep all.
+#if ENABLE_IL2CPP
+	const int MayStay = 3;
+#else
+	const int MayStay = 0;
+#endif
+
+	static int Alive(WeakReference[] all)
+	{
+		int n = 0;
+		foreach (WeakReference one in all) n += one.IsAlive ? 1 : 0;
+		return n;
+	}
+
+	static void Collect() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
+
+	// A script's class for an object that C# has made, and its methods as delegates.
+	static void Attached()
+	{
+		Engine engine = Make();
+		engine.Run("let made = 0; class Orc extends Enemy { rage = 2; constructor() { super(); made++; this.name += '!'; } hurt(n) { this.hp -= n * this.rage; return this.hp; } nothing() { return this === last; } } let last;"
+			+ "class Plain {} class Wrong extends Bag {} class Lazy extends Enemy { constructor() { super(); return {}; } }");
+		int before = Enemy.Made;
+		var enemy = new Enemy("orc");
+		JsValue orc = engine.Attach(enemy, engine.Run("Orc"));
+		Equal("attached", ReferenceEquals(orc.To<Enemy>(), enemy) + enemy.Name + (Enemy.Made - before) + engine.Run("made") + engine.Export(enemy).Equals(orc), "Trueorc!11True");
+		var hurt = orc.To<Func<int, int>>("hurt");
+		Equal("a method with its this", hurt(5) + "," + hurt(1) + "," + enemy.Hp, "90,88,88");
+		engine.Global.Set("o", orc); engine.Run("last = o");
+		Equal("this", orc.Invoke("nothing").AsBoolean() && engine.Run("o instanceof Orc && o instanceof Enemy && o.rage === 2").AsBoolean(), true);
+		Equal("no such method", orc.To<Action>("fly") == null, true);
+		Equal("no method", Thrown(() => orc.To<Action>("rage")), "InvalidCastException: the value is 2 and not a function");
+		Equal("twice", Thrown(() => engine.Attach(enemy, engine.Run("Orc"))), "InvalidOperationException: scripts have an object for this one already");
+		Equal("no class of C#", Thrown(() => engine.Attach(new Enemy(), engine.Run("Plain"))).Split(" (")[0], "TypeError: the class does not extend one of C#, or its constructor returns something else");
+		Equal("another object", Thrown(() => engine.Attach(new Enemy(), engine.Run("Lazy"))).Split(" (")[0], "TypeError: the class does not extend one of C#, or its constructor returns something else");
+		Equal("another class", Thrown(() => engine.Attach(new Enemy(), engine.Run("Wrong"))).Split(" (")[0], "Error: the class extends Bag, which Game.Enemy is not");
+		Equal("no class", Thrown(() => engine.Attach(new Enemy(), 5)), "ArgumentException: the value is 5 and not a class");
+		Equal("new after that", engine.Run("new Orc().name").AsString(), "unit!");
+		Allocates("a method of a script's object", () => hurt(0), 0);
+	}
+
 	// What another assembly would have generated for the type.
 	sealed class More : JsClass
 	{
@@ -107,7 +198,7 @@ static class InteropTests
 	static int Main(string[] args)
 	{
 #if JS_EXPORT_TYPES
-		if (args.Length == 1) // types FILE
+		if (args.Length == 1) // the file for the types
 		{
 			System.IO.File.WriteAllText(args[0], JsExports.TypeScript);
 			return 0;
@@ -321,7 +412,7 @@ static class InteropTests
 		Equal("after it", log(0, 7), 7);
 		Equal("no other thread", OnThread(() => s_Engine.Run("add").To<Adder>()(1, 2), () => add(1, 2)), "InvalidOperationException: another thread is using this engine");
 		loud.Dispose();
-		Equal("after Dispose", log(0, 7), 0);
+		Equal("after Dispose", Thrown(() => log(0, 7)).StartsWith("ObjectDisposedException"), true);
 
 		// one type from two assemblies, and one name for two types
 		Engine parts = Make();
@@ -362,18 +453,11 @@ static class InteropTests
 		Equal("second", second.Run("e.hp = 5; e === e && e instanceof Enemy").AsBoolean(), true);
 		Js("e.hp", "5"); Js("e instanceof Enemy", "true");
 
-		// a script that saw an object does not keep it. Unity's collector takes any number on the stack for a pointer and may keep one by chance; what the engine
-		// keeps it keeps in each round.
-		bool isGone = false;
-
-		for (int k = 0; k < 20 && !isGone; k++)
-		{
-			WeakReference seen = See(hp);
-			GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-			isGone = !seen.IsAlive;
-		}
-
-		Equal("an object goes after the call", isGone, true);
+		// a script that saw an object does not keep it
+		var seen = new WeakReference[20];
+		for (int k = 0; k < seen.Length; k++) seen[k] = See(hp);
+		Collect();
+		Equal("objects go after the call", Alive(seen) <= MayStay, true);
 
 		// garbage
 		var calls = s_Engine.Run("calls").To<Runner>(); var props = s_Engine.Run("props").To<Runner>();
@@ -381,9 +465,19 @@ static class InteropTests
 		Allocates("10 method calls", () => calls(10), 0); Allocates("10 properties written and read", () => props(10), 0);
 		Allocates("C# calls with numbers", () => add(1, 2), 0); Allocates("C# calls with an object", () => hp(enemy), 0);
 		Allocates("a frozen list of 3 numbers", s_Engine.Run("() => { bag.numbers }").To<Action>(), 220); Allocates("a list of 3 numbers", s_Engine.Run("() => { bag.fresh(3) }").To<Action>(), 220);
+		var said = s_Engine.Run("say").To<Speaker>(); var on = s_Engine.Run("() => { e.each(1, listen) }; ").To<Action>();
+		s_Engine.Run("listen = n => { }; early = e.onDied(listen);");
+		Allocates("a text to a script and back", () => said("hi"), 100); Allocates("a script's function again as a delegate", on, 0);
+		Allocates("a new function as a delegate", s_Engine.Run("() => { e.each(1, n => { }) }").To<Action>(), 600); Allocates("onDied and off", s_Engine.Run("() => { e.onDied(listen)() }").To<Action>(), 500);
+		enemy.Hp = -1; Allocates("an event with a listener", () => enemy.Hit(0), 0); s_Engine.Run("early()");
+		Allocates("a method that throws in C#", s_Engine.Run("() => { try { e.throw('x') } catch { } }").To<Action>(), 3000);
+		Allocates("a struct to a script", () => move(new Vector3(1, 2, 3)), 200); Allocates("tryGet with an out", s_Engine.Run("() => { loader.tryGet('a') }").To<Action>(), 300);
+		Allocates("a Task", s_Engine.Run("() => { loader.done() }").To<Action>(), 600); Allocates("any value", s_Engine.Run("() => { any.kind(null) }").To<Action>(), 0);
 		Allocates("10 structs, a new object for each", () => vecs(10), 1600); Allocates("10 structs into one", () => vecsTo(10), 0);
 		Allocates("a struct property into one", s_Engine.Run("() => { e.getPosition(out) }").To<Action>(), 0);
 
+		Events();
+		Attached();
 		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");
 		return s_Bad == 0 ? 0 : 1;
 	}

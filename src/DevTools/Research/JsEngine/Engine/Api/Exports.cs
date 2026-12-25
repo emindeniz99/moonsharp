@@ -23,6 +23,9 @@ namespace JsEngine
 
 		/// <summary>The only members of the one type that scripts get, by their names in C#: <c>Only = new[] { nameof(Transform.position) }</c>. Constructors stay.</summary>
 		public string[] Only { get; set; }
+
+		/// <summary>More lines for the class in the types for TypeScript, such as methods that a script may have. Put it into <c>#if UNITY_EDITOR</c>.</summary>
+		public string TypeScript { get; set; }
 	}
 
 	/// <summary>Not for scripts, although it is public.</summary>

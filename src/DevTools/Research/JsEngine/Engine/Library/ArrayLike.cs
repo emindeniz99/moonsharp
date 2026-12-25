@@ -360,7 +360,7 @@ namespace JsEngine
 				Value wanted = Argument(at, n, 0);
 
 				if (there && (AreSame(ref Stack[c], ref wanted) || includes && wanted.IsNumber && double.IsNaN(wanted.Number) && Stack[c].IsNumber && double.IsNaN(Stack[c].Number)))
-					return Return(to, includes ? Value.Of(true) : Value.Of(k));
+					return Return(to, includes ? Value.Of(true) : Value.Of(k + 0.0)); // not -0
 			}
 
 			return Return(to, includes ? Value.Of(false) : Value.Of(-1.0));
@@ -373,13 +373,14 @@ namespace JsEngine
 		{
 			Stack[made].SetEmpty(Tag.Undefined);
 
-			if (length > uint.MaxValue)
-				return Fail("RangeError", "Invalid array length");
-
-			if (!Stack[at].IsArray)
-				return true;
-
 			Value self = Stack[at];
+			bool isList, isLong = length > uint.MaxValue; // too long only for a plain array
+
+			if (!IsList(self, out isList))
+				return false;
+
+			if (!isList)
+				return !isLong || Fail("RangeError", "Invalid array length");
 
 			if (!Get(ref self, NameConstructor, made))
 				return false;
@@ -398,7 +399,7 @@ namespace JsEngine
 			if (Stack[made].IsUndefined || Stack[made].Object == m_Array)
 			{
 				Stack[made].SetEmpty(Tag.Undefined);
-				return true;
+				return !isLong || Fail("RangeError", "Invalid array length");
 			}
 
 			if (!Stack[made].IsFunction || !((JsFunction)Stack[made].Object).IsConstructor)

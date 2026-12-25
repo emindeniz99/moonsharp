@@ -209,6 +209,10 @@ namespace JsEngine
 				throw new InvalidOperationException("the engine is running a script");
 
 			CloseDebugger();
+
+			if (m_Registry != null)
+				m_Registry.Dispose();
+
 			m_Runtime = null;
 		}
 
@@ -218,8 +222,6 @@ namespace JsEngine
 		{
 			return file.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".mts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cts", StringComparison.OrdinalIgnoreCase);
 		}
-
-		internal bool IsDisposed { get { return m_Runtime == null; } }
 
 		// The runtime, for a thread that may use it.
 		internal Runtime Used
@@ -283,7 +285,7 @@ namespace JsEngine
 			return state != PromiseState.Pending;
 		}
 
-		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject }
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach }
 
 		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
 		// arguments they are in `more`.
@@ -325,6 +327,9 @@ namespace JsEngine
 						case Doing.Reject:
 							r.RejectPromise((JsObject)o.Object, r.NewError(r.TextOf(r.Stack[at + 1])));
 							ok = true;
+							break;
+						case Doing.Attach:
+							ok = m_Registry.Attach((JsFunction)o.Object, more, at);
 							break;
 						case Doing.Invoke:
 							ok = r.CallMethod(o, key, at, count);

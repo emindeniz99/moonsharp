@@ -814,24 +814,19 @@ namespace JsEngine
 				return false;
 
 			JsObject o = MakeRegExp(p);
+			Value rx = Value.Of(o);
 			int c;
 
-			if (!Reserve(2, out c))
+			if (!Reserve(2, out c) || !Get(ref rx, symbol, c + 1))
 				return false;
 
-			Stack[c] = Value.Of(o);
+			JsFunction f = Stack[c + 1].IsFunction ? (JsFunction)Stack[c + 1].Object : null;
 
-			if (!Get(ref Stack[c], symbol, c + 1))
-				return false;
-
-			if (Stack[c + 1].Object != (symbol == SymbolMatch ? m_MatchMethod : symbol == SymbolSearch ? m_SearchMethod : m_MatchAllMethod))
+			if (f == null || !IsUntouched(ref rx) || f != (symbol == SymbolMatch ? m_Match : symbol == SymbolSearch ? m_Search : m_MatchAll) || symbol == SymbolMatchAll && !MakesPlainCopies())
 			{
-				if (!Stack[c + 1].IsFunction)
-					return FailType(TextOf(Stack[c + 1]) + " is not a function");
-
-				var f = (JsFunction)Stack[c + 1].Object;
-				Stack[c + 1] = Value.Of(s);
-				return Call(f, c, 1, to);
+				Stack[c].Set(ref rx);
+				Stack[c + 1].SetObject(Tag.String, s);
+				return f != null ? Call(f, c, 1, to) : FailType("RegExp.prototype[" + symbol + "] is not a function");
 			}
 
 			return symbol == SymbolMatch ? MatchFast(o, s, to) : symbol == SymbolSearch ? SearchFast(o, s, to) : MatchAll(o, s, to);

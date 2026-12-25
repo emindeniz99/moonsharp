@@ -1,25 +1,45 @@
 using System;
 using UnityEngine;
 
+[assembly: JsEngine.JsExport(typeof(Action), typeof(Action<float>))]
+
 namespace JsEngine
 {
 	/// <summary>
-	/// Runs the class that a .js or .ts file exports as its default: one object of it for each component. The constructor gets this component, whose
-	/// transform and gameObject the script can use. <c>start()</c>, <c>update(seconds)</c> and <c>onDestroy()</c> are called if the class has them.
+	/// Runs the class that a .js or .ts file exports as its default: one object of it for each component. A class that extends JsBehaviour is this component for the
+	/// script, with <c>this.transform</c> and the like; the constructor of any other class gets the component. <c>start()</c>, <c>update(seconds)</c>,
+	/// <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c> and <c>onDestroy()</c> are called if the class has them.
 	/// </summary>
 	[AddComponentMenu("Scripts/JavaScript")]
-	[JsExport]
+	[JsExport
+#if UNITY_EDITOR || JS_EXPORT_TYPES
+	(TypeScript = "start?(): void;\nupdate?(seconds: number): void;\nfixedUpdate?(seconds: number): void;\nlateUpdate?(seconds: number): void;\nonEnable?(): void;\nonDisable?(): void;\nonDestroy?(): void;")
+#endif
+	]
 	public sealed partial class JsBehaviour : MonoBehaviour
 	{
 		[SerializeField, Tooltip("A .js or .ts file with an export default class")] JsFile script;
 		[SerializeField, Tooltip("Lets a code editor stop the scripts of the game at breakpoints, in the editor and in development builds. One component with it is enough.")] bool debugger = false;
-		Engine m_Engine; // of the instance
-		JsValue m_Module, m_Instance;
-		bool m_IsWaiting, m_Updates;
-		bool m_IsStarted; // Unity keeps it when it compiles C# in play mode
+		JsValue m_Module, m_Class, m_Instance; // m_Class: from Create, in place of a file
+		Action m_Enable, m_Disable, m_Destroy;
+		internal Action StartOnce;
+		internal Action<float> UpdateEach, FixedEach, LateEach;
+		[NonSerialized] internal bool IsWaiting; // for the end of the file, which has an await at its top
+		[NonSerialized] internal bool IsOn, IsGone; // enabled, and destroyed: JsRunner does not ask Unity for each object in each frame
 		[NonSerialized] bool m_IsOpen;
-		const int MostFailures = 100;
-		int m_Failures; // of update, one after the other
+
+		/// <summary>Adds a component that runs this class of a script, without a file: <c>JsBehaviour.Create(o, JsGame.Engine.Run("Enemy"))</c>.</summary>
+		[JsHidden]
+		public static JsBehaviour Create(GameObject to, JsValue type)
+		{
+			var b = to.AddComponent<JsBehaviour>();
+			b.m_Class = type;
+
+			if (b.m_IsOpen) // else in Awake, when Unity activates the object
+				b.Begin();
+
+			return b;
+		}
 
 		/// <summary>The file. Setting another one ends the old script and starts the new one.</summary>
 		[JsHidden]
@@ -38,18 +58,33 @@ namespace JsEngine
 
 		/// <summary>The object of the script's class, for C#: <c>behaviour.Instance.Invoke("hit", 5)</c>. Undefined if there is none.</summary>
 		[JsHidden]
-		public JsValue Instance { get { return m_Engine != null && m_Engine == JsGame.Current ? m_Instance : default(JsValue); } }
+		public JsValue Instance { get { return m_Instance; } }
 
 		void Awake() { Open(); }
 
-		// Unity compiled C# in play mode: there is no Awake then, and the engine is gone.
 		void OnEnable()
 		{
 #if UNITY_EDITOR
+			// Unity compiled C# in play mode: there is no Awake then, and the engine is gone.
 			if (!m_IsOpen)
 				JsGame.AddAll();
 #endif
 			Open();
+			IsOn = true;
+			Call(m_Enable);
+		}
+
+		void OnDisable()
+		{
+			IsOn = false;
+			Call(m_Disable);
+		}
+
+		void OnDestroy()
+		{
+			IsGone = true;
+			JsGame.HasGone = true;
+			End();
 		}
 
 		void Open()
@@ -62,53 +97,17 @@ namespace JsEngine
 			Begin();
 		}
 
-		void Start()
-		{
-			m_IsStarted = true;
-			Call("start");
-		}
-
-		void Update()
-		{
-			if (m_IsWaiting)
-				Make();
-
-			if (!m_Updates || m_Engine != JsGame.Current)
-				return;
-
-			try
-			{
-				m_Instance.Invoke("update", Time.deltaTime);
-				m_Failures = 0;
-			}
-			catch (JsException e)
-			{
-				JsGame.Report(e, this);
-
-				if (++m_Failures == MostFailures)
-				{
-					m_Updates = false;
-					Debug.LogError(script.Path + ": update() of " + name + " failed " + MostFailures + " times in a row and is not called any more, until a script changes", this);
-				}
-			}
-		}
-
-		void OnDestroy()
-		{
-			JsGame.Behaviours.Remove(this);
-			End();
-		}
-
 		internal void Begin()
 		{
-			if (script == null)
+			if (script == null && m_Class.IsNullish)
 				return;
 
 			try
 			{
-				m_Engine = JsGame.Engine;
-				m_Module = JsGame.Import(script);
-				m_IsWaiting = true;
+				if (script != null)
+					m_Module = JsGame.Import(script);
+
+				IsWaiting = true;
 			}
 			catch (JsException e)
 			{
@@ -120,53 +119,92 @@ namespace JsEngine
 		}
 
 		// The object, as soon as the file has run to its end.
-		void Make()
+		internal void Make()
 		{
 			try
 			{
-				JsValue exports;
+				JsValue type = m_Class, exports;
 
-				if (m_Engine != JsGame.Current || !m_Module.TryGetResult(out exports))
-					return;
+				if (script != null)
+				{
+					if (!m_Module.TryGetResult(out exports))
+						return;
 
-				m_IsWaiting = false;
-				JsValue made = exports.Get("default");
+					type = exports.Get("default");
+				}
 
-				if (made.Type != JsType.Function)
-					throw new InvalidOperationException(script.Path + " has no `export default class`");
+				IsWaiting = false;
 
-				m_Instance = m_Engine.Run("(C, self) => new C(self)", "JsBehaviour").Call(made, m_Engine.Export(this));
-				m_Updates = m_Instance.Get("update").Type == JsType.Function;
+				if (type.Type != JsType.Function)
+					throw new InvalidOperationException((script != null ? script.Path : "the script") + " has no `export default class`");
+
+				m_Instance = JsGame.Make(this, type);
+				StartOnce = m_Instance.To<Action>("start");
+				UpdateEach = m_Instance.To<Action<float>>("update");
+				FixedEach = m_Instance.To<Action<float>>("fixedUpdate");
+				LateEach = m_Instance.To<Action<float>>("lateUpdate");
+				m_Enable = m_Instance.To<Action>("onEnable");
+				m_Disable = m_Instance.To<Action>("onDisable");
+				m_Destroy = m_Instance.To<Action>("onDestroy");
 			}
 			catch (Exception e)
 			{
-				m_IsWaiting = false;
+				IsWaiting = false;
 				JsGame.Report(e, this);
 				return;
 			}
 
-			if (m_IsStarted)
-				Call("start");
+			if (StartOnce != null)
+				JsGame.Starting.Add(this);
+
+			if (IsOn)
+				Call(m_Enable);
 		}
 
+		// The script's end: its last calls, and nothing of it stays.
 		internal void End()
 		{
-			Call("onDestroy");
-			m_Engine = null;
-			m_Module = m_Instance = default(JsValue);
-			m_IsWaiting = m_Updates = false;
-			m_Failures = 0;
+			if (IsOn)
+				Call(m_Disable);
+
+			Call(m_Destroy);
+			Forget();
 		}
 
-		void Call(string name)
+		internal void Forget()
 		{
-			if (Instance.IsNullish)
+			m_Module = m_Instance = m_Class = default(JsValue);
+			StartOnce = m_Enable = m_Disable = m_Destroy = null;
+			UpdateEach = FixedEach = LateEach = null;
+			IsWaiting = false;
+		}
+
+		const int MostFailures = 100;
+		int m_Failures, m_FailedIn; // of the methods that come each frame, one frame after the other
+
+		// An error in a method that comes in each frame. True: it has failed so often that it is not to be called any more.
+		internal bool HasFailedOften()
+		{
+			m_Failures = Time.frameCount - m_FailedIn <= 1 ? m_Failures + 1 : 1;
+			m_FailedIn = Time.frameCount;
+
+			if (m_Failures < MostFailures)
+				return false;
+
+			Debug.LogError((script != null ? script.Path : name) + ": the script of " + name + " failed " + MostFailures + " times in a row. The method is not called any more, until a script changes", this);
+			m_Failures = 0;
+			return true;
+		}
+
+		// For what comes once.
+		internal void Call(Action method)
+		{
+			if (method == null)
 				return;
 
 			try
 			{
-				if (m_Instance.Get(name).Type == JsType.Function)
-					m_Instance.Invoke(name);
+				method();
 			}
 			catch (JsException e)
 			{

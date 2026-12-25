@@ -7,35 +7,49 @@ namespace JsEngine.Generated
 	{
 		public JsRegistry Registry { get; }
 		internal readonly Runtime Runtime;
-		internal readonly JsFunction Function;
+		internal JsFunction Function; // null: a listener whose engine is gone
+		internal readonly PlainObject This;
 		Func<JsFunctionHandle, Delegate> m_Make;
 		Delegate m_Delegate;
-		JsFunctionHandle m_Next; // for another delegate type
+		readonly bool m_IsListener;
+		JsFunctionHandle m_Next; // for another delegate type, or as a listener
 
-		internal JsFunctionHandle(JsRegistry registry, JsFunction function)
+		internal JsFunctionHandle(JsRegistry registry, JsFunction function, PlainObject self = null, bool isListener = false)
 		{
 			Registry = registry;
 			Function = function;
 			Runtime = registry.Runtime;
+			This = self;
+			m_IsListener = isListener;
 		}
 
-		// The engine was disposed: a function that C# still has, in an event for example, does nothing any more and gives default. Else a script that is loaded again would answer twice.
-		public bool IsGone { get { return Registry.Engine.IsDisposed; } }
+		// An event of C# must not fail because the engine of a script that listened is gone.
+		public bool IsOver { get { return Function == null; } }
+
+		internal bool IsListener { get { return m_IsListener; } }
 
 		// The same delegate for the same function, so that C# can remove what it added.
-		internal Delegate To(Func<JsFunctionHandle, Delegate> make)
+		internal Delegate To(Func<JsFunctionHandle, Delegate> make, bool isListener = false)
 		{
 			JsFunctionHandle h = this;
 
-			while (!ReferenceEquals(h.m_Make, make))
+			while (h.m_IsListener != isListener || !ReferenceEquals(h.m_Make, make) && h.m_Make != null)
 			{
-				if (h.m_Make == null)
+				if (h.m_Next == null)
 				{
-					h.m_Make = make;
-					h.m_Delegate = make(this);
+					h.m_Next = new JsFunctionHandle(Registry, Function, This, isListener);
+
+					if (isListener)
+						Registry.Listen(h.m_Next);
 				}
-				else
-					h = h.m_Next ?? (h.m_Next = new JsFunctionHandle(Registry, Function));
+
+				h = h.m_Next;
+			}
+
+			if (h.m_Make == null)
+			{
+				h.m_Make = make;
+				h.m_Delegate = make(h);
 			}
 
 			return h.m_Delegate;
@@ -61,7 +75,10 @@ namespace JsEngine.Generated
 			if (!r.HasRoom(m_Entry.At + count + 2))
 				throw Failed();
 
-			r.Stack[m_Entry.At].SetEmpty(Tag.Undefined);
+			if (f.This == null)
+				r.Stack[m_Entry.At].SetEmpty(Tag.Undefined);
+			else
+				r.Stack[m_Entry.At].SetObject(Tag.Object, f.This);
 		}
 
 		public void Set(int k, double value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(double.IsNaN(value) ? double.NaN : value); }
@@ -104,6 +121,30 @@ namespace JsEngine.Generated
 
 			if (!ok)
 				throw Failed();
+		}
+
+		// For a function without a result. An error in a listener goes to EngineOptions.UnhandledError, if there is one: who raises the event does not expect it, and
+		// the other listeners are not to miss it.
+		public void RunToEnd()
+		{
+			Action<JsException> report = m_Handle.IsListener ? m_Handle.Registry.Engine.UnhandledError : null;
+
+			if (report == null)
+				Run();
+			else
+			{
+				try
+				{
+					Run();
+				}
+				catch (JsException e)
+				{
+					report(e);
+					return;
+				}
+			}
+
+			End();
 		}
 
 		// The error of the runtime, for C#.

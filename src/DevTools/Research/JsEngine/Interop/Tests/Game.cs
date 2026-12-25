@@ -155,6 +155,7 @@ namespace Game
 		public Task Cancelled() { return Task.FromCanceled(new CancellationToken(true)); }
 	}
 
+	[JsExport] public delegate void TakesBag(Bag bag);
 	[JsExport] public delegate Vector3[] Paths(Vector3[] path, int? count);
 
 	public class NotExported { }

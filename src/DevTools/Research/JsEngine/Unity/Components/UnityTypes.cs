@@ -35,6 +35,7 @@ using UnityEngine;
 {
 	nameof(Component.transform), nameof(Component.gameObject), nameof(Component.tag), nameof(Component.CompareTag)
 })]
+[assembly: JsEngine.JsExport(typeof(Behaviour), Only = new[] { nameof(Behaviour.enabled), nameof(Behaviour.isActiveAndEnabled) })]
 [assembly: JsEngine.JsExport(typeof(Transform), Only = new[]
 {
 	nameof(Transform.position), nameof(Transform.localPosition), nameof(Transform.rotation), nameof(Transform.localRotation), nameof(Transform.eulerAngles), nameof(Transform.localScale),
@@ -55,7 +56,7 @@ using UnityEngine;
 
 namespace JsEngine
 {
-	/// <summary>Vector3, Transform, GameObject, Time, Input, Debug and the like for scripts.</summary>
+	/// <summary>Vector3, Transform, GameObject, Time, Input, Debug and the like for scripts. JsGame gives them to its engine by itself.</summary>
 	public static class UnityTypes
 	{
 		/// <summary>Gives them to the scripts of an engine. Once for each engine, before its first script.</summary>

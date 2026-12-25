@@ -49,6 +49,10 @@ namespace JsEngine.Debugging
 			{
 				while (true)
 				{
+					// AcceptSocket needs memory, and the script has to give way for that: see GivesWay.
+					while (!m_Listener.Server.Poll(200000, SelectMode.SelectRead)) { }
+
+					m_Session.Works(true);
 					Socket client = m_Listener.AcceptSocket();
 
 					if (m_Session.HasClient || m_Client != null)
@@ -61,6 +65,7 @@ namespace JsEngine.Debugging
 						{
 							Say("a second client was refused");
 							Close(client);
+							m_Session.Works(false);
 							continue;
 						}
 					}
@@ -259,6 +264,8 @@ namespace JsEngine.Debugging
 					default: Answer(request, Control); break;
 				}
 		}
+
+		public override void Works(bool now) { m_Debugger.GivesWay = now; }
 
 		protected override void Disconnected()
 		{

@@ -15,8 +15,10 @@ namespace JsEngine
 	{
 		static readonly List<Action<Engine>> s_Exports = new List<Action<Engine>> { UnityTypes.AddTo };
 		static readonly Dictionary<string, string> s_Code = new Dictionary<string, string>(); // of the assets, by path
-		internal static readonly List<JsBehaviour> Behaviours = new List<JsBehaviour>();
+		internal static readonly List<JsBehaviour> Behaviours = new List<JsBehaviour>(), Starting = new List<JsBehaviour>(); // Starting: with a start() that is still to come
+		internal static bool HasGone; // one of them was destroyed; JsRunner takes it out between two frames
 		static Engine s_Engine;
+		static JsValue s_Extends, s_New;
 		internal static JsRunner Runner;
 
 		/// <summary>
@@ -85,6 +87,18 @@ namespace JsEngine
 				s_Code[m.Path] = m.Code;
 
 			return engine.Import(file.Path);
+		}
+
+		// The script's object for a component.
+		internal static JsValue Make(JsBehaviour b, JsValue type)
+		{
+			if (s_Extends.IsNullish)
+			{
+				s_Extends = Engine.Run("C => C.prototype instanceof JsBehaviour", "JsBehaviour");
+				s_New = Engine.Run("(C, self) => new C(self)", "JsBehaviour");
+			}
+
+			return s_Extends.Call(type).AsBoolean() ? Engine.Attach(b, type) : s_New.Call(type, Engine.Export(b));
 		}
 
 		static Engine NewEngine()
@@ -170,23 +184,39 @@ namespace JsEngine
 			return n == 1;
 		}
 
-		// The engine that is there, or null.
-		internal static Engine Current { get { return s_Engine; } }
+		// Another engine, or none.
+		static void Use(Engine engine)
+		{
+			if (s_Engine != null)
+				s_Engine.Dispose();
+
+			s_Engine = engine;
+			s_Extends = s_New = default(JsValue);
+			Starting.Clear();
+		}
 
 		internal static void Tick()
 		{
-			if (s_Engine != null)
-				s_Engine.Tick(Time.deltaTime);
+			try
+			{
+				if (s_Engine != null)
+					s_Engine.Tick(Time.deltaTime);
+			}
+			catch (JsException e)
+			{
+				Report(e, null);
+			}
 		}
 
 		// Also when play mode starts without a reload of the domain. Who gave exports stays, since Unity does not say who comes first here.
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 		internal static void End()
 		{
-			if (s_Engine != null)
-				s_Engine.Dispose();
+			foreach (JsBehaviour b in Behaviours)
+				b.Forget();
 
-			s_Engine = null;
+			Behaviours.Clear();
+			Use(null);
 			Runner = null;
 			s_Code.Clear();
 			s_Errors.Clear();
@@ -274,8 +304,7 @@ namespace JsEngine
 			foreach (JsBehaviour b in Behaviours.ToArray())
 				b.End();
 
-			s_Engine = engine;
-			old.Dispose();
+			Use(engine);
 
 			foreach (JsBehaviour b in Behaviours.ToArray())
 				b.Begin();

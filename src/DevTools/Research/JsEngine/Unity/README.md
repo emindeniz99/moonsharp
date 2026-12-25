@@ -19,11 +19,9 @@ the background, that is *Run In Background* in the Player settings.)
 **4. Write your own.** *Assets > Create > TypeScript File* in the Project window makes this:
 
 ```ts
-export default class NewScript {
-    constructor(private self: JsBehaviour) { }
-
+export default class NewScript extends JsBehaviour {
     update(seconds: number): void {
-        this.self.transform.rotate(0, 90 * seconds, 0);
+        this.transform.rotate(0, 90 * seconds, 0);
     }
 }
 ```
@@ -47,19 +45,21 @@ public partial class Purse : MonoBehaviour
 }
 ```
 
-Add `Purse` to the same object. In a script it is `const purse = self.getComponent(Purse); purse.pay(5);`: members begin with a small letter there. `[JsName("Wallet")]` at the class gives it another name for
-scripts, also for `getComponent`. The sample *Arena* does all this in TypeScript, with an event and a second file.
+Add `Purse` to the same object. In a script it is `const purse = this.getComponent(Purse); purse.pay(5);`: members begin with a small letter there. `[JsName("Wallet")]` at the class gives it another
+name for scripts, also for `getComponent`. The sample *Arena* does all this in TypeScript, with an event and a second file.
 
 **6. Let your code editor help.** *Assets > Create > JavaScript Types for Code Editors* writes `Assets/JsEngine.d.ts` and `Assets/tsconfig.json`. VS Code and others then know `Transform`, `Vector3` and your
 own classes in every script, and underline what is wrong. The file is written anew whenever Unity has compiled your C#.
 
 ## What a script can do
 
-- **The class** that a file exports as its default gets one object for each component. `constructor(self)` gets the component; `start()`, `update(seconds)` and `onDestroy()` are called if they are there.
-- **`self`** is the component: `self.transform`, `self.gameObject`, `self.name`, `self.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class. All scripts have what games call often
-  of Unity's `Transform`, `GameObject`, `Component`, `Time`, `Input`, `Debug`, `Vector2`, `Vector3`, `Quaternion` and `Color`, and `UnityObject`, which is `UnityEngine.Object`: `UnityObject.destroy(self.gameObject)`.
-  More of them: `[assembly: JsExport(typeof(Rigidbody), typeof(AudioSource))]` in a file of yours, also `Transform` for the rest of its members.
+- **The class** that a file exports as its default gets one object for each component. With `extends JsBehaviour` it is the component: `this.transform`, `this.gameObject`, `this.name`, `this.enabled`,
+  `this.getComponent(Purse)`, by the class or by its name as a text: null if the object has no such component, and an error if scripts do not know the class. A class that extends nothing gets the component in its constructor.
+- **`start()`, `update(seconds)`, `fixedUpdate(seconds)`, `lateUpdate(seconds)`, `onEnable()`, `onDisable()` and `onDestroy()`** are called if the class has them, after the C# of the same frame.
+- **All scripts have** `GameObject`, `Transform`, `Component`, `Time`, `Input`, `Debug`, `Vector2`, `Vector3`, `Quaternion` and `Color` of Unity, with what games call often, and `UnityObject`, which is
+  `UnityEngine.Object`: `UnityObject.destroy(this.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), Only = new[] { "mass", "AddForce" })]` in a file of yours.
 - **A `Vector3` is a copy**, as in C#: change it and give it back, `const p = t.position; p.x += 1; t.position = p;`. `{x: 1, y: 2, z: 3}` does as well.
+  Each `t.position` is a new object, 112 bytes; `t.getPosition(p)` writes into `p`, which you keep, and makes no garbage.
 - **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
 - **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.
@@ -67,10 +67,10 @@ own classes in every script, and underline what is wrong. The file is written an
 ## When something is wrong
 
 - An error is in the Console with the file and the line, and with links to them. A mistake in the syntax is there as soon as the file is saved.
-- An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row `update` of that object is not called any more, until a script
+- An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row the method of that object is not called any more, until a script
   changes.
 - With a mistake in a file the old script goes on until it is repaired.
-- When a file changes in Play mode, **all scripts start again**: `onDestroy()`, a new object, `start()`. What was in their variables is gone; what is in C# stays.
+- When a file changes in Play mode, **all scripts start again**: `onDisable()`, `onDestroy()`, a new object, `onEnable()`, `start()`. What was in their variables is gone; what is in C# stays.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
 - An endless loop ends after two seconds with an error. `JsGame.Options` has the limits; set it before the first script starts.

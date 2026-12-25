@@ -124,6 +124,9 @@ A source generator in the package writes the calls, so nothing uses reflection a
 
 What only generated code calls (`JsCall`, `JsClass` ..) has to be public for the compiler. It stands in the namespace `JsEngine.Generated`, which this page does not promise.
 
+For an object that C# has already, such as a component, `engine.Attach(o, type)` makes the script's object, with a class that extends the exported one; `value.To<Action<float>>("update")` is a method with its
+`this`, to call in every frame. `JsBehaviour` of the Unity package does that.
+
 ## Errors
 
 ```csharp
@@ -217,7 +220,7 @@ Each can come later without a change to what is here; none can go once it is in.
 
 | | Until then |
 |---|---|
-| `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that |
+| `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that; `Attach` if the object is there |
 | `Task` and `Awaitable` for promises | `TryGetResult` in a coroutine |
 | `Delete`, `Has`, symbols as keys | `engine.Global.Get("Reflect").Invoke("deleteProperty", o, "name")` |
 | Sharing compiled scripts between engines | the code has names of its engine in it |
@@ -241,7 +244,7 @@ var target = engine.Run("boss.target").To<Enemy>();      // and an object of C# 
 
 - **One name for one thing.** The generator came with an engine class of its own, `JsScript`, and a second `JsException`. Both are gone: it is `Engine` here, whose only addition is
   `Export`, and `JsValue` got `To<T>`. `Set(name, object)` went, because `Set` with a `JsValue` is there and an object that is not exported should fail where it is exported.
-- **After `Dispose`** a delegate that C# still holds, in an event for example, does nothing and gives `default`. Otherwise a script that was loaded again would be called twice.
+- **After `Dispose`** a function of a script that an event of C# still has does nothing, so that a script that was loaded again does not answer twice. Any other delegate of it is an exception.
 - What only generated code calls is public for the compiler, and in `JsEngine.Generated`. This page does not promise it: it goes with the generator of the same version.
 
 ## A debugger
@@ -257,7 +260,7 @@ with `UNITY_DATA` also with Unity's own compilers and assemblies, which are neve
 - **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the public types below, and `JsEngine.Editor` with the importer.
 - **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
 - **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
-- **`JsBehaviour`**, the component: one object of the file's default class for each.
+- **`JsBehaviour`**, the component: one object of the file's default class for each. A class that extends it is the component for the script, by `Attach`. One loop calls them all.
 - **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` gives to its engine: what games call often of Unity's types, and `getComponent`.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
 - **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
@@ -292,6 +295,7 @@ ConsoleLevel.Warn:  = 3
 ConsoleLevel: enum : int
 Engine..ctor(): public constructor
 Engine..ctor(EngineOptions options): public constructor
+Engine.Attach(object o, JsValue type): public JsValue
 Engine.Compile(string code, string fileName = "script.js"): public CompiledScript
 Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
@@ -336,6 +340,7 @@ JsExportAttribute..ctor(): public constructor
 JsExportAttribute..ctor(params Type[] types): public constructor
 JsExportAttribute.Name: public string { get; set; }
 JsExportAttribute.Only: public string[] { get; set; }
+JsExportAttribute.TypeScript: public string { get; set; }
 JsExportAttribute.Types: public Type[] { get; }
 JsExportAttribute: sealed class : Attribute
 JsHiddenAttribute..ctor(): public constructor
@@ -387,6 +392,7 @@ JsValue.Null: public static JsValue { get; }
 JsValue.Set(int index, JsValue value): public void
 JsValue.Set(string name, JsValue value): public void
 JsValue.To<T>(): public T where T : class
+JsValue.To<T>(string method): public T where T : Delegate
 JsValue.ToString(): public override string
 JsValue.TryGetResult(out JsValue result): public bool
 JsValue.Type: public JsType { get; }

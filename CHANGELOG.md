@@ -188,13 +188,20 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Changed
 
-- A script with a debugger attached runs as fast as without while there is nothing to look for: no breakpoint, no step,
-  no pause. It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register
-  code. `DebugService.RequestPause()` is new, for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
+- A script with a debugger attached runs as fast as without while there is nothing to look for: no step and no pause.
+  It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
+  breakpoint slows only the function that it is in, and a step over a long call takes 3 times as long as the call
+  alone, not 10. A step stops where a statement starts: no longer in the rest of a line after a call, at `repeat`, at
+  `else` or at the `end` of an `if`, and a breakpoint on such a line moves to the next statement ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
+  for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - An IL2CPP game is about 0.6 MB smaller to download (2 MB of machine code): the library no longer brings
   `System.Linq.Expressions` into it, nor a copy of `List` and `Dictionary` for each of its own structs
   ([measured](docs/research/2026-12-25-il2cpp-generics.md)).
 - An IL2CPP game reads and writes upvalues in 0.92 of the time, and scripts of whole games take 0.985 ([measured](docs/research/2026-12-25-il2cpp-inlining.md)).
+- A loaded script holds 5% less memory: its text, which only a debugger or a host asks for, is held as one byte for each character when it
+  is ASCII ([measured](docs/research/2026-12-25-kept-by-a-load.md)). In an IL2CPP game it holds another 11% less.
+- A script loads in 0.87 of the time in an IL2CPP game and in 0.82 on .NET 10, with a fifth less garbage
+  ([measured](docs/research/2026-12-25-load-time.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
   A stack of numbers stays one: `t[#t] = nil` and `table.remove` take the last value and nothing else changes.
@@ -240,6 +247,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   time it took, writing one 0.42 and calling a method 0.68 as IL2CPP code. Bindings then also read their arguments where
   they lie, which takes another eighth of the instructions of a method with two numbers; build the project again for
   that, bindings of an older generator keep working ([measurements](docs/research/2026-12-24-clr-calls.md#from-register-code)).
+- The library adds 228 KB less to the download of an IL2CPP game, 1.16 MB instead of 1.39 (compressed, ARM64, stripping level
+  High): LINQ, `HashSet`, `BigInteger`, .NET's date parser and the code to start a process no longer come with it
+  ([each step](docs/research/2026-12-25-binding-size.md#what-went)).
 - Generated bindings take about a third of the room: 72 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
   as IL2CPP code for ARM64 ([what each kind of member costs](docs/research/2026-12-25-binding-size.md)). Build the project
   again for it.
@@ -848,6 +858,12 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- A file whose first line starts with `#` loads, whatever follows the `#`; only `#!` did. In a Lua 5.5 script an error of a call
+  over several lines names the line of that call (the fourth line of a chain, not the line where the statement starts), and
+  `coroutine.wrap` passes `error(404)` on as the number. All three from the official tests of Lua 5.5.1, of which 15 of 29 files
+  pass; [the list](src/DevTools/Research/Lua55/official-suite.md) says for each other file what stops it and what is behind that.
+  A string that ends inside an escape (`"\x5"`, `'\u{41'`) names the escape and is no "unfinished string"; a negative level is
+  "level out of range" for `debug.getlocal` and `debug.setlocal`.
 - `debug.getlocal` and `debug.setlocal`, in both versions of Lua: the named locals of a level, the parameters of a function. An
 - `debug.getinfo` gives the `source` of a file as `@` and its name with `UseLuaErrorLocations`, as Lua does. busted reads it to find the line
   of a failed test, and gave a line of its own code before. luaunit 3.4 and busted's core print what they print in Lua

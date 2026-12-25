@@ -4,11 +4,18 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class SymbolRefExpression : Expression, IVariable
 	{
-		internal SymbolRef m_Ref;
-		internal string m_VarName;
+		// The flags first: they fit behind the number of the base class, and the object into 40 bytes on IL2CPP.
+		/// <summary>True for '...', which gives every vararg.</summary>
+		internal bool IsVarArgs { get; private set; }
 
 		// For '...' in a function of Lua 5.5 with a named vararg parameter ('...t'): m_Ref is that table.
 		internal bool m_FromVarArgTable;
+
+		/// <summary>The variable of 'local x &lt;close&gt;' (Lua 5.4); its statement emits the mark.</summary>
+		internal bool ToClose;
+
+		internal SymbolRef m_Ref;
+		internal string m_VarName;
 
 		public SymbolRefExpression(Token T, ScriptLoadingContext lcontext)
 			: base(lcontext)
@@ -62,17 +69,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
-		/// <summary>The variable of 'local x &lt;close&gt;' (Lua 5.4); its statement emits the mark.</summary>
-		internal bool ToClose;
-
 		internal void EmitToClose(Execution.VM.ByteCode bc)
 		{
 			if (ToClose)
 				bc.Emit_ToClose(m_Ref);
 		}
-
-		/// <summary>True for '...', which gives every vararg.</summary>
-		internal bool IsVarArgs { get; private set; }
 
 		/// <summary>
 		/// Whether <paramref name="e"/> is a local variable of the function being compiled.
@@ -92,7 +93,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_FromVarArgTable)
 				bc.Emit_VarArgTable(false);
 		}
-
 
 		public void CompileAssignment(Execution.VM.ByteCode bc, int stackofs, int tupleidx)
 		{

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Globalization;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
 
@@ -249,10 +248,12 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (code == TypeCode.Empty)
 				return;
 
-			object value = Convert.ChangeType(DefaultValue, code, CultureInfo.InvariantCulture);
+			// Not Convert.ChangeType for the number of an enum: it brings .NET's date parser into a player.
+			var member = DefaultValue as Enum;
 			bool floating = code == TypeCode.Double || code == TypeCode.Single;
 			table.Set("defaulttype", DynValue.NewString(DefaultValue.GetType().FullName));
-			table.Set("defaultvalue", DynValue.NewString(floating ? ((IFormattable)value).ToString("R", CultureInfo.InvariantCulture) : Convert.ToString(value, CultureInfo.InvariantCulture)));
+			table.Set("defaultvalue", DynValue.NewString(member != null ? member.ToString("D")
+				: floating ? ((IFormattable)DefaultValue).ToString("R", CultureInfo.InvariantCulture) : Convert.ToString(DefaultValue, CultureInfo.InvariantCulture)));
 		}
 	}
 }

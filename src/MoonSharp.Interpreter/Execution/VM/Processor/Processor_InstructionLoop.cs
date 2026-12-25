@@ -118,13 +118,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (ExecutionCheckpoint(instructionPtr))
 						return DynValue.NewForcedYieldReq().ToLuaValue();
 
-					// The debugger sees every instruction that a fused one replaces.
-					if (debug.Watcher != null)
+					// The debugger sees every instruction that a fused one replaces. One that it has seen does not run its
+					// trap as well, also when the debugger rests from here on.
+					if (debug.Listened)
 					{
 						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
 						// a third to two thirds of the time of a debugged script.
 						plain = code[instructionPtr];
-						plain.FusedOpCode = plain.OpCode;
+
+						// Register code listens for itself, where its statements start (RegisterCheckpoint).
+						if (plain.FusedOpCode != OpCode.RegEnter)
+							plain.FusedOpCode = plain.OpCode;
+
 						i = ref plain;
 						goto dispatch;
 					}
@@ -138,6 +143,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				switch (i.FusedOpCode)
 				{
+					case OpCode.Trap:
+						--instructionPtr;
+						errorPtr = instructionPtr;
+						StackTrap(instructionPtr);
+						plain = code[instructionPtr];
+						plain.FusedOpCode = plain.OpCode;
+						i = ref plain;
+						goto dispatch;
 					case OpCode.Nop:
 					case OpCode.Debug:
 					case OpCode.Meta:
@@ -1223,7 +1236,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// Register code: straight into register code, without the instruction loop around it. Nearly every call from C# is
 				// one of a function that has run before. The function of the frame says whether it has register code, nothing
 				// of its stack code is read; a function of another script has none here (RegisterCodeOf).
-				RegisterProto start = called != null && address == called.EntryPointByteCodeLocation && m_Debug.Watcher == null ? RegisterCodeOf(called) : null;
+				RegisterProto start = called != null && address == called.EntryPointByteCodeLocation ? RegisterCodeOf(called) : null;
 
 				if (start != null)
 				{
@@ -1415,6 +1428,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (debug.StoppedAt >= 0)
 				throw Stop(debug.StoppedAt);
 
+			if (debug.AfterTrap)
+			{
+				debug.AfterTrap = false;
+
+				if (debug.Executed < debug.NextInterruptCheck && !debug.TrapsStale && debug.AutoYielding == 0 && debug.Watcher == null)
+				{
+					debug.Listened = false;
+					debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
+					return false;
+				}
+			}
+
 			if (debug.LibraryWork >= INTERRUPT_INTERVAL)
 				LibraryWork(0);
 
@@ -1441,7 +1466,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (debug.Profiler != null && debug.Executed >= debug.Profiler.Due)
 				debug.Profiler.Look(this, debug.Executed);
 
+			if (debug.TrapsStale)
+				ApplyTraps();
+
 			AttachedDebugger attached = debug.ActiveDebugger;
+			debug.Listened = false;
 
 			// One that rests asks here whether a breakpoint or a pause has come; one that looks, now and then, whether
 			// the last breakpoint has gone.
@@ -1452,8 +1481,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// Register code comes with the address after its RegCont, which is no statement (RegisterCheckpoint).
 				if (instructionPtr != ByteCode.RegisterContinue)
+				{
+					debug.Listened = true;
 					ListenDebugger(attached, instructionPtr);
+				}
 			}
+
+			// Breakpoints that were set during a stop.
+			if (debug.TrapsStale)
+				ApplyTraps();
 
 			// Also after a stop whose answer was to run, with no breakpoint left.
 			if ((attached == null || !attached.Watching) && debug.AutoYielding == 0)

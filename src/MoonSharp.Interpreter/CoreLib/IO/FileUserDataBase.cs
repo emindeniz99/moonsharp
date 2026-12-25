@@ -1,7 +1,6 @@
 ﻿using System;
 using MoonSharp.Interpreter.Execution.VM;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 
 namespace MoonSharp.Interpreter.CoreLib.IO

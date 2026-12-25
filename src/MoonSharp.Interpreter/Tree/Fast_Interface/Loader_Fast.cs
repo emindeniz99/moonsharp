@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		internal static DynamicExprExpression LoadDynamicExpr(Script script, SourceCode source)
 		{
 			long held = script.LoadBytes;
-			ScriptLoadingContext lcontext = CreateLoadingContext(script, source);
+			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, null);
 
 			try
 			{
@@ -43,22 +43,23 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			}
 		}
 
-		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source)
+		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source, LoadBuffers buffers)
 		{
 			script.MainProcessor.BeginLoad();
 
 			return new ScriptLoadingContext(script)
 			{
 				Scope = new BuildTimeScope(),
-				Source = source,
-				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55 }
+				Refs = buffers != null ? buffers.Refs : new List<SourceRef>(),
+				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55, File = source.IsFile }
 			};
 		}
 
 		// Fills bytecode with the instructions that compile gives, and returns the address where the function starts.
-		private static int Emit(Script script, ByteCode bytecode, ScriptLoadingContext lcontext, Func<int> compile)
+		private static int Emit(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext, Func<int> compile)
 		{
 			lcontext.Lexer.CountTokens();
+			source.Refs.AddRange(lcontext.Refs);
 
 			using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
 			{
@@ -78,7 +79,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		internal static int LoadChunk(Script script, SourceCode source, ByteCode bytecode)
 		{
 			long held = script.LoadBytes;
-			ScriptLoadingContext lcontext = CreateLoadingContext(script, source);
+			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, bytecode.Buffers);
 			try
 			{
 				Statement stat;
@@ -86,7 +87,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					stat = new ChunkStatement(lcontext);
 
-				return Emit(script, bytecode, lcontext, () =>
+				return Emit(script, source, bytecode, lcontext, () =>
 				{
 					bytecode.Emit_Nop(string.Format("Begin chunk {0}", source.Name));
 					int beginIp = bytecode.GetJumpPointForLastInstruction();
@@ -111,7 +112,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		internal static int LoadFunction(Script script, SourceCode source, ByteCode bytecode, bool usesGlobalEnv)
 		{
 			long held = script.LoadBytes;
-			ScriptLoadingContext lcontext = CreateLoadingContext(script, source);
+			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, bytecode.Buffers);
 
 			try
 			{
@@ -120,7 +121,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					fnx = new FunctionDefinitionExpression(lcontext, usesGlobalEnv);
 
-				return Emit(script, bytecode, lcontext, () =>
+				return Emit(script, source, bytecode, lcontext, () =>
 				{
 					bytecode.Emit_Nop(string.Format("Begin function {0}", source.Name));
 					int beginIp = fnx.CompileBody(bytecode, source.Name);

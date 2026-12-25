@@ -101,7 +101,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 			}
 
-			lcontext.Source.Refs.Add(m_Ref);
+			lcontext.Refs.Add(m_Ref);
 		}
 
 		static string Attribute(ScriptLoadingContext lcontext)

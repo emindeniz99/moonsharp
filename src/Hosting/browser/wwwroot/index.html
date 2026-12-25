@@ -27,8 +27,10 @@
         <label><input type="checkbox" id="use-worker"> Run in a Web Worker</label>
         <label><input type="checkbox" id="luau" autocomplete="off" disabled> Luau's syntax</label>
       </div>
+      <div id="files" class="row" hidden><label>File <select id="file"></select></label></div>
       <label for="source">Lua source</label>
-      <textarea id="source" spellcheck="false"></textarea>
+      <div id="editor"><textarea id="source" spellcheck="false"></textarea></div>
+      <p id="problem" role="status"></p>
       <label for="args">Arguments (JSON array)</label>
       <textarea id="args" class="short" spellcheck="false"></textarea>
       <div class="row">
@@ -42,6 +44,22 @@
     </section>
 
     <section class="results">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-result" aria-controls="panel-result" aria-selected="true">Result</button>
+        <button role="tab" id="tab-tests" aria-controls="panel-tests" aria-selected="false" tabindex="-1">Tests</button>
+      </div>
+      <div role="tabpanel" id="panel-tests" aria-labelledby="tab-tests" hidden>
+        <p class="hint">Cases with an input and what is expected, in the format that <code>moonsharp-host test</code> and the Java client run too.</p>
+        <label for="suite">Suite (JSON)</label>
+        <textarea id="suite" spellcheck="false"></textarea>
+        <div class="row">
+          <button disabled id="run-tests" class="primary">Run tests</button>
+          <button id="stop-tests" hidden>Stop</button>
+        </div>
+        <p id="test-summary" role="status"></p>
+        <table id="test-report"></table>
+      </div>
+      <div role="tabpanel" id="panel-result" aria-labelledby="tab-result">
       <h2>Result</h2>
       <pre id="status" class="status">Starting the .NET runtime… (a page opened as a file cannot start it: serve the folder over HTTP, docs/hosting.md)</pre>
       <pre id="result"></pre>
@@ -49,6 +67,7 @@
       <pre id="output"></pre>
       <h2>Fixtures</h2>
       <div id="fixture-report"></div>
+      </div>
     </section>
   </main>
 

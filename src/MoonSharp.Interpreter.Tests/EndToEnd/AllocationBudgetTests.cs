@@ -50,6 +50,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s_AllocatedBytes();
 		}
 
+		/// <summary>
+		/// The bytes that objects hold after a full collection. GC.GetTotalMemory is not that with .NET's older collector, which macOS
+		/// has (DOTNET_GCName=libclrgc.so on Linux): it said 10 MB of a heap that had 6.
+		/// </summary>
+		internal static long LiveBytes()
+		{
+			long total = GC.GetTotalMemory(true);
+			MethodInfo mi = typeof(GC).GetMethod("GetGCMemoryInfo", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+
+			if (mi == null)
+				return total;
+
+			object info = mi.Invoke(null, null);
+			return (long)info.GetType().GetProperty("HeapSizeBytes").GetValue(info, null) - (long)info.GetType().GetProperty("FragmentedBytes").GetValue(info, null);
+		}
+
 		internal static void SkipUnlessMeasurable()
 		{
 			bool coreClr64 = Environment.Version.Major >= 8 && IntPtr.Size == 8 && Type.GetType("Mono.Runtime") == null;
@@ -829,8 +845,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			SkipUnlessMeasurable();
 			// 576 bytes per line before: a StringBuilder and a string per comment, and a string per line of the source.
-			AssertBudget("load_comment_lines", LoadOf("-- a comment of some words that nobody reads\n"), N, NoAllocation);
-			AssertBudget("load_long_comments", LoadOf("--[[ a comment\nof two lines ]]\n"), N, NoAllocation);
+			// The script holds a text of ASCII as bytes: one for each character, and nothing else.
+			foreach (string comment in new[] { "-- a comment of some words that nobody reads\n", "--[[ a comment\nof two lines ]]\n" })
+				AssertBudget("load_comment_lines", LoadOf(comment), N, comment.Length + NoAllocation);
 		}
 
 		[Test]

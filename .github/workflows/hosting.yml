@@ -162,7 +162,7 @@ jobs:
         working-directory: src/Hosting/browser
         run: |
           npm ci
-          npx tsc -p tsconfig.json
+          npm run build
           dotnet publish -c Release ${{ matrix.publish }}
 
       # The browser builds pinned by the Playwright version in package-lock.json. The limit is for a slow mirror of
@@ -180,6 +180,11 @@ jobs:
           set -o pipefail
           node test/smoke.mjs ${{ matrix.wwwroot }} ../fixtures chromium firefox webkit | tee fixtures.log
           grep '^browser-' fixtures.log | sed "s/^/- ${{ matrix.build }} build: /" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Editor of the playground in headless Chromium, Firefox and WebKit
+        timeout-minutes: 5
+        working-directory: src/Hosting/browser
+        run: node test/editor.mjs ${{ matrix.wwwroot }} ../fixtures chromium firefox webkit
 
       # The build writes its table to the job summary; an overrun is a warning. The step fails only
       # when the page does not load.

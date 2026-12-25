@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 
@@ -19,31 +18,47 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			if (descriptor == null || !descriptor.IsOldBinding)
 				return;
 
-			string[] open = OpenMethods(descriptor).ToArray();
+			List<string> open = OpenMethods(descriptor);
 
-			if (open.Length > 0)
+			if (open.Count > 0)
 				throw new InvalidOperationException(string.Format("the binding of {0} was made by an older MoonSharp and shows scripts what is hidden: {1}. "
 					+ "Make it again: compile the assembly with the source generator of this version, or run Hardwire again", descriptor.Type.FullName, string.Join(", ", open)));
 		}
 
-		private static IEnumerable<string> OpenMethods(DispatchingUserDataDescriptor descriptor)
+		private static List<string> OpenMethods(DispatchingUserDataDescriptor descriptor)
 		{
 			const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
 			Type type = descriptor.Type;
 			MethodInfo[] methods = type.GetMethods(all);
 			MethodInfo[] shown = EngineMembers.IsOfEngine(type) ? EngineMembers.WithoutHidden(type, methods, EngineMembers.ShownBy(type)) : methods;
-			List<string> ignored = type.GetCustomAttributes(typeof(MoonSharpHideMemberAttribute), true).Select(a => ((MoonSharpHideMemberAttribute)a).MemberName).ToList();
-			var accessors = StandardUserDataDescriptor.GetHiddenAccessors(type.GetProperties(all).Concat<MemberInfo>(type.GetEvents(all)), ignored) ?? new List<MethodInfo>();
-			List<MethodInfo> hidden = methods.Where(m => Array.IndexOf(shown, m) < 0 || accessors.Contains(m) && m.GetVisibilityFromAttributes() != true).ToList();
+			var ignored = new List<string>();
 
-			foreach (string name in hidden.Select(m => m.Name).Distinct())
+			foreach (MoonSharpHideMemberAttribute attribute in type.GetCustomAttributes(typeof(MoonSharpHideMemberAttribute), true))
+				ignored.Add(attribute.MemberName);
+
+			var data = new List<MemberInfo>(type.GetProperties(all));
+			data.AddRange(type.GetEvents(all));
+			var accessors = StandardUserDataDescriptor.GetHiddenAccessors(data, ignored) ?? new List<MethodInfo>();
+			MethodInfo[] hidden = Array.FindAll(methods, m => Array.IndexOf(shown, m) < 0 || accessors.Contains(m) && m.GetVisibilityFromAttributes() != true);
+			var seen = new List<string>();
+			var open = new List<string>();
+
+			foreach (MethodInfo method in hidden)
 			{
+				string name = method.Name;
+
+				if (seen.Contains(name))
+					continue;
+
+				seen.Add(name);
 				var bound = descriptor.FindMember(name) as OverloadedMethodMemberDescriptor;
 
 				// Another overload, or a method of a derived class with the name, can be visible.
-				if (bound != null && bound.Overloads.Length > methods.Count(m => m.Name == name && !hidden.Contains(m) && (m.GetVisibilityFromAttributes() ?? m.IsPublic)))
-					yield return name;
+				if (bound != null && bound.Overloads.Length > Array.FindAll(methods, m => m.Name == name && Array.IndexOf(hidden, m) < 0 && (m.GetVisibilityFromAttributes() ?? m.IsPublic)).Length)
+					open.Add(name);
 			}
+
+			return open;
 		}
 	}
 }

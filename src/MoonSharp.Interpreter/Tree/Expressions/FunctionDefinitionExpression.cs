@@ -10,22 +10,30 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class FunctionDefinitionExpression : Expression, IClosureBuilder
 	{
+		// The small fields first, behind the number of the base class: 16 bytes less on IL2CPP.
+		bool m_HasVarArgs = false;
+		bool m_UsesGlobalEnv;
+		int m_ClosureCount;
 		SymbolRef[] m_ParamNames = null;
 		Statement m_Statement;
 		RuntimeScopeFrame m_StackFrame;
-		List<SymbolRef> m_Closure = new List<SymbolRef>();
-		// The index of each name in m_Closure, once there are more than 32: looking through the list took seconds for
+		// The upvalues: what each is in the function around this one, and here.
+		struct Captured
+		{
+			public SymbolRef Outer, Inner;
+		}
+
+		Captured[] m_Closure = new Captured[2];
+		// The index of each name in m_Closure, once there are more than 32: looking through them took seconds for
 		// a function with 50,000 upvalues.
 		Dictionary<string, int> m_ClosureIndex;
 		// _ENV as an upvalue of functions in this one, whose place here is known at its end (AddEnv).
 		List<SymbolRef> m_InnerEnvs;
-		bool m_HasVarArgs = false;
 
 		// The named vararg parameter of Lua 5.5 ('...t'): its name and the local that holds the table.
 		string m_VarArgTableName;
 		SymbolRef m_VarArgTable;
 
-		bool m_UsesGlobalEnv;
 		SymbolRef m_Env;
 
 		SourceRef m_Begin, m_End;
@@ -104,10 +112,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (!m_UsesGlobalEnv)
 				AddEnv(env, outer);
 
-			lcontext.Source.Refs.Add(m_Begin);
+			lcontext.Refs.Add(m_Begin);
 
 			if (m_End != null) // |x| x has no end
-				lcontext.Source.Refs.Add(m_End);
+				lcontext.Refs.Add(m_End);
 
 		}
 
@@ -197,7 +205,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			string[] paramnames = lcontext.Names.Take(firstParam);
 			SymbolRef[] ret = new SymbolRef[paramnames.Length];
-			HashSet<string> names = paramnames.Length > ComparedOneByOne ? new HashSet<string>() : null;
+			var names = paramnames.Length > ComparedOneByOne ? new DataStructs.KeySet<string>() : null;
 
 			// A parameter that a later one of its name hides is "name@" and its number.
 			for (int i = paramnames.Length - 1; i >= 0; i--)
@@ -226,7 +234,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			SymbolRef symbol = env ?? SymbolRef.Upvalue(WellKnownSymbols.ENV, -1);
 			int index = CreateUpvalue(symbol).i_Index;
 
-			if (env == null && ReferenceEquals(m_Closure[index], symbol))
+			if (env == null && ReferenceEquals(m_Closure[index].Outer, symbol))
 			{
 				FunctionDefinitionExpression function = (FunctionDefinitionExpression)outer;
 
@@ -261,16 +269,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_ClosureIndex != null)
 			{
 				if (m_ClosureIndex.TryGetValue(symbol.i_Name, out index))
-					return SymbolRef.Upvalue(symbol.i_Name, index);
+					return m_Closure[index].Inner;
 
-				m_ClosureIndex.Add(symbol.i_Name, m_Closure.Count);
+				m_ClosureIndex.Add(symbol.i_Name, m_ClosureCount);
 			}
 			else
 			{
-				for (index = 0; index < m_Closure.Count; index++)
+				for (index = 0; index < m_ClosureCount; index++)
 				{
-					if (m_Closure[index].i_Name == symbol.i_Name)
-						return SymbolRef.Upvalue(symbol.i_Name, index);
+					if (m_Closure[index].Outer.i_Name == symbol.i_Name)
+						return m_Closure[index].Inner;
 				}
 
 				if (index == 32)
@@ -278,13 +286,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					m_ClosureIndex = new Dictionary<string, int> { { symbol.i_Name, index } };
 
 					for (int i = 0; i < index; i++)
-						m_ClosureIndex.Add(m_Closure[i].i_Name, i);
+						m_ClosureIndex.Add(m_Closure[i].Outer.i_Name, i);
 				}
 			}
 
 			// The parser finds every variable, so Compile, which reads the list, comes later.
-			m_Closure.Add(symbol);
-			return SymbolRef.Upvalue(symbol.i_Name, m_Closure.Count - 1);
+			if (m_ClosureCount == m_Closure.Length)
+				Array.Resize(ref m_Closure, 2 * m_ClosureCount);
+
+			m_Closure[m_ClosureCount].Outer = symbol;
+			return m_Closure[m_ClosureCount].Inner = SymbolRef.Upvalue(symbol.i_Name, m_ClosureCount++);
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)
@@ -372,9 +383,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			using (bc.EnterSource(m_Begin))
 			{
-				SymbolRef[] symbs = m_Closure
-					//.Select((s, idx) => s.CloneLocalAndSetFrame(m_ClosureFrames[idx]))
-					.ToArray();
+				SymbolRef[] symbs = m_ClosureCount > 0 ? new SymbolRef[m_ClosureCount] : DataStructs.NoItems<SymbolRef>.Array;
+
+				for (int i = 0; i < symbs.Length; i++)
+					symbs[i] = m_Closure[i].Outer;
 
 				int closure = Address = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
 				int ops = declaration != null ? declaration.CompileStore(bc) : 0;

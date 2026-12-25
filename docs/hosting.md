@@ -939,7 +939,7 @@ operations above.
   ```sh
   cd src/Hosting/browser
   dotnet workload install wasm-tools --version 10.0.402
-  npm ci && npx tsc -p tsconfig.json && dotnet publish -c Release
+  npm ci && npm run build && dotnet publish -c Release
   node test/serve.mjs bin/Release/net10.0/publish/wwwroot ../fixtures   # http://127.0.0.1:8080/
   ```
 - The build trims `MoonSharp.Interpreter` like any other assembly. MoonSharp
@@ -957,7 +957,9 @@ operations above.
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
   The playground uses a 5 s time limit and a 64 MB memory limit. Its button Run runs a script as it is, and a switch turns on
-  Luau's syntax.
+  Luau's syntax. Its editor is Monaco, which the page loads once the runtime is ready (0.8 MB brotli); the package has no part of it. `npx tsc -p tsconfig.json`
+  alone builds the package and a playground with a plain text box.
+  [browser-editor.md](browser-editor.md) says how to have such an editor, with completion and tests, in a page of your own.
 
 ## Two browser builds
 
@@ -969,7 +971,7 @@ same file names outside `_framework` (owner decision, ROADMAP.md, 2026-10-29):
 | Interpreter (default) | `dotnet publish -c Release` | `bin/Release/net10.0/publish/wwwroot` | most pages: short rules and client logic, where the first load matters most |
 | AOT | `dotnet publish -c Release -p:RunAOTCompilation=true` | `bin/Release-aot/net10.0/publish/wwwroot` | pages that run heavy scripts after loading and accept a slower first visit |
 
-Run `npm ci` and `npx tsc -p tsconfig.json` first; both builds need the
+Run `npm ci` and `npm run build` first; both builds need the
 `wasm-tools` workload ("Browser budget" below). `RunAOTCompilation` is the
 SDK's own switch, so no project-specific name is needed. With it, the project
 uses `bin/Release-aot` and `obj/Release-aot`, so the two builds never share
@@ -996,41 +998,45 @@ To switch, a page points at the other build:
 One page should start one runtime; loading both builds into the same page was
 not tested.
 
-Measured on 2026-10-29 at `next` `bd08ce6` on a 4-core VM at load average
-1-2, SDK 10.0.402 with workload set 10.0.402, headless Chromium 153
-(`test/budget.mjs`, median of 5 cold loads):
+Measured on 2026-12-25 at `71f1f9c8` with the repaired trimming (see "What each
+shipped option does") on a 4-core cloud VM, SDK 10.0.402 with workload set
+10.0.402, headless Chromium 159 (`test/budget.mjs`, median of 5 cold loads):
 
 | | Interpreter | AOT |
 |---|---|---|
-| Bytes, brotli (19 files before the runtime is ready) | 1,126,768 | 2,199,293 |
-| Bytes, raw | 3,573,326 | 9,378,041 |
-| Desktop start | 287-298 ms | 249-251 ms |
-| Chromium emulating slow 4G and a 4x slower CPU | 6.6-6.7 s | 11.8-11.9 s |
-| Phone model (6 round trips, bytes at 1.6 Mbit/s, 4x start) | 7.4 s | 12.4 s |
-| CI budget, bytes brotli (`budget.json`) | 1,140,000 | 2,290,000 |
+| Bytes, brotli (19 files before the runtime is ready) | 1,279,137 | 2,573,125 |
+| Bytes, raw | 3,990,502 | 10,821,974 |
+| Desktop start | 286 ms (272-309) | 261 ms (245-311) |
+| Chromium emulating slow 4G and a 4x slower CPU | 7.8 s | 13.8 s |
+| Phone model (6 round trips, bytes at 1.6 Mbit/s, 4x start) | 8.1 s | 14.2 s |
+| CI budget, bytes brotli (`budget.json`) | 1,330,000 | 2,680,000 |
 
-Once its files are there, the AOT build starts about 40 ms faster on the
-desktop. On slow 4G the download dominates.
+Once its files are there, the AOT build starts about 25 ms faster on the
+desktop, within the spread of the runs. On slow 4G the download dominates.
 
 Bytes brotli per file (file names without their fingerprint):
 
 | File | Interpreter | AOT |
 |---|---|---|
-| `dotnet.native.wasm` | 449,680 | 1,688,390 |
-| `System.Private.CoreLib.wasm` | 374,631 | 271,512 |
-| `MoonSharp.Interpreter.wasm` | 133,379 | 84,327 |
+| `dotnet.native.wasm` | 449,588 | 1,996,608 |
+| `System.Private.CoreLib.wasm` | 381,536 | 276,182 |
+| `MoonSharp.Interpreter.wasm` | 274,574 | 141,982 |
 | `dotnet.runtime.js` | 47,847 | 47,847 |
-| `dotnet.native.js` | 25,648 | 25,920 |
-| `System.Runtime.Numerics.wasm` | 25,161 | 17,151 |
+| `dotnet.native.js` | 25,648 | 25,919 |
+| `System.Runtime.Numerics.wasm` | 25,299 | 17,451 |
 | `System.Runtime.InteropServices.JavaScript.wasm` | 15,819 | 12,519 |
-| `System.Linq.wasm` | 14,827 | 14,662 |
-| `dotnet.js` | 11,810 | 11,785 |
-| `MoonSharp.Hosting.wasm` | 8,699 | 6,772 |
-| `System.Console.wasm` | 6,390 | 5,881 |
-| `MoonSharp.Hosting.Browser.wasm` | 3,789 | 3,439 |
-| `System.Collections.wasm` | 3,011 | 3,011 |
-| page: `index.html`, `playground.css`, `js/*.js` | 6,077 | 6,077 |
-| **Total** | **1,126,768** | **2,199,293** |
+| `System.Linq.wasm` | 14,699 | 14,549 |
+| `dotnet.js` | 11,810 | 11,791 |
+| `MoonSharp.Hosting.wasm` | 11,076 | 8,076 |
+| `System.Console.wasm` | 6,451 | 5,860 |
+| `MoonSharp.Hosting.Browser.wasm` | 4,035 | 3,586 |
+| `System.Collections.wasm` | 3,329 | 3,329 |
+| page: `index.html`, `playground.css`, `js/*.js` | 7,426 | 7,426 |
+| **Total** | **1,279,137** | **2,573,125** |
+
+Since 2026-10-29 (1,126,768 and 2,199,293 bytes) the download grew by 152 KB and 374 KB. 141 KB of the 152 are the
+interpreter, 133 KB then: its IL went from 173 to 420 KB. The loop, the calls and the coroutines of the two engines are 77 KB of
+that, the compiler to register code 16 KB, the check of bytecode before it runs 21 KB, and the library of Lua 5.5 about 15 KB.
 
 The assemblies of the AOT build keep their raw size, but the SDK strips the
 IL of compiled methods (`WasmStripILAfterAOT`, on by default), so they
@@ -1128,9 +1134,11 @@ What each shipped option does:
   (`_MOONSHARP.is_aot` is true, MIGRATING.md). The interpreter's
   `ILLink.Substitutions.xml` then lets the trimmer drop the expression-tree
   accessors, and with them `System.Linq.Expressions` (112 KB) and CoreLib's
-  emit support (37 KB). The linker's dependency dump showed exactly five
-  members pulling that assembly in; `TrimDescriptorTests` checks that the file
-  still names them. The same switch takes 646 KB off the NativeAOT library
+  emit support (37 KB). Eight members pull that assembly in, and one that the
+  file does not name brings it back: from 2026-12-24 to 25 three new setters
+  did, 112 KB in the interpreter build, 244 KB in the AOT build and 566 KB in
+  the NativeAOT library. The smoke test fails now when the assembly is in a
+  build, and `TrimDescriptorTests` checks that the names in the file exist. The same switch takes 646 KB off the NativeAOT library
   for Java (4,883,480 → 4,237,864 bytes).
 - **`WasmNativeDebugSymbols=false`** (Release only): the relinked
   `dotnet.native.js` keeps its comments and the wasm its name section
@@ -1202,10 +1210,10 @@ browser builds" above.
 
 ### The 5 s target
 
-It stays out of reach under slow 4G. The interpreter build's download alone takes 5.2 s at
+It stays out of reach under slow 4G. The interpreter build's download alone takes 6.2 s at
 1.6 Mbit/s; within 5 s the model leaves 440 KB brotli for everything with a
 0.5 s desktop start, and the relinked `dotnet.native.wasm` is 450 KB by itself.
-CI warns above the measured state plus a 4% margin (1,140,000 bytes) and keeps the
+CI warns above the measured state plus a 4% margin (1,330,000 bytes) and keeps the
 desktop start reference at 1,500 ms until CI runners have a record. The levers
 that remain need the owner: a faster network assumption, a
 cached runtime for repeat visits, or a smaller engine for the web.

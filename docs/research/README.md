@@ -20,6 +20,7 @@ clones are named by repository and commit, not by a local path.
 | [puerts-quickjs.md](puerts-quickjs.md) | Binding and interpreter techniques from PuerTS and QuickJS |
 | [moonsharp-profile.md](moonsharp-profile.md) | Where MoonSharp spends time and allocations |
 | [UpgradeFrom2](../../src/DevTools/Research/UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet and on this library, 2026-12-24: what [upgrading.md](../upgrading.md) lists |
+| [2026-12-24-debugger-registers.md](2026-12-24-debugger-registers.md) | Debugging register code itself: what the two debug servers read, the steps to a debugger that needs no stack engine (about three weeks), the risks, and a proof: a breakpoint as a trap in register code, hit while the debugger rests |
 | [2026-12-24-debugger-traps.md](2026-12-24-debugger-traps.md) | What an attached debugger costs on both engines (6 to 12 times), where the time goes, breakpoints as traps, and a stop that suspends a script in place of freezing the game: what each takes |
 | [table-order.md](table-order.md) | Table array part and `pairs` order, measured |
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
@@ -47,6 +48,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md) | The package through Unity's own linker and il2cpp, without the engine: what stripping removes, the test suite, the debug server and the native stack as IL2CPP code, and the five faults this found |
 | [2026-12-24-clr-calls.md](2026-12-24-clr-calls.md) | What 85 kinds of call between Lua and C# cost per binding mode, in instructions and bytes, and what was removed: callbacks per indexer and operator, boxes, `DynValue`s |
 | [2026-12-24-string-scan.md](2026-12-24-string-scan.md) | Characters that IL2CPP code reads with one call each: where they were (the pattern of a match, numerals, the hash of a key that `next`, a metamethod or `math.random` asks for), what was cut, what is left and why `fixed` is not proposed |
+| [2026-12-25-engines-on-a-phone.md](2026-12-25-engines-on-a-phone.md) | Speed and size on a Moto G Play: this repository, MoonSharp 2.0.0, xLua-NG, Tencent's xLua and Lua-CSharp, with both of Unity's build settings |
 | [2026-12-25-text-garbage.md](2026-12-25-text-garbage.md) | What a call and a program over text allocate beside the text: builders, delegates and `DynValue`s, and what was removed |
 | [2026-12-25-library-calls.md](2026-12-25-library-calls.md) | What the call of a library function costs beside its work: a table by part, what a result straight into its register saves, what is left |
 | [2026-12-24-strings-registers.md](2026-12-24-strings-registers.md) | Eight programs that parse and build text, as register code against real Lua: where the instructions went (the call into the library, the pattern read again, garbage), what was changed, what is left |
@@ -93,6 +95,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-25-binding-size.md](2026-12-25-binding-size.md) | What the library, a bound C# type and each kind of member add to an IL2CPP program, on x64 and ARM64, and how generated bindings became a third as large |
 | [2026-12-25-il2cpp-inlining.md](2026-12-25-il2cpp-inlining.md) | Which small methods the register loop calls as IL2CPP code, what inlining them gave, and two ideas that gave little |
 | [2026-12-25-kept-by-a-load.md](2026-12-25-kept-by-a-load.md) | The 22.6 KB that a script holds for each KB of its source, part by part, and five ways to a third of it |
+| [2026-12-25-load-time.md](2026-12-25-load-time.md) | What a load of source takes, phase by phase as IL2CPP code: more than half is memory; three changes that take it to 0.87 of the time, and one that was too costly |
 | [2026-12-25-il2cpp-generics.md](2026-12-25-il2cpp-generics.md) | Which generic classes cost how much in an IL2CPP program, and how 2 MB of machine code went |
 | [2026-12-25-sandbox-bindings.md](2026-12-25-sandbox-bindings.md) | What a hostile script reaches through reflection, generated and hardwired bindings, attributes, proxies, structs, automatic registration and Godot, and three gaps that were closed |
 | [2026-12-25-memory-limit-il2cpp.md](2026-12-25-memory-limit-il2cpp.md) | What `MemoryLimit` counts, what a script holds and how large the heap gets, in an IL2CPP player and on .NET, for nine shapes of data |

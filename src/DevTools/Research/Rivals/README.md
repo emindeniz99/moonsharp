@@ -33,6 +33,155 @@ faster. The last column is `ms-a` measured a second time.
 | .NET 10, default | 1.00 | 0.82 | 0.81 | 1.18 | 9.69 | 2.50 | 1.01 |
 | .NET 10, fixed (`TieredCompilation=0`) | 1.00 | 0.73 | 0.73 | 1.10 | 10.91 (13.46 in a large script) | 2.38 | 1.00 |
 
+## The original MoonSharp (2026-12-25)
+
+How far is this fork from the MoonSharp that most games have? The same programs as IL2CPP code, with Unity's default incremental collector:
+
+| Column | What | Version |
+|---|---|---|
+| ours | this repository, register engine, as Lua 5.5 and as Lua 5.2 | `71f1f9c8` (`batch/2026-12-25-f`) |
+| MoonSharp 2.0.0 | the DLL for `netstandard1.6` of the [NuGet package](https://www.nuget.org/packages/MoonSharp/2.0.0) | 2.0.0 |
+| MoonSharp master | [upstream](https://github.com/moonsharp-devs/moonsharp)'s last commit, its sources compiled as Unity compiles a package | `fbd03678`, 2026-10-14 |
+| Lua-CSharp | the DLL for `netstandard2.1` of the [NuGet package](https://www.nuget.org/packages/LuaCSharp/0.5.8), its newest version | 0.5.8 |
+
+**In the nine games the original takes 24 times as long as this fork, and Lua-CSharp 4.6 times.** On .NET 10 the original takes 6.9 times as long.
+
+Nanoseconds per step, in brackets the ratio to the first column. Lower is faster. The last column is the first program a second time.
+
+| Game | ours, Lua 5.5 | ours, Lua 5.2 | MoonSharp 2.0.0 | MoonSharp master | Lua-CSharp 0.5.8 | ours, Lua 5.5, again |
+|---|---:|---:|---:|---:|---:|---:|
+| `game_entities` | 5259 | 5139 (0.98) | 151429 (28.80) | 147388 (28.03) | 26118 (4.97) | 5279 (1.00) |
+| `game_vectors` | 775 | 794 (1.02) | 11296 (14.57) | 11063 (14.27) | 3186 (4.11) | 792 (1.02) |
+| `game_particles` | 2968 | 3232 (1.09) | 148097 (49.90) | 144952 (48.84) | 16390 (5.52) | 2954 (1.00) |
+| `game_path` | 105436 | 104246 (0.99) | 3631362 (34.44) | 3482240 (33.03) | 553294 (5.25) | 106477 (1.01) |
+| `game_events` | 496 | 503 (1.01) | 9906 (19.98) | 9715 (19.60) | 1569 (3.16) | 492 (0.99) |
+| `game_inventory` | 7973 | 8237 (1.03) | 102933 (12.91) | 97210 (12.19) | 31445 (3.94) | 8184 (1.03) |
+| `game_results` | 170 | 162 (0.96) | 4867 (28.71) | 4890 (28.85) | 742 (4.38) | 170 (1.00) |
+| `game_behaviour` | 370 | 376 (1.01) | 9070 (24.49) | 8647 (23.35) | 1895 (5.12) | 374 (1.01) |
+| `game_parse` | 1796 | 1837 (1.02) | 38290 (21.32) | 38165 (21.25) | 9031 (5.03) | 1805 (1.00) |
+| **geometric mean of the ratios** | **1.00** | **1.01** | **24.14** | **23.52** | **4.55** | **1.01** |
+
+| Load | ours, Lua 5.5 | ours, Lua 5.2 | MoonSharp 2.0.0 | MoonSharp master | Lua-CSharp 0.5.8 | ours, Lua 5.5, again |
+|---|---:|---:|---:|---:|---:|---:|
+| `load_5kb_new` | 774537 | 809706 (1.05) | 911942 (1.18) | 895748 (1.16) | 628655 (0.81) | 788661 (1.02) |
+
+| Call | ours, Lua 5.5 | ours, Lua 5.2 | MoonSharp 2.0.0 | 2.0.0, `Reflection` | MoonSharp master | Lua-CSharp 0.5.8 | ours, Lua 5.5, again |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `call_method` | 85.2 | 85.2 (1.00) | 4006 (47.03) | 2908 (34.14) | 3005 (35.28) | 970 (11.39) | 85.2 (1.00) |
+| `read_property` | 30.8 | 30.5 (0.99) | 1286 (41.73) | 831 (26.95) | 866 (28.09) | 449 (14.55) | 30.7 (1.00) |
+| `write_property` | 38.4 | 39.1 (1.02) | 1581 (41.14) | 1094 (28.48) | 1094 (28.48) | 558 (14.51) | 38.8 (1.01) |
+| `call_string` | 91.8 | 91.2 (0.99) | 2546 (27.73) | 1757 (19.14) | 1744 (19.00) | 803 (8.75) | 92.2 (1.00) |
+| `call_struct` | 235 | 232 (0.99) | 3057 (13.00) | 2274 (9.67) | 2185 (9.30) | 890 (3.79) | 235 (1.00) |
+| `csharp_calls_numbers` | 152 | 162 (1.06) | 1880 (12.38) | 1884 (12.41) | 1847 (12.17) | 486 (3.20) | 153 (1.01) |
+| `csharp_calls_object` | 235 | 236 (1.00) | 1172 (4.98) | 1190 (5.06) | 1131 (4.81) | 442 (1.88) | 235 (1.00) |
+| `csharp_calls_string` | 156 | 156 (1.00) | 1001 (6.40) | 986 (6.30) | 961 (6.14) | 396 (2.53) | 158 (1.01) |
+| `csharp_reads_field` | 22.3 | 22.8 (1.02) | 42.3 (1.90) | 42.1 (1.89) | 42.3 (1.90) | 131 (5.86) | 22.0 (0.99) |
+| `csharp_calls_numbers(array)` | - | - | - | - | - | 732 | - |
+| **geometric mean of the ratios** | **1.00** | **1.01** | **14.09** | **11.54** | **11.46** | **5.77** | **1.00** |
+
+- **Loading a script is the one thing where the fork is not far ahead**: 1.18 times for 2.0.0, and Lua-CSharp is faster than the fork (0.81).
+  Since then the fork loads this text in 0.86 of the time ([measured](../../../../docs/research/2026-12-25-load-time.md)); the engines were not compared again.
+- **`Reflection`**: 2.0.0 runs C# members through compiled expression trees by default. Its DLL does not notice here that nothing can be compiled, and they are
+  interpreted. With `UserData.DefaultAccessMode = InteropAccessMode.Reflection` its calls are faster, so it has a column for them. Which of the
+  two it picks in a player that the Unity editor built was not tried. The games use no C# objects.
+- **Why 24 here and 6.9 on .NET.** A value of the original is an object (`DynValue`), so nearly each instruction allocates one, and IL2CPP's allocation, collection
+  and write barriers cost more than .NET's. In a profile of two games (callgrind, start of the program included) marking objects is the
+  largest entry, then clearing memory; the instruction loop itself is 5%. Without any collection (`GC_DONT_GC=1`, one short run) the games still take about
+  17 times as long.
+- All programs returned the same results from all nine games (`app check`). No engine failed in any of them.
+- Lua-CSharp's 4.6 agrees with the table above, where 1.77 beside 0.44 is 4.0; the fork has become faster since.
+
+How: [originals.sh](originals.sh) builds and runs, [src/Host.Original.cs](src/Host.Original.cs) is the program's part for the original, written as its tutorials show
+(`UserData.RegisterType`, `Script.Call`). Stripping level Minimal, clang 18.1.3, il2cpp and libil2cpp of Unity 6000.0.85f1. Six rounds in four link orders, each
+process on core 1, in a new order each time. A cell is the best of 40 repetitions (calls: 20) and six rounds, then the geometric mean of the four orders. The machine
+is a virtual one with four cores of an Intel Xeon at 2.30 GHz whose core had slow phases of 1.6 times, a part of a second long; that is why so many short repetitions.
+.NET 10 (SDK 10.0.402): `DOTNET_TieredCompilation=0`, the best of two processes, on the same core:
+
+| .NET 10 | games | calls between C# and Lua |
+|---|---:|---:|
+| MoonSharp 2.0.0, geometric mean of the ratios to ours, Lua 5.5 | 6.93 | 4.07 |
+
+Not measured: phones, ARM64, Mono, the player without the incremental collector, memory.
+
+```sh
+export WORK=/some/folder UNITY=/path/to/6000.0.85f1/Editor/Data   # nothing in WORK may be published
+./originals.sh build && CPU=1 ./originals.sh run 6 && python3 originals-table.py $WORK/res
+```
+
+The output of every process is in `originals.tar.xz`.
+
+## JavaScript engines without a JIT (2026-12-25)
+
+What would the same games cost in JavaScript? Only engines that also work on iOS, where no program may make machine code: so none with a JIT.
+
+| Column | What | Version |
+|---|---|---|
+| ours | this repository, register engine, as Lua 5.5, as IL2CPP code | `91789895` (`batch/2026-12-25-g`) |
+| Jint | [a JavaScript interpreter in C#](https://github.com/sebastienros/jint), the DLL for `netstandard2.1` of its NuGet package, as IL2CPP code | 4.18.2, with Acornima 1.9.1 |
+| QuickJS-ng | [an interpreter in C](https://github.com/quickjs-ng/quickjs), without PuerTS or any other binding | `v0.19.0`, `1be9d97b` |
+| Lua | the real one in C, for the reader | 5.5.1 |
+
+**Over the nine games QuickJS-ng is as fast as this fork (0.97), and Jint takes 9.8 times as long.** Real Lua takes half the time (0.47). QuickJS-ng is ahead
+where a program makes objects and calls their methods (0.52 to 0.94), and behind in arrays of numbers (1.33), and where a program returns two results (1.80) or
+passes a list of arguments on (1.92).
+
+Nanoseconds per step, in brackets the ratio to the first column. Lower is faster. IL2CPP with Unity's default incremental collector.
+
+| Game | ours, Lua 5.5 | Jint 4.18.2 | QuickJS-ng 0.19.0 | Lua 5.5.1, C | ours, again |
+|---|---:|---:|---:|---:|---:|
+| `game_entities` | 5257 | 45415 (8.64) | 4922 (0.94) | 2754 (0.52) | 5271 (1.00) |
+| `game_vectors` | 779 | 4716 (6.05) | 407 (0.52) | 302 (0.39) | 777 (1.00) |
+| `game_particles` | 2934 | 50501 (17.21) | 3913 (1.33) | 1793 (0.61) | 2936 (1.00) |
+| `game_path` | 102092 | 806416 (7.90) | 84207 (0.82) | 54130 (0.53) | 101507 (0.99) |
+| `game_events` | 489 | 9952 (20.34) | 942 (1.92) | 151 (0.31) | 489 (1.00) |
+| `game_inventory` | 7679 | 20155 (2.62) | 5051 (0.66) | 4239 (0.55) | 7525 (0.98) |
+| `game_results` | 167 | 2675 (16.02) | 300 (1.80) | 71.1 (0.43) | 166 (0.99) |
+| `game_behaviour` | 369 | 5693 (15.44) | 242 (0.66) | 165 (0.45) | 368 (1.00) |
+| `game_parse` | 1793 | 15947 (8.90) | 1649 (0.92) | 971 (0.54) | 1787 (1.00) |
+| **geometric mean of the ratios** | **1.00** | **9.80** | **0.97** | **0.47** | **1.00** |
+
+.NET 10 with `DOTNET_TieredCompilation=0`, the best of five processes:
+
+| Game | ours, .NET 10 | Jint, .NET 10 |
+|---|---:|---:|
+| `game_entities` | 4959 | 20006 (4.03) |
+| `game_vectors` | 613 | 1862 (3.04) |
+| `game_particles` | 3864 | 17452 (4.52) |
+| `game_path` | 96444 | 438316 (4.54) |
+| `game_events` | 469 | 4759 (10.15) |
+| `game_inventory` | 5599 | 7450 (1.33) |
+| `game_results` | 177 | 1267 (7.16) |
+| `game_behaviour` | 355 | 2339 (6.60) |
+| `game_parse` | 1171 | 6160 (5.26) |
+| **geometric mean of the ratios** | **1.00** | **4.56** |
+
+**Size.** Jint adds 15.6 MB of program and 2.6 MB of metadata to an empty IL2CPP program for x64, MoonSharp 3.9 and 0.7. Both whole: stripping level Minimal keeps an assembly
+that the program names. A game that strips more gets less of both. The C hosts are 1.1 MB (QuickJS-ng) and 0.3 MB (Lua) in all, stripped.
+
+[games.js](../VmLoops/games.js) is the JavaScript text. It follows the Lua one line by line, all engines return the same results, and it calls no function of a host. Its head
+lists where the languages differ. It is plain ES2015, so that a phone can load the same file in other engines. Three choices were tried the other way
+in both engines, the best of three processes each:
+
+| Instead of | | QuickJS-ng | Jint |
+|---|---|---:|---:|
+| an object for two results | an array, `const [a, b]` | `game_results` 434 for 304 | 3,526 for 2,740 |
+| `for (const dir of dirs)`, as `ipairs` | a loop by index | `game_path` 78,139 for 83,631 | 613,550 for 812,266 |
+| an object for `dist` | an array | `game_path` 85,209 for 83,631 | 735,250 for 812,266 |
+
+How: [javascript.sh](javascript.sh) builds and runs, with [src/Jint.cs](src/Jint.cs) and [src/Host.C.c](src/Host.C.c), which time as [src/Main.cs](src/Main.cs) does: the host calls each
+function once per repetition. The C programs are built with clang 18.1.3 `-O2`, as their makers do or nearly so, IL2CPP's code with Unity's `-O3`. Eight rounds in four link orders, 40
+repetitions each, on the machine and in the way of the [section above](#the-original-moonsharp-2026-12-25). Jint has its default options, which set no limits.
+
+Not measured: phones, calls between the host and JavaScript, loading, memory, PuerTS. An engine with a JIT, such as V8 on Android, is another matter.
+
+```sh
+export WORK=/some/folder UNITY=/path/to/6000.0.85f1/Editor/Data CPU=1   # nothing in WORK may be published
+./javascript.sh build && ./javascript.sh run 8 && ./javascript.sh net 5 && ./javascript.sh size
+python3 originals-table.py $WORK/res "ours=ours, Lua 5.5" jint=Jint qjs=QuickJS-ng "lua=Lua 5.5.1, C" "again=ours, again"
+```
+
+The output of every process is in `javascript.tar.xz`.
+
 ## How it was made fair
 
 - **One program.** [src/Main.cs](src/Main.cs) loads `ops.lua` and calls each loop from C#, as a game calls a script each frame. One

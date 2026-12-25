@@ -96,13 +96,10 @@ end
 			client.Stopped(run, "step");
 			Assert.AreEqual(6, client.Line());
 
+			// The caller is register code: a step stops where its next statement starts, not in the rest of line 11.
 			client.Go("stepOut");
 			client.Stopped(run, "step");
-			Assert.AreEqual("main:11", client.Frames());
-
-			client.Go("next");
-			client.Stopped(run, "step");
-			Assert.AreEqual(12, client.Line());
+			Assert.AreEqual("main:12", client.Frames());
 
 			JsonArray locals = client.Children(client.Scopes(client.FrameId(0))["Local"]);
 			Assert.AreEqual("t,r", string.Join(",", locals.Select(v => (string)v["name"])));
@@ -184,6 +181,39 @@ end
 			Assert.AreEqual(5, client.Line());
 			client.Go("continue");
 			client.Ended(run);
+		}
+
+		// No statement starts at 'else', at the 'end' of an 'if' or at 'repeat': the first one after it is the place.
+		[Test]
+		public void Dap_BreakpointOnALineWhereNoStatementStartsMovesToTheNextStatement()
+		{
+			using var host = new DebuggedHost(@"function f(n)
+	if n > 1 then
+		n = 0
+	else
+		n = 1
+	end
+	repeat
+		n = n + 1
+	until n > 2
+	return n
+end");
+			using var client = host.Attach();
+			JsonArray set = DebuggedHost.SetBreakpoints(client, 4, 6, 7);
+
+			Assert.AreEqual("true:5 true:8 true:8", string.Join(" ", set.Select(b => b["verified"].ToJsonString() + ":" + b["line"])));
+
+			Task<DynValue> run = host.Call("f", 0);
+
+			foreach (int line in new[] { 5, 8, 8 })
+			{
+				client.Stopped(run, "breakpoint");
+				Assert.AreEqual(line, client.Line());
+				client.Go("continue");
+			}
+
+			client.Ended(run);
+			Assert.AreEqual(3, run.Result.Number);
 		}
 
 		[MoonSharp.Interpreter.Tests.Lua52]
@@ -324,6 +354,36 @@ end");
 			client.Stopped(run, "breakpoint");
 			client.Go("continue");
 			client.Ended(run);
+		}
+
+		// A breakpoint is a trap in the code of a function. A file that is loaded again is new code: the breakpoint,
+		// which the client set by file and line, is in it too. The function of the file as it was before, which a script
+		// still holds, keeps its own.
+		[Test]
+		public void Dap_BreakpointInAFunctionOfAFileThatIsLoadedAgain()
+		{
+			using var host = new DebuggedHost();
+			using var client = host.Attach(Obj(("stopOnEntry", false)));
+			DebuggedHost.SetBreakpoints(client, "/work/module.lua", Obj(("line", 3)));
+
+			foreach (int add in new[] { 1, 2, 3 })
+			{
+				Task<DynValue> run = DebuggedHost.Run(() => host.Script.DoString("old = f\nfunction f(a)\n\treturn a + " + add + "\nend", null, "/work/module.lua"));
+				client.Ended(run);
+				run = host.Call("f", 10);
+				client.Stopped(run, "breakpoint");
+				Assert.AreEqual(3, client.Line());
+				Assert.AreEqual("a=10", client.Locals());
+				client.Go("continue");
+				client.Ended(run);
+				Assert.AreEqual(10 + add, run.Result.Number);
+			}
+
+			Task<DynValue> old = host.Call("old", 10);
+			client.Stopped(old, "breakpoint");
+			client.Go("continue");
+			client.Ended(old);
+			Assert.AreEqual(12, old.Result.Number);
 		}
 
 		[Test]
@@ -505,9 +565,10 @@ end");
 			Assert.AreEqual("inner (local):2 f:7", client.Frames());
 			Assert.AreEqual("x=1", client.Locals());
 
+			// Out of it: at the caller's next statement.
 			client.Go("stepOut");
 			client.Stopped(run, "step");
-			Assert.AreEqual("f:7", client.Frames());
+			Assert.AreEqual("f:8", client.Frames());
 
 			client.Go("continue");
 			client.Ended(run);
@@ -540,7 +601,9 @@ end");
 			using var client = host.Attach(2);
 			Task<DynValue> run = host.Call("loops");
 			client.Stopped(run, "breakpoint");
-			Assert.AreEqual("2,3,4,5,3,4,5,3,6,7,8,7,8,9,10,11,10,11,12,13,14,12,14,15,16,19,20", client.Walk(run, "next"));
+			// A loop stops at its 'end' in every round, and 'while' and 'for in' at their first line again. 'repeat', 'else'
+			// and the 'end' of an 'if' are no places to stop.
+			Assert.AreEqual("2,3,4,5,3,4,5,3,7,8,7,8,9,10,11,10,11,12,13,14,12,15,16,20", client.Walk(run, "next"));
 		}
 
 		[Test]
@@ -566,7 +629,7 @@ end");
 			DebuggedHost.SetBreakpoints(client);
 
 			// Line 12 is a loop on one line: each round is a stop, as for Lua's line hook.
-			Assert.AreEqual("2,3,4,5,6,9,10,2,3,6,7,12,12,13", client.Walk(run, "next"));
+			Assert.AreEqual("2,3,4,6,9,10,2,3,6,7,12,12,13", client.Walk(run, "next"));
 		}
 
 		[Test]
@@ -589,20 +652,16 @@ end");
 			Assert.AreEqual(2, client.Line());
 			Assert.AreEqual("a=1", client.Locals());
 
-			// Over the yield: back in the function that resumed the coroutine.
+			// Over the yield: back in the function that resumed the coroutine, at its next statement.
 			client.Go("next");
-			client.Stopped(run, "step");
-			Assert.AreEqual("f:6", client.Frames());
-
-			client.Go("next");
-			client.Stopped(run, "step");
-			Assert.AreEqual(7, client.Line());
-			client.Go("stepIn");
-			client.Stopped(run, "step");
-			Assert.AreEqual(2, client.Line(), "the rest of the line with the yield");
-			client.Go("stepOut");
 			client.Stopped(run, "step");
 			Assert.AreEqual("f:7", client.Frames());
+			client.Go("stepIn");
+			client.Stopped(run, "step");
+			Assert.AreEqual(3, client.Line(), "the statement after the one with the yield");
+			client.Go("stepOut");
+			client.Stopped(run, "step");
+			Assert.AreEqual("f:8", client.Frames());
 			client.Go("continue");
 			client.Ended(run);
 			Assert.AreEqual(4, run.Result.Number);
@@ -653,7 +712,7 @@ end");
 
 			client.Go("stepOut");
 			client.Stopped(run, "step");
-			Assert.AreEqual("outer:3", client.Frames());
+			Assert.AreEqual("outer:4", client.Frames());
 			client.Go("continue");
 			client.Ended(run);
 		}
@@ -1159,12 +1218,10 @@ end");
 			client.Stopped(run, "exception");
 			Assert.AreEqual(3, client.Line());
 
-			// A step goes on where the error is handled: at the next statement of f, which ran as register code until
-			// the step (a debugger that only waits for errors does not look at the instructions). Where f is stack
-			// code from its start (REGISTER_VM=0), the step ends in the rest of line 2.
+			// A step goes on where the error is handled: at the next statement of f.
 			client.Go("next");
 			client.Stopped(run, "step");
-			Assert.AreEqual(Script.DefaultOptions.RegisterVm ? "f:5" : "f:2", client.Frames());
+			Assert.AreEqual("f:5", client.Frames());
 			client.Go("continue");
 			client.Ended(run);
 

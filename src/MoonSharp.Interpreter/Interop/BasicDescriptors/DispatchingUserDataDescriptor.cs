@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Reflection;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
@@ -742,11 +741,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		void IOptimizableDescriptor.Optimize()
 		{
 			// Copies: this can run on a background thread while scripts add members (extension methods).
-			foreach (var m in this.m_MetaMembers.Values.ToArray().OfType<IOptimizableDescriptor>())
-				m.Optimize();
+			foreach (IMemberDescriptor m in new List<IMemberDescriptor>(m_MetaMembers.Values))
+				(m as IOptimizableDescriptor)?.Optimize();
 
-			foreach (var m in this.m_Members.Values.ToArray().OfType<IOptimizableDescriptor>())
-				m.Optimize();
+			foreach (IMemberDescriptor m in new List<IMemberDescriptor>(m_Members.Values))
+				(m as IOptimizableDescriptor)?.Optimize();
 		}
 
 		/// <summary>
@@ -782,7 +781,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			{
 				return (obj != null) ? obj.ToString() : null;
 			}
-			catch (Exception e)
+			catch (Exception)
 			{
 				return obj.GetType().ToString();
 			}

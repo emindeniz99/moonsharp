@@ -13,15 +13,15 @@ namespace MoonSharp.Interpreter.Debugging
 		public enum ActionType
 		{
 			/// <summary>
-			/// Step-in at the bytecode level
+			/// Step-in at the bytecode level. In register code, which has no bytecode to step through: at the source level.
 			/// </summary>
 			ByteCodeStepIn,
 			/// <summary>
-			/// Step-over at the bytecode level
+			/// Step-over at the bytecode level. In register code, which has no bytecode to step through: at the source level.
 			/// </summary>
 			ByteCodeStepOver,
 			/// <summary>
-			/// Step-out at the bytecode level
+			/// Step-out at the bytecode level. In register code, which has no bytecode to step through: at the source level.
 			/// </summary>
 			ByteCodeStepOut,
 			/// <summary>

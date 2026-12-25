@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			public RuntimeScopeBlock StackFrame;
 			public SourceRef Source;
 			public int EndJump; // the jump over the blocks after it, while the statement compiles
+			public int Address = -1; // of its condition
 		}
 
 		internal IfBlock[] m_Ifs = new IfBlock[1];
@@ -41,8 +42,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_Else = CreateElseBlock(lcontext);
 			}
 
-			m_End = CheckBlockEnd(lcontext, TokenType.End, "if", line).GetSourceRef();
-			lcontext.Source.Refs.Add(m_End);
+			// No statement starts at 'end', nor at 'else': a debugger does not stop there (Processor.ListenDebugger).
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "if", line).GetSourceRef().SetNoBreakPoint();
+			lcontext.Refs.Add(m_End);
 		}
 
 		IfBlock CreateIfBlock(ScriptLoadingContext lcontext)
@@ -57,7 +59,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			ifblock.Source = type.GetSourceRef(CheckTokenType(lcontext, TokenType.Then));
 			ifblock.Block = new CompositeStatement(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Source.Refs.Add(ifblock.Source);
+			lcontext.Refs.Add(ifblock.Source);
 
 
 			return ifblock;
@@ -72,8 +74,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			var ifblock = new IfBlock();
 			ifblock.Block = new CompositeStatement(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
-			ifblock.Source = type.GetSourceRef();
-			lcontext.Source.Refs.Add(ifblock.Source);
+			ifblock.Source = type.GetSourceRef().SetNoBreakPoint();
+			lcontext.Refs.Add(ifblock.Source);
 			return ifblock;
 		}
 
@@ -91,6 +93,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					if (lastIfJmp >= 0)
 						bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
 
+					ifblock.Address = bc.GetJumpPointForNextInstruction();
 					ifblock.Exp.Compile(bc);
 					lastIfJmp = bc.Emit_Jump(OpCode.Jf, -1);
 					bc.Emit_Enter(ifblock.StackFrame);

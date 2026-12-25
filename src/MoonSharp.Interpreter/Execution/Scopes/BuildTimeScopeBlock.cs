@@ -92,12 +92,66 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			return -1;
 		}
 
-		internal BuildTimeScopeBlock(BuildTimeScopeBlock parent)
+		internal void Begin(BuildTimeScopeBlock parent)
 		{
 			Parent = parent;
 			ScopeBlock = new RuntimeScopeBlock();
 		}
 
+		/// <summary>
+		/// Puts this block and those inside it before the free ones, as they were before Begin, and returns the first. A
+		/// field that is new in this class has to be here too. Most are null already, and a store of null costs on IL2CPP.
+		/// </summary>
+		internal BuildTimeScopeBlock Free(BuildTimeScopeBlock free)
+		{
+			for (BuildTimeScopeBlock child = m_FirstChild, next; child != null; child = next)
+			{
+				next = child.m_NextSibling;
+				free = child.Free(free);
+			}
+
+			if (m_LocalCount > 0)
+			{
+				Array.Clear(m_Locals, 0, m_LocalCount);
+				m_LocalCount = 0;
+				m_LocalIndex = null;
+				m_LastDefinedName = null;
+			}
+
+			if (m_FirstChild != null)
+				m_FirstChild = m_LastChild = null;
+
+			if (m_Continue != null)
+				m_Continue = null;
+
+			if (m_GlobalDeclarations != null)
+			{
+				m_GlobalDeclarations = null;
+				m_Globals = null;
+				HasNamedGlobal = false;
+				CollectiveGlobal = 0;
+			}
+
+			if (m_PendingGotos != null)
+				m_PendingGotos = null;
+
+			if (m_LocalLabels != null)
+				m_LocalLabels = null;
+
+			IsLoop = InsideToBeClosed = false;
+			m_NextSibling = free;
+			return this;
+		}
+
+		/// <summary>
+		/// Takes this block, the first of the free ones, and returns the one after it.
+		/// </summary>
+		internal BuildTimeScopeBlock TakeFree()
+		{
+			BuildTimeScopeBlock next = m_NextSibling;
+			m_NextSibling = null;
+			return next;
+		}
 
 		/// <summary>
 		/// Whether code here runs while a value waits to be closed: after a &lt;close&gt; variable of this block or
@@ -115,9 +169,9 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				block.ScopeBlock.HasToBeClosed = true;
 		}
 
-		internal BuildTimeScopeBlock AddChild()
+		internal BuildTimeScopeBlock AddChild(BuildTimeScope scope)
 		{
-			BuildTimeScopeBlock block = new BuildTimeScopeBlock(this);
+			BuildTimeScopeBlock block = scope.NewBlock(this);
 			block.InsideToBeClosed = InsideToBeClosed;
 
 			if (m_LastChild == null)

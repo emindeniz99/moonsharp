@@ -5,7 +5,7 @@
 // loads census <root> <sources.txt>              what those bytes are, by part of a chunk (.NET only; Census.cs)
 // loads texts <root> <sources.txt> <variants>    one line per source and per damaged form of it: the dump's hash or the error
 //                                               (with LOADS_LUA=5.2 in the environment: loaded as Lua 5.2)
-// loads reload [loads]                           a script loads one 4.9 KB text again and again with load(): bytes
+// loads reload [loads] [file]                    a script loads one 4.9 KB text, or a file, again and again with load(): bytes
 //                                               allocated per load (.NET only) and bytes kept per load
 using System;
 using System.Collections.Generic;
@@ -128,12 +128,13 @@ static class Program
 	}
 
 	// What a game does at each hot reload: one Script, the same text loaded again, the function of the last load dropped.
-	static int Reload(int loads)
+	static int Reload(int loads, string file)
 	{
 		const string function = "local function f(a, b) local t = { x = a, y = b, 1, 2 } for i = 1, #t do t.x = t.x + t[i] * i end "
 			+ "if t.x > 10 and b then return t.x, 'big' else return -t.y end end ";
 		var text = new System.Text.StringBuilder();
-		while (text.Length < 4900) text.Append(function);
+		if (file != null) text.Append('\n').Append(File.ReadAllText(file));
+		else while (text.Length < 4900) text.Append(function);
 
 		Script script = new Script(CoreModules.Preset_Complete);
 		script.Globals["text"] = text.ToString();
@@ -181,7 +182,7 @@ static class Program
 
 
 		if (args[0] == "reload")
-			return Reload(args.Length > 1 ? int.Parse(args[1]) : 400);
+			return Reload(args.Length > 1 ? int.Parse(args[1]) : 400, args.Length > 2 ? args[2] : null);
 
 		string root = Path.GetFullPath(args[1]);
 		var sources = Read(root, args[2]);
@@ -279,8 +280,9 @@ static class Program
 			var functions = new List<DynValue>();
 			long before = GC.GetTotalMemory(true);
 
+			// Read here: the program has the sources too, and a script that holds such a string costs nothing more.
 			foreach (var s in good)
-				functions.Add(script.LoadString(s.Value, null, s.Key));
+				functions.Add(script.LoadString(File.ReadAllText(Path.Combine(root, s.Key)), null, s.Key));
 
 			long kept = GC.GetTotalMemory(true) - before;
 			Console.WriteLine("kept per KB: {0:F0} bytes ({1:F1} times the source as UTF-16)", kept / (goodChars / 1024.0), kept / (2.0 * goodChars));

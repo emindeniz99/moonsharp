@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter.Execution.VM;
 
@@ -55,7 +54,17 @@ namespace MoonSharp.Interpreter.Debugging
 		/// </summary>
 		public List<int> GetBreakpointLines(SourceCode src)
 		{
-			return src.Refs.Where(r => !r.CannotBreakpoint).Select(r => r.FromLine).Distinct().OrderBy(l => l).ToList();
+			var lines = new List<int>();
+
+			foreach (SourceRef place in src.Refs)
+			{
+				int at = place.CannotBreakpoint ? 0 : lines.BinarySearch(place.FromLine);
+
+				if (at < 0)
+					lines.Insert(~at, place.FromLine);
+			}
+
+			return lines;
 		}
 
 		/// <summary>

@@ -524,12 +524,13 @@ return y;
 		}
 
 		// A dump holds instructions as numbers. Whoever adds, removes or moves one has to change the number of the format too
-		// (DUMP_CHUNK_VERSION, for register code REGISTER_CODE_VERSION), and then the line here.
+		// (DUMP_CHUNK_VERSION, for register code REGISTER_CODE_VERSION), and then the line here. Trap is the last of each
+		// list and never in a dump: it came without a new number.
 		[Test]
 		public void BinDump_TheFormatHasANewNumberWhenTheInstructionsChange()
 		{
-			AssertFormat("OpCode", "369 6A8B7DCE");
-			AssertFormat("ROp", "1 0A5103A3");
+			AssertFormat("OpCode", "369 B8C0E2D7");
+			AssertFormat("ROp", "1 6B5EE71A");
 		}
 
 		private static void AssertFormat(string type, string expected)

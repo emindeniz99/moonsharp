@@ -191,7 +191,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An exception keeps 200 calls of a deep stack](#an-exception-keeps-200-calls-of-a-deep-stack)
 
 </details>
-<details><summary><b>Coroutines and tasks</b> (13)</summary>
+<details><summary><b>Coroutines and tasks</b> (14)</summary>
 
 - [Userdata and coroutines no longer share one hash code](#userdata-and-coroutines-no-longer-share-one-hash-code)
 - [Coroutines can run C# functions](#coroutines-can-run-c-functions)
@@ -206,6 +206,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A coroutine that an error ended keeps its stack](#a-coroutine-that-an-error-ended-keeps-its-stack)
 - [A script waits for a C# method that returns a task](#a-script-waits-for-a-c-method-that-returns-a-task)
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
+- [`coroutine.wrap` passes an error that is a number on as the number, in a Lua 5.5 script](#coroutinewrap-passes-an-error-that-is-a-number-on-as-the-number-in-a-lua-55-script)
 
 </details>
 <details><summary><b>C# types in scripts: members, overloads, conversions</b> (66)</summary>
@@ -278,7 +279,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Automatic registration leaves reflection out](#automatic-registration-leaves-reflection-out)
 
 </details>
-<details><summary><b>Files, os and io</b> (24)</summary>
+<details><summary><b>Files, os and io</b> (25)</summary>
 
 - [Standard streams set after a script is created are used](#standard-streams-set-after-a-script-is-created-are-used)
 - [`io.write` to the standard streams is not buffered](#iowrite-to-the-standard-streams-is-not-buffered)
@@ -303,10 +304,11 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`assert`, `select` and `io.type` check their arguments as Lua 5.2 does](#assert-select-and-iotype-check-their-arguments-as-lua-52-does)
 - [`os.date` reaches the first and the last day that .NET has](#osdate-reaches-the-first-and-the-last-day-that-net-has)
 - [`debug.getinfo` gives the source of a file with its `@`](#debuggetinfo-gives-the-source-of-a-file-with-its-)
+- [A file may start with a line that starts with `#`](#a-file-may-start-with-a-line-that-starts-with-)
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (45)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (46)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -347,6 +349,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`string.gsub` with a count of `math.huge`](#stringgsub-with-a-count-of-mathhuge)
 - [Numbers with an exponent have a small e](#numbers-with-an-exponent-have-a-small-e)
 - [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
+- [A string that ends inside an escape names the escape](#a-string-that-ends-inside-an-escape-names-the-escape)
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
 - [The number in `table: 0x0000001a` is counted by each script](#the-number-in-table-0x0000001a-is-counted-by-each-script)
 - [`string.byte` and `string.char` of a Lua 5.5 script work with UTF-16 units](#stringbyte-and-stringchar-of-a-lua-55-script-work-with-utf-16-units)
@@ -381,7 +384,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (26)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (27)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -407,11 +410,12 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
 - [`debug.getinfo` does not count a function that ended in a tail call](#debuggetinfo-does-not-count-a-function-that-ended-in-a-tail-call)
+- [`debug.getlocal` and `debug.setlocal` refuse a negative level](#debuggetlocal-and-debugsetlocal-refuse-a-negative-level)
 - [`debug.getlocal` and `debug.setlocal` exist](#debuggetlocal-and-debugsetlocal-exist)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (36)</summary>
+<details><summary><b>The language</b> (37)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [No name has a meaning for the interpreter](#no-name-has-a-meaning-for-the-interpreter)
@@ -441,6 +445,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
 - [A chunk goes with its last function](#a-chunk-goes-with-its-last-function)
+- [A call over several lines has the line of Lua 5.5 in a Lua 5.5 script](#a-call-over-several-lines-has-the-line-of-lua-55-in-a-lua-55-script)
 - [A wrong argument is named as Lua names it: `FILE*` and `__name`](#a-wrong-argument-is-named-as-lua-names-it-file-and-__name)
 - [Four more things of a Lua 5.5 script that the official tests found](#four-more-things-of-a-lua-55-script-that-the-official-tests-found)
 - [Seven small things of a Lua 5.5 script that the official tests found](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)
@@ -4813,9 +4818,11 @@ less than half the time.
 **Before:** a `Script` kept the text of each chunk twice, as a string and as an array of lines, and `Script.MemoryLimit` counted both.
 
 **After:** the lines are made when `SourceCode.Lines` or `GetCodeSnippet` is called for the first time, on any thread, and the limit counts
-the text once. A script under a limit can load more text.
+the text once. A script under a limit can load more text. A text of ASCII characters is held as bytes, one for each character instead of
+two, and `SourceCode.Code` makes the string again: once for as long as somebody holds it, and once for each call that finds none. A
+text with any other character, or of a load while a debugger is attached, stays the string that it was.
 
-**Affected:** hosts that rely on the exact size at which a chunk is refused.
+**Affected:** hosts that rely on the exact size at which a chunk is refused, and hosts that read `Code` in a loop: keep it in a variable.
 
 ## Generated descriptors have a class of their own
 
@@ -5706,6 +5713,60 @@ Who is affected: a script that reads `debug.getinfo(...).source`. busted compare
 frames out of what a failed test shows, and found none before: every failure had line 149 of its `core.lua`. A script that
 took `source` for a file name must take off the `@`, as it must in Lua; `short_src` never had it.
 
+## A file may start with a line that starts with `#`
+
+`loadfile`, `dofile`, `require` and the host's `LoadFile` and `DoFile` skip the first line of a file when it starts with `#`, whatever
+follows, as `lua` does: `#!/usr/bin/lua`, and `# made by a tool`. Only `#!` was skipped before, and any other such line was
+"unexpected symbol near '#'". The line still counts, so the second line is line 2 in a message.
+
+Who is affected: nobody whose files loaded. Text that `load`, `LoadString` or `DoString` get is as before: `#!` is skipped there, and
+`#t` at the start is the length of `t`.
+
+## A call over several lines has the line of Lua 5.5 in a Lua 5.5 script
+
+With `ScriptOptions.UseLuaErrorLocations`, an error of a call names the line where the call's arguments start, as Lua 5.5 does. It
+named the line where the expression starts, as Lua 5.2 does and as a Lua 5.2 script still gets it:
+
+```lua
+local t = { first = function(self) return self end }
+local ok, message = pcall(function()
+  return t
+    :first()
+    :second()    -- line 5: "attempt to call a nil value (method 'second')"; it was line 3
+end)
+```
+
+| | Before, and a Lua 5.2 script | A Lua 5.5 script |
+|---|---|---|
+| The chain above, `second` is nil | `c:3:` | `c:5:` |
+| `f` on line 1, `(` on line 2, `f` is nil | `c:1:` | `c:2:` |
+| `error("x", 2)` in a function called that way | the line of `f` | the line of `(` |
+
+Who is affected: a test that compares the line of such a message. Without the option a position has its columns as before.
+
+## `coroutine.wrap` passes an error that is a number on as the number, in a Lua 5.5 script
+
+`error(404)` inside the function of `coroutine.wrap` arrived at the caller as the string `c:1: 404`: the position of the call in
+front of the number, which is what Lua 5.2 does and what a Lua 5.2 script still gets. Lua 5.5 puts the position in front of a
+string only. A Lua 5.5 script now gets the number, so `if err == 404` holds, as it did with `coroutine.resume` already.
+"not enough memory" keeps its text there too, as in Lua 5.5.
+
+Who is affected: a Lua 5.5 script that read the position out of such a message. A string message has its position as before.
+
+## A string that ends inside an escape names the escape
+
+`'abc\x'`, `"\x5"`, `'abc\u'` and `'abc\u{11'` have their closing quote and an escape that lacks something. The message was
+"unfinished string near ..."; it is "hexadecimal digit expected near '\x5'", "'{' expected near '\u'" and "'}' missing, or unicode
+code point too large after '\u'", the messages that the same escapes had in the middle of a string. A string without its quote
+is "unfinished string" as before.
+
+Who is affected: a test that compares the message of such a string.
+
+## `debug.getlocal` and `debug.setlocal` refuse a negative level
+
+`debug.getlocal(-1, 1)` and `debug.setlocal(-1, 1, v)` are "bad argument #1 to 'getlocal' (level out of range)", as in Lua and as
+for a level that is too high. They answered nil.
+
 ## `debug.getlocal` and `debug.setlocal` exist
 
 **Before:** both were nil. An error handler of a mod, or a test framework such as busted or luaunit, could not print the locals
@@ -6058,18 +6119,39 @@ way. Every runtime writes what .NET wrote, and a Lua 5.5 script what Lua 5.5.1 w
 While a debugger is attached, the interpreter called `IDebugger.IsPauseRequested` before every instruction and ran the
 script without fused instructions and without register code: 6 to 12 times the time, also with no client and no
 breakpoint. Now it does that only while there is something to look for: until the first statement after the debugger
-came, during a step, while a pause is asked for, and as long as any breakpoint is set. Otherwise the script runs as
-without a debugger, and `IsPauseRequested` is called when a call of the host begins and every 10,000 instructions.
+came, during a step, and while a pause is asked for. Otherwise the script runs as without a debugger, and
+`IsPauseRequested` is called when a call of the host begins and every 10,000 instructions. A breakpoint is a trap in
+the code of its function, which asks the debugger where a line of that function begins. Register code is not left for
+a debugger that looks: it asks where each of its statements starts.
 
 - An `IDebugger` that sets a flag of its own and answers it in `IsPauseRequested` still stops the script, but up to
   10,000 instructions later, or with the next call of the host. For a stop at the next statement it calls the new
   `DebugService.RequestPause()`, from any thread; it need not answer true in `IsPauseRequested` then. The debug server of
   the library does.
 - A breakpoint counts when `DebugService.ResetBreakPoints` or a `DebuggerAction` sets it. One written directly into
-  `SourceRef.Breakpoint` is hit only while the debugger looks for another reason. The field cannot tell the script: it
-  is a public field since 2.0.0, which a compiled debugger writes as a field, and a `SourceRef` does not know its `Script`.
-- A step from a stop at an error goes on in the next statement of a function that ran as register code. It ended in the
-  rest of the line with `pcall` when the function was stack code from its start.
+  `SourceRef.Breakpoint` is hit only once one of the two has been called for that source afterwards, or the source was
+  loaded afterwards. The field cannot tell the script: it is a public field since 2.0.0, which a compiled debugger
+  writes as a field, and a `SourceRef` does not know its `Script`.
+- A breakpoint that another thread sets while a script runs is hit from the script's next call of the host on, or up
+  to 10,000 instructions later; one that is set during a stop, at once.
+- A step stops where a statement starts. So a step out of a function, a step over its last line, and a step from a
+  stop at an error go on at the next statement of the caller; they ended in the rest of the line that made the call.
+  A step no longer stops at `repeat`, at `else`, at the `end` of an `if` or of a `do` block, or a second time on the
+  line of a `for ... in` when its loop ends. It still stops at the `end` of a loop in each round, at `while` and
+  `for ... in` in each round, at an `elseif` and at the `end` of a function. A debugger that steps by `SourceRef`, not by line, gets
+  one stop for a statement, not one for each part of it. Functions that
+  [run as stack code](register-code.md#what-still-runs-as-stack-code) stop at these places too, with what is left
+  of the old ones: once more on the `end` line of a `for` loop when the loop is left from its first line, on the line
+  of a call once more after a step out of the function, and by statement also where a function is made.
+- `else`, `repeat` and the `end` of an `if` or of a `do` block are no places for a breakpoint: their `SourceRef` has
+  `CannotBreakpoint`, `DebugService.GetBreakpointLines` leaves their lines out, and `ResetBreakPoints` does not set
+  one there. The VS Code server moves such a breakpoint to the next line with a statement, as it does from an empty
+  line. A dump that was written before keeps these places.
+- `DebuggerAction.ActionType.ByteCodeStepIn`, `ByteCodeStepOver` and `ByteCodeStepOut` are steps by statement
+  (`StepIn`, `StepOver`, `StepOut`) when the stop is in register code, which has no instructions of stack code to
+  step through. Neither debug server sends them.
+- A pause stops where the next statement starts, which can be one statement earlier than before.
+- A function with a breakpoint counts more instructions for `InterruptHandler` than without, as every function did.
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
 
 **Affected:** hosts with an `IDebugger` of their own. Scripts and the debug server: nothing but the speed.

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Loaders;
 
@@ -95,10 +94,8 @@ namespace MoonSharp.Interpreter.Platforms
 	#endif
 	#else
 			// By name: asking all assemblies for their types takes most of the first new Script.
-			IsRunningOnUnity = AppDomain.CurrentDomain
-				.GetAssemblies()
-				.Select(a => a.GetName().Name)
-				.Any(name => name == "UnityEngine" || name.StartsWith("UnityEngine.", StringComparison.Ordinal));
+			IsRunningOnUnity = Array.Exists(Array.ConvertAll(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name),
+				name => name == "UnityEngine" || name.StartsWith("UnityEngine.", StringComparison.Ordinal));
 	#endif
 
 			IsRunningOnMono = (Type.GetType("Mono.Runtime") != null);

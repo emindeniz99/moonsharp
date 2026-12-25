@@ -23,24 +23,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal SourceText Text;
 
-		// A load gives them their room at once.
-		static readonly CodeInstruction[] s_NoCode = new CodeInstruction[0];
-		static readonly int[] s_NoSources = new int[0];
-
-		// The arrays that a load fills, before Seal makes copies of the exact length. They are kept for the next load of the
-		// process, which takes them: a load meanwhile, inside this one or on another thread, finds none. Longer ones go.
-		static CodeInstruction[] s_SpareCode;
-		static int[] s_SpareSources;
-		const int MaxSpare = 3500; // 126 KB and 14 KB
-
-		internal CodeInstruction[] Code = Interlocked.Exchange(ref s_SpareCode, null) ?? s_NoCode;
-		internal LuaValue[] Constants = new LuaValue[4];
-		internal FieldSite[] Fields = new FieldSite[4];
-		internal SymbolRef[] Symbols = new SymbolRef[4];
-		internal SymbolRef[][] SymbolLists = new SymbolRef[4][];
-		string[] m_Names = new string[4];
-		SourceRef[] m_Sources = new SourceRef[4];
-		int[] m_SourceOf = Interlocked.Exchange(ref s_SpareSources, null) ?? s_NoSources;
+		// What the arrays below come from, until Seal.
+		LoadBuffers m_Buffers = LoadBuffers.Take();
+		internal CodeInstruction[] Code;
+		internal LuaValue[] Constants;
+		internal FieldSite[] Fields;
+		internal SymbolRef[] Symbols;
+		internal SymbolRef[][] SymbolLists;
+		string[] m_Names;
+		SourceRef[] m_Sources;
+		int[] m_SourceOf;
 		int m_ConstantCount, m_FieldCount, m_SymbolCount, m_SymbolListCount, m_NameCount, m_SourceCount;
 
 		/// <summary>
@@ -56,7 +48,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// visits them. The bytes of the short ones are the chunk's: when the script holds one too, it counts twice.
 		internal readonly List<string> LongStrings = new List<string>(0);
 		long m_StringBytes;
-		Dictionary<string, DynValue> m_Keys = new Dictionary<string, DynValue>();
 		// Instructions between two counts for the limits of the Script.
 		const int CountInterval = 1024;
 		int m_UntilCount = CountInterval;
@@ -69,6 +60,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
 		// The register code of the chunk's functions.
 		internal RegisterProto[] Registers = new RegisterProto[0];
+		// What the traps of breakpoints replaced, by address; null without one (BreakpointTraps).
+		internal Dictionary<int, TrapSite> Traps;
 		int m_RegisterCount;
 		long m_RegisterBytes;
 
@@ -132,6 +125,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public ByteCode(Script script)
 		{
 			Script = script;
+			Code = m_Buffers.Code;
+			Constants = m_Buffers.Constants;
+			Fields = m_Buffers.Fields;
+			Symbols = m_Buffers.Symbols;
+			SymbolLists = m_Buffers.SymbolLists;
+			m_Names = m_Buffers.Names;
+			m_Sources = m_Buffers.Sources;
+			m_SourceOf = m_Buffers.SourceOf;
 			EmitRegisterReturns();
 		}
 
@@ -201,20 +202,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Names.TrimExcess();
 
 			// Only a load needs these.
-			m_Keys = null;
 			m_SourceRefStack = null;
 			LoopTracker = null;
 
-
 			Reserve(ref Code, Count + 1);
-			CopyOut(ref Code, Count + 1, Count + 1, ref s_SpareCode);
-			CopyOut(ref m_SourceOf, Count, Count, ref s_SpareSources);
-			Trim(ref Constants, m_ConstantCount);
-			Trim(ref Fields, m_FieldCount);
-			Trim(ref Symbols, m_SymbolCount);
-			Trim(ref SymbolLists, m_SymbolListCount);
-			Trim(ref m_Names, m_NameCount);
-			Trim(ref m_Sources, m_SourceCount);
+			LoadBuffers buffers = m_Buffers;
+			m_Buffers = null;
+			LoadBuffers.CopyOut(ref Code, Count + 1, Count + 1, ref buffers.Code);
+			LoadBuffers.CopyOut(ref m_SourceOf, Count, Count, ref buffers.SourceOf);
+			LoadBuffers.CopyOut(ref Constants, m_ConstantCount, m_ConstantCount, ref buffers.Constants);
+			LoadBuffers.CopyOut(ref Fields, m_FieldCount, m_FieldCount, ref buffers.Fields);
+			LoadBuffers.CopyOut(ref Symbols, m_SymbolCount, m_SymbolCount, ref buffers.Symbols);
+			LoadBuffers.CopyOut(ref SymbolLists, m_SymbolListCount, m_SymbolListCount, ref buffers.SymbolLists);
+			LoadBuffers.CopyOut(ref m_Names, m_NameCount, m_NameCount, ref buffers.Names);
+			LoadBuffers.CopyOut(ref m_Sources, m_SourceCount, m_SourceCount, ref buffers.Sources);
+			buffers.Release();
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
 			if (registers != null && registers.Count > 0)
@@ -239,8 +241,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)
 		{
-			Reserve(ref Code, Count + 1);
-			Reserve(ref m_SourceOf, Count + 1);
+			// One place with the calls: a load emits 150 instructions per KB.
+			if (Count >= Code.Length || Count >= m_SourceOf.Length)
+			{
+				Reserve(ref Code, Count + 1);
+				Reserve(ref m_SourceOf, Count + 1);
+			}
 
 			ref CodeInstruction i = ref Code[Count];
 			i.OpCode = i.FusedOpCode = opcode;
@@ -280,8 +286,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if ((long)MemoryMeter.InstructionBytes * count <= Script.MemoryLeft)
 			{
-				CopyOut(ref Code, Count + count + 1, Count, ref s_SpareCode);
-				CopyOut(ref m_SourceOf, Count + count, Count, ref s_SpareSources);
+				LoadBuffers.CopyOut(ref Code, Count + count + 1, Count, ref m_Buffers.Code);
+				LoadBuffers.CopyOut(ref m_SourceOf, Count + count, Count, ref m_Buffers.SourceOf);
 			}
 		}
 
@@ -359,6 +365,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_SourceCount - 1;
 		}
 
+		/// <summary>Until <see cref="Seal"/>.</summary>
+		internal LoadBuffers Buffers { get { return m_Buffers; } }
+
 		int AddName(string name)
 		{
 			if (name == null)
@@ -400,19 +409,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (key == null)
 				return -1;
 
-			if (key.Type == DataType.String)
-			{
-				DynValue same;
+			return key.Type == DataType.String ? AddField(key.String, key) : AddSite(key);
+		}
 
-				if (m_Keys.TryGetValue(key.String, out same))
-					key = same;
-				else
-				{
-					AddString(key.String);
-					m_Keys.Add(key.String, key);
-				}
+		// Of a name that the chunk has as a key already, the value is that one.
+		int AddField(string name, DynValue key = null)
+		{
+			DynValue same;
+
+			if (!m_Buffers.Keys.TryGetValue(name, out same))
+			{
+				AddString(name);
+				m_Buffers.Keys.Add(name, same = key ?? DynValue.NewString(name));
 			}
 
+			return AddSite(same);
+		}
+
+		int AddSite(DynValue key)
+		{
 			Append(ref Fields, ref m_FieldCount, new FieldSite() { Key = key });
 			return m_FieldCount - 1;
 		}
@@ -441,8 +456,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// { [k] = v } has a cache for the case that k is the same string every time, as in { x = v }.
 		int AddInitSite()
 		{
-			Append(ref Fields, ref m_FieldCount, default(FieldSite));
-			return m_FieldCount - 1;
+			return AddSite(null);
 		}
 
 		int AddSymbol(SymbolRef symbol)
@@ -468,23 +482,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (count > items.Length)
 				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
-		}
-
-		// Gives items the length count. The array before it, with used items, becomes the spare one.
-		static void CopyOut<T>(ref T[] items, int count, int used, ref T[] spare)
-		{
-			if (items.Length == count)
-				return;
-
-			T[] filled = items;
-			items = new T[count];
-			Array.Copy(filled, items, used);
-
-			if (filled.Length <= MaxSpare)
-			{
-				Array.Clear(filled, 0, used);
-				Interlocked.Exchange(ref spare, filled);
-			}
 		}
 
 		// Nothing is added after a chunk is complete, and it can stay as long as the game: the copy is worth the room.
@@ -594,6 +591,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal SourceRef SourceOf(int address)
 		{
 			return m_Sources[m_SourceOf[address]];
+		}
+
+		internal bool HasBreakpoint()
+		{
+			for (int k = 0; k < m_SourceCount; k++)
+			{
+				if (m_Sources[k] != null && m_Sources[k].Breakpoint)
+					return true;
+			}
+
+			return false;
 		}
 
 		// A position by its number, which register code keeps for each of its instructions (RegisterProto.Sources).
@@ -875,7 +883,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public int Emit_BeginFn(RuntimeScopeFrame stackFrame)
 		{
-			return Emit(OpCode.BeginFn, stackFrame.Count, stackFrame.ToFirstBlock, reference: AddSymbolList(stackFrame.DebugSymbols.ToArray()));
+			return Emit(OpCode.BeginFn, stackFrame.Count, stackFrame.ToFirstBlock, reference: AddSymbolList(stackFrame.DebugSymbols));
 		}
 
 		public int Emit_Scalar()
@@ -889,7 +897,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				case SymbolRefType.Global:
 					Emit_Load(sym.i_Env);
-					Emit(OpCode.Index, reference: AddField(DynValue.NewString(sym.i_Name)));
+					Emit(OpCode.Index, reference: AddField(sym.i_Name));
 					return 2;
 				case SymbolRefType.Local:
 					Emit(OpCode.Local, slot: sym.i_Index, reference: AddSymbol(sym));
@@ -908,7 +916,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				case SymbolRefType.Global:
 					Emit_Load(sym.i_Env);
-					Emit(OpCode.IndexSet, stackofs, tupleidx, slot: AddSymbol(sym), reference: AddField(DynValue.NewString(sym.i_Name)));
+					Emit(OpCode.IndexSet, stackofs, tupleidx, slot: AddSymbol(sym), reference: AddField(sym.i_Name));
 					return 2;
 				case SymbolRefType.Local:
 					Emit(OpCode.StoreLcl, stackofs, tupleidx, slot: sym.i_Index, reference: AddSymbol(sym));
@@ -931,24 +939,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Emit(OpCode.TblInitI, lastpos ? 1 : 0);
 		}
 
-		public int Emit_Index(DynValue index = null, bool isNameIndex = false, bool isExpList = false)
+		public int Emit_Index(DynValue index = null, bool isExpList = false)
 		{
-			OpCode o;
-			if (isNameIndex) o = OpCode.IndexN;
-			else if (isExpList) o = OpCode.IndexL;
-			else o = OpCode.Index;
-
-			return Emit(o, reference: AddField(index));
+			return Emit(isExpList ? OpCode.IndexL : OpCode.Index, reference: AddField(index));
 		}
 
-		public int Emit_IndexSet(int stackofs, int tupleidx, DynValue index = null, bool isNameIndex = false, bool isExpList = false)
+		public int Emit_Index(string name)
 		{
-			OpCode o;
-			if (isNameIndex) o = OpCode.IndexSetN;
-			else if (isExpList) o = OpCode.IndexSetL;
-			else o = OpCode.IndexSet;
+			return Emit(OpCode.IndexN, reference: AddField(name));
+		}
 
-			return Emit(o, stackofs, tupleidx, reference: AddField(index));
+		public int Emit_IndexSet(int stackofs, int tupleidx, DynValue index = null, bool isExpList = false)
+		{
+			return Emit(isExpList ? OpCode.IndexSetL : OpCode.IndexSet, stackofs, tupleidx, reference: AddField(index));
+		}
+
+		public int Emit_IndexSet(int stackofs, int tupleidx, string name)
+		{
+			return Emit(OpCode.IndexSetN, stackofs, tupleidx, reference: AddField(name));
 		}
 
 		public int Emit_Copy(int numval)

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
 
@@ -121,7 +120,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			foreach (PropertyInfo pi in Framework.Do.GetProperties(m_Type))
 			{
-				foreach (MoonSharpPropertyAttribute attr in pi.GetCustomAttributes(true).OfType<MoonSharpPropertyAttribute>())
+				foreach (MoonSharpPropertyAttribute attr in pi.GetCustomAttributes(typeof(MoonSharpPropertyAttribute), true))
 				{
 					string name = attr.Name ?? pi.Name;
 

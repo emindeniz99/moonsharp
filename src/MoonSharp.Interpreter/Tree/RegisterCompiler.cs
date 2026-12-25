@@ -15,14 +15,14 @@ namespace MoonSharp.Interpreter.Tree
 	internal sealed class RegisterCandidate
 	{
 		public Statement Body;
+		public SymbolRef VarArgTable; // Lua 5.5: t of function f(...t)
 		public int Parameters;
 		public int VarArgs = -1; // the local that holds '...'
+		public int VarArgTableAddress; // of the instruction that makes VarArgTable
+		public int Address; // of its Meta
 		public bool IsChunk;
 		public bool LoadsEnv; // Script.LoadFunction with an environment: _ENV before the parameters
-		public SymbolRef VarArgTable; // Lua 5.5: t of function f(...t)
-		public int VarArgTableAddress; // of the instruction that makes it
 		public bool Closes; // Lua 5.5: a local with <close>
-		public int Address; // of its Meta
 	}
 
 	/// <summary>
@@ -68,6 +68,7 @@ namespace MoonSharp.Interpreter.Tree
 		int m_Next, m_Max; // registers
 		int m_Depth;
 		int m_Address; // of the stack instruction that the next register instruction stands for
+		int m_Marked;  // of the statement that is compiled
 		readonly GrowingArray<RScope> m_Scopes = new GrowingArray<RScope>();
 		readonly GrowingArray<RNames> m_Names = new GrowingArray<RNames>();
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
@@ -137,6 +138,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_K.Clear();
 			m_Keys.Clear();
 			m_Statements.Clear();
+			m_Marked = -1;
 			m_Scopes.Clear();
 			m_Names.Clear();
 
@@ -196,13 +198,16 @@ namespace MoonSharp.Interpreter.Tree
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Keys.Count > short.MaxValue || m_Functions.Count > short.MaxValue)
 				throw new Unsupported("too long");
 
+			RInstr[] code = m_Code.ToArray();
+
 			RegisterProto p = new RegisterProto()
 			{
-				Code = m_Code.ToArray(),
+				Code = code,
+				Run = code,
 				Stack = m_Stack.ToArray(),
 				Sources = m_Sources.ToArray(),
 				K = m_K.ToArray(),
-				Caches = new FieldCache[m_Keys.Count],
+				Caches = m_Keys.Count > 0 ? new FieldCache[m_Keys.Count] : NoItems<FieldCache>.Array,
 				Keys = m_Keys.ToArray(),
 				Functions = m_Functions.Count == 0 ? null : m_Functions.ToArray(),
 				Statements = m_Statements.ToArray(),
@@ -258,6 +263,14 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Patch(int jumps, int target)
 		{
+			// A statement without code is marked here, and these jumps go past it. An instruction of its own tells a
+			// debugger which way the function came.
+			if (jumps >= 0 && target == Here && m_Statements.Count > 0 && m_Statements[m_Statements.Count - 1].Pc == Here)
+			{
+				Emit(ROp.Jmp, 0, 0, Here + 1);
+				target = Here;
+			}
+
 			while (jumps >= 0)
 			{
 				ref RInstr i = ref m_Code[jumps];
@@ -492,7 +505,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		void Declare(int local, int written = -1)
 		{
-			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here });
+			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here, FromAddress = m_Marked });
 		}
 
 		/// <summary>
@@ -534,13 +547,16 @@ namespace MoonSharp.Interpreter.Tree
 				ref RScope s = ref m_Scopes[k];
 
 				if (s.To == int.MaxValue)
+				{
 					s.To = Here;
+					s.ToAddress = m_Marked;
+				}
 			}
 		}
 
 		void Mark(int address)
 		{
-			m_Address = address;
+			m_Address = m_Marked = address;
 			m_Statements.Add(new RStatement() { Pc = Here, Address = address, Temporaries = m_Next - m_Locals });
 		}
 
@@ -549,7 +565,7 @@ namespace MoonSharp.Interpreter.Tree
 			if (s is EmptyStatement)
 				return;
 
-			if (s.Address >= 0)
+			if (s.Address >= 0 && !(s is LabelStatement))
 				Mark(s.Address);
 
 			int save = m_Next;
@@ -957,6 +973,10 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = 0; k < s.m_IfCount; k++)
 			{
 				int otherwise = -1;
+
+				if (k > 0)
+					Mark(s.m_Ifs[k].Address); // a debugger stops at 'elseif'
+
 				Condition(s.m_Ifs[k].Exp, false, ref otherwise);
 				BlockAndClose(s.m_Ifs[k].Block, s.m_Ifs[k].StackFrame);
 
@@ -1199,6 +1219,11 @@ namespace MoonSharp.Interpreter.Tree
 
 			int start = Here;
 			int end = -1;
+
+			// A debugger stops at 'for' in each round. Stack code has the three values of the loop there and nothing else.
+			m_Next = state + 3;
+			Mark(s.LoopAddress);
+			m_Next = state + 6;
 			Jump(ref end, ROp.ForEach, state, first, variables);
 			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
 			Jump(ref end, ROp.IterTest, state, first);
@@ -1238,6 +1263,10 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Label(LabelStatement s)
 		{
+			// A goto lands on the label, past a statement without code before it (see Patch).
+			if (m_Statements.Count > 0 && m_Statements[m_Statements.Count - 1].Pc == Here)
+				Emit(ROp.Jmp, 0, 0, Here + 1);
+
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
 				if (jump.RegisterJump >= 0)
@@ -1245,7 +1274,14 @@ namespace MoonSharp.Interpreter.Tree
 					EndSkipped(jump.RegisterJump);
 					Patch(jump.RegisterJump, Here);
 				}
-				else
+			}
+
+			if (((Statement)s).Address >= 0)
+				Mark(((Statement)s).Address);
+
+			foreach (GotoStatement jump in s.m_Gotos)
+			{
+				if (jump.RegisterJump < 0)
 					jump.RegisterLabel = Here;
 			}
 

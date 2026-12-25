@@ -37,6 +37,7 @@ check follows quickjs-ng's test262 runner.
 | `memory-limit` | The memory limit of a context, and of the texts the host makes for it |
 | `hostile` | The attacks of [safe-scripts.md](../../../docs/safe-scripts.md) in one context that sets every limit |
 | `host` | What a context keeps between calls: modules loaded again, printed output, no files or processes for scripts, no module after a load that failed |
+| `healing` | A rule that calls a game's classes, with stand-ins for them: the example of [browser-editor.md](../../../docs/browser-editor.md), which the playground runs too |
 | `lua55` | A Lua 5.5 context (`"lua": "5.5"`): integers in the script and at the JSON boundary, the library and syntax of 5.5, a chunk compiled for Lua 5.2 is refused |
 
 The expectations are what MoonSharp does today on every host. Where that differs

@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Threading;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -271,6 +274,135 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return table.concat(out, ' ')",
 				"91 62 275 21 true false true false false true 1 6 1.5 1 8 -1 3 false 4 5 6 6 6 12 123 0 1 2 4 6 true q\"\"q 16 100 0.5 34 3.5 6 1 1 1 2 1 2 false false 10 3 true",
 				"91 62 275 21 true false true false false true 1 6 1.5 1 8.0 -1 3 false 4 5 6 6 6 12 123 0 1 2 4 6 true q\"\"q 16 100.0 0.5 34 3.5 6 1 1 1 2 1 2 false false 10 3 true");
+		}
+
+		static readonly string[] s_Sources =
+		{
+			"return 1",
+			"local t = { x = 1, y = 'long', [3] = 4.5 } function t.f(a, ...) t.x = a print(a, ...) return t end return t.f(t.x).y",
+			"local s = 0 for i = 1, 10 do for k, v in pairs({ i }) do s = s + v end if s > 20 then break end end goto done do local a = s end ::done:: return s",
+			"return function(a) return function(b) return function(c) x = a + b + c return x, a, b, c end end end",
+			"--[[ only a comment ]] -- and a string\nreturn [[" + new string('x', 40000) + "]]",
+			Many(1000),
+			Many(200),
+		};
+
+		static string Many(int statements)
+		{
+			string code = "local t = {}\n";
+
+			for (int i = 0; i < statements; i++)
+				code += "t.a" + i + " = b" + i + "(t, 'c" + i + "', " + i + ".5)\n";
+
+			return code;
+		}
+
+		static string DumpOf(string code)
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+
+			using (MemoryStream stream = new MemoryStream())
+			{
+				script.Dump(script.LoadString(code, null, "same"), stream);
+				return Convert.ToBase64String(stream.ToArray());
+			}
+		}
+
+		// The arrays that a load fills go to the next one, which must find nothing in them.
+		[EveryLuaVersion]
+		[Test]
+		public void Load_GivesTheSameCodeAfterAnyOtherLoad()
+		{
+			string[] expected = Array.ConvertAll(s_Sources, DumpOf);
+
+			for (int i = 0; i < s_Sources.Length; i++)
+			{
+				for (int j = 0; j < s_Sources.Length; j++)
+				{
+					Assert.AreEqual(expected[i], DumpOf(s_Sources[i]), "source " + i);
+					Assert.AreEqual(expected[j], DumpOf(s_Sources[j]), "source " + j + " after " + i);
+				}
+
+				Assert.Throws<SyntaxErrorException>(() => DumpOf(s_Sources[1] + " x ="));
+			}
+		}
+
+		[Test]
+		public void Load_OnThreadsAtTheSameTime()
+		{
+			string[] expected = Array.ConvertAll(s_Sources, DumpOf);
+			string wrong = null;
+			Thread[] threads = new Thread[4];
+
+			for (int t = 0; t < threads.Length; t++)
+			{
+				int first = t;
+				threads[t] = new Thread(() =>
+				{
+					for (int i = 0; i < 40; i++)
+					{
+						int source = (first + i) % s_Sources.Length;
+
+						if (DumpOf(s_Sources[source]) != expected[source])
+							wrong = "source " + source;
+					}
+				}, 1 << 20);
+				threads[t].Start();
+			}
+
+			foreach (Thread thread in threads)
+				thread.Join();
+
+			Assert.IsNull(wrong);
+		}
+
+		// The blocks of a function that is parsed are used again by the functions after it.
+		[Test]
+		public void Load_ABlockKnowsNothingOfEarlierFunctions()
+		{
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.Options.LuauFeatures = LuauFeatures.ContinueStatement;
+
+			// Of a declaration of globals, a label, a loop, a closed variable, and more locals than are compared one by one.
+			string[] before =
+			{
+				"local function a() global x; x = 1 do global y; y = 2 end end ",
+				"local function a() global <const> *; do global <const> * end end ",
+				"local function a() ::l:: do ::m:: end goto l end ",
+				"local function a() repeat local q = 1 if q then continue end until true while true do break end end ",
+				"local function a() local c <close> = nil do local d <close> = nil end end ",
+				"local function a() local v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, b end ",
+			};
+
+			foreach (string first in before)
+			{
+				Assert.AreEqual(12, script.DoString(first + "return (function() b = 5 do ::l:: ::m:: local v = 7 return b + v end end)()").Number, first);
+				Assert.IsTrue(script.DoString(first + "return (function() return v1 == nil and q == nil end)()").Boolean, first);
+
+				SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => script.LoadString(first + "local function c() do break end end"), first);
+				StringAssert.Contains("break", e.Message);
+				Assert.Throws<SyntaxErrorException>(() => script.LoadString(first + "local function c() do goto l end end"), first);
+				Assert.Throws<SyntaxErrorException>(() => script.LoadString(first + "local function c() do continue end end"), first);
+
+				// A call in tail position leaves no frame, unless something is to be closed.
+				Assert.AreEqual(300000, script.DoString(first + "local function c(n) do if n == 300000 then return n end return c(n + 1) end end return c(0)").Number, first);
+			}
+		}
+
+		// Each use of an upvalue names the same symbol.
+		[EveryLuaVersion]
+		[Test]
+		public void Load_AnUpvalueThatIsUsedOften()
+		{
+			const string expected = "7 9 16 25 16 25";
+			Check(@"
+				local a, b = 1, 2
+				local function f() a = a + b a = a + b return function() a = a + b b = b + a return a, b end end
+				local g = f()
+				local out = { g() }
+				out[3], out[4] = g()
+				out[5], out[6] = a, b
+				return table.concat(out, ' ')", expected, expected);
 		}
 	}
 }

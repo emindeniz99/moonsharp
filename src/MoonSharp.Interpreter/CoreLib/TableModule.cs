@@ -348,6 +348,11 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count == 3 && (pos > len + 1 || pos < 1))
 				throw new ScriptRuntimeException("bad argument #2 to 'insert' (position out of bounds)");
 
+			LuaValue value = vvalue.ToLuaValue();
+
+			if (pos <= len)
+				list.LeaveListFor(ref value);
+
 			for (int i = len; i >= pos; i--)
 			{
 				list.SetValue(i + 1, list.RawGetValue(i));
@@ -356,7 +361,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					executionContext.LibraryWork(1024);
 			}
 
-			list.SetValue(pos, vvalue.ToLuaValue());
+			list.SetValue(pos, value);
 
 			return DynValue.Void;
 		}
@@ -379,6 +384,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				throw new ScriptRuntimeException("bad argument #1 to 'remove' (position out of bounds)");
 
 			DynValue ret = list.Get(pos);
+			LuaValue nil = LuaValue.Nil;
+
+			if (pos < len)
+				list.LeaveListFor(ref nil);
 
 			for (; pos < len; pos++)
 			{
@@ -388,7 +397,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					executionContext.LibraryWork(1024);
 			}
 
-			list.SetValue(pos, LuaValue.Nil);
+			list.SetValue(pos, nil);
 			return ret;
 		}
 

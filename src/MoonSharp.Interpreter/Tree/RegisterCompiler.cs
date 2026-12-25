@@ -578,7 +578,7 @@ namespace MoonSharp.Interpreter.Tree
 		void Enter()
 		{
 			// The parser stops at 200 levels, which are up to three here.
-			if ((++m_Depth & 15) == 0 && !Processor.HasStackLeft(true))
+			if ((++m_Depth & 15) == 0 && !Processor.HasStackLeft(true, m_Depth / 3))
 				throw new SyntaxErrorException(default(Token), "chunk has too many syntax levels");
 		}
 

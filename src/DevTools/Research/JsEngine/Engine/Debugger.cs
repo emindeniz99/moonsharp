@@ -750,6 +750,7 @@ namespace JsEngine
 			{
 				f = null;
 				error = null;
+				m_Runtime.m_IsForDebugger = true;
 
 				try
 				{
@@ -758,6 +759,7 @@ namespace JsEngine
 				}
 				catch (JsError e) { error = e.Text ?? e.Message; }
 				catch (NotSupportedException e) { error = e.Message; }
+				finally { m_Runtime.m_IsForDebugger = false; }
 
 				return false;
 			}

@@ -77,22 +77,32 @@ namespace JsEngine
 				throw new ArgumentNullException(code == null ? nameof(code) : nameof(fileName));
 
 			Runtime r = Used;
-			string refused;
+			Entry entry = r.Open();
+			JsError refused = null;
+			JsException limit = null;
 
 			try
 			{
-				return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
+				if (r.MayCompile(code))
+					return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
 			}
 			catch (JsError e)
 			{
-				throw new JsException(e, default(JsValue), false, null);
+				refused = e;
 			}
 			catch (NotSupportedException e)
 			{
-				refused = e.Message;
+				refused = new JsError(e.Message + " (" + fileName + ")") { Text = e.Message, File = fileName, ScriptStack = "" };
+			}
+			finally
+			{
+				if (r.IsStopped)
+					limit = r.ExceptionFor(this, r.Error, true);
+
+				r.Close(ref entry);
 			}
 
-			throw new JsException(new JsError(refused + " (" + fileName + ")") { Text = refused, File = fileName, ScriptStack = "" }, default(JsValue), false, null);
+			throw limit ?? new JsException(refused, default(JsValue), false, null);
 		}
 
 		/// <summary>

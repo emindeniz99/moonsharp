@@ -11,6 +11,7 @@ project is neither built nor in SKIPPED. Needs the .NET SDK and Python; Mono is 
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,10 @@ def runs():
     (work / "debugger").mkdir(exist_ok=True)
     (work / "debugger/core").symlink_to(Path(program("Research/Debugger")[1]).parent)
     env["DBG_OUT"] = str(work / "debugger")
+    stressed = work / "stress"
+    shutil.copytree(REPO / "src/MoonSharp.Interpreter", stressed / "src/MoonSharp.Interpreter", ignore=shutil.ignore_patterns("bin", "obj"))
+    for name in ("LICENSE", "THIRD-PARTY-NOTICES.md"):
+        shutil.copy(REPO / name, stressed)
     return [
         ("benchmarks workloads", [*program("Benchmarks"), "workloads", "1"], 0, r"\| empty_loop "),
         ("benchmarks interop", [*program("Benchmarks"), "interop", "1"], 0, r"\| overload_call "),
@@ -81,6 +86,9 @@ def runs():
         ("JSON fuzz", [sys.executable, R / "HostFuzz/json_fuzz.py", HOST / "bin/Release/net10.0/moonsharp-host.dll", "1", "500"], 0, ""),
         ("known numbers", ["env", "WORK=%s" % work, R / "KnownNumbers/count.sh", "0.002"], 0, "arithmetic: mean of the games"),
         ("reads and writes of lists", ["env", "WORK=%s" % work, R / "ListAccess/count.sh", "0.002"], 0, "append, room in the list +[1-9]"),
+        # Its changes still fit the interpreter, and the result compiles.
+        ("stack stress", ["sh", "-c", '"$1" "$2/StackStress/stress.py" "$3" && dotnet build -c Release -f netstandard2.0 -nologo '
+                          '"$3/src/MoonSharp.Interpreter"', "sh", sys.executable, R, stressed], 0, "Build succeeded"),
         ("memory limit", [*program("Research/MemoryLimit"), "sizes"], 0, "loaded chunks"),
         ("cost of a load", [*program("Research/Parser"), "bytes", REPO, R / "Parser/sources.txt"], 0, "Tree"),
         ("cost of a sandbox", [*program("Research/Sandbox"), "stop", "20", "4000000"], 0, r"\| empty loop \| stopped"),

@@ -384,6 +384,25 @@ static partial class Tests
 		Check.Same(0, all.Count(w => w.IsAlive));
 	}
 
+	// C# can keep the error of a limit and throw it in a later call: a script does not catch it there either.
+	static void LimitThrownLater()
+	{
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50 });
+		JsException kept = null;
+
+		try { engine.Run("while (true) { }"); }
+		catch (JsException e) { kept = e; }
+
+		engine.Global.Set("again", engine.NewFunction("again", a => throw kept));
+		JsException later = null;
+
+		try { engine.Run("try { again(); } catch { 'caught'; }"); }
+		catch (JsException e) { later = e; }
+
+		Check.That(kept.IsLimit && later != null && later.IsLimit, "the limit is told again");
+		Check.Same("3", engine.Run("1 + 2").ToString());
+	}
+
 	// As TypeScript 5.9.3 has it: a static field without a value comes after the decorators of the class, and with declare there is none.
 	static void DecoratorsOfAClass()
 	{

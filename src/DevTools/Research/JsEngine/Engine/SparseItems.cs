@@ -145,6 +145,7 @@ namespace JsEngine
 
 			if (far != null)
 			{
+				m_Deletes++; // for (k in list) sees a hole among the near places by itself, and not that a far one is gone
 				work += far.Count + (o.Size > 1e9 ? o.Shape.Count : 0);
 
 				if (o.Size - length < far.Count)

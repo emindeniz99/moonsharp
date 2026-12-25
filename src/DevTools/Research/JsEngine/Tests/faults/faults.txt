@@ -1103,9 +1103,9 @@ test mixed.js
 + scope.Dynamic = EvalVariables(scope);
 
 == keys-regrown: for (k in list) gives a place that is empty since the list was shorter for a while
-file Engine/Properties.cs
-test mixed.js
-- m_Deletes++; // for (k in list): there can have been something before the list was made shorter
+file Engine/SparseItems.cs
+test review.js
+- m_Deletes++; // for (k in list) sees a hole among the near places by itself, and not that a far one is gone
 +
 
 == keys-holes: for (k in list) does not see that reverse() moved a hole

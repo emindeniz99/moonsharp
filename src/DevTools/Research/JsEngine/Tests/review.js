@@ -41,6 +41,9 @@
 	// Texts of all lengths compare alike.
 	t("long texts", () => { const a = "x".repeat(5000), b = a + "y", c = "x".repeat(5001), d = a + "y"; return [b === c, b === d, b == d, b < c, b > c, b <= d, Object.is(b, d), [c, b].indexOf(d), [c, b].lastIndexOf(d), [b].includes(c), new Set([b, c, d]).size, +"1".repeat(1500), { [b]: 1 }[d]]; });
 
+	// A text for Function is one function, whatever it tries.
+	t("texts that end the function", () => [["}).call(function () {"], ["}); (function () {"], ["}), (function () {"], ["/*", "*/ ) {"], ["*/ ) {"], ["a", "}"], ["return this }"]].map(a => { try { return typeof Function(...a); } catch (e) { return e.name; } }));
+
 	// A name of a property that is only a number or the last sign of the table
 	t("properties of characters", () => ["7", "0", "g", "sc=5", "gc=g", "=", "|"].map(p => { try { return new RegExp("\\p{" + p + "}", "u").source; } catch (e) { return e.name; } }));
 	t("classes in any order", () => [[..."zmaäßſKk日一丁七".matchAll(/[丁一zßa-cK]/g)].join(""), [..."zmaäßſKk日一丁七".matchAll(/[丁一zßa-cK]/gi)].join(""), [..."zmaäßſKk日一丁七".matchAll(/[丁一zßa-cK]/giv)].join(""),

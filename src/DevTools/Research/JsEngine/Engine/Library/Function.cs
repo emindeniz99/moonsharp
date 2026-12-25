@@ -315,7 +315,8 @@ namespace JsEngine
 			string source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
 
 			// Each part has to be right alone: "*/) {" and "/*" are none.
-			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(" + start + " anonymous(" + parameters + "\n) {\n})") || !CanRead("(" + start + " anonymous(\n) {\n" + body + "\n})") || !CanRead(source))
+			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !IsFunction("(" + start + " anonymous(\n) {\n" + body + "\n})")
+				|| parameters.Length > 0 && !IsFunction("(" + start + " anonymous(" + parameters + "\n) {\n})"))
 				return false;
 
 			int c;
@@ -329,10 +330,20 @@ namespace JsEngine
 			return Return(to, Value.Of(made));
 		}
 
-		bool CanRead(string source)
+		// And no more than one: "}); (function() {" would end it and begin another one.
+		bool IsFunction(string source)
 		{
+			if (!Room(TreeBytes(source)))
+				return false;
+
 			Parsing.ParseError error;
-			return Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error) != null || Fail("SyntaxError", error.Message);
+			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error);
+
+			if (program == null)
+				return Fail("SyntaxError", error.Message);
+
+			var only = program.Body.Length == 1 ? program.Body[0] as Parsing.ExpressionStatement : null;
+			return only != null && only.Expression is Parsing.FunctionNode || Fail("SyntaxError", "Unexpected token '}'");
 		}
 	}
 }

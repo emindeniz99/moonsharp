@@ -136,7 +136,7 @@ namespace JsEngine
 		{
 			JsFunction f;
 
-			if (!Room(20L * source.Length))
+			if (!Room(TreeBytes(source)))
 				return false;
 
 			try
@@ -153,6 +153,25 @@ namespace JsEngine
 			}
 
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
+		}
+
+		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
+		static long TreeBytes(string source)
+		{
+			long bytes = 20L * source.Length;
+			bool inWord = false;
+
+			foreach (char c in source)
+			{
+				bool isWord = c >= '0' && c <= '9' || (c | 32) >= 'a' && (c | 32) <= 'z';
+
+				if (c > ' ' && !(isWord && inWord))
+					bytes += 80;
+
+				inWord = isWord;
+			}
+
+			return bytes;
 		}
 
 		// The text of a value, for C#; "[object]" if a script's toString fails.

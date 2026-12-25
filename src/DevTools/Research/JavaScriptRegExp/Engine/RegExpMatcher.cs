@@ -50,7 +50,12 @@ namespace JavaScriptRegExp
 				{
 					int from = index;
 					if (program.StartChar >= 0)
+					{
 						index = input.IndexOf((char)program.StartChar, index);
+						if (program.SecondChar >= 0)
+							while (index >= 0 && (index + 1 >= input.Length || input[index + 1] != program.SecondChar))
+								index = input.IndexOf((char)program.StartChar, index + 1);
+					}
 					else if (program.StartSet >= 0)
 						index = Find(program.Data, program.StartSet, input, index, unicode);
 					if (index < 0)
@@ -64,6 +69,12 @@ namespace JavaScriptRegExp
 				{
 					m_Registers[0] = index;
 					return result;
+				}
+				if (program.SkipsRun && !once)
+				{
+					int end = Scan(program.Data, program.Code[program.Code[0] == Op.Save ? 3 : 1], input, index, 0, int.MaxValue, unicode);
+					Steps -= (end - index) >> 3;
+					index = Math.Max(index, end - 1);
 				}
 				if (once || ++index > input.Length)
 					return RegExpResult.NoMatch;
@@ -93,10 +104,20 @@ namespace JavaScriptRegExp
 
 		static int Find(int[] data, int set, string input, int at, bool unicode)
 		{
+			if (!unicode)
+			{
+				for (; at < input.Length; at++)
+				{
+					int c = input[at];
+					if (c < 256 ? ((data[set + (c >> 5)] >> (c & 31)) & 1) != 0 : High(data, set, c))
+						return at;
+				}
+				return -1;
+			}
 			while (at < input.Length)
 			{
 				int c = input[at], size = 1;
-				if (unicode && (c & 0xFC00) == 0xD800)
+				if ((c & 0xFC00) == 0xD800)
 					c = Whole(input, at, out size);
 				if (Has(data, set, c))
 					return at;
@@ -166,7 +187,7 @@ namespace JavaScriptRegExp
 		static bool Fits(int[] data, int hint, string input, int at, bool unicode)
 		{
 			if (at >= input.Length)
-				return false;
+				return hint < 0 && High(data, -2 - hint, CharSet.End);
 			int c = input[at], size;
 			if (hint >= 0)
 				return c == hint;

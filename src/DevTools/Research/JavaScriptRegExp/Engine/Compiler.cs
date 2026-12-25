@@ -11,7 +11,7 @@ namespace JavaScriptRegExp
 		readonly List<CharSet> m_Sets = new List<CharSet>();
 		readonly List<int> m_Places = new List<int>();
 		int m_Registers;
-		bool m_Behind;
+		bool m_Behind, m_BackReferences;
 
 		internal Compiler(bool unicode, int groups)
 		{
@@ -23,7 +23,8 @@ namespace JavaScriptRegExp
 		internal int[] Code { get { return Trim(m_Code); } }
 		internal int[] Data { get { return Trim(m_Data); } }
 		internal int StartSet = Op.AnyCharacter, StartChar = -1;
-		internal bool Anchored;
+		internal bool Anchored, SkipsRun;
+		internal int SecondChar = -1;
 
 		static int[] Trim(IntList list)
 		{
@@ -45,6 +46,12 @@ namespace JavaScriptRegExp
 			Anchored = StartsAtStart(node);
 			Emit(node, null);
 			m_Code.Add(Op.Match);
+			int[] code = m_Code.Items;
+			int begin = code[0] == Op.Save ? 2 : 0;
+			if (code[begin] == Op.Text && StartChar >= 0)
+				SecondChar = code[begin + 3];
+			// a+b that failed at one a fails at each a up to the end of the same run, unless something looks back at where it began.
+			SkipsRun = code[begin] == Op.GreedyOnly && code[begin + 1] >= 0 && code[begin + 3] == int.MaxValue && !m_BackReferences;
 		}
 
 		static bool StartsAtStart(Node node)
@@ -118,9 +125,14 @@ namespace JavaScriptRegExp
 		void Emit(int op, int a) { m_Code.Add(op); m_Code.Add(a); }
 		void Emit(int op, int a, int b) { m_Code.Add(op); m_Code.Add(a); m_Code.Add(b); }
 
-		// What can be read after this place, or null when nobody knows
+		// What can be read after this place, with CharSet.End for the end of the text after $, or null when nobody knows
 		static CharSet Follow(Node node, CharSet follow)
 		{
+			AssertNode assertion = node as AssertNode;
+			if (assertion != null && assertion.Op == Op.End)
+				return CharSet.Range(CharSet.End, CharSet.End);
+			if (assertion != null && assertion.Op == Op.LineEnd)
+				return CharSet.Newlines().With(CharSet.End, CharSet.End);
 			bool transparent;
 			CharSet first = node.First(out transparent);
 			return !transparent ? first : follow == null ? null : first.Union(follow);
@@ -170,6 +182,7 @@ namespace JavaScriptRegExp
 			else
 			{
 				BackReferenceNode reference = (BackReferenceNode)node;
+				m_BackReferences = true;
 				Emit(Op.BackReference, reference.IgnoreCase ? 1 : 0, m_Behind ? 1 : 0);
 				Emit(reference.Groups.Length);
 				foreach (int group in reference.Groups)

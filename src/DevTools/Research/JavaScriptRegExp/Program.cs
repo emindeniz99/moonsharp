@@ -5,19 +5,26 @@ using System.Text;
 
 namespace JavaScriptRegExp
 {
-	/// <summary>check FILE...: the cases of cases.mjs, which has V8's answers. README.md has the other commands.</summary>
+	/// <summary>check FILE...: the cases of cases.mjs, which has V8's answers. dotnet FILE...: the same with .NET's Regex. speed: see Speed.cs.</summary>
 	static class Program
 	{
 		static int Main(string[] arguments)
 		{
-			RegExpProgram.UseUnicodeProperties();
+			RegExpUnicode.Use();
 			if (arguments.Length > 1 && arguments[0] == "check")
 				return Check(arguments);
-			Console.Error.WriteLine("check FILE...");
+			if (arguments.Length > 1 && arguments[0] == "dotnet")
+				return DotNet.Check(arguments);
+			if (arguments.Length > 3 && arguments[0] == "speed")
+			{
+				Speed.Run(arguments[1], arguments[2], int.Parse(arguments[3]));
+				return 0;
+			}
+			Console.Error.WriteLine("check FILE... | dotnet FILE... | speed ours|dotnet|compiled match|compile ROUNDS");
 			return 2;
 		}
 
-		static string Unescape(string text)
+		internal static string Unescape(string text)
 		{
 			StringBuilder result = new StringBuilder();
 			for (int i = 0; i < text.Length; i++)

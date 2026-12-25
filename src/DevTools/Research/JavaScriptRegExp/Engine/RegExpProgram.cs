@@ -15,8 +15,8 @@ namespace JavaScriptRegExp
 		internal static IUnicodeProperties Properties;
 
 		internal readonly int[] Code, Data;
-		internal readonly int Registers, StartSet, StartChar;
-		internal readonly bool Anchored, Unicode;
+		internal readonly int Registers, StartSet, StartChar, SecondChar;
+		internal readonly bool Anchored, SkipsRun, Unicode;
 
 		public RegExpFlags Flags { get; private set; }
 
@@ -40,13 +40,12 @@ namespace JavaScriptRegExp
 			Registers = compiler.Registers;
 			StartSet = compiler.StartSet;
 			StartChar = compiler.StartChar;
+			SecondChar = compiler.SecondChar;
 			Anchored = compiler.Anchored;
+			SkipsRun = compiler.SkipsRun;
 			GroupCount = parser.Groups;
 			GroupNames = parser.Names.ToArray();
 			GroupNumbers = parser.NameGroups.ToArray();
 		}
-
-		/// <summary>Makes \p{...} work.</summary>
-		public static void UseUnicodeProperties() { Properties = new UnicodeProperties(); }
 	}
 }

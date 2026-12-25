@@ -66,7 +66,7 @@ namespace JsEngine
 		public bool HasJobs { get { return m_Jobs.Count > 0; } }
 
 		// Gets the reason of each promise that was rejected and that nobody asks, when RunJobs has done everything.
-		public Action<Value> UnhandledRejection;
+		public Action<Value> UnhandledRejection = null;
 
 		// Runs what promises have waiting, until nothing is left. The host calls it, after a script and after it settled a promise.
 		public void RunJobs()

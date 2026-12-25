@@ -65,7 +65,7 @@ namespace JsEngine
 		public JsValue Run(string code, string fileName = "script.js") { return Compile(code, fileName).Run(); }
 
 		/// <summary>Reads a script without running it. A mistake in its syntax is an exception here.</summary>
-		public JsScript Compile(string code, string fileName = "script.js")
+		public CompiledScript Compile(string code, string fileName = "script.js")
 		{
 			if (code == null || fileName == null)
 				throw new ArgumentNullException(code == null ? nameof(code) : nameof(fileName));
@@ -75,7 +75,7 @@ namespace JsEngine
 
 			try
 			{
-				return new JsScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
+				return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
 			}
 			catch (JsError e)
 			{

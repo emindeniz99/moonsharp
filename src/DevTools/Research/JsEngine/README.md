@@ -13,7 +13,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 ```
 
 **For a game: [API.md](API.md)**, the public types with samples. They are a thin layer in `Engine/Api`; everything else is internal. `cd Tests/Api && dotnet run -c Release` tests them, runs the samples and
-compares the page with the DLL.
+compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.sh` stages it and checks it without Unity.
 
 ## What is there
 

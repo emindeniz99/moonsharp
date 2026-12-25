@@ -304,7 +304,7 @@ static class Tests
 		engine.Run("const secret = 5; class A { static x = 6; } var open = 7;");
 		Check.Same("Undefined Undefined Number", engine.Global.Get("secret").Type + " " + engine.Global.Get("A").Type + " " + engine.Global.Get("open").Type);
 		Check.Same(11.0, engine.Run("secret + A.x").AsNumber());
-		JsScript script = engine.Compile("let once = 1; const f = () => once++; f(); once");
+		CompiledScript script = engine.Compile("let once = 1; const f = () => once++; f(); once");
 		Check.Same(2.0, script.Run().AsNumber());
 		Check.Same(2.0, script.Run().AsNumber());
 		Check.That(Check.Throws<JsException>(() => engine.Run("let secret = 1")).ErrorText.Contains("already been declared"), "twice");
@@ -328,7 +328,7 @@ static class Tests
 	{
 		var engine = new Engine();
 		JsValue f = engine.Run("var f = () => 1; f"), text = engine.Run("'text'");
-		JsScript script = engine.Compile("1");
+		CompiledScript script = engine.Compile("1");
 		engine.Global.Set("end", engine.NewFunction("end", a => { a.Engine.Dispose(); return default; }));
 		Check.That(Check.Throws<JsException>(() => engine.Run("end()")).InnerException is InvalidOperationException, "while it runs");
 		engine.Dispose();

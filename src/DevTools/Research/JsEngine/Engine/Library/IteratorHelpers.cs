@@ -276,7 +276,7 @@ namespace JsEngine
 					if (!r.Stack[at].HasProperties)
 						return r.FailType("Iterator.prototype." + name + " called on non-object");
 
-					if (!r.ToNumber(ref given, out count) || (double.IsNaN(count) || Math.Truncate(count) < 0) && !r.Fail("RangeError", r.TextOf(given) + " must be positive"))
+					if (!r.ToNumber(ref given, out count) || (double.IsNaN(count) || Math.Truncate(count) < 0 || count > 9007199254740991 && !double.IsInfinity(count)) && !r.Fail("RangeError", r.TextOf(given) + " must be positive"))
 						return r.Unwanted(at);
 
 					return r.HelperIteratorAt(at, 2, out c)

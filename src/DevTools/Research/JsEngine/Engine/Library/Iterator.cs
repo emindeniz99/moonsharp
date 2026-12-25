@@ -351,11 +351,11 @@ namespace JsEngine
 			if (!CallWith(next, Stack[at], 0, default(Value), to))
 				return -1;
 
-			return ReadResult(to, out done) ? done ? 0 : 1 : -1;
+			return ReadResult(to, out done, false) ? done ? 0 : 1 : -1;
 		}
 
-		// Stack[to], the result object of a next, becomes its value.
-		bool ReadResult(int to, out bool done)
+		// Stack[to], the result object of a next, becomes its value. A loop does not ask for that of the end.
+		bool ReadResult(int to, out bool done, bool ofEnd = true)
 		{
 			done = false;
 
@@ -368,6 +368,10 @@ namespace JsEngine
 				return false;
 
 			done = Stack[to].Truthy;
+
+			if (done && !ofEnd)
+				return Return(to, Value.Undefined);
+
 			return Get(ref result, NameValue, to);
 		}
 

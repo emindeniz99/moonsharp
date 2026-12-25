@@ -782,7 +782,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			{
 				return (obj != null) ? obj.ToString() : null;
 			}
-			catch (Exception e)
+			catch (Exception)
 			{
 				return obj.GetType().ToString();
 			}

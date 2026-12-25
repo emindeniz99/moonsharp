@@ -283,10 +283,12 @@ namespace MoonSharp.Interpreter
 			value.Number = e.Value.Number;
 			value.Type = e.Value.Type;
 
+#pragma warning disable 162 // a constant: one of the two branches is never taken
 			if (WriteBarrier.IsFree)
 				value.Object = o;
 			else if (!ReferenceEquals(value.Object, o))
 				return value.Replace(o);
+#pragma warning restore 162
 
 			return true;
 		}

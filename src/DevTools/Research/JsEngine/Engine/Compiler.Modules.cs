@@ -21,7 +21,7 @@ namespace JsEngine
 				throw Refused(error, module.Name);
 
 			RefuseForms(program, source, module.Name);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
 			c.External(s_Meta);
 			var links = new Dictionary<Variable, ModuleImport>();
 
@@ -52,6 +52,10 @@ namespace JsEngine
 			SetSource(code, source, module.Name);
 			code.IsTop = true;
 			module.Code = code;
+
+			if (code.Debug != null)
+				runtime.Debugger.Loaded(code);
+
 			module.Cells = new ModuleImport[c.m_Captured.Count];
 
 			for (int k = 0; k < module.Cells.Length; k++)
@@ -267,6 +271,7 @@ namespace JsEngine
 						}
 
 						int save = m_Next, value;
+						Note(s.Start);
 
 						if (d is FunctionNode)
 							Emit(Op.Closure, value = Temporary(), Function((FunctionNode)d, ((FunctionNode)d).Id != null ? ((FunctionNode)d).Id.Name : "default"), 0);

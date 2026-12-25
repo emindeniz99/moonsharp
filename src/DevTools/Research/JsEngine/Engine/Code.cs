@@ -66,6 +66,7 @@ namespace JsEngine
 		Yield,      // yield R(B); then R(A) = what next() got and R(A + 1) the ResumeMode
 		Await,      // R(A) = await R(B)
 		AsyncReturn, // the promise of this async function gets RK(A)
+		Trap,       // a debugger wants to see this statement; the instruction that belongs here is in an island: DebugInfo
 		AsyncFail,  // and the error R(A)
 
 		// What Runtime.Rare does, outside the loop.
@@ -204,5 +205,6 @@ namespace JsEngine
 		public int Arguments; // the register for `arguments`, or -1
 		public bool HasPlainArguments; // `arguments` is not tied to the parameters, and arguments.callee is an error
 		public int Length; // as a script sees it: the parameters before the first with a default
+		public DebugInfo Debug; // null if there was no debugger when it was compiled
 	}
 }

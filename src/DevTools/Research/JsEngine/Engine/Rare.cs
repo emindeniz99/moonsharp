@@ -29,6 +29,13 @@ namespace JsEngine
 			// Those that leave the function.
 			m_Frames[m_FrameCount - 1].Pc = pc;
 
+			if (i.Op == Op.Trap)
+			{
+				int island = m_Debugger.Reached(function, pc);
+				m_Frames[m_FrameCount - 1].Pc = island;
+				return Went.To;
+			}
+
 			if (!Suspend(ref i, function, bp))
 				return Went.Wrong;
 

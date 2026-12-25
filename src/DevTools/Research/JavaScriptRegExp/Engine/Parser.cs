@@ -566,7 +566,7 @@ namespace JavaScriptRegExp
 			IUnicodeProperties properties = RegExpProgram.Properties;
 			if (properties == null)
 #if JSENGINE_NO_UNICODE_PATTERNS
-				throw Error(JsEngine.LeftOut.Why("\\p{..}"));
+				throw Error(JsEngine.LeftOut.Why("\\p{..}", JsEngine.LeftOut.UnicodePatterns));
 #else
 				throw Error("Unicode properties are not in this build");
 #endif

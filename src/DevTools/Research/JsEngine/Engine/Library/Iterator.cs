@@ -332,12 +332,13 @@ namespace JsEngine
 		{
 			int at = bp + i.A;
 
-			if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
+			if (!Stack[at].IsObject || !Stack[at + 1].IsFunction)
 				return NoPair;
 
 			var iterator = ((PlainObject)Stack[at].Object).Data as LibraryIterator;
 
-			if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next))
+			if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next) || !ArraysIteratePlainly()
+				|| pattern.Registers.Length <= 2 && HasReturn())
 				return NoPair;
 
 			// What the pattern has no name for goes where the pair would be.
@@ -663,6 +664,7 @@ namespace JsEngine
 		{
 			Value self = Stack[at];
 			Stack[to].SetEmpty(Tag.Undefined);
+			Stack[at + 3].SetBoolean(Stack[at + 2].IsTrue); // whether there is something to wait for
 
 			bool isPlain = self.IsUndefined || Stack[at + 1].IsNumber, isSync = Stack[at + 2].IsTrue, done;
 			ForgetIterator(at);
@@ -681,9 +683,16 @@ namespace JsEngine
 				return AwaitTwice(ok && ReadResult(to, out done), to);
 			}
 
-			if (self.IsUndefined || !Get(ref self, NameReturn, to) || Stack[to].IsNullish)
-				return self.IsUndefined || Stack[to].IsNullish;
+			if (self.IsUndefined)
+				return true;
 
+			if (!Get(ref self, NameReturn, to))
+				return false;
+
+			if (Stack[to].IsNullish)
+				return true;
+
+			Stack[at + 3].SetBoolean(true);
 			return Stack[to].IsFunction ? CallWith((JsFunction)Stack[to].Object, self, 0, default(Value), to) : FailType(TextOf(Stack[to]) + " is not a function");
 		}
 	}

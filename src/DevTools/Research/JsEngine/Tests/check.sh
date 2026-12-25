@@ -33,8 +33,10 @@ if cmp -s "$tmp/ours" "$here/failing/expected.txt"; then echo "failing: $(ls "$h
 "${app[@]}" run "$here/types.ts" 2>&1 | diff "$here/types.txt" - > "$tmp/ours" && echo "types.ts: as expected" || { echo "types.ts: differs"; head -4 "$tmp/ours"; bad=1; }
 "${app[@]}" run "$here/using.js" 2>&1 | diff "$here/using.txt" - > "$tmp/ours" && echo "using.js: as expected" || { echo "using.js: differs"; head -4 "$tmp/ours"; bad=1; }
 "${app[@]}" run "$here/library-2027.js" 2>&1 | diff "$here/library-2027.txt" - > "$tmp/ours" && echo "library-2027.js: as expected" || { echo "library-2027.js: differs"; head -4 "$tmp/ours"; bad=1; }
-node "$here/modules/main.mjs" > "$tmp/node" 2>&1; "${app[@]}" run "$here/modules/main.mjs" > "$tmp/ours" 2>&1
-if cmp -s "$tmp/node" "$tmp/ours"; then echo "modules: $(wc -l < "$tmp/node") lines the same"; else echo "modules: differ"; diff "$tmp/node" "$tmp/ours" | head -40 | cut -c1-300; bad=1; fi
+for f in main hoisted1 turns; do
+  node "$here/modules/$f.mjs" > "$tmp/node" 2>&1; "${app[@]}" run "$here/modules/$f.mjs" > "$tmp/ours" 2>&1
+  if cmp -s "$tmp/node" "$tmp/ours"; then echo "modules/$f: $(wc -l < "$tmp/node") lines the same"; else echo "modules/$f: differ"; diff "$tmp/node" "$tmp/ours" | head -40 | cut -c1-300; bad=1; fi
+done
 zone Etc/GMT-3 "180 GMT+03:00"; lines=0; compare "dates.js east" "$here/dates.js"; zone Etc/GMT+8 "-480 GMT-08:00"; compare "dates.js west" "$here/dates.js"; echo "dates.js in two other zones: $lines lines the same"
 for kind in programs regexp numbers dates strings bigints; do
   lines=0
@@ -44,6 +46,12 @@ done
 lines=0
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/arrays-fuzz.py" 1000 "$seed" > "$tmp/f.js"; compare "arrays $seed" "$tmp/f.js"; done
 echo "random calls of arrays and maps: $lines lines the same"
+lines=0
+for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/shortways-fuzz.py" 500 "$seed" > "$tmp/f.js"; compare "short ways $seed" "$tmp/f.js"; done
+echo "random programs with a changed library: $lines lines the same"
+for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do # an old object after a reload against a new one
+  python3 "$here/reload-fuzz.py" 200 "$seed" > "$tmp/f.txt"; "${app[@]}" reload "$tmp/f.txt" > "$tmp/ours" 2>&1 || { head -20 "$tmp/ours" | cut -c1-600; bad=1; }; echo "reload $seed: $(tail -1 "$tmp/ours" | cut -c1-200)"
+done
 "$here/chains.sh" "${app[@]}" 2> /dev/null > "$tmp/ours" && echo "long texts: $(wc -l < "$tmp/ours") end well" || { grep -v "^ok" "$tmp/ours"; bad=1; }
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do # nothing may end the host
   python3 "$here/hostile.py" "$seed" 20000 > "$tmp/f.js"; got=$("${app[@]}" run "$tmp/f.js" 20000 500000000 2>&1 | grep -v "^unhandled" | tail -1); [ "$got" = "done true" ] || { echo "hostile $seed: ${got:0:300}"; bad=1; }

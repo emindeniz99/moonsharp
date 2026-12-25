@@ -235,7 +235,7 @@ namespace JsEngine
 			return true;
 		}
 
-		// Item k of a sparse array goes from places.Items[k] to `to`(k), or nowhere if that is negative.
+		// Item k of a sparse array goes from places[k] to `to`(k), or nowhere if that is negative.
 		bool PlaceItems(int at, Rows<double> places, JsArray items, double[] to)
 		{
 			int c;

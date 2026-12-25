@@ -193,7 +193,7 @@ namespace JsEngine
 				if (separator == "" && r.IsSparse(at))
 				{
 					JsArray items;
-					return r.TakeItems(at, new List<double>(), out items) && r.JoinItems((JsObject)self, items, "", out text) && r.Return(to, text);
+					return r.TakeItems(at, new Rows<double>(), out items) && r.JoinItems((JsObject)self, items, "", out text) && r.Return(to, text);
 				}
 
 				return (plain || r.m_Joining.IndexOf(self as JsObject) >= 0 || r.Snapshot(at, false, false, false, length)) && r.JoinItems(self as JsObject ?? (JsObject)r.Stack[at].Object, r.Stack[at].Object as JsArray, separator, out text) && r.Return(to, text);

@@ -25,7 +25,7 @@ namespace JsEngine
 		/// </summary>
 		public static EngineOptions Options { get; } = new EngineOptions
 		{
-			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = Debug.LogException, ModuleLoader = Load, Libraries = { JsLibrary.TypedArrays }
+			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load, Libraries = { JsLibrary.TypedArrays }
 		};
 
 		/// <summary>The engine. After a change of a script file in the editor it is another one, so ask each time.</summary>
@@ -118,6 +118,31 @@ namespace JsEngine
 			Debug.LogFormat(level == ConsoleLevel.Error ? LogType.Error : level == ConsoleLevel.Warn ? LogType.Warning : LogType.Log, LogOption.NoStacktrace, null, "{0}", text);
 		}
 
+		static readonly Dictionary<string, int> s_Errors = new Dictionary<string, int>(); // by their place
+
+		// An error of update() would come 60 times in a second: the first one from a place is shown whole, and then a line for 10, 100, 1000 ..
+		internal static void Report(Exception e, UnityEngine.Object context)
+		{
+			var error = e as JsException;
+			string place = error != null && error.Line > 0 ? error.FileName + ":" + error.Line + ":" + error.Column : e.Message;
+			int count;
+			s_Errors.TryGetValue(place, out count);
+			s_Errors[place] = ++count;
+
+			if (count == 1)
+				Debug.LogException(e, context);
+			else if (IsPowerOfTen(count))
+				Debug.LogError(count + " times: " + e.Message, context);
+		}
+
+		static bool IsPowerOfTen(int n)
+		{
+			while (n % 10 == 0)
+				n /= 10;
+
+			return n == 1;
+		}
+
 		// The engine that is there, or null.
 		internal static Engine Current { get { return s_Engine; } }
 
@@ -137,6 +162,7 @@ namespace JsEngine
 			s_Engine = null;
 			Runner = null;
 			s_Code.Clear();
+			s_Errors.Clear();
 #if UNITY_EDITOR
 			s_Files.Clear();
 #endif
@@ -194,6 +220,7 @@ namespace JsEngine
 		{
 			Engine old = s_Engine, engine = null;
 			s_Files.Clear();
+			s_Errors.Clear();
 
 			try
 			{
@@ -205,7 +232,7 @@ namespace JsEngine
 			}
 			catch (Exception e)
 			{
-				Debug.LogException(e);
+				Report(e, null);
 
 				if (engine != null)
 					engine.Dispose();

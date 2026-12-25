@@ -48,8 +48,13 @@ static class SampleCheck
 		Frames(4);
 		string error = Lines().Split("; ").Last();
 		Is("an error with its place", error, "JsException: TypeError: Cannot read properties of null (reading 'x') (" + spinner + ":13:57) |  at Spinner.update () (at " + spinner + ":13)");
+		Frames(200);
+		Is("the same error in every frame", string.Join(" | ", Lines().Split("; ").Select(l => l.Split('(')[0])),
+			"Error: 10 times: TypeError: Cannot read properties of null  | Error: 100 times: TypeError: Cannot read properties of null  | Error: " + spinner + ": update");
 		Change(spinner, code);
-		Frames(3); Lines();
+		cube.Turned = 0;
+		Frames(4);
+		Is("a repaired script", cube.Turned > 0 && Lines() == "Hello from Cube; JavaScript: started again with the changed files", true);
 #else
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif

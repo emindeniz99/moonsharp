@@ -17,6 +17,8 @@ namespace JsEngine
 		bool m_IsWaiting, m_Updates;
 		bool m_IsStarted; // Unity keeps it when it compiles C# in play mode
 		[NonSerialized] bool m_IsOpen;
+		const int MostFailures = 100;
+		int m_Failures; // of update, one after the other
 
 		/// <summary>The file. Setting another one ends the old script and starts the new one.</summary>
 		[JsHidden]
@@ -74,10 +76,17 @@ namespace JsEngine
 			try
 			{
 				m_Instance.Invoke("update", Time.deltaTime);
+				m_Failures = 0;
 			}
 			catch (JsException e)
 			{
-				Debug.LogException(e, this);
+				JsGame.Report(e, this);
+
+				if (++m_Failures == MostFailures)
+				{
+					m_Updates = false;
+					Debug.LogError(script.Path + ": update() of " + name + " failed " + MostFailures + " times in a row and is not called any more, until a script changes", this);
+				}
 			}
 		}
 
@@ -100,7 +109,7 @@ namespace JsEngine
 			}
 			catch (JsException e)
 			{
-				Debug.LogException(e, this);
+				JsGame.Report(e, this);
 				return;
 			}
 
@@ -129,7 +138,7 @@ namespace JsEngine
 			catch (Exception e)
 			{
 				m_IsWaiting = false;
-				Debug.LogException(e, this);
+				JsGame.Report(e, this);
 				return;
 			}
 
@@ -143,6 +152,7 @@ namespace JsEngine
 			m_Engine = null;
 			m_Module = m_Instance = default(JsValue);
 			m_IsWaiting = m_Updates = false;
+			m_Failures = 0;
 		}
 
 		void Call(string name)
@@ -157,7 +167,7 @@ namespace JsEngine
 			}
 			catch (JsException e)
 			{
-				Debug.LogException(e, this);
+				JsGame.Report(e, this);
 			}
 		}
 	}

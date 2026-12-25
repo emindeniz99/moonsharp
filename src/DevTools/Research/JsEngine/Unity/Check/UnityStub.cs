@@ -112,6 +112,7 @@ namespace UnityEngine
 		public static void Log(object message) { Lines.Add(message.ToString()); }
 		public static void LogWarning(object message) { Lines.Add("Warning: " + message); }
 		public static void LogError(object message) { Lines.Add("Error: " + message); }
+		public static void LogError(object message, Object context) { LogError(message); }
 		public static void DrawLine(Vector3 start, Vector3 end, Color color, float duration) { }
 		public static void LogFormat(LogType type, LogOption options, Object context, string format, params object[] args) { Lines.Add((type == LogType.Log ? "" : type + ": ") + string.Format(format, args)); }
 		// As the Console shows it: the message, and the first line of the stack.

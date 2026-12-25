@@ -230,7 +230,7 @@ static partial class Tests
 			catch (InvalidOperationException e) { refused = e.Message; }
 
 		reads.Join();
-		Check.Same("another thread is using this engine", refused);
+		Check.That(refused == "another thread is using this engine" || refused != null && refused.StartsWith("Thread "), refused); // in Unity's editor and development builds it says which
 	}
 
 	// Math.floor is an instruction: not when another script has a Math of its own.
@@ -363,6 +363,7 @@ static partial class Tests
 			}
 	}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 	// The profiler has a thread, which is not what holds the engine.
 	static void ForgottenProfiles()
 	{
@@ -391,6 +392,7 @@ static partial class Tests
 
 		Check.Same(0, all.Count(w => w.IsAlive));
 	}
+#endif
 
 	static void TimersInTime()
 	{

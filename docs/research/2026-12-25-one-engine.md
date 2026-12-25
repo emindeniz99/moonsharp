@@ -165,3 +165,18 @@ function in its chunk; `InterpreterException.InstructionPtr` is -1.
 
 Decided on the way: `function(..., a)` stays accepted in Lua 5.2, because refusing it would stop scripts that run, and
 nesting goes as deep as the parser takes it. `IDebugger.SetByteCode` lists register code: a debugger that shows it goes on working.
+
+## 6. The suites after it
+
+Of the delete, `497ac00e`, on Linux x64, 2026-12-25 [C]:
+
+| Where | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| .NET 10, Lua 5.5 and 5.2, each | 2,940 | 0 | 2 |
+| NativeAOT | 2,915 | 0 | 27 |
+| Mono, `net45` | 2,738 | 0 | 128 |
+| IL2CPP of Unity 6000.0.85f1, Minimal, incremental collector (`UnityLocal/unity-il2cpp.sh`) | 2,740 | 0 | 107 |
+| Java hosts: worker, CoreCLR, NativeAOT | 1,471 | 0 | 0 |
+
+A phone (Moto G Play) passed its four tests, 42 of 42 each, with batch 36, which runs register code alone and still held the stack engine [S: reported by who
+ran it]. The delete itself has run on no phone, in no editor and in no browser.

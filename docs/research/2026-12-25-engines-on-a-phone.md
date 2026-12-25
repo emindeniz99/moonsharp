@@ -107,13 +107,14 @@ Later that day, in the same project:
 | | "Faster runtime", the default | "Faster (smaller) builds" |
 |---|---:|---:|
 | MoonSharp at `6238c3fb` (bytecode for the register engine, with its check) | +1,382,550 | +1,266,203 |
+| MoonSharp at `af03d33f`, after [what went](2026-12-25-binding-size.md#what-went) | +1,206,200 | +1,105,018 |
 | xLua-NG with LuaJIT | +971,695 | +836,834 |
 | Jint 4.18.2, JavaScript in C# | +4,889,630 | +3,961,991 |
 | PuerTS 3.0.5 with QuickJS | +1,256,199 | +1,237,411 |
 | PuerTS 3.0.5 with V8 | +6,946,617 | +6,927,327 |
 
-PuerTS brings a WebSocket library of 0.52 MB, which its Android package holds by default. After that MoonSharp lost 228 KB
-([what went](2026-12-25-binding-size.md#what-went)); that was measured with Unity's compiler on Linux, not in an app yet.
+PuerTS brings a WebSocket library of 0.52 MB, which its Android package holds by default. MoonSharp lost 176 KB
+between its two rows.
 
 The APK adds 2 to 3% more than the download. Each app has one script and one C# type that Lua uses. Bindings for more types come on top: 50
 types with 1,150 members take 72 KB with this repository's generator ([binding size](2026-12-25-binding-size.md)). Without its `link.xml` the APK of

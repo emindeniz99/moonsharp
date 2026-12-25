@@ -94,7 +94,7 @@ here, and Tencent's xLua 2.9 times as long as xLua-NG.
 
 | Added to the download, in MB | Unity's default build | Unity's "Faster (smaller) builds" |
 |---|---:|---:|
-| MoonSharp | 1.34 | 1.22 |
+| MoonSharp | 1.21 | 1.11 |
 | xLua-NG, default; minimal preset | 0.80; 0.60 | 0.67; 0.53 |
 | MoonSharp 2.0.0 | 1.20 | 1.04 |
 | Tencent's xLua | 1.28 | 1.18 |
@@ -111,7 +111,7 @@ source have the one of the game programs on Linux x64: 2026-12-25, one machine, 
 
 | | MoonSharp | xLua-NG |
 |---|---|---|
-| Download added to an Android app: bundletool's size for an arm64 phone from the AAB, 2026-12-25 (Unity 6000.3.27f2, an empty project, IL2CPP, release, incremental collector, one script and one bound type) | 1.34 MB with stripping level High, 1.21 MB with Medium ([its parts](research/2026-12-25-binding-size.md#its-parts)) | with Lua 5.5, at `b75ae0e1`: default 0.80 and 0.72 MB, minimal preset 0.60 and 0.50 MB |
+| Download added to an Android app: bundletool's size for an arm64 phone from the AAB, 2026-12-25 (Unity 6000.3.27f2, an empty project, IL2CPP, release, incremental collector, one script and one bound type) | at `6dfd86d1`, before 0.13 MB were saved: 1.34 MB with stripping level High, 1.21 MB with Medium ([its parts](research/2026-12-25-binding-size.md#its-parts)) | with Lua 5.5, at `b75ae0e1`: default 0.80 and 0.72 MB, minimal preset 0.60 and 0.50 MB |
 | Size added to an iOS app | not measured: needs a Mac with Xcode | 0.39 to 0.77 MB, zipped `.app` ([X](https://github.com/emindeniz99/xlua-ng/blob/main/build/SIZE.md)) |
 | Nine game programs on an Android phone, 2026-12-25 | 2.4 times the time of xLua-NG, geometric mean; 2.0 to 3.2 ([M](research/2026-12-25-engines-on-a-phone.md)) | with Lua 5.5 |
 | The same, Linux x64, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.2 times the time of xLua-NG with Lua 5.5, 1.7 to 3.4. With "Use incremental GC" off, which is not Unity's default, 1.7 times, 1.5 to 2.3 ([why](research/2026-12-24-collection-length.md#implemented-write-barriers)) | the setting changes nothing. With LuaJIT 2.0 to 21 times faster than with Lua 5.5, in eight of the nine; 1.4 to 2.5 times with its compiler off, as on iOS |

@@ -274,8 +274,7 @@ namespace JsEngine
 			if (!held)
 				return false;
 
-			g.Awaits = false;
-			bool ok = Resume(g, mode, v, to, out done);
+			bool ok = Resume(g, mode, v, to, out done); // it asks g.Awaits what the instruction waits for
 			Value result = ok ? Stack[to] : Error;
 			m_NativeTop = before;
 

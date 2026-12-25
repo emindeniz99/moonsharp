@@ -11,7 +11,8 @@ this repository's register engine in an IL2CPP program, and 4.6 times on .NET 10
 - **It cannot come near a register engine without becoming another engine.** 55% of its instructions are the design itself: the walk through the tree, variables, properties and calls.
   With a JIT, where nothing of IL2CPP is in the way, it is still 4.0 to 4.7 times as slow.
 - **What is worth having in Jint is not its interpreter.** It is the library, 121,000 lines, checked against the official tests. Whoever starts anew writes that again; the loop is the small part.
-- **Okojo shows the other way**: registers, values as structs, 2.2 times ours on .NET 10. It needs .NET 10 and 578 uses of `Unsafe` and `MemoryMarshal`, so it does not run in Unity.
+- **Okojo can be brought to Unity, and takes 4.0 times ours there**, against 2.2 on .NET 10. It is 2.4 times as fast as Jint and
+  4.3 times as slow as the core of an engine of our own on the same day.
 
 ## Where the time goes
 
@@ -110,15 +111,65 @@ Read at the commits below; their finished NuGet packages ran the nine games with
 | Engine | Kind | Runs as IL2CPP code? | Times ours: IL2CPP | .NET 10 | Last commit |
 |---|---|---|---:|---:|---|
 | Jint 4.18.2 (`3670c1bd`) | tree walker | yes | 9.8 | 4.6 | 2026-12-24 |
-| [Okojo](https://github.com/akeit0/okojo) 0.2.0-preview.2 (`f4173296`) | registers and an accumulator, after V8's Ignition | no: .NET 10 and C# 14 only | - | 2.2 | 2026-11-19 |
+| [Okojo](https://github.com/akeit0/okojo) 0.2.0-preview.2 (`f4173296`) | registers and an accumulator, after V8's Ignition | after a port, below | 4.0 | 2.2 | 2026-11-19 |
 | [NiL.JS](https://github.com/nilproject/NiL.JS) 2.6.1725 (`40f10a16`) | tree walker | yes | 16.4 | 6.0 | 2026-11-22 |
 | [YantraJS](https://github.com/yantrajs/yantra) (`466ab2d2`) | makes IL at run time | no: needs `Reflection.Emit` | - | not run | 2026-12-01 |
 
 **Okojo** is the one to read. Its value is a struct of 16 bytes: a number, or a tag, and an object reference, as our `LuaValue`. Its code is bytes with feedback slots for properties. The core is
-51,644 lines in `Okojo.JavaScript`, and 46,072 more for a regular expression engine of its own. It calls itself experimental and a prerelease, and says that it passes test262 except for direct `eval`, `with` and legacy parts [S]. To bring it to Unity one would have
-to replace `InlineArray`, what else came after C# 9, and 578 uses of `Unsafe` and `MemoryMarshal`, which this project's rule of safe C# excludes anyway. The licence is MIT.
+51,644 lines in `Okojo.JavaScript`, and 46,072 more for a regular expression engine of its own. It calls itself experimental and a prerelease, and says that it passes test262 except for direct `eval`, `with` and legacy parts [S]. The licence is MIT.
+
+### Okojo as IL2CPP code
+
+A scratch copy of its core, six projects with 179,697 lines, compiled for `netstandard2.1` by the .NET 10 compiler (C# 14). IL2CPP takes the DLL; only the compiler has to be new. Nothing of it is in this repository. **The port was
+less than two hours' work**, not days, for what the nine games need [C]:
+
+- 22 files changed, 65 lines added and 92 removed. By hand: `InlineArray` (3 structs), dictionaries whose values are taken by reference (3), lookups by a span as the key, a `ref` field in the frame, `UInt128`,
+  delegates over `ref struct`s (2), regular expressions made by a source generator (8).
+- 121 long lines of stand-ins for what .NET added after Standard 2.1: attributes, `FrozenDictionary`, `SearchValues`, `Lock`, `Rune`, `BitOperations`, string interpolation. They are simple, not fast.
+- Untested: everything outside the nine games. `CollectionsMarshal.AsSpan` gives a copy in this port, which is wrong wherever the engine writes through it; the data files of `Intl` are missing. A real port has to
+  repeat test262 on Mono and IL2CPP, and that is the long part [U].
+
+Five rounds of four link orders, 40 repetitions, the best; nanoseconds per step and times ours [C]. "Our core" is `src/DevTools/Research/JsEngine` on the branch `research/javascript-on-registers` at `74f6bf3d`, which has only a part of the language.
+
+| Game | our Lua 5.5 | our core | Okojo | Okojo again | QuickJS-ng | Jint |
+|---|---:|---:|---:|---:|---:|---:|
+| `game_entities` | 5204 | 4100 (0.79) | 26829 (5.16) | 26840 (5.16) | 4941 (0.95) | 45356 (8.72) |
+| `game_vectors` | 779 | 480 (0.62) | 1935 (2.48) | 1925 (2.47) | 407 (0.52) | 4739 (6.08) |
+| `game_particles` | 2942 | 2893 (0.98) | 8019 (2.73) | 7983 (2.71) | 3914 (1.33) | 50641 (17.21) |
+| `game_path` | 101670 | 58831 (0.58) | 224691 (2.21) | 224782 (2.21) | 83960 (0.83) | 809064 (7.96) |
+| `game_events` | 489 | 662 (1.35) | 5963 (12.19) | 5963 (12.19) | 934 (1.91) | 10002 (20.45) |
+| `game_inventory` | 7790 | 5801 (0.74) | 9334 (1.20) | 9293 (1.19) | 5059 (0.65) | 20336 (2.61) |
+| `game_results` | 167 | 366 (2.20) | 1155 (6.93) | 1154 (6.92) | 300 (1.80) | 2677 (16.06) |
+| `game_behaviour` | 368 | 263 (0.72) | 2225 (6.05) | 2222 (6.04) | 239 (0.65) | 5691 (15.48) |
+| `game_parse` | 1803 | 2308 (1.28) | 10898 (6.04) | 10868 (6.03) | 1642 (0.91) | 16062 (8.91) |
+| **geometric mean** | **1.00** | **0.94** | **4.04** | **4.03** | **0.96** | **9.83** |
+
+Where it loses, in three games (callgrind) [C]: searches for a type are 16% of the instructions in `game_events` and 18% in `game_entities`, none in `game_behaviour`; write barriers 9 to 14%. Its loop is 13 to 41%. `AsSpan` on an array of
+references asks for the type of the array under a lock, and the loop has it in many places: that is the likely source of the searches, not proven call by call. The barriers come from values that are stored without a look first.
+
+Its size at stripping level High is not in this note yet.
+
 
 **NiL.JS** says ES2015 and has no `Unsafe` at all. It compiles expression trees for calls into C#, which il2cpp interprets.
+
+## Our core: values, objects and the collector
+
+The same programs and rounds, engine of our own at `74f6bf3d` [C]. Asked by its author.
+
+| Variant | Times our Lua engine | |
+|---|---:|---|
+| values of 16 bytes | 0.94 | twice in a round: 0.94 and 0.94 |
+| values of 24 bytes | 0.97 | 2 to 3% slower; more in `game_inventory` and `game_path` |
+| 16 bytes, and room for four values inside each object | 0.91 | `game_results` -16%, `game_parse` -12%, `game_events` +11% |
+
+An array is an object too and carries the four places without using them, which is the likely reason for `game_events` [U].
+
+**What allocation costs under Unity's incremental collector.** At each slice the collector copies and clears tables of 256 KB, however small the heap is. Timed in the program that is 6 to 7% of the run in `game_results`, `game_events` and `game_parse`
+of our core, and 0.5 to 2.7% in the Lua engine, which allocates less there [C]. callgrind shows it as 33 to 39%, because it counts `rep stosb` once per byte: leave `memset` and `memcpy` out of such a profile. The share for "copying" and
+"allocation" of Jint above is therefore too high in part.
+
+**Size at stripping level High**, a program that runs the nine games against an empty one, x64, with what each pulls in from the framework: our core with the parser Acornima 3.88 MB and 0.62 MB of metadata, Jint 16.36 and 2.56 [C]
+(`javascript.sh high` on the branch `research/js-bench`).
 
 ## What follows for this project
 

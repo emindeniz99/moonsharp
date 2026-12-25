@@ -1,16 +1,16 @@
 # A second reader for the JavaScript engine
 
-Date: 2026-12-25. Branch: `research/javascript-review`, with the core branch `research/javascript-on-registers` merged up to 0dcd77b7. x64 Linux, 4 cores
+Date: 2026-12-25. Branch: `research/javascript-review`, with the core branch `research/javascript-on-registers` merged up to b0ddcb80. x64 Linux, 4 cores
 (Xeon, 2.1 GHz), .NET 10, Node 22. Marks: [C] ran or read in the code, [S] secondary, [U] not tried.
 
 Several sessions wrote [the engine](../../src/DevTools/Research/JsEngine/README.md) at the same time on one day, and nobody else had read it. The questions here: where does
 a script get a wrong result without an error, what can a hostile script do to the game around it, what costs much as IL2CPP code, and what
 will be hard to change later?
 
-**Answer.** The core is sound: 32,000 random programs and later 7,200 more gave what Node gives [C]. The faults were in what is rare, and where the work of two
-sessions met. 24 groups of faults are repaired, each with a test. Before the repairs a script of one to three lines could end the process, run
+**Answer.** The core is sound: 32,000 random programs and later 13,400 more gave what Node gives [C]. The faults were in what is rare, and where the work of two
+sessions met. 25 groups of faults are repaired, each with a test. Before the repairs a script of one to three lines could end the process, run
 for more than a minute under a limit of 200 ms, or take gigabytes under a limit of 30 MB. After them no program tried here does [C]. What is left is under
-[Not repaired](#not-repaired); the first three of these should be decided before a game uses the engine.
+[Not repaired](#not-repaired); the first four of these should be decided before a game uses the engine.
 
 Lines are those of the branch after the repairs. Paths without a folder are in `src/DevTools/Research/JsEngine/Engine`.
 
@@ -22,6 +22,7 @@ Lines are those of the branch after the repairs. Paths without a folder are in `
 
 | # | Where | The smallest script | It was | Commit |
 |---|---|---|---|---|
+| 0 | `Runtime.cs`, `IsTooDeep`; `Generators.cs`, `Library/Proxy.cs`, `Library/Function.cs`; the three parsers | `const f = () => eval("f()"); f()`, or `yield*`, `using`, `toString`, `toJSON`, a getter or `ownKeys` that calls itself through C# | a stack overflow, which ends the game. Such calls were counted up to 200, which optimized code does in 512 KB; what .NET runs first, and a debug build, takes up to 8 KB for each. 5 of 33 such scripts ended the process on 1 MB, 23 on 512 KB. Now .NET is asked whether 128 KB are left; none does on 256 KB. **IL2CPP and Mono cannot be asked**, see 1 below | 4d461664 |
 | 1 | `Library/Disposable.cs:198` | an `AsyncDisposableStack` with 100,000 `defer(() => p)`, where `p` is a promise that cannot be awaited, then `disposeAsync()` | a stack overflow, which ends the game: each part called the next one. Now a loop | 667a3f5e |
 | 2 | `Compiler.TypeScript.cs:160` | `const a0 = "xxxxxxxxxx"; const a1 = a0 + a0;` and so on for 28 lines of a `.ts` file; the same in an enum or a template | an `OutOfMemoryException` in the compiler, which folds constants; no limit looks there. A folded text now has at most 10,000 characters | a6e86264 |
 | 3 | `Library/Console.cs` | `console.table` with names of 100,000 characters; an error with a text of 1 MB in 40 levels of lists | it asked for 3 GB, or made 6 GB: an `OutOfMemoryException`. Names, symbols and errors end after 10,000 characters now, as texts did | f7e1c982 |
@@ -66,21 +67,21 @@ Counts of the tree at the end, unless a commit stands there [C].
 
 | What | Result |
 |---|---|
-| The engine's own checks (`check.sh`, `limits.sh`, `Tests/Api`, `debugger.py`, `chains.sh`, `hostile.py`) | all pass; `limits.sh` has 284 scripts, 34 tests of the API; new are `review.js` (34 lines) and about 100 of the limits |
-| Random programs against Node: closures, loops, `try`, generators, destructuring, classes | 32,000 before the last merge and 7,200 after it, 0 different |
-| 129 programs by hand against Node, about what the assignment names | the differences left are V8's own (it reads `global` where the language says `flags`), texts of messages, and rows below |
+| The engine's own checks (`check.sh`, `limits.sh`, `Tests/Api`, `debugger.py`, `chains.sh`, `hostile.py`) | all pass; `limits.sh` has 286 scripts, `chains.sh` 12 recursions more, 34 tests of the API; new are `review.js` (34 lines) and about 100 of the limits |
+| Random programs against Node: closures, loops, `try`, generators, destructuring, classes | 32,000, and 13,400 while the last repairs and merges went on, 0 different |
+| 145 programs by hand against Node, about what the assignment names, and direct `eval` and `with` | the differences left are V8's own (it reads `global` where the language says `flags`), texts of messages, and rows below |
 | Patterns: the checks of `JavaScriptRegExp` against Chromium, 186,000 random ones against Node | 0 wrong; one bug of V8 (`/\B/u` inside a pair) |
-| 120,000 scripts with changed words and characters, compiled here and in Node | 0 different but `with`, which is not there |
-| 63,000 texts of TypeScript with changed words, as scripts and as modules | no exception of .NET, no hang |
-| `Tests/typescript.sh` against TypeScript 5.9.3 | the same on this branch and on the core: 186 lines, 28 errors, a game and 628 files as they should be. **It fails on both**, see 8 below |
+| 132,000 scripts with changed words and characters, compiled here and in Node | 0 different |
+| 83,000 texts of TypeScript with changed words, as scripts and as modules | no exception of .NET, no hang |
+| `Tests/typescript.sh` against TypeScript 5.9.3 | the same on this branch and on the core: 191 lines, 28 errors, a game and 629 files as they should be. **It fails on both**, see 9 below |
 | Every function of the library in an endless loop with about 30 kinds of large values, limit 200 ms (4 ms for the sweep), also with a `try` inside the loop | nothing above 0.6 s, except `String(symbol)`, repaired |
-| 250 hostile scripts by hand, each a process with a stack of 1 MB and a heap limit | none ends the process or runs above 2.5 s |
+| 312 hostile scripts by hand, each a process with a stack of 1 MB and a heap limit | none ends the process or runs above 2.5 s |
 | Big integers, 6,000 rounds of 20 operations against Node | the same |
 | Two engines on four threads | no difference, no exception. Nothing static is changed after its start but a table of Unicode properties, which has a lock now |
 
-**Speed.** The core at 0dcd77b7 against this branch, `Tests/bench.sh`, 7 rounds, .NET 10 without tiers: the nine games 0.988 of the time (the same program again: 0.992),
+**Speed.** The core at 0dcd77b7 against this branch as it was then, `Tests/bench.sh`, 7 rounds, .NET 10 without tiers: the nine games 0.988 of the time (the same program again: 0.992),
 `more.js` 0.976 (1.014). So the counting costs nothing that this can see [C]. Two ways that did cost, 18% in the pattern matcher and 5.5% in the main loop, were taken out again.
-Not measured as IL2CPP code [U].
+Not measured as IL2CPP code, nor after the last repair, which adds one comparison to a call from C# into a script [U].
 
 ## Cost under IL2CPP
 
@@ -88,7 +89,7 @@ Read and counted in the assembly, not measured on a player [U].
 
 - **Repaired** (4f5b21df): eleven collections of .NET over structs, and one `SortedSet`. il2cpp makes 17 to 29 KB of code for each
   ([measured before](2026-12-25-il2cpp-generics.md)). `Il2cppInstructions` looks for them in `JsEngine.dll` too now, and `Unity/check.sh` fails when there is one.
-- That check failed on the core branch, since it takes warnings as errors: repaired (37f53aa2).
+- That check failed on the core branch, since it takes warnings as errors: repaired (37f53aa2). After the next merge it found a new dictionary of a struct: repaired too.
 - `HashSet` stays: 18 KB once, compressed, when the game has none of its own. The interpreter for Lua uses `KeySet`.
 - Closures made in calls: two to four objects for each `await` of a thenable and for each element of `Promise.all` (`Library/Promise.cs`), two for each part of an `AsyncDisposableStack`. The rest is
   made once when an engine starts. A state object with one static delegate would do; only worth it when a measurement says so.
@@ -97,25 +98,29 @@ Read and counted in the assembly, not measured on a player [U].
 
 ## Not repaired
 
-By weight. The first three change how the engine is built and belong to the core session.
+By weight. Those from 2 to 4 change how the engine is built and belong to the core session.
 
-1. **The table of names never shrinks.** A game that makes new keys all the time (`o["enemy" + id]`) holds each for ever. With a limit of 30 MB it is
+1. **200 calls through C# on the stack of a phone are not measured** [U]. IL2CPP and Mono always say that there is stack left, so the count is the only guard there. Optimized
+   code of .NET fits in 512 KB, and IL2CPP code should be near it, but a development build, and the editor on Mono, need a measurement: run `chains.sh` with `Tests/il2cpp.sh`, and one of its
+   `deep-` scripts on the main thread of a phone. If it does not fit, a smaller `MaxNativeDepth` for those builds is the repair. 200 is also few for a game: a flood fill with
+   `neighbours.forEach(fill)` ends there with a RangeError, where V8 goes about 10,000 deep.
+2. **The table of names never shrinks.** A game that makes new keys all the time (`o["enemy" + id]`) holds each for ever. With a limit of 30 MB it is
    `out of memory` after about 300,000 names, although the script holds nothing [C]. `README.md` says it as a gap. Right: after `MemoryMeter` has walked, drop the names
    that nobody reaches, when no C# call is open (`m_NativeDepth == 0`). Compiled code, caches, shapes and the fields of `Runtime` must all be walked first: a name dropped
    too early gives two names for one text, and wrong results without an error.
-2. **`delete` copies all names.** 2 µs with 100 names, 40 µs with 1,000, 130 µs with 5,000 and 0.9 ms with 20,000, where Node takes 0.2 to 0.4 µs [C]
+3. **`delete` copies all names.** 2.4 µs with 100 names, 28 µs with 1,000, 105 µs with 5,000 and 0.7 ms with 20,000, where Node takes 0.2 to 0.4 µs [C]
    (`Properties.cs:147`). `delete units[id]` is common in games. Right: an object with a shape of its own (above 64 names) leaves a gap, and closes them when half are gaps.
-3. **To compile has no limit when the host does it.** `Engine.Compile`, `Run` and `Import` parse and compile before any clock runs; a source of 3 MB took
+4. **To compile has no limit when the host does it.** `Engine.Compile`, `Run` and `Import` parse and compile before any clock runs; a source of 3 MB took
    0.6 s here [C], and a phone is several times slower [U]. Only `Function` and `eval` inside a script are counted. Right: a limit for the length of a source, or the same countdown in the parser.
-4. **`Engine.Compile` takes the names of a script at once.** `Compile("let x")` twice is a SyntaxError, and after one that never ran, `typeof x` is a ReferenceError [C]. The language
+5. **`Engine.Compile` takes the names of a script at once.** `Compile("let x")` twice is a SyntaxError, and after one that never ran, `typeof x` is a ReferenceError [C]. The language
    does this when a script starts. A host that compiles all its scripts first can meet it.
-5. **`string.GetHashCode` is the same in each run on Mono and IL2CPP**, so a script can choose texts that collide [S]. The steps are counted, so the time limit holds; `ownKeys` of a proxy and
+6. **`string.GetHashCode` is the same in each run on Mono and IL2CPP**, so a script can choose texts that collide [S]. The steps are counted, so the time limit holds; `ownKeys` of a proxy and
    modules use `HashSet<string>`, which counts nothing. Right: one seeded hash for all tables of texts.
-6. **Calls of 0.3 to 0.5 s.** One library call over a typed array of 40 to 50 MB is not cut in parts [C]. It ends, but late.
-7. **The garbage collector shows.** When a `FinalizationRegistry` or `WeakRef` lets go depends on .NET, so two runs can differ. A game with replays should delete both globals.
-8. **`typescript.sh` fails on the core branch.** `types/` and `typescript-library.txt` do not know what the last sessions added: `BigInt`, `WeakRef`, `DisposableStack`,
-   `encodeURI` and more, so an editor marks right code as wrong [C]. And of 2,000 random texts our parser and TypeScript's see 12 in another way, such as `implements 5`.
-9. Small ones: `Rope.TextOf` takes twice its text for a moment; the set of `MemoryMeter` itself is not in its sum; the stack of a runtime never gets smaller; two messages name a value in another way than V8
+7. **Calls of 0.3 to 0.5 s.** One library call over a typed array of 40 to 50 MB is not cut in parts [C]. It ends, but late.
+8. **The garbage collector shows.** When a `FinalizationRegistry` or `WeakRef` lets go depends on .NET, so two runs can differ. A game with replays should delete both globals.
+9. **`typescript.sh` fails on the core branch.** `typescript-library.txt` does not know `Array.fromAsync` and two `Symbol.unscopables` [C]. At 0dcd77b7 it was
+   every name of the last sessions, so nobody runs it when branches are joined. And of 2,000 random texts our parser and TypeScript's see 12 in another way, such as `implements 5`.
+10. Small ones: `Rope.TextOf` takes twice its text for a moment; the set of `MemoryMeter` itself is not in its sum; the stack of a runtime never gets smaller; two messages name a value in another way than V8
    (`o[/'/]()`, `const { x = [/'/] } = null`).
 
 ## What a public face would freeze
@@ -133,6 +138,9 @@ By weight. The first three change how the engine is built and belong to the core
   of them. They have been right in all programs here.
 
 ## What was not read
+
+**The border to C# (`Interop/`, `Unity/Components`), direct `eval`, `with` and the new code for running modules** came while this review ran. `eval` and `with` were tried with 36 of the programs above, the rest not at all.
+The border decides what a script reaches in the game, so it needs a reader of its own before a mod gets it.
 
 The tables of `JavaScriptRegExp`, most of `Parser.cs`, `Parser.TypeScript.cs` and `Numerals.cs` (tested with the changed texts above only), `Debugger/Json.cs`, `Debugger/Protocol.cs` and half of `Debugger.cs`.
 Not run: Unity, IL2CPP, Mono, a phone, test262, `tools/quick-check.sh`. The branch changes nothing of the interpreter for Lua; in the shared tools it changes `Il2cppInstructions`,

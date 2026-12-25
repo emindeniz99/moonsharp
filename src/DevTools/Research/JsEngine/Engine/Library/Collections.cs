@@ -104,15 +104,38 @@ namespace JsEngine
 					if (!r.ThisTable(at, false, "get", out t))
 						return false;
 
-					Value key = r.Argument(at, n, 0);
-					int k = t.Find(ref key);
-					return r.Return(to, k < 0 ? Value.Undefined : t.Values[k]);
+					Value none = Value.Undefined;
+					int k = t.Find(ref (n > 0 ? ref r.Stack[at + 1] : ref none));
+
+					if (k < 0)
+						r.Stack[to].SetEmpty(Tag.Undefined);
+					else
+						r.Stack[to].Set(ref t.Values[k]);
+
+					return true;
 				});
 				Method(proto, "set", 2, (r, at, n, to) =>
 				{
 					Table t;
-					Value key = r.Argument(at, n, 0), value = r.Argument(at, n, 1);
-					return r.ThisTable(at, false, "set", out t) && t.Set(r, ref key, ref value) && r.Return(to, r.Stack[at]);
+
+					if (!r.ThisTable(at, false, "set", out t))
+						return false;
+
+					if (n >= 2)
+					{
+						if (!t.Set(r, ref r.Stack[at + 1], ref r.Stack[at + 2]))
+							return false;
+					}
+					else
+					{
+						Value key = r.Argument(at, n, 0), none = Value.Undefined;
+
+						if (!t.Set(r, ref key, ref none))
+							return false;
+					}
+
+					r.Stack[to].Set(ref r.Stack[at]);
+					return true;
 				});
 			}
 
@@ -376,6 +399,7 @@ namespace JsEngine
 		public readonly bool IsMap;
 		int[] m_Next = new int[0], m_Hashes = new int[0]; // m_Next: the next one with the same bucket, or -1
 		int[] m_Buckets = { -1 };
+		int m_LastAt; // where the last key was: a script that sets a key has often asked for it just before
 		// What the next squeeze will write into. A walk holds the one that was current when it last looked, and follows from there.
 		public Squeeze Last = new Squeeze();
 
@@ -434,11 +458,14 @@ namespace JsEngine
 			if (Count == 0)
 				return -1;
 
+			if (key.Object != null && m_LastAt < End && ReferenceEquals(Keys[m_LastAt].Object, key.Object))
+				return m_LastAt;
+
 			int hash = HashOf(ref key);
 
 			for (int k = m_Buckets[(hash ^ (int)((uint)hash >> 16)) & (m_Buckets.Length - 1)]; k >= 0; k = m_Next[k])
 				if (m_Hashes[k] == hash && Same(ref Keys[k], ref key))
-					return k;
+					return m_LastAt = k;
 
 			return -1;
 		}

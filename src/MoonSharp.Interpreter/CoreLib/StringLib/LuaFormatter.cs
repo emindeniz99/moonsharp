@@ -77,8 +77,16 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				FormatInto(executionContext, sb, fmt, args, i, arg);
 				result = LongText.ToString(sb);
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (OutOfMemoryException) // a filter loses the stack trace of every exception: see Processing_LoopValue
+			{
+				if (!(t_Builder == sb))
+					throw;
+
+#else
 			catch (OutOfMemoryException) when (t_Builder == sb) // no __tostring has run: see ToLuaString
 			{
+#endif
 				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 			finally

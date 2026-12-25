@@ -86,6 +86,10 @@ argument of nothing | false, 'boolean'
 varargs with nil | 2, nil
 varargs in a table | 3, 0
 assignment order | 2, 20, nil
+assignment to a place that the value changes | 1, 'outer', nil
+assignment with a global counter | 2, 'x', nil
+assignment with a local counter | 2, nil, 'x'
+assignment to a field of a table that the value replaces | 0, 5
 swap | 2, 1
 local without a value | nil
 closures in a loop | ERROR chunk_1:(1,49-50): attempt to assign to const variable 'i'
@@ -218,6 +222,7 @@ C# struct property | 0
 C# struct method | 6
 C# struct as a key | 'x', 'x'
 C# struct as a key, changed | nil, nil, 'x'
+C# indexer with two arguments | '[1,2]=5 [1,2]=5 [1]=6 [1,2]=6 '
 C# structs that are equal | true
 C# method twice | true, true
 C# object as text | 'item', 'xitem'

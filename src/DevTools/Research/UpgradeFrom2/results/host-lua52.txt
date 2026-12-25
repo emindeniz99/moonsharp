@@ -155,7 +155,6 @@ dump True 42
 == debuggers
 vscode attached 1 enabled True
 8
-remote True
 log: died Bob
 == static helpers
 2

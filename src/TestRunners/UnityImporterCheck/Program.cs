@@ -191,6 +191,16 @@ namespace MoonSharp.UnityImporterCheck
 				File.Delete(Scripts + "a.lua");
 				File.Delete("Assets/b.lua");
 
+				// The build loads what it compiled as a player does, and bytecode that a player would refuse stops it. No
+				// script is known that compiles to such bytecode, so the check gets a dump with one byte less.
+				var bytecode = new MemoryStream();
+				var compiler = new Script(CoreModules.None);
+				compiler.Dump(compiler.LoadString("return 1", null, "Assets/a.lua"), bytecode);
+				string how = "True,False," + (int)compiler.Options.LuauFeatures + "," + (int)compiler.Options.LanguageVersion;
+				Equal("bytecode that a player loads", "", Refusal(() => CompiledScripts.CheckForPlayer(bytecode.ToArray(), "Assets/a.lua", how)));
+				Equal("bytecode that a player would refuse", "Assets/a.lua: the bytecode of this script would not load in a player: bad binary format (Invalid block length)",
+					Refusal(() => CompiledScripts.CheckForPlayer(bytecode.ToArray().Take((int)bytecode.Length - 1).ToArray(), "Assets/a.lua", how)));
+
 				Settings("lineNumbers = false");
 				Equal("without line numbers", "main.lua:(0,0): attempt to index a nil value (field 'a')", Build(Fail));
 				// Two builds in one method of a build script: no frame between them.
@@ -325,6 +335,19 @@ namespace MoonSharp.UnityImporterCheck
 		}
 
 		// One build of a player: what the player does, or the error that stopped the build. Then the next frame.
+		static string Refusal(Action check)
+		{
+			try
+			{
+				check();
+				return "";
+			}
+			catch (InterpreterException ex)
+			{
+				return ex.DecoratedMessage ?? ex.Message;
+			}
+		}
+
 		static string Build(Func<string> player)
 		{
 			try

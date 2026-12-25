@@ -1,0 +1,15 @@
+Fault: the list of weak tables loses the last one when another one goes, so its entries stay for good
+Test: unit WeakTableTests.Weak_TheListStaysInProportion
+
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index 57544454..3e6c7b6d 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -363,7 +363,6 @@ namespace MoonSharp.Interpreter
+ 				else
+ 				{
+ 					int last = m_WeakTables.Count - 1;
+-					m_WeakTables[m_NextWeakTable] = m_WeakTables[last];
+ 					m_WeakTables.RemoveAt(last);
+ 				}
+ 			}

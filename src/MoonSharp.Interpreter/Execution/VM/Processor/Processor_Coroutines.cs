@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.ExceptionServices;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -362,6 +363,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
 					{
 						ex.NameTheFunction(name);
+						throw;
+					}
+					catch (Exception thrown) // no loop is in between that would capture it
+					{
+						ExceptionDispatchInfo.Capture(thrown).Throw();
 						throw;
 					}
 #else

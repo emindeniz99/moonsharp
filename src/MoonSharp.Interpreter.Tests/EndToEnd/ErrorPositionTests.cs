@@ -370,6 +370,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("false | c:(1,29-3,12): x", Run("return pcall(function() print(\n 1,\n error('x')) end)", false));
 		}
 
+		// Lua gives the call of the iterator the line where the values after 'in' start, in 5.2 and in 5.5.
+		[Test]
+		public void LuaLocations_TheIteratorOfALoop()
+		{
+			LikeLua("c:2", "local ok, m = pcall(function() for x in\n nil do end end) return m:match('^c:%d+')");
+			LikeLua("c:1", "local ok, m = pcall(function() for x in nil,\n 2\n do end end) return m:match('^c:%d+')");
+			LikeLua("c:3", "local ok, m = pcall(function() for\n x, y in\n 5, 1, 2\n do\n break end end) return m:match('^c:%d+')");
+		}
+
 		[Test]
 		public void LuaLocations_ACSharpFunctionHasNoPosition()
 		{

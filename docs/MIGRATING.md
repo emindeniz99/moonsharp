@@ -69,8 +69,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The time limit of the hosts covers compiling](#the-time-limit-of-the-hosts-covers-compiling)
 
 </details>
-<details><summary><b>Bytecode and register code</b> (9)</summary>
+<details><summary><b>Bytecode and register code</b> (11)</summary>
 
+- [Dumps have one format, and a dump of another version is refused](#dumps-have-one-format-and-a-dump-of-another-version-is-refused)
+- [The code of a dump is checked when it is loaded](#the-code-of-a-dump-is-checked-when-it-is-loaded)
 - [Fused instructions: dump format, instruction counts, debugger stops](#fused-instructions-dump-format-instruction-counts-debugger-stops)
 - [`load` of a damaged binary chunk returns nil and a message](#load-of-a-damaged-binary-chunk-returns-nil-and-a-message)
 - [A host can refuse the dumps that its scripts load](#a-host-can-refuse-the-dumps-that-its-scripts-load)
@@ -82,12 +84,13 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`BinaryChunks.Refused` holds for the host too](#binarychunksrefused-holds-for-the-host-too)
 
 </details>
-<details><summary><b>Debuggers</b> (4)</summary>
+<details><summary><b>Debuggers</b> (5)</summary>
 
 - [Debugger: stops, steps and what a debugger is sent](#debugger-stops-steps-and-what-a-debugger-is-sent)
-- [Debugger: files, large values and the older debugger](#debugger-files-large-values-and-the-older-debugger)
+- [Debugger: files and large values](#debugger-files-and-large-values)
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 - [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
+- [The Flash debugger is gone](#the-flash-debugger-is-gone)
 
 </details>
 <details><summary><b>Limits, memory and threads</b> (41)</summary>
@@ -205,7 +208,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 
 </details>
-<details><summary><b>C# types in scripts: members, overloads, conversions</b> (65)</summary>
+<details><summary><b>C# types in scripts: members, overloads, conversions</b> (66)</summary>
 
 - [One descriptor per CLR type resolved through interfaces](#one-descriptor-per-clr-type-resolved-through-interfaces)
 - [Overloaded methods called with many userdata signatures](#overloaded-methods-called-with-many-userdata-signatures)
@@ -269,12 +272,13 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An overload that drops arguments comes last](#an-overload-that-drops-arguments-comes-last)
 - [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
 - [A struct of C# as a table key is found by its value, and the table keeps a copy](#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)
+- [A property of a userdata is one value](#a-property-of-a-userdata-is-one-value)
 - [The accessors of a hidden property are hidden too](#the-accessors-of-a-hidden-property-are-hidden-too)
 - [Extension methods have the visibility of other methods](#extension-methods-have-the-visibility-of-other-methods)
 - [Automatic registration leaves reflection out](#automatic-registration-leaves-reflection-out)
 
 </details>
-<details><summary><b>Files, os and io</b> (23)</summary>
+<details><summary><b>Files, os and io</b> (24)</summary>
 
 - [Standard streams set after a script is created are used](#standard-streams-set-after-a-script-is-created-are-used)
 - [`io.write` to the standard streams is not buffered](#iowrite-to-the-standard-streams-is-not-buffered)
@@ -298,6 +302,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.time` reads a date table as local time](#ostime-reads-a-date-table-as-local-time)
 - [`assert`, `select` and `io.type` check their arguments as Lua 5.2 does](#assert-select-and-iotype-check-their-arguments-as-lua-52-does)
 - [`os.date` reaches the first and the last day that .NET has](#osdate-reaches-the-first-and-the-last-day-that-net-has)
+- [`debug.getinfo` gives the source of a file with its `@`](#debuggetinfo-gives-the-source-of-a-file-with-its-)
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
@@ -406,9 +411,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (33)</summary>
+<details><summary><b>The language</b> (36)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
+- [No name has a meaning for the interpreter](#no-name-has-a-meaning-for-the-interpreter)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
 - [Variables given no value hold nil](#variables-given-no-value-hold-nil)
 - [Parameters and `...` receive what Lua 5.2 passes](#parameters-and--receive-what-lua-52-passes)
@@ -441,6 +447,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 - [A stop holds until the host's call has returned](#a-stop-holds-until-the-hosts-call-has-returned)
 - [The parser takes three texts as Lua does](#the-parser-takes-three-texts-as-lua-does)
+- [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
+- [Build symbols that are gone](#build-symbols-that-are-gone)
 
 </details>
 <!-- end of the index -->
@@ -929,16 +937,107 @@ can be noticed besides the default:
 - Browser: the export `CreateContext` takes a seventh argument. The package's
   own `moonsharp.js` passes it; only code that called the export directly is
   affected.
-- A chunk dumped by a Lua 5.5 script has its own format numbers (0x161 without
-  and 0x162 with source locations; 0x163 and 0x164 when the chunk also uses
-  the opcodes of Luau's syntax). A Lua 5.2 script writes what it wrote
-  before and loads what it loaded before. Loading a chunk of the other
-  version fails with `SyntaxErrorException`, "bad binary format (the chunk
-  was compiled for Lua 5.5 and this script runs Lua 5.2)". Older builds of
-  the interpreter refuse a Lua 5.5 chunk with "bad binary format (Invalid
-  version)".
+- A chunk dumped by a Lua 5.5 script says so in its header (a flag; see
+  "Dumps have one format, and a dump of another version is refused").
+  Loading a chunk of the other version fails with `SyntaxErrorException`,
+  "bad binary format (the chunk was compiled for Lua 5.5 and this script
+  runs Lua 5.2)".
 - The command line tools take the version: `moonsharp --lua 5.5 ...` and
   `moonsharp-host run|validate|compile --lua 5.5 ...`.
+
+## Dumps have one format, and a dump of another version is refused
+
+`Script.Dump` and `string.dump` write one format, number 0x171, and after the
+number one byte of flags that says what the dump holds: 1 source locations,
+2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
+8 one more block after everything else, with its length in bytes in front,
+which this version passes over. Before, each combination had a number of its
+own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
+0x155 to 0x158) still loaded unless they held a generic `for`.
+
+- **A dump made by any other version does not load:** `SyntaxErrorException`,
+  "bad binary format (the chunk was made by another version of MoonSharp:
+  compile it again)". A dump belongs to the version of the library that wrote
+  it; ship bytecode with the library that loads it, or ship source
+  ([game-start.md](game-start.md)). Earlier versions refuse the new format
+  with "Invalid version".
+- After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
+  the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
+  host that keeps dumps compiles its source again when it is false.
+- A flag that this version does not know is "bad binary format (Invalid
+  flags)".
+- Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
+- Who is affected: a host that stored dumps and loads them with a newer
+  library. Compile them again; the source is the only thing that lasts.
+- The code that read the old formats is gone, with the two instructions that
+  only they used; the library is 512 bytes smaller.
+
+## No name has a meaning for the interpreter
+
+The call of a generic `for`'s iterator was a call instruction with the name
+"for..in", and `...` was the local with the name "...". The fusion pass, the
+short way to `next`, the debugger and the check of dumps knew both by those
+names. Source cannot write either name, but a dump can, and so can whatever
+else builds symbols. Now the call is an instruction of its own (`IterCall`)
+and the `...` of a function has a mark on its symbol (in a dump, the high bit
+of the symbol's type). Names are for messages and the debugger only.
+
+- **The message of a `for ... in` over a value that cannot be called** lost
+  its tail. Before: "attempt to call a nil value near 'for..in'". After:
+  "attempt to call a nil value", which is the text of Lua 5.2. The position
+  in front and the traceback ("in function 'for iterator'") are the same.
+- **A dump of a function with a parameter after `...`** (`function(..., a)`,
+  which Lua 5.2 mode accepts and where `...` is then one value) loads. The
+  check of dumps refused it by the name of that parameter.
+- Dumps: part of the one new format (see below); nothing else to do.
+
+## The code of a dump is checked when it is loaded
+
+Every dump is checked before any of it runs, by `load`, `LoadStream`,
+`LoadFile` and the hosts alike
+([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md)).
+Before, only the header and the counts were read with care, and a dump that
+somebody had changed could fail with any .NET exception, end the process or
+write into the locals of its caller. What can be noticed:
+
+- A dump that `Script.Dump` or `string.dump` wrote loads and runs as before.
+  The check costs about a tenth of the load (129 files: 18.4 ms without it,
+  20.3 ms with it, 36.8 ms from source).
+- A dump that was changed, or written by another tool, is refused with
+  `SyntaxErrorException`, "bad binary format (...)", when the compiler could
+  not have written it: a jump out of its function, a local, upvalue or
+  constant that does not exist, a value stack of two depths at one
+  instruction, an instruction of another format, a chunk without `_ENV`. The
+  message names the instruction. Nothing is repaired.
+- Dumps of the older formats are not read any more (the next section).
+- `ScriptOptions.BinaryChunks` and the hosts' `allowBytecode` are unchanged,
+  with the same defaults.
+- With a memory limit, the values that wait to be closed (`local x <close>`)
+  and the lists of upvalues of a closure count. A limit that a script met by
+  a few bytes can refuse it now.
+- Lua 5.5: a named vararg table (`...t`) whose `n` cannot be read is the
+  error "vararg table has no proper 'n'" in every case; a dump could make it a
+  `NullReferenceException`.
+- A dump with Luau's instructions (the flag in its header: `//`, `{}` in a
+  string, or any `for ... in` loop compiled with `GeneralizedIteration`) loads
+  only in a `Script` that has `LuauFeatures` set. Before, any `Script` loaded
+  it, also one that refuses the same source. Set the option where the dump is
+  loaded, or compile without it.
+- A string or a file is one dump: bytes after its end are "bad binary format
+  (Bytes after the end of the chunk)". Before, they were ignored. A stream that
+  the host passes to `LoadStream` is read up to the end of the dump and can
+  hold more behind it, as before.
+- A text that starts with `MoonSharp_dump_b64::` is a dump: under mode `t` (and
+  for `LoadString` and `DoString` where `BinaryChunks` is not `Allowed`) it is
+  "attempt to load a binary chunk", and when its base64 holds no dump it is
+  "bad binary format (Not a MoonSharp chunk)". Before, source text in that
+  wrapping was compiled as source.
+- What the check needs while it runs counts against `MemoryLimit` and is given
+  back when the load ends: about 13 bytes for an instruction, more for code
+  with deep expressions. A dump whose check needs more than a few times its
+  own length is refused ("the dump takes too much to check").
+- A script that loads a long dump with `load` can be stopped by
+  `InterruptHandler` during the check.
 
 ## `debug.getmetatable` returns nil for values without a metatable
 
@@ -1836,7 +1935,7 @@ all its expressions and only then are the assignments performed"), the tables
 and keys of all targets are evaluated, left to right, before the values;
 then the stores run from the last target to the first, as in reference Lua.
 So `a[1]` is set, `a, a = 1, 2` leaves 1, and `__newindex` sees `T.B` before
-`T.A` in `T.A, T.B = 1, 2`. A single assignment is unchanged.
+`T.A` in `T.A, T.B = 1, 2`. For a single one see [below](#a-single-assignment-evaluates-its-target-first).
 
 **Affected:** scripts whose multiple assignments read a variable they also
 assign, or whose `__newindex` depends on the order of the stores.
@@ -3508,7 +3607,7 @@ breakpoint with the condition `a = 5` stopped whenever `a` was not nil or false.
 
 **Affected:** code that evaluates text such as `"a; b"` or `"a, b"` and wants only `a`.
 
-## Debugger: files, large values and the older debugger
+## Debugger: files and large values
 
 This changes nothing for a script without a debugger.
 
@@ -3525,22 +3624,6 @@ This changes nothing for a script without a debugger.
 - **Messages leave out** the fields that have no value. They were `null`, which the protocol does not allow.
 - **A connection that is not the debug protocol** ends after 4,096 bytes without a header. The server kept reading, and
   the time for it grew with the square of the size.
-
-In `MoonSharp.RemoteDebugger`:
-
-- A message that is no valid command ends its connection. Before, it ended the application, and a web page could send
-  one.
-- `Dispose` detaches the scripts, lets a stopped one go on and closes the connections. A script that was stopped
-  waited forever.
-- Each attached script listens at a port of its own: `RpcPortBase`, then the next one. The second `Attach` raised a
-  `SocketException`.
-- `Dispose` works without `HttpPort`. It raised a `NullReferenceException`.
-- `new RemoteDebuggerService()` works. Its web pages were not in the DLL, which raised a `NullReferenceException`. The DLL
-  grows by 1.5 MB. The debugging page needs Flash, which no current browser has.
-- A character that XML does not have, such as `"\0"`, is shown as `?`. It raised an error in the script's call.
-- A client that reads nothing for 10 seconds is dropped. The script waited for it.
-
-**Affected:** clients of the remote debugger that expect several scripts at one port; there was only ever the first.
 
 ## A property override with one accessor keeps the other
 
@@ -4655,6 +4738,9 @@ raised `IndexOutOfRangeException`. `Script.LoadStream` raised `NotSupportedExcep
 
 **Affected:** nobody who loads whole dumps from files or memory.
 
+`BinDumpBinaryReader` seals the methods that it overrides, now also those for bytes, booleans, long integers and doubles: a class that derives
+from it cannot override them.
+
 ## When the interrupt handler runs during pattern matching
 
 **Before:** the steps of a match that were not reported yet went to the next match on the same thread, in any `Script`. So when
@@ -4930,7 +5016,7 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 **Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
 before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
-errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
+errors and their positions are those of the stack code. A debugger that is attached and functions with something
 that register code does not have run as before ([register-code.md](register-code.md) lists them).
 
 **Affected:** every host. What it can notice:
@@ -4939,6 +5025,10 @@ that register code does not have run as before ([register-code.md](register-code
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
+- `Script.Dump` and `string.dump` write the register code too, as the last block of [the one format](#dumps-have-one-format-and-a-dump-of-another-version-is-refused).
+  A script with the option checks that block at every load, by rules of its own, and runs the register code; a block that breaks a rule is
+  the load error `bad binary format (register code: ...)`, also where the stack code of the same dump is in order. A script without the
+  option does not read the block and runs the stack code. A dump gets larger by about half of what the same dump has without it.
 - An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. Register code knows the register that the operand is in; stack code
   looks back over its instructions and gives up at a comparison or a jump in the other operand. `local t, x; t[1] = (x == nil)`:
   "attempt to index local 't' (a nil value)" where stack code says "attempt to index a nil value". No message names another variable
@@ -5058,9 +5148,8 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
 
 **Affected:**
 
-- **Dumps.** `Script.Dump` and `string.dump` write format 0x15E, or 0x15D without source locations (0x160 and 0x15F with Luau's
-  opcodes). Earlier versions refuse them with "Invalid version". This version still loads the earlier formats, except a dump that holds
-  a generic `for`: "bad binary format (a 'for ... in' loop of an older version: compile the script again)". Bytecode comes from the
+- **Dumps.** The format changed, and dumps of earlier versions do not load (see "Dumps have one format, and a dump of another
+  version is refused"). Bytecode comes from the
   version of the library that loads it ([game-start.md](game-start.md)).
 - **Instruction counts.** A loop that is not run as one fused instruction (three or more variables, an iterator other than `next` or
   that of `ipairs`, a debugger) counts two instructions more in each iteration, and a loop with three expressions after `in` one fewer
@@ -5606,6 +5695,17 @@ of an error looks for. The same with register code and on the stack engine, and 
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
 `(tail call)` at the end of some lines.
 
+## `debug.getinfo` gives the source of a file with its `@`
+
+With `ScriptOptions.UseLuaErrorLocations`, the `source` of a function from a file, or from code that the host named without
+a mark (`DoString(code, null, "mods/a.lua")`), is `@mods/a.lua`, as in Lua. It was `mods/a.lua`. `short_src` is the name as
+before, a name that the host gave with `@` or `=` is as before, and so is the `source` of a chunk of `load`
+(`=[string "..."]`). Without the option nothing changes.
+
+Who is affected: a script that reads `debug.getinfo(...).source`. busted compares it with its own folder to leave its
+frames out of what a failed test shows, and found none before: every failure had line 149 of its `core.lua`. A script that
+took `source` for a file name must take off the `@`, as it must in Lua; `short_src` never had it.
+
 ## `debug.getlocal` and `debug.setlocal` exist
 
 **Before:** both were nil. An error handler of a mod, or a test framework such as busted or luaunit, could not print the locals
@@ -5963,8 +6063,8 @@ without a debugger, and `IsPauseRequested` is called when a call of the host beg
 
 - An `IDebugger` that sets a flag of its own and answers it in `IsPauseRequested` still stops the script, but up to
   10,000 instructions later, or with the next call of the host. For a stop at the next statement it calls the new
-  `DebugService.RequestPause()`, from any thread; it need not answer true in `IsPauseRequested` then. Both servers of
-  the library do.
+  `DebugService.RequestPause()`, from any thread; it need not answer true in `IsPauseRequested` then. The debug server of
+  the library does.
 - A breakpoint counts when `DebugService.ResetBreakPoints` or a `DebuggerAction` sets it. One written directly into
   `SourceRef.Breakpoint` is hit only while the debugger looks for another reason. The field cannot tell the script: it
   is a public field since 2.0.0, which a compiled debugger writes as a field, and a `SourceRef` does not know its `Script`.
@@ -5972,7 +6072,7 @@ without a debugger, and `IsPauseRequested` is called when a call of the host beg
   rest of the line with `pcall` when the function was stack code from its start.
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
 
-**Affected:** hosts with an `IDebugger` of their own. Scripts and the two debug servers: nothing but the speed.
+**Affected:** hosts with an `IDebugger` of their own. Scripts and the debug server: nothing but the speed.
 
 ## A stop holds until the host's call has returned
 
@@ -6021,6 +6121,30 @@ scripts have it. The second `)` is an error, "unexpected symbol near ')'", and a
 
 **Affected:** Lua 5.5 scripts without a space after a number, scripts with a `)` too many, and line numbers in files with `\n\r`.
 
+## A single assignment evaluates its target first
+
+**Before:** the value came first, then the table and the key. `log[#log + 1] = sub()`, where `sub` adds an entry of its own, kept both entries;
+`t[next()] = next()` wrote `t[2] = 1`; and `state.pos.x = move()`, where `move` puts another table into `state.pos`, wrote into the new table.
+
+**After:** the order of Lua 5.2 and 5.5: the table, the key, the value. The second entry of `log` takes the place of the first, `t[1]` is 2 and the
+old `pos` gets the `x`. When the table cannot be found the function is not called any more: `missing.pos.x = f()` fails before `f`. When it is found and is nil,
+as in `missing.x = f()`, `f` still runs first. As in Lua, a local that is the table or the key is read last, so `t.x = f()` writes into the `t` that `f` leaves.
+
+An indexer of C# with two arguments got both results of `f` in `u[f()] = value`. It gets the first one now, unless the value is a constant or a local variable
+(`u[f()] = 1` is unchanged). Name them: `local x, y = f() u[x, y] = value`.
+
+**Affected:** scripts written for MoonSharp whose value changes what the target reads: mostly functions that add to the same list. Take the value into a
+local first: `local entry = sub() log[#log + 1] = entry`. Scripts that ran on real Lua get what they had there.
+
+## A property of a userdata is one value
+
+**Before:** a getter that returned a `DynValue` with several values gave all of them where a list ends (`return u.Both`, `f(u.Both)`, `{u.Both}`), and
+one that returned `DynValue.Void` gave none. Only the stack engine did so; register code, the default, gave one value.
+
+**After:** in both the first value, and nil for none, as each index in Lua.
+
+**Affected:** properties and indexers that return a tuple. Make them a method.
+
 ## The accessors of a hidden property are hidden too
 
 **Before:** `[MoonSharpHidden]` or `[MoonSharpHideMember]` on a property hid `player.Secret`, but `player:get_Secret()` and `player:set_Secret(x)` worked,
@@ -6063,3 +6187,49 @@ to `run` or `validate` was compiled to its end first: 7 MB took 2.2 s under a li
 are `null`. `ScriptHost.TimeLimitMs` is the `TimeLimitMs` of its `Script`, so setting one sets the other, and each call through `Script` has that time for itself.
 
 **Affected:** hosts that validate long sources under a short limit: validate in a context with a longer one, or with none for sources of your own.
+
+## The Flash debugger is gone
+
+**Before:** `MoonSharp.RemoteDebugger` (on NuGet `MoonSharp.Debugger`) served a debugger as a web page: `new RemoteDebuggerService()`, `Attach`, and
+`HttpUrlStringLocalHost` for the browser. The page is a Flash file, which no browser has run since 2021.
+
+**After:** the project, its DLL and its public types are gone. `MoonSharp.VsCodeDebugger` is the debugger of the library: breakpoints, steps, variables and watches
+in Visual Studio Code, or in any other client of the Debug Adapter Protocol.
+
+```csharp
+using MoonSharp.Interpreter;
+using MoonSharp.VsCodeDebugger;
+
+var script = new Script();
+
+// Before:
+//   var debugger = new RemoteDebuggerService();
+//   debugger.Attach(script, "game logic", false);
+//   Process.Start(debugger.HttpUrlStringLocalHost);
+var debugger = new MoonSharpVsCodeDebugServer(41912).Start();
+debugger.AttachToScript(script, "game logic");    // before the script loads its files
+// ...
+debugger.Dispose();
+```
+
+Then attach from the editor ([debugging.md](debugging.md)). `Attach` with `false` as its last argument stopped the script at its first statement until the page said
+"run". The new server lets it run: set a breakpoint, or wait for the client before you start the script.
+
+The command `!debug` of the program `moonsharp` starts this server and says at which port. It opened the page.
+
+`IDebugger`, `DebugService` and `Script.AttachDebugger`, for a debugger of your own, are as they were. The old `MoonSharp.Debugger` package does not
+load beside this library: its class lacks a member that `IDebugger` has now.
+
+**Affected:** hosts that start the web page.
+
+## Build symbols that are gone
+
+**Before:** whoever compiled the sources could set `USE_DYNAMIC_STACKS`, for stacks that grow in place of stacks of a fixed size.
+
+**After:** the symbol does nothing, and its class is gone. The stacks of the library start small and grow by themselves. The library did not
+compile with the symbol any more.
+
+Other symbols that no supported version of Unity and no build of the library sets do nothing now, too: `ENABLE_DOTNET`, `NETSTANDARD1_6`,
+`UNITY_5`, `DEBUG_OVERLOAD_RESOLVER`, and those of old consoles and phones in the name that `GetPlatformName()` returns.
+
+**Affected:** builds of the sources that set one of them. Take it out.

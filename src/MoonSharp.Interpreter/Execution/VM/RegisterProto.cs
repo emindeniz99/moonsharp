@@ -79,7 +79,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Ret1,       // return RK(A)
 		RetN,       // return C values from R(A)
 
-		Closure,    // R(A) = the function of the Closure instruction of the stack code
+		Closure,    // R(A) = a function, Functions[B]
 		Close,      // the locals from R(A) on go out of scope
 		NewTable,   // R(A) = {} for B named and C positional values; N = 1: prime
 		InitField,  // R(A) [RK(B)] = RK(C), without metamethods
@@ -116,6 +116,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 	}
 
 	/// <summary>
+	/// A function that is written inside another: where it starts in the stack code, the register code it has, and
+	/// for each of its upvalues the local or the upvalue of the outer function that it takes.
+	/// </summary>
+	internal struct RFunction
+	{
+		public int Address;
+		public RegisterProto Code;
+		public SymbolRef[] Upvalues;
+	}
+
+	/// <summary>
 	/// The names of the fields of a constructor, all different.
 	/// </summary>
 	internal struct RNames
@@ -140,6 +151,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public RStatement[] Statements;
 		public RScope[] Scopes;
 		public RNames[] Names;
+		// What its Closure instructions make, or null.
+		public RFunction[] Functions;
+		// The name of the function for a traceback, or null and the number of the position that names it (ByteCode.NameOf).
+		public string Name;
+		public int NameSource;
+		// The numbers of the positions of 'function' and of its 'end', for debug.getinfo.
+		public int FirstSource, LastSource;
 		// The names of the locals, in ByteCode.SymbolLists.
 		public int SymbolList;
 		// Parameters and locals come first, temporaries after them.
@@ -161,7 +179,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				foreach (RNames n in Names)
 					names += 80 + 12 * n.Keys.Length;
 
-				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + 12 * Statements.Length + 16 * Scopes.Length;
+				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + (Functions == null ? 0 : 24 * Functions.Length) + 12 * Statements.Length + 16 * Scopes.Length;
 			}
 		}
 	}

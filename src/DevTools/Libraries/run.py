@@ -27,6 +27,10 @@ LUA = {
             ['-DLUA_USE_LINUX']),
 }
 
+# Libraries whose own tests load what string.dump gave. A script may not by default (ScriptOptions.BinaryChunks), so
+# their tests run with dumps allowed; the others keep the default.
+DUMPS = {'binser'}
+
 
 def fetch(url, sha, name):
     path = os.path.join(CACHE, 'downloads', name)
@@ -72,19 +76,22 @@ def lua(version):
 
 
 def install(name, rock, sha):
-    """The modules of the rock in one folder, as luarocks lays them out."""
+    """The modules of the rock in one folder, as luarocks lays them out. A rock without a source rock on luarocks.org
+    has the address of its source archive after its name; the rockspec is in the archive then."""
+    rock, _, url = rock.partition(' ')
     tree = os.path.join(CACHE, 'tree', rock)
     source = os.path.join(CACHE, 'source', rock)
     if os.path.exists(tree):
         return tree, source
     shutil.rmtree(source, ignore_errors=True)
     os.makedirs(source)
-    unpack(fetch('https://luarocks.org/%s.src.rock' % rock, sha, rock + '.src.rock'), source)
+    unpack(fetch(url or 'https://luarocks.org/%s.src.rock' % rock, sha, rock + (os.path.splitext(url)[1] == '.zip' and '.zip' or '.tar.gz' if url else '.src.rock')), source)
     for root, _, files in list(os.walk(source)):
         for f in files:
             if f.endswith(('.tar.gz', '.tgz', '.zip')):
                 unpack(os.path.join(root, f), root)
-    spec = [f for f in os.listdir(source) if f.endswith('.rockspec')][0]
+    spec = sorted(os.path.relpath(os.path.join(r, f), source) for r, _, fs in os.walk(source) for f in fs
+                  if f == rock + '.rockspec' and r[len(source):].count(os.sep) < 2)[0]
     out = subprocess.check_output([lua('5.5'), os.path.join(HERE, 'spec.lua'), os.path.join(source, spec)], text=True)
     modules = [l.split('\t')[1:] for l in out.splitlines() if l.startswith('module\t')]
     # The folder that holds the files the rockspec names: the one below the rock, as a rule.
@@ -118,8 +125,8 @@ def clean(text):
     return re.sub(r'0x[0-9a-fA-F]{6,}|(?<=: )[0-9A-F]{8}\b', 'ADDRESS', text)
 
 
-def run(command, cwd, paths):
-    env = dict(os.environ, LUA_PATH=paths, LUA_CPATH='', LUA_INIT='', LC_ALL='C', TZ='UTC')
+def run(command, cwd, paths, dumps=False):
+    env = dict(os.environ, LUA_PATH=paths, LUA_CPATH='', LUA_INIT='', LC_ALL='C', TZ='UTC', MS_DUMPS='1' if dumps else '')
     try:
         p = subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
         return clean(p.stdout.decode('latin1'))
@@ -160,7 +167,7 @@ def main():
         paths = ';'.join('%s/?.lua;%s/?/init.lua' % (t, t) for t in [tree] + [t for t in trees if t != tree]) + ';./?.lua;./?/init.lua'
         cells = []
         for version in ('5.5', '5.2'):
-            use = os.path.join(HERE, 'cases', name + '.lua')
+            use = os.path.join('cases', name + '.lua')  # as lua is given it: a framework prints the name
             real = run([lua(version), use], HERE, paths)
             cell = ['Lua fails' if 'ERROR ' in real else 'Lua ok']
             for modules in ('complete', 'soft', 'hard'):
@@ -180,7 +187,7 @@ def main():
                     # A folder of specs; the working directory is the one above it, as with busted.
                     command = [os.path.join(HERE, 'busted.lua')] + sorted(os.path.join(script, f) for f in os.listdir(os.path.join(cwd, script)) if f.endswith('_spec.lua'))
                 real = run([lua(version)] + command, cwd, paths)
-                ours = run(['dotnet', dll, version, 'complete'] + command, cwd, paths)
+                ours = run(['dotnet', dll, version, 'complete'] + command, cwd, paths, name in DUMPS)
                 failures = len(re.findall(r'(?m)^(?:FAIL|ERROR) ', real))
                 cell.append('tests %s (of %d lines%s)' % (compare(ours, real), real.count('\n'), ', %d failures in Lua' % failures if failures else ''))
                 show(name, version, 'tests', real, ours)

@@ -784,8 +784,9 @@ Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
 When they have `load`, leave `script.Options.BinaryChunks` at its default,
-`BinaryChunks.FromScriptLoader`, or set `Refused`: MoonSharp does not check the code
-of a dump, and one that a script changed can end the process.
+`BinaryChunks.FromScriptLoader`, or set `Refused`. The code of a dump is checked
+when it is loaded ([safe-scripts.md](safe-scripts.md), "Dumps are checked"), but
+a script that cannot load one needs no check.
 
 ## Memory limit
 
@@ -839,6 +840,8 @@ script normally holds (`MeasureMemory`). The measurements are in
   while a `load` runs, with 128 bytes per token.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
+- **In a Unity player, plan for three times `MemoryLimit`.** The count has the sizes of .NET. With IL2CPP a script held up to 30% more, and the heap grew to
+  up to 3.3 times the limit and stayed so ([measured](research/2026-12-25-memory-limit-il2cpp.md), not on a phone).
 
 So the limit does not replace a cap on the process. It says which script used the
 memory and stops that one.
@@ -915,15 +918,16 @@ as text in every operation that takes source (`validate`, `load`, `run`):
 `MoonSharp_dump_b64::` followed by the file in base64, the form of
 `string.dump`. Without the option, which is the default, such a text is refused
 with the syntax error "attempt to load a binary chunk (mode is 't')": the hosts
-exist to run text that other people wrote, and a dump is not checked. Set the
-option only on a context that gets nothing but your own files.
+exist to run text that other people wrote, and such text is source. The code
+of a dump is checked when it is loaded ([safe-scripts.md](safe-scripts.md),
+"Dumps are checked"); its names and line numbers are whatever the file says.
 
 `moonsharp-host test --bytecode` runs the whole corpus this way (its contexts
 set the option), so CI shows
 that compiled and source chunks give the same results, error lines included.
-A dump is trusted input. Load only dumps you built: MoonSharp does not verify bytecode, and the format
-changes with the MoonSharp version. One that somebody changed on purpose can end
-the process. So a script in a `ScriptHost` cannot `load` a dump, with or
+Load only dumps you built: the format changes with the MoonSharp version, and a dump of another version is
+refused. The code of a dump is checked when it is loaded ([safe-scripts.md](safe-scripts.md), "Dumps are
+checked"), but the check is new and the option stays off by default. So a script in a `ScriptHost` cannot `load` a dump, with or
 without the option (`Script.Options.BinaryChunks` is `Refused`, and
 `FromScriptLoader` with the option); only the host can bring one, through the
 operations above.

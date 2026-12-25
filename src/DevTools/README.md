@@ -26,7 +26,7 @@ says; those without were not tried on that day.
 | Does the library survive trimming in a browser? | `src/DevTools/TrimTest/run-smoke.sh` | 12 s |
 | Does a long game lose memory? | `dotnet run -c Release -f net10.0 --project src/DevTools/Soak -- 100000 5000` | 16 s; 1,000,000 frames without the numbers |
 | Do the tools of this page still build and run? A new project has to be in it | `python3 tools/check-devtools.py` | 40 s |
-| Do 28 libraries from LuaRocks give what they give in real Lua? ([libraries.md](../../docs/libraries.md)) | `python3 src/DevTools/Libraries/run.py` | 10 minutes, its page says |
+| Do 30 libraries from LuaRocks give what they give in real Lua? ([libraries.md](../../docs/libraries.md)) | `python3 src/DevTools/Libraries/run.py` | 10 minutes, its page says |
 | Do the links between the documents work, and does the index of MIGRATING have every entry? | `python3 tools/check-docs.py` | 1 s |
 | Would the tests notice a known fault? | `python3 tools/controls/check.py` | 104 s |
 
@@ -48,6 +48,7 @@ says; those without were not tried on that day.
 | Is `MeasureMemory` right? | [MemoryLimit](Research/MemoryLimit/README.md), `sizes` | 15 s |
 | How much stack is left when a recursion is stopped? | [StackReserve](Research/StackReserve/README.md) | 10 s |
 | How large are the DLL and a NativeAOT program? | `tools/size/size.sh --nativeaot` | 18 s |
+| What does a bound C# type or member add to a program? | `python3 $r/BindingSize/size.py $o/size game 'int property'` | 70 s |
 
 ## Against other engines, and in Unity
 

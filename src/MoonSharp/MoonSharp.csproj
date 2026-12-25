@@ -53,7 +53,7 @@
     <ItemGroup>
       <ProjectReference Include="..\MoonSharp.Hardwire\MoonSharp.Hardwire.csproj" />
       <ProjectReference Include="..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
-      <ProjectReference Include="..\MoonSharp.RemoteDebugger\MoonSharp.RemoteDebugger.csproj" />
+      <ProjectReference Include="..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj" />
     </ItemGroup>
 
 </Project>

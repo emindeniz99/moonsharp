@@ -109,7 +109,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (string code in new[] { "for k in nil do end", "G = {a = nil, b = {c = print}} for k in nil do end", "local t = {f = {}} for k in t.f.x do end" })
 			{
 				Script script = new Script();
-				Assert.AreEqual("attempt to call a nil value near 'for..in'", MessageOf(script, script.LoadString(code)), code);
+				Assert.AreEqual("attempt to call a nil value", MessageOf(script, script.LoadString(code)), code);
 			}
 		}
 

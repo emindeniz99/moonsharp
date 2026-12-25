@@ -387,9 +387,12 @@ namespace MoonSharp.Hosting
 			}
 			finally
 			{
-				// The time of this operation is not that of a call that the host makes through Script.
+				// The time of this operation is not that of a call that the host makes through Script, and neither is its end.
 				if (--m_Depth == 0)
+				{
 					m_Deadline = 0;
+					m_Interruption = null;
+				}
 
 				// A StringBuilder keeps its capacity when its length goes back: without a new one, the context
 				// would hold the longest output of all its calls for good, next to what its memory limit counts.

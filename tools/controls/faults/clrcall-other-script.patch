@@ -1,0 +1,16 @@
+Fault: a C# method that belongs to another script converts its arguments and results for the script that calls it
+Test: unit RegisterClrCallTests.ClrCall_AFunctionOfAnotherScriptKeepsItsOwn
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
+index aab5b0ab..8586bf81 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
+@@ -48,7 +48,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			// A function that is a method of C#. Asked after the library: its functions are none, and text programs call little else.
+ 			bool method = callback.Method != null && (callback.ServesEveryObject
+-				? arguments > 0 && m_ValueStack.Items[at + 1].Type == DataType.UserData : callback.Method.Script == m_Script);
++				? arguments > 0 && m_ValueStack.Items[at + 1].Type == DataType.UserData : true);
+ 
+ 			if (!toRegisters || !(method || callback.ReadsArgumentsInPlace) || id >= BuiltinNext || arguments >= 64 || m_Debug.Profiler != null)
+ 				return NOT_DIRECT;

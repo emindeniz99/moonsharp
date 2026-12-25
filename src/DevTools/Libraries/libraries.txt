@@ -8,7 +8,7 @@ serpent | serpent-0.21-1 | 35cc262418ba226c32602c4a86b24a6add266bbf803f33df5e5c5
 dkjson | dkjson-2.11-1 | ddf3444076d3cf9a63dd797e56cbcf764e0d121de8456bc23a7d7acb4dcb1506 | MIT/X11 | tests dkjson-2.11/jsontest.lua
 lua-messagepack | lua-messagepack-0.5.4-1 | 86e5aedc94342f1447b3cac26dfacc69f05b0827221cd5e44d3b623087b16f37 | MIT/X11 | -
 penlight | penlight-1.15.0-1 | ba138b8bbc916f42adb5b876c48d254114f416e8867902f8c34fea2788140973 | MIT/X11 | -
-luaunit | luaunit-3.3-1 | dd0629d14f63b00774f3e2808d980a98912eabbae10422a3b3c2884e0c7182bf | BSD | tests@5.2 rock-luaunit-3.3/test/run_unit_tests.lua
+luaunit | luaunit-3.4-1 https://github.com/bluebird75/luaunit/archive/LUAUNIT_V3_4.tar.gz | b8aea5826f09749d149efa8ef1b13f81e6a9fc6abfbe4c1cbf87a558a6d4e8d0 | BSD | tests luaunit-LUAUNIT_V3_4/run_unit_tests.lua
 tableshape | tableshape-2.8.0-1 | c7f7098499e95b5aa35052f0c55c07eb9fb5c52a44b91cac72a90e8b83ba1b47 | MIT | -
 date | date-2.2.1-2 | a7f25b6fcf0d1f34cbc9bcb80b8777d0b675a04e53671e76268ab1cbd87c1b96 | MIT | busted date/spec
 etlua | etlua-1.3.0-1 | 6a1a6f86f33ac629690e43be4814928b519ab1e4589fe44e713c6ef038082709 | MIT | -
@@ -28,3 +28,5 @@ bint | bint-0.7.1-1 | cba48b38fddd7c23634ff3834b262775a78e95989abd2095fe132098d8
 xml2lua | xml2lua-1.7-0 | 98846db05d8ee710393dbb33491ce235fddf65d89a132bf36d0d3d089e037465 | MIT | busted xml2lua/spec
 vstruct | vstruct-2.1.1-1 | fcfa781a72b9372c37ee20a5863f98e07112a88efea08c8b15631e911bc2b441 | MIT (its COPYING file; the rockspec names none) | tests vstruct/test.lua
 base64 | base64-1.5-3 | afba23d35b94ac2d23d2a1c01f4db7eb155372fe3cc078001b4601b629d68ae8 | MIT/Public Domain | tests lbase64/test.lua
+mediator_lua | mediator_lua-1.1.2-0 https://github.com/Olivine-Labs/mediator_lua/archive/v1.1.2-0.tar.gz | faf5859fd2081be4e9e4fb8873a2dc65f7eff3fd93d6dd14da65f8e123fcff9b | MIT | busted mediator_lua-1.1.2-0/spec
+busted | busted-2.2.0-1 | 6a9415c62ba03e3b8c210acb3b04df2a779146c9dd78caa02d67f47a13d14476 | MIT | -

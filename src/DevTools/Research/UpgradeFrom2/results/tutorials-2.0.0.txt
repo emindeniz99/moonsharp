@@ -76,8 +76,6 @@ nil
 === Chapter10.OverriddenPrint
 hello, world!
 HELLO, WORLD!
-=== Chapter11.DebuggerDemo
-(skipped)
 === Chapter12.CoroutinesAsCSharpIterator
 1234567
 === Chapter12.CoroutinesFromCSharp

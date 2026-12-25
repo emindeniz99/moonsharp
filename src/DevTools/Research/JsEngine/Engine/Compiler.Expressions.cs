@@ -6,6 +6,12 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
+		static Pattern PatternOf(RegExpLiteral e)
+		{
+			try { return new Pattern(e.Pattern, e.Flags); }
+			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw new JsError("SyntaxError: " + error.Message); }
+		}
+
 		// ---- conditions ----
 
 		// Jumps when the truth of e is `when`.
@@ -347,7 +353,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.RegExpLiteral:
-					Emit(Op.RegExp, to, Constant(Value.Of(Tag.Literal, new RegExpProgram(((RegExpLiteral)e).Pattern, ((RegExpLiteral)e).Flags))), 0);
+					Emit(Op.RegExp, to, Constant(Value.Of(Tag.Literal, PatternOf((RegExpLiteral)e))), 0);
 					break;
 				case NodeKind.YieldExpression:
 					Yield((YieldExpression)e, to);
@@ -560,7 +566,7 @@ namespace JsEngine
 				return;
 			}
 
-			if (o != Operator.Exponent && right < 0 && m_K[~right].IsNumber)
+			if (o != Operator.Exponent && right < 0 && m_K.Items[~right].IsNumber)
 			{
 				Emit((Op)((int)Op.AddRK + (o - Operator.Add)), to, left, ~right);
 				return;
@@ -588,7 +594,7 @@ namespace JsEngine
 			{
 				case NodeKind.Identifier: return ((Identifier)key).Name;
 				case NodeKind.StringLiteral: return ((StringLiteral)key).Value;
-				case NodeKind.NumericLiteral: return Runtime.NumberToText(((NumericLiteral)key).Value);
+				case NodeKind.NumericLiteral: return Numerals.ToText(((NumericLiteral)key).Value);
 				case NodeKind.PrivateIdentifier: return "#" + ((PrivateIdentifier)key).Name;
 				default: throw NotYet("a key of the kind " + key.Kind);
 			}
@@ -1125,8 +1131,8 @@ namespace JsEngine
 			FunctionNode constructor = null;
 			var names = new List<Name>();
 			var functions = new List<int>();
-			var kinds = new List<MemberKind>();
-			var statics = new List<bool>();
+			var kinds = new Rows<MemberKind>();
+			var statics = new Rows<bool>();
 			var later = new List<MethodDefinition>();
 
 			foreach (Node n in c.Body)

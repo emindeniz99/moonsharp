@@ -10,7 +10,7 @@ namespace JsEngine
 		readonly Name NameLength, NamePrototype, NameConstructor, NameToString, NameValueOf, NameMessage, NameName;
 		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, StringProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
 		public readonly PlainObject Global;
-		readonly Shape ObjectShape, FunctionShape, ArrayShape, RegExpShape, MatchShape;
+		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
 		readonly List<JsArray> m_Joining = new List<JsArray>();
 		readonly string[] m_Numbers = new string[1024];
@@ -25,6 +25,7 @@ namespace JsEngine
 			NameValueOf = NameOf("valueOf", true);
 			NameMessage = NameOf("message", true);
 			NameName = NameOf("name", true);
+			NameValue = NameOf("value", true);
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
@@ -37,8 +38,6 @@ namespace JsEngine
 			BooleanProto = NewProto();
 			RegExpProto = NewProto();
 			ArrayShape = new Shape(ArrayProto);
-			RegExpShape = new Shape(RegExpProto).With(NameOf("lastIndex", true), Flags.Writable);
-			MatchShape = ArrayShape.With(NameOf("index", true)).With(NameOf("input", true)).With(NameOf("groups", true));
 			Global = new PlainObject(ObjectShape);
 
 			SymbolIterator = NewSymbol("Symbol.iterator");
@@ -57,6 +56,7 @@ namespace JsEngine
 
 			SetupObject();
 			SetupFunction();
+			SetupReflect();
 			SetupError();
 			SetupArray();
 			SetupSymbol();
@@ -64,6 +64,7 @@ namespace JsEngine
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
+			SetupBoolean();
 			SetupMath();
 			SetupJson();
 			SetupDate();
@@ -83,6 +84,11 @@ namespace JsEngine
 				meter.Add(m_Frames[k].Function);
 
 			m_Names.Visit(meter);
+			meter.Count(m_Matcher.Bytes);
+
+			for (int k = 0; k < m_OpenBuilders.Count; k++)
+				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)
+					meter.Count(2L * m_OpenBuilders.Items[k].Value.Capacity);
 			VisitJobs(meter);
 			VisitModules(meter);
 
@@ -355,6 +361,18 @@ namespace JsEngine
 			return k >= count || ToNumber(ref Stack[at + 1 + k], out d);
 		}
 
+		// Without its fraction; 0 for one that is missing or no number.
+		bool WholeArgument(int at, int count, int k, out double d)
+		{
+			d = 0;
+
+			if (k < count && !ToNumber(ref Stack[at + 1 + k], out d))
+				return false;
+
+			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
+			return true;
+		}
+
 		// A place between 0 and length; with fromEnd negative ones count from the end.
 		bool PlaceArgument(int at, int count, int k, int missing, int length, bool fromEnd, out int place)
 		{
@@ -364,7 +382,7 @@ namespace JsEngine
 			if (k >= count || Stack[at + 1 + k].IsUndefined)
 				return true;
 
-			if (!ToNumber(ref Stack[at + 1 + k], out d))
+			if (!WholeArgument(at, count, k, out d))
 				return false;
 
 			if (fromEnd && d < 0)
@@ -389,7 +407,14 @@ namespace JsEngine
 		bool FunctionArgument(int at, int count, int k, out JsFunction f)
 		{
 			f = k < count && Stack[at + 1 + k].IsFunction ? (JsFunction)Stack[at + 1 + k].Object : null;
-			return f != null || FailType((k < count ? TypeOf(ref Stack[at + 1 + k]) : "undefined") + " is not a function");
+			return f != null || FailType((k < count ? Describe(Stack[at + 1 + k]) : "undefined") + " is not a function");
+		}
+
+		// A value as errors about arguments call it: number 5, string "a", object.
+		string Describe(Value v)
+		{
+			string type = TypeOf(ref v);
+			return v.IsUndefined || v.HasProperties || v.Is(Tag.Symbol) ? type : type + " " + (v.IsText ? "\"" + TextOf(v) + "\"" : TextOf(v));
 		}
 
 		bool ObjectArgument(int at, int count, int k, out JsObject o)

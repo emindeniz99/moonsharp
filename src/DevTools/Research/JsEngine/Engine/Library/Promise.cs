@@ -58,7 +58,7 @@ namespace JsEngine
 		JsFunction m_Promise, m_PromiseThen, m_RunJobs;
 		Shape PromiseShape;
 		Name NameThen;
-		readonly Queue<Job> m_Jobs = new Queue<Job>();
+		readonly Rows<Job> m_Jobs = new Rows<Job>();
 		readonly List<JsObject> m_Unhandled = new List<JsObject>();
 
 		// ---- for C# outside ----
@@ -88,7 +88,7 @@ namespace JsEngine
 		{
 			while (m_Jobs.Count > 0)
 			{
-				Job job = m_Jobs.Dequeue();
+				Job job = m_Jobs.Take();
 
 				if (!Work(16) || !RunJob(ref job))
 					return false;
@@ -99,8 +99,9 @@ namespace JsEngine
 
 		void VisitJobs(MemoryMeter meter)
 		{
-			foreach (Job job in m_Jobs)
+			for (int k = m_Jobs.First; k < m_Jobs.Count; k++)
 			{
+				Job job = m_Jobs.Items[k];
 				meter.Count(80);
 				meter.Add(job.Value.Object);
 				meter.Add(job.This.Object);
@@ -123,7 +124,7 @@ namespace JsEngine
 		void AddJob(Job job)
 		{
 			Charge(80);
-			m_Jobs.Enqueue(job);
+			m_Jobs.Add(job);
 		}
 
 		// False: a limit.

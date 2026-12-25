@@ -20,7 +20,7 @@ namespace JsEngine
 			public bool IsFinally;
 			public int Kind;
 			public List<int> Entries = new List<int>();
-			public List<Exit> Exits = new List<Exit>();
+			public Rows<Exit> Exits = new Rows<Exit>();
 
 			// For for-of: the register of the iterator, which has to be closed when the loop is left early.
 			public int Iterator = -1;
@@ -53,18 +53,19 @@ namespace JsEngine
 		readonly Dictionary<PropertyDefinition, Variable> m_FieldKeys;
 		readonly bool m_Strict;
 		Scope m_Scope;
-		readonly List<Instr> m_Code = new List<Instr>();
-		readonly List<Value> m_K = new List<Value>();
-		readonly Dictionary<double, int> m_Numbers = new Dictionary<double, int>();
+		readonly Rows<Instr> m_Code = new Rows<Instr>();
+		readonly Rows<Value> m_K = new Rows<Value>();
+		readonly Dictionary<string, int> m_Numbers = new Dictionary<string, int>(); // by BitsOf: a dictionary of double would be 20 KB of machine code
 		readonly Dictionary<string, int> m_Strings = new Dictionary<string, int>();
 		readonly List<Name> m_Names = new List<Name>();
 		readonly List<FunctionCode> m_Functions = new List<FunctionCode>();
-		readonly List<Capture> m_Captures = new List<Capture>();
+		readonly Rows<Capture> m_Captures = new Rows<Capture>();
 		readonly List<Variable> m_Captured = new List<Variable>();
 		readonly List<ObjectLiteral> m_Objects = new List<ObjectLiteral>();
+		readonly List<PatternCode> m_Patterns = new List<PatternCode>();
 		readonly List<ClassCode> m_Classes = new List<ClassCode>();
 		readonly List<Loop> m_Loops = new List<Loop>();
-		readonly List<Handler> m_Handlers = new List<Handler>();
+		readonly Rows<Handler> m_Handlers = new Rows<Handler>();
 		readonly List<int> m_Positions = new List<int>();
 		readonly List<Identifier> m_ParameterFields = new List<Identifier>();
 		readonly List<Variable> m_InRegisters = new List<Variable>();
@@ -336,10 +337,10 @@ namespace JsEngine
 						m_ThisIsThere = true;
 				}
 
-				EmitReturn(~Constant(Value.Undefined));
+				Return(~Constant(Value.Undefined));
 			}
 			else
-				EmitReturn(Operand((Expression)f.Body));
+				Return(Operand((Expression)f.Body));
 
 			if (answers)
 			{
@@ -499,7 +500,7 @@ namespace JsEngine
 			return new FunctionCode
 			{
 				Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
-				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(),
+				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 			};
@@ -518,9 +519,9 @@ namespace JsEngine
 
 		void Patch(int jump, int target)
 		{
-			Instr i = m_Code[jump];
+			Instr i = m_Code.Items[jump];
 			i.C = (short)target;
-			m_Code[jump] = i;
+			m_Code.Items[jump] = i;
 		}
 
 		void Patch(List<int> jumps, int target)
@@ -539,9 +540,9 @@ namespace JsEngine
 
 			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number))
 			{
-				if (!m_Numbers.TryGetValue(v.Number, out k))
+				if (!m_Numbers.TryGetValue(BitsOf(v.Number), out k))
 				{
-					m_Numbers[v.Number] = k = m_K.Count;
+					m_Numbers[BitsOf(v.Number)] = k = m_K.Count;
 					m_K.Add(v);
 				}
 
@@ -563,11 +564,17 @@ namespace JsEngine
 
 			// Few: 0, -0, NaN, undefined, null, true, false, regular expressions.
 			for (k = 0; k < m_K.Count; k++)
-				if (m_K[k].Type == v.Type && Same(m_K[k], v))
+				if (m_K.Items[k].Type == v.Type && Same(m_K.Items[k], v))
 					return k;
 
 			m_K.Add(v);
 			return k;
+		}
+
+		static string BitsOf(double d)
+		{
+			long bits = BitConverter.DoubleToInt64Bits(d);
+			return new string(new[] { (char)bits, (char)(bits >> 16), (char)(bits >> 32), (char)(bits >> 48) });
 		}
 
 		static bool Same(Value a, Value b) { return Value.Same(ref a, ref b); }
@@ -909,6 +916,7 @@ namespace JsEngine
 						if (from < 0)
 							from = Load(Temporary(), from);
 
+						PatternCode pattern = Unpack(properties, from, declares);
 						bool rest = properties.Length > 0 && properties[properties.Length - 1].Kind == NodeKind.RestElement;
 						int keys = rest ? Temporary(properties.Length - 1) : 0, next = m_Next;
 
@@ -931,8 +939,8 @@ namespace JsEngine
 							int value = m_Next;
 
 							// A variable in a register gets the value at once.
-							if (p.Value.Kind == NodeKind.Identifier && declares && Of((Identifier)p.Value) != null && !InCell(Of((Identifier)p.Value)) && IsOwn(Of((Identifier)p.Value)))
-								value = Of((Identifier)p.Value).Slot;
+							if (Direct(p, declares) != null)
+								value = Direct(p, declares).Slot;
 							else
 								Temporary();
 
@@ -956,6 +964,9 @@ namespace JsEngine
 							Assign(p.Value, value, declares);
 							m_Next = next;
 						}
+
+						if (pattern != null)
+							pattern.After = Here;
 					}
 					break;
 				case NodeKind.ArrayPattern:
@@ -1234,6 +1245,55 @@ namespace JsEngine
 			}
 		}
 
+		void Return(int value)
+		{
+			Instr last = m_Code.Count > 0 ? m_Code.Items[m_Code.Count - 1] : default(Instr);
+
+			if (!m_IsAsync && !m_IsGenerator && m_ThisCell < 0 && last.Op == Op.NewObject && last.A == value)
+			{
+				last.N = 1;
+				m_Code.Items[m_Code.Count - 1] = last;
+			}
+
+			if (m_ThisCell >= 0)
+				Emit(Op.ThisBack, 0, m_ThisCell, 0);
+
+			Emit(m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
+		}
+
+		// The variable whose register gets the value of a property of a pattern at once, or null.
+		Variable Direct(Property p, bool declares)
+		{
+			var id = p != null ? p.Value as Identifier : null;
+			return id != null && declares && id.Variable != null && !InCell(id.Variable) && IsOwn(id.Variable) ? id.Variable : null;
+		}
+
+		// Unpack for { a, b } = R(from) after a call that made it, or null.
+		PatternCode Unpack(Node[] properties, int from, bool declares)
+		{
+			if (properties.Length == 0 || m_Code.Count == 0 || m_Code.Items[m_Code.Count - 1].Op != Op.Call || m_Code.Items[m_Code.Count - 1].B != from)
+				return null;
+
+			var pattern = new PatternCode { Keys = new Name[properties.Length], Registers = new int[properties.Length] };
+
+			for (int k = 0; k < properties.Length; k++)
+			{
+				var p = properties[k] as Property;
+				Variable v = Direct(p, declares);
+				string text = v == null || p.Computed ? null : KeyText(p.Key);
+
+				if (text == null || Runtime.IndexOf(text) >= 0)
+					return null;
+
+				pattern.Keys[k] = m_Runtime.NameOf(text, true);
+				pattern.Registers[k] = v.Slot;
+			}
+
+			m_Patterns.Add(pattern);
+			Emit(Op.Unpack, from, m_Patterns.Count - 1, 0);
+			return pattern;
+		}
+
 		// break, continue or return: straight there, or through the next finally on the way.
 		void Leave(Exit exit, int value)
 		{
@@ -1243,13 +1303,13 @@ namespace JsEngine
 
 				if (l.IsFinally)
 				{
-					int number = l.Exits.FindIndex(e => e.Kind == exit.Kind && e.Loop == exit.Loop);
+					int number = 0;
 
-					if (number < 0)
-					{
-						number = l.Exits.Count;
+					while (number < l.Exits.Count && (l.Exits.Items[number].Kind != exit.Kind || l.Exits.Items[number].Loop != exit.Loop))
+						number++;
+
+					if (number == l.Exits.Count)
 						l.Exits.Add(exit);
-					}
 
 					if (exit.Kind == ExitKind.Return)
 						Load(l.Kind + 1, value);
@@ -1282,15 +1342,7 @@ namespace JsEngine
 				}
 			}
 
-			EmitReturn(value);
-		}
-
-		void EmitReturn(int value)
-		{
-			if (m_ThisCell >= 0)
-				Emit(Op.ThisBack, 0, m_ThisCell, 0);
-
-			Emit(m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
+			Return(value);
 		}
 
 		void Try(TryStatement t)
@@ -1350,7 +1402,7 @@ namespace JsEngine
 			for (int k = 0; k < last.Exits.Count; k++)
 			{
 				next = Emit(Op.EqJf, kind, ~Constant(k + 2), 0);
-				Leave(last.Exits[k], kind + 1);
+				Leave(last.Exits.Items[k], kind + 1);
 				Patch(next, Here);
 			}
 		}

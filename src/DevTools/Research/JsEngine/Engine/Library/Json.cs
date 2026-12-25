@@ -1,10 +1,887 @@
+using System;
+using System.Collections.Generic;
+
 namespace JsEngine
 {
+	// JSON.parse and JSON.stringify. Neither calls itself for an object inside another, so a text may nest as deep as the memory limit lets it.
 	sealed partial class Runtime
 	{
-		// JSON: not there yet.
+		Name m_NameToJson;
+
 		void SetupJson()
 		{
+			m_NameToJson = NameOf("toJSON", true);
+			var json = new PlainObject(ObjectShape);
+			Method(json, "parse", 2, (r, at, n, to) =>
+			{
+				string s = "undefined";
+				int own;
+
+				// Registers: what is read, then for the reviver the call.
+				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out s) || !r.Reserve(6, out own) || !r.ReadJson(s, own))
+					return false;
+
+				if (n > 1 && r.Stack[at + 2].IsFunction && !new JsonReviver(r, (JsFunction)r.Stack[at + 2].Object, own).Run())
+					return false;
+
+				return r.Return(to, r.Stack[own]);
+			});
+			Method(json, "stringify", 3, (r, at, n, to) =>
+			{
+				var writer = new JsonWriter(r);
+				return writer.Prepare(r.Argument(at, n, 1), r.Argument(at, n, 2)) && writer.Run(r.Argument(at, n, 0), to);
+			});
+			Define(json, SymbolToStringTag, Flags.Configurable, Value.Of("JSON"));
+			Define(Global, NameOf("JSON", true), Flags.Writable | Flags.Configurable, Value.Of(json));
+		}
+
+		// An object that only holds something where the meter of the memory sees it.
+		Value Holder(IHeld held)
+		{
+			Charge(PlainObject.Bytes);
+			return Value.Of(new PlainObject(ObjectShape) { Data = held });
+		}
+
+		// { "": v }
+		Value RootOf(Value v)
+		{
+			Charge(PlainObject.Bytes);
+			var root = new PlainObject(ObjectShape);
+			AddProperty(root, NameOf("", true), Flags.All, v);
+			return Value.Of(root);
+		}
+
+		// ---- reading ----
+
+		bool JsonError(string s, int at)
+		{
+			return Fail("SyntaxError", at >= s.Length ? "Unexpected end of JSON input" : "Unexpected token '" + s[at] + "' in JSON at position " + at);
+		}
+
+		static int SkipSpace(string s, int at)
+		{
+			while (at < s.Length && (s[at] == ' ' || s[at] == '\n' || s[at] == '\r' || s[at] == '\t'))
+				at++;
+
+			return at;
+		}
+
+		// The value of the text into Stack[root]. Each object is put into the one around it as soon as it opens, so the meter finds all of them from there.
+		bool ReadJson(string s, int root)
+		{
+			var open = new JsObject[8];
+			int depth = 0, at = 0, place = -1, before = 0;
+			Name name = null;
+			bool isNew = false;
+
+			while (true)
+			{
+				at = SkipSpace(s, at);
+
+				if (!Work(4 + (at - before >> 2)))
+					return false;
+
+				before = at;
+				Value v;
+				JsObject opened = null;
+				char c = at < s.Length ? s[at] : '\0';
+
+				if (c == '"')
+				{
+					string text;
+
+					if (!ReadJsonText(s, ref at, out text))
+						return false;
+
+					v = Value.Of(text);
+				}
+				else if (c == '{')
+				{
+					Charge(PlainObject.Bytes);
+					v = Value.Of(opened = new PlainObject(ObjectShape));
+				}
+				else if (c == '[')
+				{
+					Charge(JsArray.Bytes);
+					v = Value.Of(opened = MakeArray(Array.Empty<Value>(), 0));
+				}
+				else if (c == '-' || c >= '0' && c <= '9')
+				{
+					double d;
+
+					if (!ReadJsonNumber(s, ref at, out d))
+						return false;
+
+					v = Value.Of(d);
+				}
+				else
+				{
+					string word = c == 't' ? "true" : c == 'f' ? "false" : c == 'n' ? "null" : "";
+					int k = 0;
+
+					while (k < word.Length && at < s.Length && s[at] == word[k])
+					{
+						at++;
+						k++;
+					}
+
+					if (k == 0 || k < word.Length)
+						return JsonError(s, at);
+
+					v = c == 'n' ? Value.Null : Value.Of(c == 't');
+				}
+
+				JsObject around = depth > 0 ? open[depth - 1] : null;
+
+				if (around == null)
+					Stack[root].Set(ref v);
+				else if (around.Kind == ObjectKind.Array)
+				{
+					if (!SetItem((JsArray)around, ((JsArray)around).Length, ref v))
+						return false;
+				}
+				else if (place >= 0)
+				{
+					if (!SetElement(around, place, ref v))
+						return false;
+				}
+				else if (isNew)
+					AddProperty(around, name, Flags.All, v);
+				else
+					Define(around, name, Flags.All, v);
+
+				if (opened != null)
+				{
+					if (depth == open.Length)
+					{
+						if (!Room(16L * depth))
+							return false;
+
+						Array.Resize(ref open, 2 * depth);
+					}
+
+					open[depth++] = opened;
+					at = SkipSpace(s, at + 1);
+
+					if (at < s.Length && s[at] == (opened.Kind == ObjectKind.Array ? ']' : '}'))
+					{
+						at++;
+						depth--;
+					}
+					else
+					{
+						if (opened.Kind != ObjectKind.Array && !ReadJsonKey(s, ref at, opened, out place, out name, out isNew))
+							return false;
+
+						continue;
+					}
+				}
+
+				// What closes here, up to a comma.
+				while (true)
+				{
+					at = SkipSpace(s, at);
+
+					if (depth == 0)
+						return at == s.Length || JsonError(s, at);
+
+					bool isArray = open[depth - 1].Kind == ObjectKind.Array;
+
+					if (at < s.Length && s[at] == ',')
+					{
+						at++;
+
+						if (!isArray && !ReadJsonKey(s, ref at, open[depth - 1], out place, out name, out isNew))
+							return false;
+
+						break;
+					}
+
+					if (at >= s.Length || s[at] != (isArray ? ']' : '}'))
+						return JsonError(s, at);
+
+					at++;
+					depth--;
+				}
+			}
+		}
+
+		// "name": . Most objects have the names of the one before them, so the name that followed there is tried first and no text is made: isNew says that it is that one.
+		bool ReadJsonKey(string s, ref int at, JsObject o, out int place, out Name name, out bool isNew)
+		{
+			at = SkipSpace(s, at);
+			name = o.Shape.LastAdded;
+			place = -1;
+			isNew = false;
+
+			if (at >= s.Length || s[at] != '"')
+				return JsonError(s, at);
+
+			if (name != null)
+			{
+				string guess = name.Text;
+				int k = 0;
+
+				while (k < guess.Length && at + 1 + k < s.Length && s[at + 1 + k] == guess[k] && guess[k] != '"' && guess[k] != '\\' && guess[k] >= ' ')
+					k++;
+
+				isNew = k == guess.Length && at + 1 + k < s.Length && s[at + 1 + k] == '"';
+
+				if (isNew)
+					at += k + 2;
+			}
+
+			if (!isNew)
+			{
+				string text;
+
+				if (!ReadJsonText(s, ref at, out text))
+					return false;
+
+				place = IndexOf(text);
+				name = place < 0 ? NameOf(text, true) : null;
+			}
+
+			at = SkipSpace(s, at);
+
+			if (at >= s.Length || s[at] != ':')
+				return JsonError(s, at);
+
+			at++;
+			return true;
+		}
+
+		bool ReadJsonText(string s, ref int at, out string text)
+		{
+			int start = ++at;
+			text = null;
+
+			while (at < s.Length && s[at] != '"' && s[at] != '\\' && s[at] >= ' ')
+				at++;
+
+			int length = at - start;
+
+			if (at < s.Length && s[at] == '"')
+			{
+				if (!Room(24 + 2L * length))
+					return false;
+
+				text = length == 1 ? Character(s[start]) : s.Substring(start, length);
+				at++;
+				return true;
+			}
+
+			// With escapes: how long can it get?
+			int end = at;
+
+			while (end < s.Length && s[end] != '"')
+				end += s[end] == '\\' ? 2 : 1;
+
+			if (!Room(48 + 4L * (end - start)))
+				return false;
+
+			var characters = new char[end - start + 1];
+			s.CopyTo(start, characters, 0, length);
+
+			for (; at < s.Length && s[at] != '"'; at++)
+			{
+				char c = s[at];
+
+				if (c < ' ')
+					return JsonError(s, at);
+
+				if (c == '\\')
+				{
+					if (++at == s.Length)
+						return JsonError(s, at);
+
+					c = s[at];
+
+					if (c == 'u')
+					{
+						int code = 0;
+
+						for (int k = 0; k < 4; k++)
+						{
+							int digit = ++at < s.Length ? Numerals.DigitOf(s[at]) : 99;
+
+							if (digit > 15)
+								return JsonError(s, at);
+
+							code = 16 * code + digit;
+						}
+
+						c = (char)code;
+					}
+					else
+					{
+						int k = "\"\\/bfnrt".IndexOf(c);
+
+						if (k < 0)
+							return JsonError(s, at);
+
+						c = "\"\\/\b\f\n\r\t"[k];
+					}
+				}
+
+				characters[length++] = c;
+			}
+
+			if (at >= s.Length)
+				return JsonError(s, at);
+
+			at++;
+			text = new string(characters, 0, length);
+			return true;
+		}
+
+		bool ReadJsonNumber(string s, ref int at, out double d)
+		{
+			int start = at, end;
+			d = 0;
+
+			if (s[at] == '-')
+				at++;
+
+			int first = at, whole = 0;
+
+			for (; at < s.Length && (uint)(s[at] - '0') <= 9; at++)
+				whole = at - first < 9 ? 10 * whole + (s[at] - '0') : 0;
+
+			if (at == first || at > first + 1 && s[first] == '0')
+				return JsonError(s, at == first ? at : first + 1);
+
+			char c = at < s.Length ? s[at] : '\0';
+
+			if (c != '.' && c != 'e' && c != 'E' && at - first <= 9)
+			{
+				d = start < first ? -(double)whole : whole;
+				return true;
+			}
+
+			if (c == '.' && !SkipDigits(s, ref at))
+				return false;
+
+			if (at < s.Length && (s[at] == 'e' || s[at] == 'E'))
+			{
+				if (at + 1 < s.Length && (s[at + 1] == '+' || s[at + 1] == '-'))
+					at++;
+
+				if (!SkipDigits(s, ref at))
+					return false;
+			}
+
+			d = Numerals.Read(s, start, at, out end);
+			return true;
+		}
+
+		// One digit at least after the character at at.
+		bool SkipDigits(string s, ref int at)
+		{
+			int first = ++at;
+
+			while (at < s.Length && (uint)(s[at] - '0') <= 9)
+				at++;
+
+			return at > first || JsonError(s, at);
+		}
+
+		// An object that is walked through: Next of Count names or places.
+		sealed class JsonLevel
+		{
+			public Value Object;
+			public Value[] Keys; // null for an array, and for an object whose names are those of Shape
+			public Shape Shape;
+			public int Count, Next;
+			public bool HasItems; // something is written already
+			public Value Holder, Key; // for the reviver: where the object is
+			public const int Bytes = 120;
+		}
+
+		// The objects that a walk is in.
+		abstract class JsonWalk : IHeld
+		{
+			protected readonly Runtime R;
+			protected JsonLevel[] Levels = new JsonLevel[8];
+			protected int Depth;
+
+			protected JsonWalk(Runtime r) { R = r; }
+
+			public virtual void Visit(MemoryMeter meter)
+			{
+				meter.Count(8 * Levels.Length + JsonLevel.Bytes * Depth);
+
+				for (int k = 0; k < Depth; k++)
+				{
+					meter.Add(Levels[k].Object.Object);
+					meter.Add(Levels[k].Holder.Object);
+
+					if (Levels[k].Keys != null)
+						meter.Add(Levels[k].Keys, Levels[k].Keys.Length);
+				}
+			}
+
+			protected bool Push(JsonLevel level)
+			{
+				if (Depth == Levels.Length)
+				{
+					if (!R.Room(16L * Depth))
+						return false;
+
+					Array.Resize(ref Levels, 2 * Depth);
+				}
+
+				Levels[Depth++] = level;
+				return R.Room(JsonLevel.Bytes);
+			}
+
+			protected bool ReadKeys(JsonLevel level)
+			{
+				var keys = new Rows<Value>();
+
+				if (!R.OwnKeys(R.ObjectOf(ref level.Object), keys, null))
+					return false;
+
+				level.Keys = keys.ToArray();
+				level.Count = level.Keys.Length;
+				return true;
+			}
+		}
+
+		// What JSON.parse does with its second argument: it is asked for each value, those inside an object first. The value is in Stack[own].
+		sealed class JsonReviver : JsonWalk
+		{
+			readonly JsFunction m_Function;
+			readonly int m_Own, m_Value, m_Call;
+
+			public JsonReviver(Runtime r, JsFunction f, int own) : base(r)
+			{
+				m_Function = f;
+				m_Own = own;
+				m_Value = own + 2;
+				m_Call = own + 3;
+			}
+
+			public bool Run()
+			{
+				R.Stack[m_Own + 1] = R.Holder(this);
+				Value root = R.RootOf(R.Stack[m_Own]);
+				R.Stack[m_Own] = root;
+
+				if (!Enter(root, Value.Of("")))
+					return false;
+
+				while (Depth > 0)
+				{
+					JsonLevel level = Levels[Depth - 1];
+
+					if (level.Next < level.Count)
+					{
+						int k = level.Next++;
+
+						if (!Enter(level.Object, level.Keys != null ? level.Keys[k] : Value.Of((double)k)))
+							return false;
+
+						continue;
+					}
+
+					Levels[--Depth] = null;
+					R.Stack[m_Value].Set(ref level.Object);
+
+					if (!Ask(level.Holder, level.Key))
+						return false;
+				}
+
+				return true;
+			}
+
+			bool Enter(Value holder, Value key)
+			{
+				if (!R.Work(8) || !R.ReadElement(ref holder, ref key, m_Value))
+					return false;
+
+				Value v = R.Stack[m_Value];
+
+				if (!v.HasProperties)
+					return Ask(holder, key);
+
+				var level = new JsonLevel { Object = v, Holder = holder, Key = key };
+
+				if (v.IsArray)
+					level.Count = ((JsArray)v.Object).Length;
+				else if (!ReadKeys(level))
+					return false;
+
+				return Push(level);
+			}
+
+			bool Ask(Value holder, Value key)
+			{
+				Value name = key.IsNumber ? Value.Of(R.NumberText(key.Number)) : key;
+				R.Stack[m_Call].Set(ref holder);
+				R.Stack[m_Call + 1].Set(ref name);
+				R.Stack[m_Call + 2].Set(ref R.Stack[m_Value]);
+
+				if (!R.Call(m_Function, m_Call, 2, m_Call))
+					return false;
+
+				if (Depth == 0)
+				{
+					R.Stack[m_Own].Set(ref R.Stack[m_Call]);
+					return true;
+				}
+
+				if (R.Stack[m_Call].IsUndefined)
+					return R.DeleteElement(ref holder, ref key, m_Call);
+
+				int place;
+				Name found;
+
+				if (!R.KeyOf(ref key, true, out place, out found))
+					return false;
+
+				JsObject o = R.ObjectOf(ref holder);
+
+				if (place >= 0)
+					return R.SetElement(o, place, ref R.Stack[m_Call]);
+
+				R.Define(o, found, Flags.All, R.Stack[m_Call]);
+				return true;
+			}
+		}
+
+		// ---- writing ----
+
+		sealed class JsonWriter : JsonWalk
+		{
+			JsFunction m_Replacer;
+			Value[] m_Names; // the only ones wanted, or null
+			string m_Gap = "";
+			char[] m_Text = new char[120];
+			int m_Length, m_Value, m_Call;
+			HashSet<object> m_Open; // the objects of Levels, once they are many
+
+			public JsonWriter(Runtime r) : base(r) { }
+
+			public override void Visit(MemoryMeter meter)
+			{
+				base.Visit(meter);
+				meter.Count(2 * m_Text.Length + (m_Open != null ? 32 * m_Open.Count : 0));
+
+				if (m_Names != null)
+					meter.Add(m_Names, m_Names.Length);
+			}
+
+			public bool Prepare(Value replacer, Value space)
+			{
+				int own;
+
+				if (!R.Reserve(6, out own))
+					return false;
+
+				R.Stack[own] = R.Holder(this);
+				m_Value = own + 1;
+				m_Call = own + 2;
+
+				if (replacer.IsFunction)
+					m_Replacer = (JsFunction)replacer.Object;
+				else if (replacer.IsArray)
+				{
+					var names = new Rows<Value>();
+					var seen = new HashSet<string>();
+					var o = (JsArray)replacer.Object;
+
+					for (int k = 0; k < o.Length; k++)
+					{
+						Value item = R.Item(o, k);
+
+						if (!R.Room(48) || !R.Work(4))
+							return false;
+
+						string text = item.IsNumber ? R.NumberText(item.Number) : item.IsText ? Rope.TextOf(item.Object) : null;
+
+						if (text != null && seen.Add(text))
+							names.Add(Value.Of(text));
+					}
+
+					m_Names = names.ToArray();
+				}
+
+				if (space.IsNumber)
+					m_Gap = new string(' ', space.Number >= 1 ? (int)Math.Min(space.Number, 10) : 0);
+				else if (space.IsText)
+				{
+					m_Gap = Rope.TextOf(space.Object);
+					m_Gap = m_Gap.Substring(0, Math.Min(m_Gap.Length, 10));
+				}
+
+				return true;
+			}
+
+			public bool Run(Value v, int to)
+			{
+				R.Stack[m_Value].Set(ref v);
+
+				if (!Resolve(m_Replacer != null ? R.RootOf(v) : Value.Undefined, Value.Of("")))
+					return false;
+
+				if (IsNothing(ref R.Stack[m_Value]))
+					return R.Return(to, Value.Undefined);
+
+				if (!WriteValue())
+					return false;
+
+				while (Depth > 0)
+					if (!Step())
+						return false;
+
+				return R.RoomForText(m_Length) && R.Return(to, Value.Of(new string(m_Text, 0, m_Length)));
+			}
+
+			// The next property or element of the innermost object, or its end.
+			bool Step()
+			{
+				JsonLevel level = Levels[Depth - 1];
+				bool isArray = level.Object.IsArray;
+
+				if (!R.Work(8))
+					return false;
+
+				if (level.Next == level.Count)
+				{
+					Levels[--Depth] = null;
+
+					if (m_Open != null)
+						m_Open.Remove(level.Object.Object);
+
+					return (!level.HasItems || NewLine()) && Write(isArray ? "]" : "}");
+				}
+
+				int k = level.Next++;
+				Value key;
+				bool ok = true;
+
+				if (isArray)
+				{
+					var o = (JsArray)level.Object.Object;
+					key = Value.Of((double)k);
+
+					if (k < o.Length && !o.Items[k].IsHole)
+						R.Stack[m_Value].Set(ref o.Items[k]);
+					else
+						ok = R.ReadElement(ref level.Object, ref key, m_Value);
+				}
+				else if (level.Keys != null)
+				{
+					key = level.Keys[k];
+					ok = R.ReadElement(ref level.Object, ref key, m_Value);
+				}
+				else
+				{
+					// A script that is called meanwhile can give the object another shape; this one stays as it is.
+					JsObject o = R.ObjectOf(ref level.Object);
+					Name name = level.Shape.KeyOf(k);
+					Flags flags = level.Shape.FlagsOf(k);
+
+					if (name.Text == null || (flags & Flags.Enumerable) == 0)
+						return true;
+
+					key = Value.Of(name.Text);
+
+					if (o.Shape == level.Shape && (flags & Flags.Accessor) == 0)
+						R.Stack[m_Value].Set(ref o.Slot(k));
+					else
+						ok = R.Get(ref level.Object, name, m_Value);
+				}
+
+				if (!ok || !Resolve(level.Object, key))
+					return false;
+
+				bool nothing = IsNothing(ref R.Stack[m_Value]);
+
+				if (nothing && !isArray)
+					return true;
+
+				if (level.HasItems && !Write(","))
+					return false;
+
+				level.HasItems = true;
+
+				if (!NewLine() || !isArray && (!Quote((string)key.Object) || !Write(m_Gap.Length > 0 ? ": " : ":")))
+					return false;
+
+				return nothing ? Write("null") : WriteValue();
+			}
+
+			static bool IsNothing(ref Value v) { return v.IsUndefined || v.IsFunction || v.Is(Tag.Symbol); }
+
+			// What toJSON and the replacer make of the value.
+			bool Resolve(Value holder, Value key)
+			{
+				if (R.Stack[m_Value].HasProperties)
+				{
+					if (!R.Get(ref R.Stack[m_Value], R.m_NameToJson, m_Call))
+						return false;
+
+					if (R.Stack[m_Call].IsFunction && !Ask((JsFunction)R.Stack[m_Call].Object, R.Stack[m_Value], key, 1))
+						return false;
+				}
+
+				return m_Replacer == null || Ask(m_Replacer, holder, key, 2);
+			}
+
+			bool Ask(JsFunction f, Value self, Value key, int count)
+			{
+				Value name = key.IsNumber ? Value.Of(R.NumberText(key.Number)) : key;
+				R.Stack[m_Call].Set(ref self);
+				R.Stack[m_Call + 1].Set(ref name);
+				R.Stack[m_Call + 2].Set(ref R.Stack[m_Value]);
+				return R.Call(f, m_Call, count, m_Value);
+			}
+
+			// The value, or the start of an object, whose level is the innermost one then.
+			bool WriteValue()
+			{
+				Value v = R.Stack[m_Value];
+
+				if (v.IsNumber)
+				{
+					if (!IsFinite(v.Number))
+						return Write("null");
+
+					if (!Grow(Numerals.Longest))
+						return false;
+
+					m_Length += Numerals.Write(v.Number, new Span<char>(m_Text, m_Length, Numerals.Longest));
+					return true;
+				}
+
+				if (v.IsText)
+					return Quote(Rope.TextOf(v.Object));
+
+				if (!v.HasItems)
+					return Write(v.IsBoolean ? v.IsTrue ? "true" : "false" : "null");
+
+				if (m_Open != null ? !m_Open.Add(v.Object) : IsOpen(v.Object))
+					return R.FailType("Converting circular structure to JSON");
+
+				var level = new JsonLevel { Object = v };
+				var o = (JsObject)v.Object;
+
+				if (v.IsArray)
+					level.Count = ((JsArray)o).Length;
+				else if (m_Names != null)
+				{
+					level.Keys = m_Names;
+					level.Count = m_Names.Length;
+				}
+				else if (o.Shape.IsOwn || ElementsOf(o) != null)
+				{
+					if (!ReadKeys(level))
+						return false;
+				}
+				else
+				{
+					level.Shape = o.Shape;
+					level.Count = o.Shape.Count;
+				}
+
+				return Push(level) && Write(v.IsArray ? "[" : "{");
+			}
+
+			bool IsOpen(object o)
+			{
+				for (int k = 0; k < Depth; k++)
+					if (ReferenceEquals(Levels[k].Object.Object, o))
+						return true;
+
+				if (Depth == 32)
+				{
+					m_Open = new HashSet<object>(ByReference.Comparer) { o };
+
+					for (int k = 0; k < Depth; k++)
+						m_Open.Add(Levels[k].Object.Object);
+				}
+
+				return false;
+			}
+
+			bool NewLine()
+			{
+				if (m_Gap.Length == 0)
+					return true;
+
+				if (!Write("\n") || !R.Work(Depth))
+					return false;
+
+				for (int k = 0; k < Depth; k++)
+					if (!Write(m_Gap))
+						return false;
+
+				return true;
+			}
+
+			bool Quote(string s)
+			{
+				if (!Grow(s.Length + 2L) || !R.Work(s.Length >> 2))
+					return false;
+
+				m_Text[m_Length++] = '"';
+				int from = 0;
+
+				for (int k = 0; k < s.Length; k++)
+				{
+					char c = s[k];
+
+					if (c >= ' ' && c != '"' && c != '\\' && !char.IsSurrogate(c))
+						continue;
+
+					if (char.IsHighSurrogate(c) && k + 1 < s.Length && char.IsLowSurrogate(s[k + 1]))
+					{
+						k++;
+						continue;
+					}
+
+					int known = "\"\\\b\f\n\r\t".IndexOf(c);
+
+					if (!Write(s, from, k - from) || !Write(known >= 0 ? "\\" + "\"\\bfnrt"[known] : "\\u" + ((int)c).ToString("x4")))
+						return false;
+
+					from = k + 1;
+				}
+
+				return Write(s, from, s.Length - from) && Write("\"");
+			}
+
+			bool Write(string s) { return Write(s, 0, s.Length); }
+
+			bool Write(string s, int from, int count)
+			{
+				if (!Grow(count))
+					return false;
+
+				s.CopyTo(from, m_Text, m_Length, count);
+				m_Length += count;
+				return true;
+			}
+
+			// Room for so many characters more.
+			bool Grow(long count)
+			{
+				if (m_Length + count <= m_Text.Length)
+					return true;
+
+				if (m_Length + count > MaxText)
+					return R.Fail("RangeError", "Invalid string length");
+
+				long size = Math.Max(m_Length + count, 2L * m_Text.Length);
+
+				if (!R.Room(2 * size))
+					return false;
+
+				Array.Resize(ref m_Text, (int)size);
+				return true;
+			}
 		}
 	}
 }

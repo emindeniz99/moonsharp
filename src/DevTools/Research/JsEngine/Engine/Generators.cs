@@ -18,7 +18,7 @@ namespace JsEngine
 		public bool Awaits; // it waits for a promise and not for next()
 		public GeneratorState State;
 		public JsObject Promise; // of an async function
-		public Queue<GeneratorRequest> Requests; // of an async generator
+		public Rows<GeneratorRequest> Requests; // of an async generator
 
 		public void Visit(MemoryMeter meter)
 		{
@@ -30,11 +30,11 @@ namespace JsEngine
 				meter.Add(Registers, Registers.Length);
 
 			if (Requests != null)
-				foreach (GeneratorRequest r in Requests)
+				for (int k = Requests.First; k < Requests.Count; k++)
 				{
 					meter.Count(48);
-					meter.Add(r.Value.Object);
-					meter.Add(r.Promise);
+					meter.Add(Requests.Items[k].Value.Object);
+					meter.Add(Requests.Items[k].Promise);
 				}
 		}
 	}
@@ -56,7 +56,7 @@ namespace JsEngine
 			if (i.Op == Op.StartGenerator)
 			{
 				JsFunction f = m_Frames[m_FrameCount - 1].Function;
-				var made = new Generator { Function = f, Requests = code.IsAsync ? new Queue<GeneratorRequest>() : null };
+				var made = new Generator { Function = f, Requests = code.IsAsync ? new Rows<GeneratorRequest>() : null };
 				PropertiesOf(f);
 				JsObject proto = ObjectOf(ref f.Slot(f.Shape.Find(NamePrototype)));
 				Charge(PlainObject.Bytes + 100);
@@ -235,8 +235,8 @@ namespace JsEngine
 			}
 
 			Charge(48);
-			g.Requests.Enqueue(new GeneratorRequest { Mode = mode, Value = v, Promise = promise });
-			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count > 1 || Drain(g)) && Return(to, Value.Of(promise));
+			g.Requests.Add(new GeneratorRequest { Mode = mode, Value = v, Promise = promise });
+			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count - g.Requests.First > 1 || Drain(g)) && Return(to, Value.Of(promise));
 		}
 
 		// Answers requests until there is none, or the generator awaits something.
@@ -244,7 +244,7 @@ namespace JsEngine
 		{
 			while (g.Requests.Count > 0)
 			{
-				GeneratorRequest one = g.Requests.Peek();
+				GeneratorRequest one = g.Requests.Items[g.Requests.First];
 
 				if (one.Mode == ResumeMode.Return && (g.State == GeneratorState.Done || g.State == GeneratorState.Start))
 				{
@@ -291,7 +291,7 @@ namespace JsEngine
 
 		void Answer(Generator g, bool ok, bool done, Value v)
 		{
-			JsObject promise = g.Requests.Dequeue().Promise;
+			JsObject promise = g.Requests.Take().Promise;
 
 			if (ok)
 				FulfillPromise(promise, Value.Of(ResultOf(v, done)));

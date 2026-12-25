@@ -665,8 +665,6 @@ System.UInt64
 System.UInt64::Int32 CompareTo(UInt64)
 System.UInt64::String ToString()
 System.UInt64::String ToString(System.IFormatProvider)
-System.Uri
-System.Uri::static String UnescapeDataString(String)
 System.ValueType
 System.WeakReference
 System.WeakReference::Boolean get_IsAlive()

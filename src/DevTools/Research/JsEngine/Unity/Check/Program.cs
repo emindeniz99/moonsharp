@@ -26,6 +26,7 @@ static class SampleCheck
 		};
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
 		Copy(Path.Combine(args[0], "Editor", "Types"), "Packages/org.moonsharp.jsengine/Editor/Types");
+		Copy(Path.Combine(args[0], "Modules", "Web"), "Packages/org.moonsharp.jsengine/Modules/Web");
 
 		// JavaScript, and a change while the game runs
 		Scene.Play();
@@ -158,7 +159,7 @@ static class SampleCheck
 #if UNITY_EDITOR
 		foreach (string wrong in new[] { "Assets/a.ts", "Assets/b.js", "Assets/d.ts", "Assets/Stop.js" }) File.Delete(wrong);
 		JsScripts all = JsEngine.Editor.ScriptExport.All("3");
-		Is("the scripts of the project", string.Join(" ", all.Files.Keys), "Assets/Arena/Resources/Brain.ts Assets/Arena/Resources/steering.ts Assets/End.js Assets/Spinner/Resources/Spinner.js Assets/Update/Resources/Greeter.js");
+		Is("the scripts of the project", string.Join(" ", all.Files.Keys), "Assets/Arena/Resources/Brain.ts Assets/Arena/Resources/steering.ts Assets/End.js Assets/Spinner/Resources/Spinner.js Assets/Update/Resources/Greeter.js Assets/Web/Resources/AskServer.js");
 		string types = JsEngine.Editor.ScriptTypes.Text();
 		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);
@@ -201,6 +202,54 @@ static class SampleCheck
 		Is("the parts that a game adds and those of a tick", JsGame.Engine.Run("[new URL('../b?c=d#e', 'http://x/a/').href, Atomics.load(new Int8Array([7]), 0), Math.sin(2.5)].join()").AsString(), "http://x/b?c=d#e,7,0.5984721441039564");
 		JsGame.Options.Libraries.Remove(url);
 #endif
+		Scene.Stop();
+
+		// fetch and WebSocket with a network, as a game does it
+		Scene.Play();
+		var main = new MainThread();
+		System.Threading.SynchronizationContext.SetSynchronizationContext(main);
+		var web = new GameObject("Web");
+		web.SetActive(false);
+		var sample = web.AddComponent<WebSample>();
+#if UNITY_EDITOR
+		Scene.Send(sample, "Reset");
+		Is("Unity fills the fields", sample.Url.Path + " " + sample.WebSocket.Path, "Packages/org.moonsharp.jsengine/Modules/Web/url.js Packages/org.moonsharp.jsengine/Modules/Web/websocket.js");
+		web.SetActive(true);
+		Is("the sample without the tick", Lines(), "Warning: Project Settings > JavaScript Engine has a tick for Web, which this sample needs");
+#else
+		foreach (FieldInfo field in typeof(WebSample).GetFields())
+			field.SetValue(sample, Scene.Import("Packages/org.moonsharp.jsengine/Modules/Web/" + (field.Name == "DomException" ? "dom-exception" : field.Name == "StructuredClone" ? "structured-clone" : field.Name.ToLowerInvariant()) + ".js"));
+
+		web.SetActive(true);
+		JsGame.Engine.Global.Set("server", Server.Start());
+		JsGame.Engine.Run(@"(async () => {
+			const answer = await fetch(server + 'request', { method: 'POST', body: 'x', headers: { 'X-Mine': 'yes' } }), none = await fetch(server + 'nothing'), redirect = await fetch(server + 'redirect');
+			console.log([answer.status, await answer.text(), none.status, none.ok, redirect.redirected, await redirect.text()].join());
+			console.log(await fetch('http://127.0.0.1:1/').catch(e => e.name), await fetch(server + 'slow', { signal: AbortSignal.timeout(20) }).catch(e => e.name));
+			const socket = new WebSocket(server.replace('http', 'ws'), 'chat'), heard = [], next = type => new Promise(resolve => socket.addEventListener(type, resolve, { once: true }));
+			await next('open'); socket.onmessage = e => heard.push(typeof e.data === 'string' ? e.data.length : new Uint8Array(e.data).join('-'));
+			for (const data of ['ş', new Uint8Array([1, 2]), 'x'.repeat(40000)]) socket.send(data);
+			while (heard.length < 3) await next('message');
+			socket.send('bye'); const end = await next('close');
+			console.log([socket.protocol, ...heard, end.code, end.reason, end.wasClean].join());
+			const second = new WebSocket(server.replace('http', 'ws')); await new Promise(resolve => second.onopen = resolve); second.close(3001, 'enough'); const own = await new Promise(resolve => second.onclose = resolve);
+			const nobody = new WebSocket('ws://127.0.0.1:1/'), lost = await new Promise(resolve => nobody.onclose = resolve);
+			console.log(own.code, own.reason, lost.code, 'done');
+		})();");
+		string said = "";
+
+		for (int k = 0; k < 1000 && !said.EndsWith("done"); k++)
+		{
+			System.Threading.Thread.Sleep(5);
+			main.Run();
+			Frames(1);
+			said += (said.Length > 0 && Debug.Lines.Count > 0 ? "; " : "") + Lines();
+		}
+
+		Is("the sample Web", string.Join("; ", said.Split("; ").Where(l => !l.StartsWith("https://example.com/"))),
+			"200,POST yes text/plain;charset=UTF-8 x,404,false,true,hello çok güzel; TypeError TimeoutError; chat,1,1-2,40000,4001,you said bye,true; 3001 enough 1006 done");
+#endif
+		System.Threading.SynchronizationContext.SetSynchronizationContext(null);
 		Scene.Stop();
 
 		s_Bad += UnityTests.RunAll();

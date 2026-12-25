@@ -341,7 +341,14 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.MemberExpression:
-					GetMember(MakeReference((MemberExpression)e, null), to);
+					{
+						Reference r = MakeReference((MemberExpression)e, null);
+						int from = Here - 1;
+						GetMember(r, to);
+
+						if (((MemberExpression)e).Object.Kind == NodeKind.MemberExpression)
+							MarkPassing(from, r.Object, 1);
+					}
 					break;
 				case NodeKind.CallExpression:
 					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to);
@@ -781,6 +788,20 @@ namespace JsEngine
 			m_Position = m.Computed ? After(m.Object) : m.Property != null ? m.Property.Start : m.NameStart;
 
 			return r;
+		}
+
+		// `a.b.c` and `const { x, y } = a.b`: if the instruction at `at` reads a property into this register, and all that comes after it are count more that read one out of it,
+		// nobody else ever sees the value. For Runtime.StructFor.
+		void MarkPassing(int at, int register, int count)
+		{
+			if (at < 0 || at + count != Here - 1 || m_Code.Items[at].Op != Op.GetField || m_Code.Items[at].A != register || m_Code.Items[at].N != 0 || VariableIn(register) != null)
+				return;
+
+			for (int k = at + 1; k <= at + count; k++)
+				if (m_Code.Items[k].Op != Op.GetField || m_Code.Items[k].B != register || m_Code.Items[k].A == register && k < at + count)
+					return;
+
+			m_Code.Items[at].N = 2;
 		}
 
 		void GetMember(Reference r, int to)

@@ -1295,6 +1295,10 @@ namespace JsEngine
 						m_Position = position;
 						if (pattern != null)
 							pattern.After = Here;
+
+						// Not for `v = { x } = a.b`, which has a value.
+						if (declares)
+							MarkPassing(Here - 1 - properties.Length, from, properties.Length);
 					}
 					break;
 				case NodeKind.ArrayPattern:

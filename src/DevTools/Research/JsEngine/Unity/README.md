@@ -64,7 +64,8 @@ own classes in every script, and underline what is wrong. The file is written an
   `UnityEngine.Object`: `UnityObject.destroy(this.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), Only = new[] { "mass", "AddForce" })]` in a file of yours, also
   `Transform` for the rest of its members.
 - **A `Vector3` is a copy**, as in C#: change it and give it back, `const p = t.position; p.x += 1; t.position = p;`. `{x: 1, y: 2, z: 3}` does as well.
-  Each `t.position` is a new object, 112 bytes; `t.getPosition(p)` writes into `p`, which you keep, and makes no garbage.
+  Such a `p` is a new object of 112 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
+  when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
 - **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.

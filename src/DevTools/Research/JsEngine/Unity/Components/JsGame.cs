@@ -108,6 +108,9 @@ namespace JsEngine
 			foreach (Action<Engine> add in s_Exports)
 				add(engine);
 
+#if UNITY_EDITOR
+			engine.Registry.Copied = Hint;
+#endif
 			return engine;
 		}
 
@@ -184,6 +187,23 @@ namespace JsEngine
 			return n == 1;
 		}
 
+#if UNITY_EDITOR
+		internal static bool IsUpdating; // JsRunner calls update, fixedUpdate and lateUpdate
+		static bool s_HasHinted;
+
+		static void Hint(string member)
+		{
+			if (!IsUpdating || s_HasHinted)
+				return;
+
+			s_HasHinted = true;
+			string name = member.Substring(member.IndexOf('.') + 1);
+			string stack = s_Engine.Used.ErrorFor(s_Engine.Used.NewError("")).ScriptStack;
+			Log(ConsoleLevel.Log, "JavaScript: each read of " + member + " is a new object, and this one is in every frame. " + name + ".x, const { x, y } = .." + name + " and get" + char.ToUpperInvariant(name[0])
+				+ name.Substring(1) + "(p), which writes into an object that you keep, make none. The editor says this once.\n" + stack.Substring(stack.IndexOf('\n') + 1));
+		}
+#endif
+
 		// Another engine, or none.
 		static void Use(Engine engine)
 		{
@@ -221,6 +241,7 @@ namespace JsEngine
 			s_Code.Clear();
 			s_Errors.Clear();
 #if UNITY_EDITOR
+			s_HasHinted = false;
 			s_Files.Clear();
 #endif
 		}

@@ -24,6 +24,11 @@ namespace JsEngine.Generated
 		readonly ConditionalWeakTable<object, PlainObject> m_Objects = new ConditionalWeakTable<object, PlainObject>();
 		readonly ConditionalWeakTable<JsFunction, JsFunctionHandle> m_Handles = new ConditionalWeakTable<JsFunction, JsFunctionHandle>();
 
+#if UNITY_EDITOR
+		// A script has read a property with a struct as a new object: Transform.position.
+		internal Action<string> Copied;
+#endif
+
 		sealed class Link
 		{
 			public JsRegistry Registry;

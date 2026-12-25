@@ -120,6 +120,7 @@ Bytes for one, on .NET. `Tests/Program.cs` fails when they grow.
 |---|---|
 | a method, a property, with numbers, texts of C#, truth values, objects | 0 |
 | a struct as an argument, or set as a property: `t.position = p` | 0 |
+| numbers out of a struct at once: `t.position.x`, `const { x, y } = t.position` | 0 |
 | a struct as a result, into an object: `t.getPosition(p)`, `Vector3.add(a, b, p)` | 0 |
 | C# calls a script with numbers and objects; a method through `To<T>("name")` | 0 |
 | an event with a listener; the same function of a script again as a delegate | 0 |
@@ -127,7 +128,7 @@ Bytes for one, on .NET. `Tests/Program.cs` fails when they grow.
 
 | With garbage | bytes |
 |---|---:|
-| a struct as a new object: `t.position`, `Vector3.up`, a struct that C# gives to a script | 112 |
+| a struct as a new object: `const p = t.position`, `Vector3.up`, a struct that C# gives to a script | 112 |
 | a list of three numbers: a property, frozen; a result | 144; 216 |
 | more than one result: `tryGet` | 128 |
 | a text that a script put together and gives to C# | the text |

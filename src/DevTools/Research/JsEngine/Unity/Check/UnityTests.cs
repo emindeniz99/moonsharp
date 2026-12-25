@@ -140,6 +140,26 @@ static class UnityTests
 		Equal("the end", Lines() + JsGame.Behaviours.Count, "0");
 	}
 
+	static void Hint()
+	{
+		Scene.Play();
+		JsValue type = JsGame.Engine.Run(@"(class extends JsBehaviour {
+	start() { this.first = this.transform.position; }
+	update() { const { x, z } = this.transform.position; this.n = this.transform.position.y + x + z; if (this.all) { this.p = this.transform.position; } }
+})", "mover.js");
+		JsBehaviour b = JsBehaviour.Create(new GameObject("a"), type);
+		Scene.Frame();
+		Equal("no hint for one number", Lines(), "");
+		b.Instance.Set("all", true); Scene.Frame(); Scene.Frame();
+#if UNITY_EDITOR
+		string said = Lines();
+		Equal("a hint, once", said.StartsWith("JavaScript: each read of Transform.position is a new object") && said.Contains("getPosition(p)") && said.Contains("line=\"3\">mover.js:3<") && !said.Contains("; "), true);
+#else
+		Equal("no hint in a player", Lines(), "");
+#endif
+		Scene.Stop();
+	}
+
 	static int Hidden(GameObject o) { return o.Components.FindAll(c => c.hideFlags != HideFlags.None).Count; }
 
 	static void Messages()
@@ -289,6 +309,7 @@ static class UnityTests
 	{
 		Types();
 		Behaviours();
+		Hint();
 		Messages();
 		Hits();
 		Events();

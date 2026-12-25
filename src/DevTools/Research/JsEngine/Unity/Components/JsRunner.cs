@@ -92,6 +92,9 @@ namespace JsEngine
 		{
 			List<JsBehaviour> all = JsGame.Behaviours;
 			int k = 0, count = all.Count;
+#if UNITY_EDITOR
+			JsGame.IsUpdating = true;
+#endif
 
 			// The try stands around the loop, so that it is not entered for each object.
 			while (k < count)
@@ -112,6 +115,9 @@ namespace JsEngine
 					all[k++].Failed(e, m_Frame);
 				}
 			}
+#if UNITY_EDITOR
+			JsGame.IsUpdating = false;
+#endif
 		}
 
 		// A phone: true when the game goes to the background, false when it is back.

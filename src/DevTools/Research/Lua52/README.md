@@ -168,7 +168,8 @@ mise exec -- dotnet programs/modes/bin/Release/net8.0/modes.dll programs/harness
 python3 programs/compare.py /tmp/l52/fields.lua /tmp/l52/fields.ms /tmp/l52/fields.txt 10
 ```
 
-`programs/modes/bin/Release/net45/modes.exe` does the same on Mono. What is left out of the generated programs, because
+`programs/modes/bin/Release/net45/modes.exe` does the same on Mono. With
+`WATCHED=1`, `modes`, `limits` and `awaits` run with a time limit and the profiler on, which change nothing. What is left out of the generated programs, because
 Lua leaves it open or a documented difference would hide others, stands as a comment in `deep.py`. For Luau's loops, build the VM, the compiler and the parser of <https://github.com/luau-lang/luau> (release 751 was used) with a
 main function that gives a script `load(text, name)`, `write(text)` and the programs in `INPUT`, and run `HARNESS = [==========[` +
 `harness.lua` + `]==========]` + `luau_harness.lua`.

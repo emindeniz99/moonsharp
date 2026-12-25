@@ -284,7 +284,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string code in new[] { "for i = 1, 50 do slow() end", "for i = 1, 50 do pcall(slow) end", "for i = 1, 50 do local x = object.Slow end", "for i = 1, 50 do object.Slow = 1 end",
 				"local t = setmetatable({}, { __index = slow }) for i = 1, 50 do local x = t.a end", "for i = 1, 50 do coroutine.wrap(slow)() end", "for x in slow do end", "local t = {} for i = 1, 50 do t[i] = -i end table.sort(t, less)",
-				"for i = 1, 200 do fast() end for i = 1, 50 do slow() end" })
+				"for i = 1, 200 do fast() end for i = 1, 50 do slow() end", "for i = 1, 50 do tail(1, 2) end", "local t = {} for i = 1, 50 do t[i] = -i end table.sort(t, tail)" })
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
 				int calls = 0;
@@ -294,6 +294,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Globals["slow"] = slow;
 				s.Globals["less"] = (System.Func<double, double, bool>)((a, b) => { slow(); return a < b; });
 				s.Globals["fast"] = (System.Func<double>)(() => 1);
+				DynValue ends = s.DoString("return function(a, b) return a < b end");
+				s.Globals["tail"] = DynValue.NewCallback((c, a) => { slow(); return DynValue.NewTailCallReq(ends, a.GetArray()); });
 				s.Globals["object"] = UserData.Create(new SlowObject { Sleep = slow });
 				Assert.Throws<ScriptInterruptedException>(() => s.DoString(code), code);
 				// the four that a look at the clock can be away, and one more

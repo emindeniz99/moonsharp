@@ -1,8 +1,7 @@
 ByteCode:RegisterCodeAt 1
 CallStack:Push 1
 CallStack:RemoveRegisterCall 2
-FieldCache:Follow 1
-FieldCache:TryGet 2
+FieldCache:TryGet 3
 Processor:BitsOf 1
 Processor:ChargeStack 1
 Processor:CloseUpvalues 3
@@ -25,7 +24,8 @@ Processor:ForPrep 1
 Processor:InitCache 1
 Processor:Internal_ExecCall 1
 Processor:MixedArithmetic 1
-Processor:MixedLess 1
+Processor:NumberLess 2
+Processor:NumberLessEq 2
 Processor:RegisterCache 4
 Processor:RegisterCallable 1
 Processor:RegisterCheckpoint 1

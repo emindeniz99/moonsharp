@@ -15,6 +15,7 @@ type Own = {
 	available(locale: string): string | undefined; // BestAvailableLocale
 	hasCalendars: boolean;
 	sortText?: string; // sort.txt
+	segmentsText?: string;
 
 	// ---- shared.ts ----
 	looseOptions(given: any): any;

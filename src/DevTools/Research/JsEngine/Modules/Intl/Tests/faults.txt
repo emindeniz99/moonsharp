@@ -493,3 +493,51 @@ file Script/collator.ts
 test sort
 - return byLevel(x, y, w => w < Primary ? 0 : 1 + byCase(w));
 + return byLevel(x, y, w => w < Primary ? 0 : 1 + w % 4);
+
+== segment-flags: three flags are one
+file Segmenter.cs
+test segments
+- if (IsControl(before) || IsControl(now) ? before != 'R' || now != 'N' : !(IsMark(now) || now == 'S' || before == 'P' || now == 'K' && joined == 2 || now == 'X' && picture == 2 || now == 'F' && flags % 2 == 1 || IsSyllable(before, now)))
++ if (IsControl(before) || IsControl(now) ? before != 'R' || now != 'N' : !(IsMark(now) || now == 'S' || before == 'P' || now == 'K' && joined == 2 || now == 'X' && picture == 2 || now == 'F' && flags > 0 || IsSyllable(before, now)))
+
+== segment-joiners: two joiners keep two pictures together
+file Segmenter.cs
+test segments
+- picture = now == 'X' ? 1 : picture != 1 || !IsMark(now) ? 0 : now == 'J' ? 2 : 1;
++ picture = now == 'X' ? 1 : picture < 1 || !IsMark(now) ? 0 : now == 'J' ? 2 : 1;
+
+== segment-marks-between: a mark behind the point ends a number
+file Segmenter.cs
+test segments
+- while (then == 'E' && after < s.Length)
++ if (after < s.Length)
+
+== segment-last: containing goes on from the last segment also backward
+file Segmenter.cs
+test segments
+- start = self.Last <= index ? Math.Max(start, self.Last) : start;
++ start = Math.Max(start, self.Last);
+
+== segment-range: the last character of a range has no class
+file Segmenter.cs
+test segments
+- end = (int)(range >> 16 & 0xffffff) + 1;
++ end = (int)(range >> 16 & 0xffffff);
+
+== script-segment-india: a sign that joins letters of India joins none
+file Script/segmenter.ts
+test segments
+- joined = now === "K" ? 1 : now === "I" ? joined && 2 : now === "E" || now === "J" ? joined : 0;
++ joined = now === "K" ? 1 : now === "E" || now === "J" ? joined : 0;
+
+== script-segment-safe: containing begins behind each space
+file Script/segmenter.ts
+test segments
+- if (before === 10 || before === 32 && (c >= 48 && c < 58 || (c | 32) >= 97 && (c | 32) <= 122))
++ if (before === 10 || before === 32)
+
+== script-segment-hebrew: a quotation mark ends a word of Hebrew
+file Script/segmenter.ts
+test segments
+- const isBetween = (a: string, sign: string, b: string) => isLetter(a) && isLetter(b) && (sign === "L" || sign === "B" || sign === "Q" || sign === "D" && a === "H" && b === "H") || a === "0" && b === "0" && (sign === "M" || sign === "B" || sign === "Q");
++ const isBetween = (a: string, sign: string, b: string) => isLetter(a) && isLetter(b) && (sign === "L" || sign === "B" || sign === "Q") || a === "0" && b === "0" && (sign === "M" || sign === "B" || sign === "Q");

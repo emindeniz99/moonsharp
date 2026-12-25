@@ -40,6 +40,7 @@ It needs the regular expressions, which a Unity game can leave out.
 | `temporal.ts`: what is in a value of `Temporal`, by its public functions, so any `Temporal` will do | `TemporalDates.cs` |
 | `shared.ts`: options, and what a class of `Intl` has | `IntlLibrary.cs` |
 | `collator.ts`: the order of letters | `LetterOrder.cs`, `LetterForms.cs`, `Collator.cs` |
+| `segmenter.ts`: letters and words | `Segmenter.cs` |
 | `number-format.ts`, `plural-rules.ts`, `locale.ts`, `date-time-format.ts`, `relative-time-format.ts`, `list-format.ts`, `display-names.ts`, `duration-format.ts`, `texts.ts`: the classes | the files with these names |
 
 Each text is a function that gets one object with what the texts before it gave, [types/own.d.ts](types/own.d.ts). `build.mjs` has their order, takes the types away and puts the data beside them. Nothing of it is made for our engine: in Node 24

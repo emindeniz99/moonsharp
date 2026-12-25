@@ -1,9 +1,10 @@
 // make.mjs CLDR [LANGUAGE]...: writes the data files of the module from the packages of CLDR that fetch.sh put into the folder CLDR: ../Languages/tr.txt and tr-names.txt for
-// each language, tags.txt, zone-names.txt and sort.txt, and EnglishData.cs and SharedData.cs. The form of a file is described in ../README.md ("The files").
+// each language, tags.txt, zone-names.txt, sort.txt and segments.txt, and EnglishData.cs and SharedData.cs. The form of a file is described in ../README.md ("The files").
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sortFile, sortRules } from "./sort.mjs";
+import { segmentsFile } from "./segments.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), cldr = process.argv[2];
 const languages = process.argv.length > 3 ? process.argv.slice(3) : ["en", "tr", "de", "fr", "es", "pt", "ru", "ar", "hi", "ja", "ko", "zh"];
@@ -646,4 +647,5 @@ for (const name of languages) {
 fs.writeFileSync(path.join(target, "tags.txt"), tags());
 fs.writeFileSync(path.join(target, "zone-names.txt"), zoneNames());
 fs.writeFileSync(path.join(target, "sort.txt"), sortFile(core, ["JsIntl 1 sort", `CLDR ${version}. ${notice}`, ""]));
+fs.writeFileSync(path.join(target, "segments.txt"), segmentsFile(path.join(cldr, "ucd"), ["JsIntl 1 segments", `Unicode 17.0.0. ${notice}`, ""]));
 fs.writeFileSync(path.join(here, "../SharedData.cs"), cs("SharedData", "What belongs to no language: regions, currencies and digits.", shared()));

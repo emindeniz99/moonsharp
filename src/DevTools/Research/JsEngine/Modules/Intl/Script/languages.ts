@@ -131,6 +131,7 @@
 			return [...keys].filter(key => find(locale, start + key) !== undefined);
 		},
 		sortText: single.sort?.text,
+		segmentsText: single.segments?.text,
 		hasCalendars: [...all.values()].some(l => l.calendars)
 	};
 }

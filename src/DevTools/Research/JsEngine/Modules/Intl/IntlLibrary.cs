@@ -66,6 +66,7 @@ namespace JsEngine
 			SetupDisplayNames();
 			SetupDurationFormat();
 			SetupCollator();
+			SetupSegmenter();
 			SetupTexts();
 			SetupTemporal();
 		}
@@ -73,7 +74,7 @@ namespace JsEngine
 		// The target of most functions of Intl, which the meter finds behind them.
 		public void Visit(MemoryMeter meter)
 		{
-			meter.Count(m_Held + m_Output.Bytes + m_Digits.Bytes + m_End.Bytes + (m_LetterForms != null ? LetterForms.Bytes : 0));
+			meter.Count(m_Held + m_Output.Bytes + m_Digits.Bytes + m_End.Bytes + (m_LetterForms != null ? LetterForms.Bytes : 0) + (m_Breaks != null ? m_Breaks.Bytes : 0));
 
 			foreach (LetterOrder order in m_Orders.Values)
 				meter.Count(order.Bytes);

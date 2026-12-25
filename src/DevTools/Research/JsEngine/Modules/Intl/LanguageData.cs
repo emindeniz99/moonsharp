@@ -330,7 +330,7 @@ namespace JsEngine
 		public readonly LocaleLines Shared = new LocaleLines(SharedData.Text, 0, SharedData.Text.Length);
 		public LocaleLines Tags, Zones; // null without tags.txt and zone-names.txt
 		public bool HasCalendars;
-		public string Sort; // the text of sort.txt, or null without it
+		public string Sort, Segments; // the texts of sort.txt and segments.txt, or null without them
 
 		public const string Head = "JsIntl 1 ";
 
@@ -355,6 +355,8 @@ namespace JsEngine
 					Zones = LinesOf(file);
 				else if (kind == "sort")
 					Sort = file;
+				else if (kind == "segments")
+					Segments = file;
 			}
 		}
 

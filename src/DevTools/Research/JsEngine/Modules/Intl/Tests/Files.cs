@@ -79,8 +79,8 @@ static class Files
 			+ "for (const type of [Array, String, Number, RegExp, Map, WeakMap, Set, Date, Function, Object, Math]) for (const key of Object.getOwnPropertyNames(type.prototype ?? type)) if (!keep['$' + key]) all.push([type.prototype ?? type, key]); "
 			+ "for (let k = 0; k < all.length; k++) try { all[k][0][all[k][1]] = () => { throw new Error('broken ' + all[k][1]) } } catch (e) { } }",
 			Use = "[new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }).format(1234.5), new Intl.DateTimeFormat('tr', { dateStyle: 'full', timeStyle: 'long', timeZone: 'America/New_York' }).format(1.8e12), new Intl.RelativeTimeFormat('en').format(-3, 'day'), "
-			+ "new Intl.ListFormat('en').format(['a', 'b', 'c']), new Intl.DisplayNames('fr', { type: 'region' }).of('DE'), new Intl.DurationFormat('en').format({ hours: 1, minutes: 5 }), new Intl.PluralRules('ar').select(11), new Intl.Locale('tr').maximize() + '', 'i'.toLocaleUpperCase('tr'), new Intl.Collator('de').compare('ä', 'b')] + ''",
-			Good = "1.234,50 €,15 Ocak 2027 Cuma 03:00:00 GMT-5,3 days ago,a, b, and c,Allemagne,1 hr, 5 min,many,tr-Latn-TR,İ,-1";
+			+ "new Intl.ListFormat('en').format(['a', 'b', 'c']), new Intl.DisplayNames('fr', { type: 'region' }).of('DE'), new Intl.DurationFormat('en').format({ hours: 1, minutes: 5 }), new Intl.PluralRules('ar').select(11), new Intl.Locale('tr').maximize() + '', 'i'.toLocaleUpperCase('tr'), new Intl.Collator('de').compare('ä', 'b'), [...new Intl.Segmenter('en').segment('e\\u0301x')].length] + ''",
+			Good = "1.234,50 €,15 Ocak 2027 Cuma 03:00:00 GMT-5,3 days ago,a, b, and c,Allemagne,1 hr, 5 min,many,tr-Latn-TR,İ,-1,2";
 		Is("Intl; " + Use, Good, text);
 		Is("Intl; " + Break + "; " + Use, Good, text);
 		Is("Intl; " + Use + "; " + Break + "; " + Use, Good, text);
@@ -145,6 +145,8 @@ static class Files
 		Gives("Intl.supportedValuesOf('collation') + ['ş', 'z', 's', 't'].sort(new Intl.Collator('tr').compare) + 'a'.localeCompare('ä', 'de', { sensitivity: 'base' })", "s,ş,t,z0", "tr", "sort");
 		Gives("Intl.supportedValuesOf('collation') + ['ä', 'af', 'ad'].sort(new Intl.Collator('de-u-co-phonebk').compare)", "phonebkad,ä,af", "de", "sort");
 		Gives("try { new Intl.Collator() } catch (e) { e.message + 'a'.localeCompare('B') }", "Intl.Collator needs the order of the letters: add the file sort.txt to the game-1", "tr");
+		Gives("[...new Intl.Segmenter('tr', { granularity: 'word' }).segment('Çağla geldi')].map(p => p.segment).join('|')", "Çağla| |geldi", "segments");
+		Gives("try { new Intl.Segmenter() } catch (e) { e.message }", "Intl.Segmenter needs the kinds of characters: add the file segments.txt to the game", "tr");
 		IsRefused("a file of names alone", "needs the language file tr.txt", Text("tr-names"));
 		IsRefused("a file of calendars alone", "needs the language file tr.txt", Text("de"), Text("tr-calendars"));
 		IsRefused("another text", "This is no data file", "{}");

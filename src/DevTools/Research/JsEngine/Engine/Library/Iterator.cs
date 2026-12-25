@@ -125,7 +125,7 @@ namespace JsEngine
 
 		readonly JsFunction m_StepLibrary = new JsFunction { Name = "next", Native = s_NextKey };
 
-		static Native NextOf<T>() where T : LibraryIterator { return (r, at, n, to) =>
+		internal static Native NextOf<T>() where T : LibraryIterator { return (r, at, n, to) =>
 		{
 			T i;
 
@@ -146,7 +146,7 @@ namespace JsEngine
 		JsFunction m_ArrayValues, m_ArrayNext, m_TextIterate;
 
 		// A prototype for the iterators of one kind of collection.
-		JsObject NewIteratorProto(string tag, Native next)
+		internal JsObject NewIteratorProto(string tag, Native next)
 		{
 			var proto = new PlainObject(NewRoot(IteratorProto)) { IsProto = true };
 			Method(proto, "next", 0, next);
@@ -156,7 +156,7 @@ namespace JsEngine
 
 		Dictionary<JsObject, Shape> m_IteratorShapes;
 
-		Value MakeIterator(JsObject proto, LibraryIterator state)
+		internal Value MakeIterator(JsObject proto, LibraryIterator state)
 		{
 			Shape shape;
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fetch.sh: downloads the packages of CLDR that make.mjs reads, and one file of unicode.org, into a cache, never into the repository, and prints the folder. Nothing of them is installed or run.
+# fetch.sh: downloads the packages of CLDR that make.mjs reads, and files of unicode.org, into a cache, never into the repository, and prints the folder. Nothing of them is installed or run.
 # Another version: change it here with the hashes ("npm view NAME@VERSION dist.integrity"), run make.mjs, and compare with a Node that has the same version.
 set -euo pipefail
 version=48.2.0; work="${JS_INTL_CLDR:-$HOME/.cache/cldr}/$version"; mkdir -p "$work"
@@ -28,4 +28,16 @@ if [ ! -e "$work/x/core/common/uca/allkeys_CLDR.txt" ]; then
   got="$(openssl dgst -sha512 -binary "$file" | base64 -w0)"; [ "$got" = "$hash" ] || { echo "$file has another hash: $got" >&2; exit 1; }
   mkdir -p "$work/x/core"; unzip -q -o "$file" 'common/uca/*' 'common/collation/*' -d "$work/x/core"
 fi
+# Where a text can be divided, by the Unicode of the same ICU.
+mkdir -p "$work/x/ucd"
+while read -r name hash; do
+  file="$work/x/ucd/$(basename "$name")"
+  [ -e "$file" ] || curl -sSfL --retry 3 -o "$file" "https://www.unicode.org/Public/17.0.0/ucd/$name"
+  got="$(openssl dgst -sha512 -binary "$file" | base64 -w0)"; [ "$got" = "$hash" ] || { echo "$file has another hash: $got" >&2; exit 1; }
+done <<'HASHES'
+auxiliary/GraphemeBreakProperty.txt n/YXOJFNJjx/NyVIjCzcWXLn6Tcs+mJUyzqsESNnmllntY6SDkAcuEmLWdR5LXJWLRdgaQUvkGLrcrEhG03wMg==
+auxiliary/WordBreakProperty.txt TJPx72nceQiw5ALLoXCQPMY/c8Od7Tt7u2E36Gb8xjl8GeIv2+mqvSb0fLpCoGdMV/yO12mzMheAkrSOXRsxAA==
+emoji/emoji-data.txt s9Og7lKVLK9v/EVfKVj8+srfdeP1CnT6hXtRJ4u41DzyPYroWPuxkH6f9NroxBt39i6sThrAGwsP8FzkLB05FA==
+DerivedCoreProperties.txt 50lW/jGlExoLY2zCHoTEZPoF4aeeBmQP07fO+HomHHoJ4OETcBnaZ7UJWlGFI8bWoKogYpJM/5plzKuyIzCcSg==
+HASHES
 echo "$work/x"

@@ -5,14 +5,14 @@ using JsEngine;
 
 static class Bench
 {
-	const string Make = "const f = new Intl.RelativeTimeFormat('tr'), auto = new Intl.RelativeTimeFormat('ar', { numeric: 'auto', style: 'short' }), n = new Intl.NumberFormat('tr'), money = new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }), p = new Intl.PluralRules('ar'), d = new Intl.DateTimeFormat('tr', { timeZone: 'UTC' }), full = new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }), date = new Date(1e12), names = Array.from({ length: 100 }, (_, k) => ['Çağla', 'Cem', 'Ümit', 'Umut', 'Şule', 'Selin', 'Öykü', 'Zeynep', 'İpek', 'Ilgın'][k % 10] + ' ' + String.fromCharCode(65 + k * 7 % 26) + k), sorter = new Intl.Collator('tr');";
+	const string Make = "const f = new Intl.RelativeTimeFormat('tr'), auto = new Intl.RelativeTimeFormat('ar', { numeric: 'auto', style: 'short' }), n = new Intl.NumberFormat('tr'), money = new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }), p = new Intl.PluralRules('ar'), d = new Intl.DateTimeFormat('tr', { timeZone: 'UTC' }), full = new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }), date = new Date(1e12), names = Array.from({ length: 100 }, (_, k) => ['Çağla', 'Cem', 'Ümit', 'Umut', 'Şule', 'Selin', 'Öykü', 'Zeynep', 'İpek', 'Ilgın'][k % 10] + ' ' + String.fromCharCode(65 + k * 7 % 26) + k), said = new Intl.Segmenter('tr').segment('İyi günler! 100 altın kazandın 👍🏽 ve bir kılıç.'), saidWords = new Intl.Segmenter('tr', { granularity: 'word' }).segment('İyi günler! 100 altın kazandın 👍🏽 ve bir kılıç.'), sorter = new Intl.Collator('tr');";
 
 	static readonly string[] s_Calls =
 	{
 		"f.format(3, 'day')", "auto.format(-1, 'day')", "auto.format(-11, 'minutes')", "f.formatToParts(-1234.5, 'hour')", "new Intl.RelativeTimeFormat('tr')", "n.format(1234567.89)", "money.format(1234.5)", "p.select(11)",
 		"new Intl.NumberFormat('tr')", "d.format(1e12)", "full.format(1e12)", "full.formatToParts(1e12)", "full.formatRange(1e12, 1.001e12)", "date.toLocaleDateString('tr')", "date.toLocaleDateString('tr', { month: 'long', day: 'numeric' })",
 		"new Intl.DateTimeFormat('tr')", "new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short' })",
-		"sorter.compare('Çağla Öz', 'Çağla Oz')", "'Zeynep'.localeCompare('Selin', 'tr')", "names.slice().sort(sorter.compare)"
+		"sorter.compare('Çağla Öz', 'Çağla Oz')", "'Zeynep'.localeCompare('Selin', 'tr')", "names.slice().sort(sorter.compare)", "for (const p of said);", "for (const p of saidWords);"
 	};
 
 	// The second one can be null.

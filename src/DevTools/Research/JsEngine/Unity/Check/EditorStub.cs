@@ -1,6 +1,20 @@
-// The few types of UnityEditor.AssetImporters that ScriptImporter uses, from the 2021.3 Scripting API.
+// The few types of UnityEditor that the editor scripts use, from the 2021.3 Scripting API.
 using System;
 using System.IO;
+
+namespace UnityEditor
+{
+	[AttributeUsage(AttributeTargets.Method)]
+	public class MenuItem : Attribute { public MenuItem(string itemName) { } }
+
+	public static class Selection { public static UnityEngine.Object activeObject { get { return null; } } }
+
+	public static class AssetDatabase
+	{
+		public static string GetAssetPath(UnityEngine.Object o) { return ""; }
+		public static void Refresh() { }
+	}
+}
 
 namespace UnityEditor.AssetImporters
 {

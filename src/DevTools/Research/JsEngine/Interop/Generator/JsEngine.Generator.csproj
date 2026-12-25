@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Roslyn 3.8 and ISourceGenerator, as src/MoonSharp.SourceGenerator: the lowest that a supported Unity asks for. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsPackable>false</IsPackable>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Members of Unity's classes that call anything by its name. -->
+    <Compile Include="../../../../../MoonSharp.Interpreter/Interop/EngineMemberNames.cs" LinkBase="Shared" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[3.8.0]" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

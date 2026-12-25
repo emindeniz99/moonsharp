@@ -4,6 +4,9 @@ using System.Diagnostics;
 using System.Text;
 using JsEngine.Parsing;
 
+// The program with the debug server sets these fields; the Unity package has none, where a warning would be a line in the Console of every game.
+#pragma warning disable 0649
+
 namespace JsEngine
 {
 	enum StepKind { None, Into, Over, Out }

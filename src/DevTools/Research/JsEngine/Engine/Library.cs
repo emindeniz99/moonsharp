@@ -107,8 +107,9 @@ namespace JsEngine
 			VisitTimers(meter);
 			meter.Count(m_HeldBytes);
 
-			foreach (Name symbol in m_SymbolsByKey.Values)
-				meter.Add(symbol);
+			if (m_SymbolsByKey != null)
+				foreach (Name symbol in m_SymbolsByKey.Values)
+					meter.Add(symbol);
 
 			if (m_Timers != null)
 				foreach (string label in m_Timers.Keys)

@@ -56,7 +56,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:2: c:1: x", "local co = coroutine.create(function() local g = coroutine.wrap(function() error('x') end)\n g() end) return coroutine.resume(co)");
 			LikeLua("false | c:2: c:1: gen", "local f = coroutine.wrap(function() coroutine.yield(1) error('gen') end) return pcall(function()\n for x in f do end end)");
 			LikeLua("false | c:1: x", "local f = coroutine.wrap(function() error('x', 0) end) return pcall(function() f() end)");
-			LikeLua("false | c:1: 42 | string", "local f = coroutine.wrap(function() error(42, 0) end) local ok, m = pcall(function() f() end) return ok, m, type(m)");
+			// Lua 5.5 leaves the number alone.
+			LikeLua(Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "false | 42 | number" : "false | c:1: 42 | string", "local f = coroutine.wrap(function() error(42, 0) end) local ok, m = pcall(function() f() end) return ok, m, type(m)");
 			LikeLua("false | c:1: cannot resume dead coroutine", "local f = coroutine.wrap(function() end) f() return pcall(function() f() end)");
 			LikeLua("false | Hc:1: c:1: x", "local f = coroutine.wrap(function() error('x') end) return xpcall(function() f() end, function(m) return 'H' .. m end)");
 		}
@@ -118,6 +119,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			var script = new Script(CoreModules.Preset_Complete);
 			var ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local f = coroutine.wrap(function() error('x') end)\nf()", null, "c"));
 			Assert.AreEqual("c:(2,1-3): c:(1,41-46): x", ex.DecoratedMessage);
+		}
+
+		// coroutine.wrap puts a position before a text; in Lua 5.5 not before a number, which it leaves one, or before a memory error, which has its own already.
+		[Test]
+		public void WrappedCoroutine_ErrorsThatAreNoText()
+		{
+			const string CODE = @"local out = {}
+local function try(f) local _, e = pcall(function() local x = coroutine.wrap(f)() return x end) out[#out + 1] = type(e) .. ' ' .. tostring(e) end
+try(function() error(2.5) end)
+try(function() error('x', 0) end)
+try(function() error(true) end)
+try(function() local s = ('x'):rep(1e7) end)
+return table.concat(out, '|')";
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				var script = new Script(CoreModules.Preset_Complete, version) { MemoryLimit = 4 << 20 };
+				Assert.AreEqual(version == LuaVersion.Lua55 ? "number 2.5|string c:(2,52-81): x|boolean true|string c:(6,15-39): not enough memory"
+					: "string c:(2,52-81): c:(3,20-25): 2.5|string c:(2,52-81): x|boolean true|string c:(2,52-81): c:(6,15-39): not enough memory", script.DoString(CODE, null, "c").String);
+			}
 		}
 
 		// broken() raises the SyntaxErrorException of a module that does not compile, as require does.

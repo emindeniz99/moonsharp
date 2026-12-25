@@ -371,6 +371,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 - An assignment evaluates its table and key before the value, as Lua does: `log[#log + 1] = f()`, where `f` adds to `log`, and `t[next()] = next()`
   gave other results than in Lua ([MIGRATING](docs/MIGRATING.md#a-single-assignment-evaluates-its-target-first)).
+- In a Lua 5.5 script `error(404)` stays a number through `coroutine.wrap`
+  ([MIGRATING](docs/MIGRATING.md#a-number-as-an-error-stays-one-through-coroutinewrap-in-lua-55)).
 - A property whose getter gives no value or several is one value in the stack engine too
   ([MIGRATING](docs/MIGRATING.md#a-property-of-a-userdata-is-one-value)).
 - **The log of a game on Unity 2021.3 or 2022.3 names the C# method that threw**, when the exception went out through a script. The stack

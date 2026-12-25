@@ -50,7 +50,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					error = ex;
 				}
 
-				return WrapError(error, ctx.CallerPosition());
+				return WrapError(ctx.GetScript(), error, ctx.CallerPosition());
 			});
 			// it copies its arguments at once
 			c.Callback.ReadsArgumentsInPlace = true;
@@ -60,12 +60,12 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		// Lua 5.2 puts the position of the call in front of the message, which has the position in
-		// the coroutine already. Any other error value is propagated as it is.
-		private static DynValue WrapError(InterpreterException error, string callerPosition)
+		// the coroutine already. Any other error value is propagated as it is; in Lua 5.5 a number too, and "not enough memory".
+		private static DynValue WrapError(Script script, InterpreterException error, string callerPosition)
 		{
 			DynValue value = error.ErrorValue;
 
-			if (value.Type == DataType.String || value.Type == DataType.Number)
+			if (script.Lua55 ? value.Type == DataType.String && error.Kind != ScriptErrorKind.Memory : value.Type == DataType.String || value.Type == DataType.Number)
 				error.SetErrorValue(DynValue.NewString(callerPosition + value.CastToStringPlain()));
 
 			// after the catch block, as in Processor.Processing_Loop
@@ -122,7 +122,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					error = ex;
 				}
 
-				return m_Wrap ? WrapError(error, m_CallerPosition) : DynValue.NewTuple(DynValue.False, error.ErrorValue);
+				return m_Wrap ? WrapError(script, error, m_CallerPosition) : DynValue.NewTuple(DynValue.False, error.ErrorValue);
 			}
 		}
 

@@ -377,7 +377,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (26)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (27)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -405,6 +405,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`debug.getinfo` does not count a function that ended in a tail call](#debuggetinfo-does-not-count-a-function-that-ended-in-a-tail-call)
 - [`debug.getlocal` and `debug.setlocal` exist](#debuggetlocal-and-debugsetlocal-exist)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
+- [A number as an error stays one through `coroutine.wrap` in Lua 5.5](#a-number-as-an-error-stays-one-through-coroutinewrap-in-lua-55)
 
 </details>
 <details><summary><b>The language</b> (34)</summary>
@@ -6087,3 +6088,12 @@ to `run` or `validate` was compiled to its end first: 7 MB took 2.2 s under a li
 are `null`. `ScriptHost.TimeLimitMs` is the `TimeLimitMs` of its `Script`, so setting one sets the other, and each call through `Script` has that time for itself.
 
 **Affected:** hosts that validate long sources under a short limit: validate in a context with a longer one, or with none for sources of your own.
+
+## A number as an error stays one through `coroutine.wrap` in Lua 5.5
+
+**Before:** `error(404)` inside a coroutine of `coroutine.wrap` reached the caller as the text "main:2: main:1: 404" in a Lua 5.5 script, as in Lua 5.2.
+
+**After:** as the number 404, as in Lua 5.5, which adds the position to texts only. "not enough memory" gets no second position either. Lua 5.2 scripts keep
+what they had.
+
+**Affected:** Lua 5.5 scripts that search such an error for a text. `e == 404` works now.

@@ -208,6 +208,8 @@ System.Collections.IEnumerator
 System.Collections.IEnumerator::Boolean MoveNext()
 System.Comparison`1
 System.Comparison`1::Void .ctor(Object, IntPtr)
+System.Convert
+System.Convert::static String ToBase64String(Byte[], Int32, Int32)
 System.Converter`2
 System.Converter`2::Void .ctor(Object, IntPtr)
 System.DateTime
@@ -316,6 +318,7 @@ System.Int32
 System.Int32::Int32 CompareTo(Int32)
 System.Int32::String ToString()
 System.Int32::String ToString(String)
+System.Int32::String ToString(String, System.IFormatProvider)
 System.Int32::String ToString(System.IFormatProvider)
 System.Int32::static Boolean TryParse(String, System.Globalization.NumberStyles, System.IFormatProvider, Int32&)
 System.Int32::static Int32 Parse(String)
@@ -323,6 +326,7 @@ System.Int32::static Int32 Parse(String, System.Globalization.NumberStyles, Syst
 System.Int64
 System.Int64::Int32 CompareTo(Int64)
 System.Int64::String ToString()
+System.Int64::String ToString(System.IFormatProvider)
 System.InvalidCastException
 System.InvalidCastException::Void .ctor(String)
 System.InvalidOperationException
@@ -374,6 +378,7 @@ System.Math::static UInt64 Min(UInt64, UInt64)
 System.MemoryExtensions
 System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String)
 System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String, Int32, Int32)
+System.MemoryExtensions::static System.Span`1<!!0> AsSpan`1(!!0[], Int32, Int32)
 System.MulticastDelegate
 System.Net.EndPoint
 System.Net.IPAddress
@@ -531,6 +536,7 @@ System.String::String Substring(Int32)
 System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
 System.String::String Trim()
+System.String::String TrimEnd(Char)
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
 System.String::Void .ctor(Char, Int32)
@@ -574,6 +580,11 @@ System.Text.StringBuilder::System.Text.StringBuilder Append(Char[], Int32, Int32
 System.Text.StringBuilder::System.Text.StringBuilder Append(Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String, Int32, Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Append(System.Text.StringBuilder)
+System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object)
+System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object, Object)
+System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object, Object, Object)
+System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object[])
 System.Text.StringBuilder::System.Text.StringBuilder Insert(Int32, String, Int32)
 System.Text.StringBuilder::Void .ctor()
 System.Text.StringBuilder::Void .ctor(Int32)
@@ -596,12 +607,18 @@ System.Threading.Thread::Void .ctor(System.Threading.ThreadStart)
 System.Threading.Thread::Void Start()
 System.Threading.Thread::Void set_IsBackground(Boolean)
 System.Threading.Thread::Void set_Name(String)
+System.Threading.Thread::Void set_Priority(System.Threading.ThreadPriority)
 System.Threading.Thread::static Void Sleep(Int32)
+System.Threading.Thread::static Void SpinWait(Int32)
+System.Threading.ThreadPriority
 System.Threading.ThreadStart
 System.Threading.ThreadStart::Void .ctor(Object, IntPtr)
 System.Threading.Volatile
+System.Threading.Volatile::static Int32 Read(Int32&)
+System.Threading.Volatile::static Int64 Read(Int64&)
 System.Threading.Volatile::static UInt64 Read(UInt64&)
 System.Threading.Volatile::static Void Write(Int32&, Int32)
+System.Threading.Volatile::static Void Write(Int64&, Int64)
 System.Threading.Volatile::static Void Write(UInt64&, UInt64)
 System.TimeSpan
 System.TimeSpan::Double get_TotalMilliseconds()

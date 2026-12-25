@@ -1570,12 +1570,6 @@ namespace JsEngine
 					case Op.KnownCall:
 						pc += KnownCall(ref i, bp);
 						continue;
-					case Op.MathStart:
-						pc = StartMath(ref i, bp, pc);
-						continue;
-					case Op.MathEnd:
-						pc = EndMath(ref i, bp, pc);
-						continue;
 					case Op.Concat:
 						m_Pc = pc;
 

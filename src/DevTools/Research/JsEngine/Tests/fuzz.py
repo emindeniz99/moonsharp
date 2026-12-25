@@ -1,4 +1,4 @@
-"""fuzz.py regexp|programs|numbers|dates|strings|bigints COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
+"""fuzz.py regexp|programs|numbers|dates|strings|bigints|mixed COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
 import random, re, sys, json
 kind, count, r = sys.argv[1], int(sys.argv[2]), random.Random(int(sys.argv[3]))
 
@@ -62,7 +62,10 @@ def statement(d=0, loop=False):
     if k == 14: return "{ let w = 0; while (w < 3) { w++; %s } }" % statement(d + 1, True)
     return 'p(h.length ? h[h.length - 1]() : 0);'
 
-if kind == 'regexp':
+if kind == 'mixed':
+    import fuzz_mixed
+    print(fuzz_mixed.file(r, count))
+elif kind == 'regexp':
     print('(function () { const out = []; function t(re, s) { let r = "", n = 0, m; while (n++ < 6 && (m = re.exec(s)) !== null) { r += m.index + "[" + m.join("|") + "]" + (m[1] === undefined) + re.lastIndex + " "; if (m[0] === "") re.lastIndex = re.lastIndex + 1; } out.push("#" + out.length + " " + r + re.lastIndex); }')
     for _ in range(count):
         p = either(0)

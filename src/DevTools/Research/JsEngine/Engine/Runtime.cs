@@ -30,10 +30,12 @@ namespace JsEngine
 		int m_Used; // how far registers were used, to let go of objects
 		internal int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
+#pragma warning disable 0169, 0649 // a finished game has no debugger and no profiler
 		DebugHook m_Debugger;
 		Watcher m_Watcher; // the debugger, the profiler, or null
 		public HeapRecorder HeapRecorder { get; set; } // or null
 		long m_StoppedTime; // in the debugger: no time of a script
+#pragma warning restore 0169, 0649
 		Check m_Check;
 
 		// Who looks after the limits: the loop at a jump back or before it calls a function of a script; the loop after a function of C#; or something else, and then m_Pc can be an old one.
@@ -152,6 +154,13 @@ namespace JsEngine
 			m_Check = Check.Elsewhere;
 			return ok;
 		}
+
+		// Without arguments, for Run, which has noted the place in m_Pc: one more there takes a register from the whole loop, 5% of the time of the smallest ones as IL2CPP code.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool InterruptInLoop() { return Interrupt(m_Pc); }
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool InterruptAfterCSharp() { return Interrupt(m_Pc, Check.AfterCSharp); }
 
 		// True: go on.
 		bool Interrupt()
@@ -1571,12 +1580,6 @@ namespace JsEngine
 					case Op.KnownCall:
 						pc += KnownCall(ref i, bp);
 						continue;
-					case Op.MathStart:
-						pc = StartMath(ref i, bp, pc);
-						continue;
-					case Op.MathEnd:
-						pc = EndMath(ref i, bp, pc);
-						continue;
 					case Op.Concat:
 						m_Pc = pc;
 
@@ -1877,7 +1880,9 @@ namespace JsEngine
 									goto raise;
 								}
 
-								if (--m_Countdown <= 0 && !Interrupt(pc))
+								m_Pc = pc;
+
+								if (--m_Countdown <= 0 && !InterruptInLoop())
 									goto raise;
 
 								m_Frames[m_FrameCount - 1].Pc = pc;
@@ -1890,7 +1895,7 @@ namespace JsEngine
 
 							m_Pc = pc;
 
-							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !Interrupt(pc, Check.AfterCSharp))
+							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !InterruptAfterCSharp())
 								goto raise;
 
 							stack = Stack;
@@ -1928,7 +1933,7 @@ namespace JsEngine
 								continue;
 							}
 
-							if (--m_Countdown <= 0 && !Interrupt(pc))
+							if (--m_Countdown <= 0 && !InterruptInLoop())
 								goto raise;
 
 							if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
@@ -2113,30 +2118,45 @@ namespace JsEngine
 						{
 							ref Value at = ref stack[bp + i.A + 1];
 
-							if (at.IsNumber)
+							// (Written so, with two calls of NextOf, the loop reads arrays 6% faster as IL2CPP code than with one.)
+							if (!at.IsNumber)
 							{
-								JsArray o = (JsArray)stack[bp + i.A].Object;
-								Value[] items = o.Items;
-								int k = (int)at.Number;
+								int to = NextOf(ref i, bp, pc);
 
-								if ((uint)k < (uint)items.Length && k < o.Length && !items[k].IsHole)
-								{
-									at.Number = k + 1;
-									stack[bp + i.B].Set(ref items[k]);
+								if (to < 0)
+									goto raise;
 
-									if (--m_Countdown <= 0 && !Interrupt(pc))
-										goto raise;
-
-									continue;
-								}
+								pc = to;
+								stack = Stack;
+								continue;
 							}
 
-							pc = NextOf(ref i, bp, pc);
+							JsArray o = (JsArray)stack[bp + i.A].Object;
+							int k = (int)at.Number;
 
-							if (pc < 0)
+							if ((uint)k >= (uint)o.Length)
+								goto jump;
+
+							Value[] items = o.Items;
+
+							if ((uint)k >= (uint)items.Length || items[k].IsHole)
+							{
+								int to = NextOf(ref i, bp, pc);
+
+								if (to < 0)
+									goto raise;
+
+								pc = to;
+								stack = Stack;
+								continue;
+							}
+
+							at.Number = k + 1;
+							stack[bp + i.B].Set(ref items[k]);
+							m_Pc = pc;
+
+							if (--m_Countdown <= 0 && !InterruptInLoop())
 								goto raise;
-
-							stack = Stack;
 						}
 						continue;
 

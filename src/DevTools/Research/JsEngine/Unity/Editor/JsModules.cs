@@ -14,13 +14,28 @@ namespace JsEngine.Editor
 		internal sealed class Module
 		{
 			public string Name, Symbol, Text;
+			public int KB; // more to download with it: IL2CPP for ARM64, with stripping High
+			public string[] Globals; // the names that scripts know it by
 		}
 
 		// A line for each folder in Modules of the package. The sizes are those of Modules/README.md in the repository.
 		internal static readonly Module[] All =
 		{
-			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Text = "Temporal, new dates and times. In C#: Libraries.Add(JsTemporal.Library)" },
+			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 109, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
 		};
+
+#if UNITY_EDITOR // the tests compile this for a player too
+		// An error about a name that a module has says where its tick is.
+		[InitializeOnLoadMethod]
+		static void NameParts()
+		{
+			JsGame.PartFor = error =>
+			{
+				Module m = Array.Find(All, one => Array.Exists(one.Globals, name => error == "ReferenceError: " + name + " is not defined"));
+				return m == null || IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup)) ? null : m.Name;
+			};
+		}
+#endif
 
 		[SettingsProvider]
 		internal static SettingsProvider Page()
@@ -28,19 +43,25 @@ namespace JsEngine.Editor
 			return new SettingsProvider("Project/JavaScript Engine", SettingsScope.Project, new[] { "JavaScript", "TypeScript", "Temporal", "module" }) { guiHandler = search => Show() };
 		}
 
-		// No module but a part of the engine's own assembly: Engine/Api/JsHeap.cs.
-		internal static readonly Module Heap = new Module
+		// No modules but parts of the engine's own assembly: Engine/Api/Engine.Debugger.cs and JsHeap.cs.
+		internal static readonly Module Debugger = new Module
 		{
-			Name = "Heap", Symbol = "JSENGINE_HEAP", Text = "CountHeap and WhoKeeps in release builds too, to look for a leak in a finished game. The editor and development builds have them without this tick"
+			Name = "Debugger and profiler in release builds too", Symbol = "JSENGINE_DEBUGGER", KB = 0,
+			Text = "to look for a fault in a finished game. Who can connect to its port can run any code in the game. The editor and development builds have them without this tick"
+		}, Heap = new Module
+		{
+			Name = "CountHeap and WhoKeeps in release builds too", Symbol = "JSENGINE_HEAP", KB = 0,
+			Text = "to look for a leak in a finished game. The editor and development builds have them without this tick"
 		};
 
 		static void Show()
 		{
-			EditorGUILayout.LabelField("Parts of the language that only games with the tick contain. Without it nothing of them is compiled.", EditorStyles.wordWrappedLabel);
+			EditorGUILayout.LabelField("Parts of JavaScript that only games with the tick contain. KB is what each adds to the download of a phone. Unity compiles after each change.", EditorStyles.wordWrappedLabel);
 
 			foreach (Module m in All)
 				Show(m);
 
+			Show(Debugger);
 			Show(Heap);
 		}
 
@@ -48,7 +69,7 @@ namespace JsEngine.Editor
 		{
 			bool isOn = IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup));
 
-			if (EditorGUILayout.ToggleLeft(m.Text, isOn) != isOn)
+			if (EditorGUILayout.ToggleLeft(m.Name + ": " + m.Text + (m.KB > 0 ? ". " + m.KB + " KB" : ""), isOn) != isOn)
 				Set(m, !isOn);
 		}
 

@@ -183,7 +183,7 @@ The engine opens no file. If a module waits for something at its top, `Import` g
 
 ### New code while the game runs
 
-With `EngineOptions.HotReload`, `engine.Reload(name)` asks the loader for a module again, between two frames, while its objects live. False: the text is as before. It is for the editor: each function
+With `EngineOptions.HotReload`, `engine.Reload(name)` asks the loader for a module again, between two frames, while its objects live. False: the text is as before. It is for the editor and development builds, and not in a finished game of Unity: each function
 that a script makes is on a list then, so to make one takes 0.5 µs in place of 0.1. Calls cost the same.
 
 - **Functions and methods** get the new code wherever they are held, also by an event or a delegate of C#. A closure keeps its variables. A class is the same object as before: its instances have the
@@ -308,7 +308,7 @@ socket.Send(script.Invoke("pack").AsBytes());                               // a
 
 ## A debugger
 
-`engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. It is a method and no option
+`engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. **A finished game of Unity does not contain it**, 127 KB of download, and the method is an exception there that says where the tick for it is. The editor and development builds have it. It is a method and no option
 of `EngineOptions`, so a game that does not call it does not contain the code. `engine.WaitForDebugger(ms)` is for scripts that run at the start.
 
 ## In Unity
@@ -325,7 +325,7 @@ with `UNITY_DATA` also with Unity's own compilers and assemblies, which are neve
 - **`JsBehaviour`**, the component: one object of the file's default class for each, `export default class Player extends JsBehaviour`. The object is the component for the script, by `Attach`. There is no second form, such as a constructor that gets the component: two forms would only be a question for whoever begins, and this one is `MonoBehaviour` in JavaScript. One loop calls them all.
 - **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often, and `getComponent`. `JsPhysics` and `JsPhysics2D` add collisions; they are assemblies of their own, so that a game without the line does not keep
   Unity's physics.
-- **`JsScripts` and `JsGame.Start(scripts, done)`**: files with a version, a hash and a signature, in place of those of the build. When they fail in their first frame, those of the build start again.
+- **`JsScripts` and `JsGame.Start(scripts, done)`**: files with a version, a hash and a signature, in place of those of the build. When one fails at its start that did not fail before, those of the build start again.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
 
 ## What it costs

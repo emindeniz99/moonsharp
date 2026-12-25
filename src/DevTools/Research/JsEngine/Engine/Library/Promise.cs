@@ -17,6 +17,7 @@ namespace JsEngine
 		public JsFunction OnFulfilled, OnRejected; // null: pass it on
 		public Capability Target;
 		public Generator Awaiter; // or else: a function that waits
+		public bool Twice; // it goes on one job later: another promise would stand between
 	}
 
 	sealed class PromiseData : IHeld
@@ -51,7 +52,9 @@ namespace JsEngine
 			public JsFunction Function; // or: Function.call(This, Value), or with Promise: its then with the functions that resolve Promise
 			public JsObject Promise;
 			public Value This, Value;
+#pragma warning disable 0649 // only a FinalizationRegistry sets it
 			public bool Ok, HasValue; // a Function without a Promise that gets Value
+#pragma warning restore 0649
 		}
 
 		public JsObject PromiseProto;
@@ -170,6 +173,13 @@ namespace JsEngine
 					return !m_Stopped;
 
 				RejectPromise(NewPromise(), Error); // an error in queueMicrotask, which nobody can catch
+				return true;
+			}
+
+			if (job.Reaction.Twice)
+			{
+				job.Reaction.Twice = false;
+				m_Jobs.Add(job);
 				return true;
 			}
 
@@ -358,14 +368,18 @@ namespace JsEngine
 			return ResolvePromise(promise, v);
 		}
 
+		bool m_AwaitsTwice; // for the next Await: the value comes from an iterator that is not async
+
 		bool Await(Generator g, Value v)
 		{
 			JsObject promise;
+			bool twice = m_AwaitsTwice;
+			m_AwaitsTwice = false;
 
 			if (!AsPromise(v, out promise))
 				return false;
 
-			React((PromiseData)promise.Data, new Reaction { Awaiter = g });
+			React((PromiseData)promise.Data, new Reaction { Awaiter = g, Twice = twice });
 			return true;
 		}
 

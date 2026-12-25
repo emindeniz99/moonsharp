@@ -569,7 +569,7 @@ namespace JsEngine
 
 			Stack[c] = Value.Of(o);
 
-			if (IsRecord(o))
+			if (!m_Names.HasFar && IsRecord(o))
 				return RecordEntries(o, wantsKeys, wantsValues, to);
 
 			// A proxy is asked for the descriptor of a key just before its value.

@@ -80,6 +80,9 @@ namespace JsEngine
 			return AreInRange(days) && (days >= -MostDays || time > 0);
 		}
 
+		// IsValidEpochNanoseconds.
+		public static bool IsEpoch(Wide nanoseconds) { return nanoseconds.Size.CompareTo((Wide)MostDays * TemporalLibrary.NsPerDay) <= 0; }
+
 		// GetUTCEpochNanoseconds.
 		public Wide At(long time) { return (Wide)Days * TemporalLibrary.NsPerDay + time; }
 

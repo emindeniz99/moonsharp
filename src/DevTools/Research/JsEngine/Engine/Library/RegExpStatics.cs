@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_REGEXP
 using JavaScriptRegExp;
 
 namespace JsEngine
@@ -76,3 +77,13 @@ namespace JsEngine
 		}
 	}
 }
+#else
+namespace JsEngine
+{
+	sealed partial class Runtime
+	{
+		readonly string m_LastText = null; // for the memory meter
+		static readonly Value m_LastInput = Value.Of("");
+	}
+}
+#endif

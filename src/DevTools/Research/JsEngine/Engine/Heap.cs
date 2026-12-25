@@ -472,9 +472,13 @@ namespace JsEngine
 						return "an argument of a timer";
 				}
 
-				for (int k = 0; r.m_Registries != null && k < r.m_Registries.Count; k++)
-					if (r.m_Registries[k].Cleanup == o || r.m_Registries[k].All.Exists(x => x.Holds.Object == o))
-						return "a FinalizationRegistry";
+				m_Inner = new List<object>();
+				r.VisitWeak(m_Meter);
+				bool isWaiting = m_Inner.Contains(o);
+				m_Inner = null;
+
+				if (isWaiting)
+					return "a FinalizationRegistry";
 
 				for (int k = r.m_Jobs.First; k < r.m_Jobs.Count; k++)
 				{

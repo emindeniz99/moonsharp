@@ -1257,7 +1257,7 @@ namespace JsEngine
 
 				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
-				Emit(Op.Yield, t, t, 0);
+				Emit(Op.Yield, t, t, 0, m_IsAsync ? 0 : 1);
 				int over = Emit(Op.Jmp, 0, 0, begin);
 				// throw() goes to the inner iterator first.
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });

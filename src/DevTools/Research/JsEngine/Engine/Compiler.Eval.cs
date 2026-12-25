@@ -140,7 +140,10 @@ namespace JsEngine
 		{
 			int made = Temporary(), holder = Holder(id);
 
-			if (id.Variable == null && (id.Name != "arguments" || !HasArguments()))
+			if (holder < 0)
+				Emit(Op.LoadK, holder = made, Constant(Value.Undefined), 0);
+
+			if (Of(id) == null && (id.Name != "arguments" || !HasArguments()))
 			{
 				int none = Emit(Op.JmpT, holder, 0, 0);
 				Emit(Op.LoadK, holder, Constant(Value.Of(m_Runtime.Global)), 0);
@@ -149,10 +152,12 @@ namespace JsEngine
 			}
 			else
 			{
+				int found = Emit(Op.JmpT, holder, 0, 0);
 				Emit(Op.LoadK, made, Constant(Value.Of(false)), 0);
-				int none = Emit(Op.JmpF, holder, 0, 0);
+				int over = Emit(Op.Jmp, 0, 0, 0);
+				Patch(found, Here);
 				Emit(Op.Delete, made, holder, ~Constant(Value.Of(id.Name)));
-				Patch(none, Here);
+				Patch(over, Here);
 			}
 
 			Move(to, made);
@@ -163,7 +168,12 @@ namespace JsEngine
 		{
 			int save = m_Next, holder = Holder(id);
 			ReadFrom(holder, id, f);
-			Emit(Op.HeldThis, f + 1, holder, 0);
+
+			if (holder < 0)
+				Emit(Op.LoadK, f + 1, Constant(Value.Undefined), 0);
+			else
+				Emit(Op.HeldThis, f + 1, holder, 0);
+
 			m_Next = save;
 		}
 

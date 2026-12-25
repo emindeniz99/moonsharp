@@ -122,6 +122,36 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public static Task<DynValue> DoStringAsync(this Script script, string code, Table globalContext, string codeFriendlyName)
+		{
+			return DoStringAsync(script, code, globalContext, codeFriendlyName, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public static Task<DynValue> DoStreamAsync(this Script script, Stream stream, Table globalContext, string codeFriendlyName)
+		{
+			return DoStreamAsync(script, stream, globalContext, codeFriendlyName, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public static Task<DynValue> DoFileAsync(this Script script, string filename, Table globalContext, string codeFriendlyName)
+		{
+			return DoFileAsync(script, filename, globalContext, codeFriendlyName, CancellationToken.None);
+		}
+
+		/// <summary>
 		/// Loads and runs a string containing a Lua/MoonSharp script; the script can wait for C# work on the way
 		/// (see <see cref="AsyncExtensions"/>).
 		/// </summary>

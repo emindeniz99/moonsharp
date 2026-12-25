@@ -491,11 +491,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void CheckedRegisters_AllValuesGoToTheNextInstruction()
 		{
-			const string source = "local f, g = ... return f(g())";
+			const string source = "local f, g = ... if f then return f(g()) end";
 
 			// "All the values" of a call lie above the frame, where only the instruction after it finds them.
-			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.The("Call").C = 1));
-			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => { f.Code.Insert(f.At("Call") + 1, f.The("Move").Copy()); f.Statements.Clear(); }));
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed("local f, g = ... local t = {g()} return t", f => f.The("Call").C = 1));
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed("local f, g = ... local t = {g()} return t", f => f.Code.Insert(f.At("Call") + 1, f.The("Move").Copy())));
 			StringAssert.Contains("a call where the locals are", Changed("local f, a = ... f(a) return a", f => f.The("Call").A = 0));
 			StringAssert.Contains("no values", Changed("local a, b = ... return `{a}-{b}`", f => f.The("JoinStr").C = 0, luau: true));
 		}
@@ -518,6 +518,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				null, whole: b => { int meta = b.Functions[0].Meta; b.Functions[0].Meta = b.Functions[1].Meta; b.Functions[1].Meta = meta; }));
 		}
 
+		// The way of 'continue' goes over a local, a return has values ready while a <close> runs, and a long condition takes more than
+		// the check may use: the dumps of these were refused. The last one loads without register code for that function.
+		[Test]
+		public void CheckedRegisters_WhatAScriptWritesLoads()
+		{
+			string terms = string.Join(" or ", Enumerable.Range(0, 400).Select(i => "t[" + i + "] == n or x" + i % 7));
+
+			foreach (string source in new[]
+			{
+				"local n = 0 while n < 6 do n = n + 1 if n < 4 then goto continue end local u = n ::continue:: end return n",
+				"local n = 0 for i = 1, 5 do if i < 4 then goto continue end local u = i n = n + u ::continue:: end return n",
+				"local n = 0 for _, i in ipairs({ 1, 2, 3 }) do if i < 3 then goto continue end local u = i local f = function() return u end n = n + f() ::continue:: end return n",
+				"local x = 1 do local y <close> = setmetatable({}, { __close = function() x = 2 end }) return x, (function(...) return ... end)(3, 4) end",
+				"local t, n = {}, 5 local v = " + terms + " or 7 return v",
+			})
+			{
+				string expected = null;
+
+				foreach (bool registers in new[] { false, true })
+				{
+					Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+					s.Options.RegisterVm = registers;
+					MemoryStream ms = new MemoryStream();
+					s.Dump(s.LoadString(source), ms);
+					ms.Position = 0;
+					string result = s.Call(s.LoadStream(ms)).ToPrintString();
+					Assert.AreEqual(expected ?? result, result, source);
+					expected = result;
+				}
+			}
+		}
+
 		[Test]
 		public void CheckedRegisters_TheCodeStaysInside()
 		{
@@ -525,7 +557,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = f.Code.Count));
 			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = -1));
-			StringAssert.Contains("code that runs past its end", Changed(source, f => { f.The("Ret1").Op = RegisterBlock.Op("LoadNil"); f.The("Ret0").Op = RegisterBlock.Op("LoadNil"); f.Statements.Clear(); }));
+			StringAssert.Contains("code that runs past its end", Changed("local a = ... if a then a = 1 end", f => f.The("Ret0").Op = RegisterBlock.Op("LoadNil")));
 			StringAssert.Contains("an unknown instruction", Changed(source, f => f.Code[0].Op = 250));
 			StringAssert.Contains("not an instruction of this format", Changed("local a = ... return a + 1", f => f.Code[f.Code.Count - 2].Op = RegisterBlock.Op("AddI")));
 		}

@@ -70,16 +70,35 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return RBad(pc, op.ToString().ToUpperInvariant() + ": " + message);
 		}
 
+		// The work and the memory for a function are limited by its length. A script can reach that too: 40 terms with 'or'.
+		sealed class TooMuch : Exception
+		{
+		}
+
 		void RWork(int pc, long units)
 		{
 			if ((m_RWork -= units) < 0)
-				throw RBad(pc, "the function takes too long to check");
+				throw new TooMuch();
 		}
 
 		/// <summary>
-		/// Checks the register code that a dump has for the function at <paramref name="meta"/>.
+		/// Checks the register code that a dump has for the function at <paramref name="meta"/>. False when that takes too much: the
+		/// function runs as stack code then, which has been checked.
 		/// </summary>
-		internal void CheckRegisterCode(int meta, RegisterProto p)
+		internal bool CheckRegisterCode(int meta, RegisterProto p)
+		{
+			try
+			{
+				CheckFunction(meta, p);
+				return true;
+			}
+			catch (TooMuch)
+			{
+				return false;
+			}
+		}
+
+		void CheckFunction(int meta, RegisterProto p)
 		{
 			m_F = FunctionAt(meta);
 			m_P = p;
@@ -420,7 +439,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int[] Save(int pc)
 		{
 			if ((m_RSaved -= SavedHeader + m_MarkCount) < 0)
-				throw RBad(pc, "the function takes too much to check");
+				throw new TooMuch();
 
 			m_ByteCode.Script.ChargeLoad(24 + 4L * (SavedHeader + m_MarkCount));
 			int[] saved = new int[SavedHeader + m_MarkCount];
@@ -1312,7 +1331,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (m_Waits != 0 && i.A < m_Waits)
 						m_Waits = 0;
 
-					// Before a return of all the values of a call: they stay where they are, the calls of __close run above them.
+					// The values that a return has ready stay: the calls run above them.
 					m_OpenAt = openAt;
 					m_OpenKind = openKind;
 					return true;

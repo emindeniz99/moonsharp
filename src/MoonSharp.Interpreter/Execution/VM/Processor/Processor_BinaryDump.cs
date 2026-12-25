@@ -252,8 +252,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			bool lua55 = (flags & DUMP_FLAG_LUA55) != 0;
 
-			return lua55 == m_Lua55 ? null : string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}",
-				lua55 ? "5.5" : "5.2", m_Lua55 ? "5.5" : "5.2");
+			if (lua55 != m_Lua55)
+				return string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}", lua55 ? "5.5" : "5.2", m_Lua55 ? "5.5" : "5.2");
+
+			// What the source could not ask for, its dump cannot either.
+			if ((flags & DUMP_FLAG_LUAU) != 0 && m_Script.Options.LuauFeatures == LuauFeatures.None)
+				return "the chunk was compiled with Luau syntax, which this script does not have (ScriptOptions.LuauFeatures)";
+
+			return null;
 		}
 
 		internal bool CanLoadDump(Stream stream)
@@ -276,7 +282,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int baseAddress = m_RootChunk.Count;
 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
 
-			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
+			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8, true))
 			{
 				byte flags;
 				string refusal = ReadHeader(br, out flags);
@@ -286,11 +292,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				bool lua55 = (flags & DUMP_FLAG_LUA55) != 0;
 				bool luau = (flags & DUMP_FLAG_LUAU) != 0;
-
-				// What the source could not ask for, its dump cannot either.
-				if (luau && m_Script.Options.LuauFeatures == LuauFeatures.None)
-					throw new ArgumentException("the chunk was compiled with Luau syntax, which this script does not have (ScriptOptions.LuauFeatures)");
-
 				hasUpvalues = br.ReadBoolean();
 
 				int len = br.ReadInt32();
@@ -312,7 +313,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// An instruction takes a byte or more.
 				if (len > 0 && len < stream.Length - stream.Position)
-					m_RootChunk.Reserve(len + 1);
+					m_RootChunk.Reserve(len + 1 + 8); // and what register code returns to (ByteCode.EmitRegisterReturns): one more made it grow by half
 
 				using (m_RootChunk.EnterSource(sourceRef))
 				{

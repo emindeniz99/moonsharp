@@ -222,7 +222,7 @@ namespace UnityEngine
 	public static class Application
 	{
 		public static string dataPath { get { return AppDomain.CurrentDomain.BaseDirectory; } }
-		public static string persistentDataPath { get { return Path.Combine(dataPath, "persistent"); } }
+		public static string persistentDataPath = Path.Combine(dataPath, "persistent");
 		public static string unityVersion { get { return "2021.3.0f1"; } }
 		public static int targetFrameRate { get; set; }
 	}

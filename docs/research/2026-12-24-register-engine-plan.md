@@ -162,7 +162,7 @@ functions of random programs. 1,900 such programs give the same on both engines:
 after a stop by the host (Lua 5.5), and with a debugger midway (43,000 stops). The unit test `RegisterVm_BothKindsOfCodeCallEachOther` goes 200 calls deep, alternating, with
 an error, a yield, an endless loop that the host stops, a memory limit and a debugger that leaves after 1 to 200 stops. With `feat/await` joined in a
 scratch copy, the 1,974 runs of `AwaitHarness` are the same on both engines, also mixed (four seeds) and with waits 200 calls deep. One difference: the position of an error in
-the continuation of a C# tail call ([MIGRATING.md](../MIGRATING.md#register-code-off-unless-a-host-asks-for-it)).
+the continuation of a C# tail call ([MIGRATING.md](../MIGRATING.md#scripts-run-as-register-code)).
 
 **The stack that grows in the middle of an instruction** [S]. The loop holds the array of the value stack in a variable. A push can replace the array, and
 the loop then has to fetch it again. `src/DevTools/Research/StackStress` makes every push that adds a slot do that and looks for reads and writes of

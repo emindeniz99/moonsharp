@@ -93,7 +93,8 @@ namespace MoonSharp.Interpreter
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,
 				ScriptLoader = PlatformAutoDetector.GetDefaultScriptLoader(),
-				TailCallOptimizationThreshold = 65536
+				TailCallOptimizationThreshold = 65536,
+				RegisterVm = true
 			};
 		}
 
@@ -174,6 +175,9 @@ namespace MoonSharp.Interpreter
 		/// reference. Created by the first compile.
 		/// </summary>
 		internal Tree.NameTable CompiledNames;
+
+		// The generator of math.random and math.randomseed. Null without the math module.
+		internal CoreLib.Xoshiro256 Random;
 
 		// The exception with which the host is stopping this script, while the C# __close functions of what it
 		// leaves run: a call into the script is refused then.
@@ -764,7 +768,7 @@ namespace MoonSharp.Interpreter
 				try
 				{
 					bool hasUpvalues;
-					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, whole, out hasUpvalues);
+					m_MainProcessor.Undump(stream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, whole, out hasUpvalues);
 					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
 					loaded = true;
 				}
@@ -803,7 +807,7 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Whether <paramref name="stream"/> starts with a dump that this version of MoonSharp wrote, for the version of Lua that this
-		/// Script runs. A host that keeps dumps of source code asks this first, and compiles the source again when it is false. Reads
+		/// Script runs and the syntax that it takes. A host that keeps dumps of source code asks this first, and compiles the source again when it is false. Reads
 		/// only the start and goes back to where the stream was. A dump that is damaged further on fails when it is loaded, with a
 		/// <see cref="SyntaxErrorException"/>.
 		/// </summary>
@@ -820,6 +824,16 @@ namespace MoonSharp.Interpreter
 			{
 				stream.Position = start;
 			}
+		}
+
+		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public void Dump(DynValue function, Stream stream)
+		{
+			Dump(function, stream, true);
 		}
 
 		/// <summary>

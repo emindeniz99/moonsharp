@@ -73,8 +73,7 @@ This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stu
 - **Options that change how code is compiled:** `ScriptOptions.LanguageVersion`, `LuauFeatures` and `UseLuaErrorLocations`. The menu item takes them from
   `Script.DefaultOptions`, so set them there and not on single scripts. A script of the
   other version does not load: "the chunk was compiled for Lua 5.5 and this script runs Lua 5.2".
-- Bytecode runs as stack code for now, also with `ScriptOptions.RegisterVm` on ([register-code.md](register-code.md)). A script that computes much can be
-  worth more as source.
+- **`ScriptOptions.RegisterVm`,** on by default: bytecode made with it off runs on the slower engine ([register-code.md](register-code.md)).
 
 ### Bytecode from a server
 

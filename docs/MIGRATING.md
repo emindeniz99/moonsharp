@@ -4,6 +4,9 @@ Changes in this fork that a script or a host can observe, newest last. Each
 entry says what changed, what it was before and who is affected. The one change
 that every host meets comes first.
 
+Coming from MoonSharp 2.0.0? [upgrading.md](upgrading.md) has one page of what a game meets first, with the symptom and
+the remedy of each.
+
 ## Lua 5.5 is the default
 
 `new Script()` runs Lua 5.5: numbers are 64-bit integers or floats, `10 / 2`
@@ -4509,13 +4512,14 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
-## Register code, off unless a host asks for it
+## Scripts run as register code
 
-`ScriptOptions.RegisterVm = true`, set before a chunk is loaded, gives its functions register code next to their stack code. Results,
+**Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
+before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
 errors and their positions are those of the stack code. A debugger that is attached and functions with something
 that register code does not have run as before ([register-code.md](register-code.md) lists them).
 
-**Affected:** nobody who leaves it off. With it on:
+**Affected:** every host. What it can notice:
 
 - Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
@@ -4528,7 +4532,12 @@ that register code does not have run as before ([register-code.md](register-code
 - An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
-  that the functions on the call stack show their locals as they are.
+  that the functions on the call stack show their locals as they are. Two breakpoints are passed by, once, when the debugger attaches
+  inside a function `f` that is running:
+  - one on the line that called `f`: after `f` returns, the rest of `local r = f(1)`, `f(1) + 1` or `g(f(1), 2)` does not stop. The next line does.
+  - one on the `end` of an `if` block whose last statement is that call.
+
+  Attach before the script starts, or set the breakpoint on the line after. From the next time on, both lines stop.
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
@@ -4928,9 +4937,9 @@ original made most of these changes itself in 3.0.0-beta.1; whoever comes from t
 | 2.0.0 | Now |
 |---|---|
 | `JsonTableConverter.JsonToTable(json, script)` | still there, with a warning of the compiler: `JsonTableConverter.ParseString(json, script).Table` |
-| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable`: compile again |
-| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations`: compile again |
-| `DoStringAsync`, `DoStreamAsync`, `DoFileAsync` | one more optional parameter, `cancellationToken`: compile again |
+| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable` |
+| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations` |
+| `DoStringAsync`, `DoStreamAsync`, `DoFileAsync` | one more optional parameter, `cancellationToken` |
 | `Script.LUA_VERSION` is "5.2" | "5.5", the version of a new `Script`. That of one script is `script.Options.LanguageVersion` |
 | `IDebugger.Update(watchType, items)` | `Update(watchType, items, stackFrameIndex)` |
 | `DebugService.ResetBreakPoints(source, HashSet<int>)` | `ResetBreakPoints(source, Dictionary<int, DynamicExpression>)`: a condition for each line, or null |
@@ -4940,7 +4949,8 @@ original made most of these changes itself in 3.0.0-beta.1; whoever comes from t
 | `MoonSharpVsCodeDebugServer.Current` and `CurrentId` | gone: a client sees every attached script |
 | `MoonSharp.VsCodeDebugger.SDK` | not public, see below |
 
-**Affected:** C# code that uses one of these.
+**Affected:** C# code that uses one of these. A DLL that was compiled against 2.0.0 and is not compiled again finds the five methods of the
+second to fourth row: each still has its signature of 2.0.0, hidden from the editor's list (`src/TestRunners/BinaryCompatCheck` runs such a DLL).
 
 ## The public API before the first release: members that go
 
@@ -5018,3 +5028,17 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 **After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
 
 **Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
+
+## What the original changed between 2.0.0 and the base of this fork
+
+The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what
+the original changed in between. Found by running one host on both ([upgrading.md](upgrading.md),
+`src/DevTools/Research/UpgradeFrom2`):
+
+| 2.0.0 | Now |
+|---|---|
+| a fraction for an `int`, `long`, `byte` or another integral type of C# was cut off: 99.9 gave 99, 2.5 gave 2 | rounded, halves to the even number: 100 and 2 (3.5 gives 4). A Lua 5.5 script gets an error instead |
+| a number outside the type wrapped: 300 for a `byte` gave 44, -1 for a `uint` 4294967295 | a script error, `cannot convert a number to a clr type System.Byte` |
+| strings compared by the rules of the device's culture: `"Z" < "a"` was false, and a sorted list was `_x a A b B` | by their characters, as Lua does in the C locale: true, and `A B _x a b` |
+
+**Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text.

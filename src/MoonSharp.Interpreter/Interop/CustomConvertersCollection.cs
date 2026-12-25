@@ -253,8 +253,11 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			var maps = new Dictionary<Type, Func<DynValue, object>>[STATE + 1];
 
+			// One empty map for all: a change replaces a map and does not write into it.
+			var empty = new Dictionary<Type, Func<DynValue, object>>();
+
 			for (int i = 0; i < STATE; i++)
-				maps[i] = new Dictionary<Type, Func<DynValue, object>>();
+				maps[i] = empty;
 
 			lock (m_Lock)
 			{

@@ -172,7 +172,7 @@ own timeout.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
-statement changes when the compiler does: a numeric `for` loop that adds to a
+statement changes when the compiler does (the [register engine](register-code.md) counts fewer than the stack engine did): a numeric `for` loop that adds to a
 local costs 2 instructions per iteration since the fused loop opcode (10
 before). 1,000,000 instructions of that loop take 7.5 ms on the machine in
 "Status" (warm worker, median of 30); library calls cost more time per
@@ -988,9 +988,10 @@ Script speed, the same page and harness, median of 5 runs after a warm-up, ms
 | `table_hash_set_get`, 100,000 | 143 | 53 (2.7x) | 196 | 74 (2.6x) | 125 | 47 (2.7x) |
 | Cached `invoke` with JSON, µs per call | 27.8 | 8.6 (3.2x) | 49.6 | 11.8 (4.2x) | 26.4 | 7.9 (3.4x) |
 
-CI (`hosting.yml`) publishes both builds and runs the whole corpus, the Web
-Worker check and the time zone check on each in Chromium, Firefox and WebKit,
-then the first-load budget for each with its own entry in `budget.json`.
+CI (`hosting.yml`) publishes both builds, each in a job of its own, and runs the
+whole corpus, the Web Worker check and the time zone check on each in Chromium,
+Firefox and WebKit beside each other, then the first-load budget for each with
+its own entry in `budget.json`.
 
 ## Browser budget
 

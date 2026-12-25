@@ -906,7 +906,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return string.Join(",", t.Pairs.Select(p => p.Key.ToPrintString() + "=" + (p.Value.IsNil() ? "nil" : p.Value.ToPrintString())));
 		}
 
-		[Lua52]
 		[Test]
 		public void PairsOrderMatchesTheInsertionModelUnderRandomEdits()
 		{
@@ -949,7 +948,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
 		[Test]
 		public void ContentsLengthAndOrderMatchTheEntryListModelOverEveryKeyKind()
 		{
@@ -1311,7 +1309,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
 		}
 
-		[Lua52]
 		[Test]
 		public void AKeyThatCannotComeBackForMemoryChangesNothing()
 		{

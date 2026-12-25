@@ -1538,7 +1538,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// no room left for it, so it gets some of its own, as in Lua (LUAI_MAXSTACK + 200 in ldo.c).
 			int valueLimit = m_ValueStack.Limit, frameLimit = m_ExecutionStack.Limit;
 			m_ValueStack.Limit = valueLimit + HANDLER_VALUE_RESERVE;
-			m_ExecutionStack.Limit = STACK_SIZE + HANDLER_FRAME_RESERVE;
+			m_ExecutionStack.Limit = frameLimit + HANDLER_FRAME_RESERVE;
 
 			try
 			{
@@ -1712,6 +1712,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_ValueStack.RemoveLast(count);
 			m_ValueStack.Push(DynValue.NewTuple(values).ToLuaValue());
+
+			// Each value was copied, as in GiveResults: return n, f(n - 1) copies them all again at every level.
+			if (values.Length >= 64)
+				LibraryWork(values.Length >> 2);
 		}
 
 		private void ExecToNum(ref CodeInstruction i)

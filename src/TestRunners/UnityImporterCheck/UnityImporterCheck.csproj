@@ -22,7 +22,7 @@
         <!-- A warning of the package is a line in the Console of everybody who installs it. 0414 is about UnityStub.cs. -->
         <TreatWarningsAsErrors Condition="'$(NetFramework)' == 'true'">true</TreatWarningsAsErrors>
         <NoWarn Condition="'$(NetFramework)' == 'true'">$(NoWarn);0414</NoWarn>
-        <DefineConstants Condition="'$(UnitySources)' == 'true'">$(DefineConstants);UNITY_5_3_OR_NEWER</DefineConstants>
+        <DefineConstants Condition="'$(UnitySources)' == 'true'">$(DefineConstants);UNITY_5_3_OR_NEWER;MOONSHARP_HOT_RELOAD</DefineConstants>
         <DefineConstants Condition="'$(NoLuaImporter)' == 'true'">$(DefineConstants);MOONSHARP_NO_LUA_IMPORTER</DefineConstants>
     </PropertyGroup>
 

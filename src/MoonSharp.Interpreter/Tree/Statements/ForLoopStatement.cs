@@ -51,129 +51,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				lcontext.Scope.MarkConst(m_VarName); // the control variable is read-only
 
 			m_RefFor = forToken.GetSourceRef(CheckTokenType(lcontext, TokenType.Do));
-			lcontext.LoopStackValues += 3;
 			m_InnerBlock = new CompositeStatement(lcontext);
-			lcontext.LoopStackValues -= 3;
 			m_RefEnd = CheckBlockEnd(lcontext, TokenType.End, "for", forToken.FromLine).GetSourceRef();
 			m_StackFrame = lcontext.Scope.PopBlock();
 
 			lcontext.Refs.Add(m_RefFor);
 			lcontext.Refs.Add(m_RefEnd);
 		}		
-
-
-		public override void Compile(ByteCode bc)
-		{
-			bc.PushSourceRef(m_RefFor);
-
-			Loop L = new Loop()
-			{
-				Scope = m_StackFrame
-			};
-
-			bc.LoopTracker.Loops.Add(L);
-
-			if (bc.Script.Lua55)
-			{
-				CompileLua55(bc, L);
-				return;
-			}
-
-			// The loop keeps its limit, step and counter on the stack, in this order.
-			if (m_EvaluateAsWritten)
-			{
-				m_Start.Compile(bc);
-				m_End.Compile(bc);
-				m_Step.Compile(bc);
-				bc.Emit_Swap(0, 2);
-				bc.Emit_ToNum(1);
-				bc.Emit_Swap(0, 1);
-				bc.Emit_ToNum(3);
-				bc.Emit_Swap(0, 2);
-				bc.Emit_ToNum(2);
-				bc.Emit_Swap(0, 1);
-			}
-			else
-			{
-				CompileNumber(bc, m_End, 3);
-				CompileNumber(bc, m_Step, 2);
-				CompileNumber(bc, m_Start, 1);
-			}
-
-			// The block's slots are cleared once here; every iteration ends with ForLoop, which closes and
-			// clears them again (as Emit_Leave does), so the next iteration starts with a fresh local.
-			bc.Emit_Enter(m_StackFrame);
-
-			// The first test and store run once; after each iteration ForLoop steps, tests, stores and
-			// jumps back in one instruction.
-			var jumpend = bc.Emit_Jump(OpCode.JFor, -1);
-			bc.Emit_Store(m_VarName, 0, 0);
-
-			int start = bc.GetJumpPointForNextInstruction();
-
-			m_InnerBlock.Compile(bc);
-			L.SetContinuePoint(bc);
-
-			bc.PopSourceRef();
-			bc.PushSourceRef(m_RefEnd);
-
-			bc.Emit_CloseBlock(m_StackFrame);
-			bc.Emit_ForLoop(m_VarName, m_StackFrame, start);
-
-			bc.LoopTracker.Loops.RemoveLast();
-
-			int exitpoint = bc.GetJumpPointForNextInstruction();
-
-			L.SetBreakPoint(bc, exitpoint);
-
-			bc.SetNumVal(jumpend, exitpoint);
-			bc.Emit_Pop(3);
-
-			bc.PopSourceRef();
-		}
-
-		// Lua 5.5: ForPrep takes the three values as written and decides between a loop over integers and one
-		// over floats; ForLoop55 ends each iteration.
-		void CompileLua55(ByteCode bc, Loop L)
-		{
-			m_Start.Compile(bc);
-			m_End.Compile(bc);
-			m_Step.Compile(bc);
-
-			var jumpend = bc.Emit_Jump(OpCode.ForPrep, -1);
-			bc.Emit_Enter(m_StackFrame);
-			bc.Emit_Store(m_VarName, 0, 0);
-
-			int start = bc.GetJumpPointForNextInstruction();
-
-			m_InnerBlock.Compile(bc);
-			L.SetContinuePoint(bc);
-
-			bc.PopSourceRef();
-			bc.PushSourceRef(m_RefEnd);
-
-			bc.Emit_CloseBlock(m_StackFrame);
-			bc.Emit_ForLoop(m_VarName, m_StackFrame, start, OpCode.ForLoop55);
-
-			bc.LoopTracker.Loops.RemoveLast();
-
-			int exitpoint = bc.GetJumpPointForNextInstruction();
-
-			L.SetBreakPoint(bc, exitpoint);
-
-			bc.SetNumVal(jumpend, exitpoint);
-			bc.Emit_Pop(3);
-
-			bc.PopSourceRef();
-		}
-
-		static void CompileNumber(ByteCode bc, Expression e, int stage)
-		{
-			double number;
-			e.Compile(bc);
-
-			if (!LiteralExpression.IsNumber(e, out number))
-				bc.Emit_ToNum(stage);
-		}
 	}
 }

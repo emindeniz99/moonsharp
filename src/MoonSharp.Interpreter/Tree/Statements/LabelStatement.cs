@@ -15,8 +15,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		internal List<GotoStatement> m_Gotos = new List<GotoStatement>();
 		internal RuntimeScopeBlock m_StackFrame;
-		int m_LoopStackValues;
-
 
 		internal bool Lua55 { get; private set; }
 
@@ -29,7 +27,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			SourceRef = NameToken.GetSourceRef();
 			Label = NameToken.Text;
-			m_LoopStackValues = lcontext.LoopStackValues;
 
 			Lua55 = lcontext.Script.Lua55;
 			lcontext.Scope.DefineLabel(this, Lua55);
@@ -48,22 +45,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal void RegisterGoto(GotoStatement gotostat)
 		{
 			m_Gotos.Add(gotostat);
-			gotostat.SetLabelLoopStackValues(m_LoopStackValues);
-		}
-
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			// A goto that is not compiled yet jumps back here. The locals of the block after the label start again,
-			// so a closure that captured one keeps it (lparser.c, movegotosout: a pending close at the label's level).
-			bool jumpedBackTo = m_Gotos.Exists(g => !g.IsCompiled);
-
-			bc.Emit_Clean(m_StackFrame, jumpedBackTo ? m_StackFrame.From + DefinedVarsCount : m_StackFrame.To + 1);
-
-			int address = bc.GetJumpPointForLastInstruction();
-
-			foreach (var gotostat in m_Gotos)
-				gotostat.SetAddress(bc, address);
 		}
 
 		internal void SetScope(RuntimeScopeBlock runtimeScopeBlock)

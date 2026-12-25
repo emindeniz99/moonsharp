@@ -6,7 +6,7 @@
     python3 official-suite.py math goto   # only these files, compared with their lines
 
 A file of the suite passes or stops at its first failed check; official-suite.txt has which, and the line of the stop
-in the file. The reasons are in official-suite.md. REGISTER_VM=0 runs the stack engine, as in the other runners.
+in the file. The reasons are in official-suite.md.
 
 The suite is downloaded once (MOONSHARP_LUA_TESTS_CACHE, default ~/.cache/moonsharp-lua-tests) and checked against
 its SHA-256. It is data: its files are read by the interpreter of this repository and nothing of it is built or run

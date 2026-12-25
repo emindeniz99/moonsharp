@@ -1,5 +1,5 @@
 Fault: register code: an error names an operand by an instruction that a jump can have gone around
-Test: unit VariableNameTests.VariableNames_AsInLua524 REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit VariableNameTests.VariableNames_AsInLua524 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs

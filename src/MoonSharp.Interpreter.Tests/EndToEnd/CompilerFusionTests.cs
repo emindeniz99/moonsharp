@@ -7,9 +7,8 @@ using NUnit.Framework;
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
 	/// <summary>
-	/// The compiler emits fused instructions (a numeric for's step-test-jump in one instruction). These
-	/// tests pin the Lua 5.2 behaviour the fused forms must keep, and the instruction counts that show
-	/// the fusion happened.
+	/// Instructions do several things at once (a numeric for's step-test-jump is one instruction). These
+	/// tests pin the Lua 5.2 behaviour that they must keep, and how many instructions a statement takes.
 	/// </summary>
 	[TestFixture]
 	public class CompilerFusionTests
@@ -18,7 +17,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static int InstructionsFor(string chunk, int n)
 		{
 			Script s = new Script(CoreModules.TableIterators);
-			s.Options.RegisterVm = false; // this counts instructions of the stack code
 			DynValue fn = s.DoString(chunk);
 			DynValue co = s.CreateCoroutine(fn);
 			co.Coroutine.AutoYieldCounter = 1;
@@ -43,7 +41,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void ForLoop_EmptyIterationIsOneInstruction()
 		{
-			// Before the ForLoop opcode: JFor, StoreLcl, Clean, Incr, Jump.
 			Assert.AreEqual(1, InstructionsPerIteration("return function(n) for i = 1, n do end end"));
 		}
 
@@ -175,7 +172,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static string StepLines(string code)
 		{
 			Script s = new Script(CoreModules.None);
-			s.Options.RegisterVm = false; // this counts instructions of the stack code
 			var debugger = new StepInDebugger();
 			s.AttachDebugger(debugger);
 			s.DoString(code);
@@ -190,8 +186,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("1,2,3,4,3,4,5", StepLines("local x = 0\nfor i = 1, 2 do\n  x = x + i\nend\nreturn x"));
 		}
 
-		// Instructions per loop iteration (ForLoop included) for each condition. Before fusion
-		// `if i < 0` ran Local, Literal, Less, ToBool, Jf.
+		// Instructions per loop iteration, the step of the loop included, for each condition.
 		static readonly string[,] ConditionCases =
 		{
 			{ "if i < 0 then c = 1 end", "2" },
@@ -201,7 +196,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "if 0 >= i then c = 1 end", "2" },
 			{ "if (i < 0) then c = 1 end", "2" },
 			{ "if not (i == i) then c = 1 end", "2" },
-			{ "if -i <= -n then c = 1 end", "6" },
+			{ "if -i <= -n then c = 1 end", "4" },
 		};
 
 		[Test]
@@ -217,9 +212,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Compare_WhileConditionIsOneInstruction()
 		{
-			// The condition was Local i, Local n, LessEq, CNot, Jf and the body Local, Literal, Add,
-			// StoreLcl, Pop; now each is one instruction, and the body goes on at the condition.
-			Assert.AreEqual(1 + 1, (InstructionsFor("return function(n) local i = 0 while i <= n do i = i + 1 end end", 200)
+			// The condition, the body, and the jump back to the condition.
+			Assert.AreEqual(3, (InstructionsFor("return function(n) local i = 0 while i <= n do i = i + 1 end end", 200)
 				- InstructionsFor("return function(n) local i = 0 while i <= n do i = i + 1 end end", 100)) / 100);
 		}
 
@@ -375,17 +369,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				StepLines("local i = 0\nwhile i < 2 do\n  i = i + 1\nend\nif i == 2 then\n  i = 3\nend\nreturn i"));
 		}
 
-		// Instructions per loop iteration (ForLoop included). Before fusion `x = x + 1` ran Local, Literal,
-		// Add, StoreLcl, Pop.
+		// Instructions per loop iteration, the step of the loop included.
 		static readonly string[,] ArithmeticCases =
 		{
 			{ "x = x + 1", "2" },
 			{ "x = (x * 31 + i) % 1000003", "4" },
 			{ "local y = x - i", "2" },
-			{ "x = 2 ^ i", "2" },
+			{ "x = 2 ^ i", "3" },
 			{ "x = t[1] + t[2]", "4" },
-			{ "x = x .. ''", "5" },
+			{ "x = x .. ''", "2" },
 		};
+
+		static int InstructionsOf(string[,] cases, int k)
+		{
+			// '^' has its operands in registers in Lua 5.5, and takes a constant where it is in Lua 5.2.
+			return int.Parse(cases[k, 1]) - (cases[k, 0].Contains("^") && Script.DefaultOptions.LanguageVersion == LuaVersion.Lua52 ? 1 : 0);
+		}
 
 		[Test]
 		public void Arithmetic_LocalAndConstantOperandsAreOneInstruction()
@@ -393,7 +392,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			for (int k = 0; k < ArithmeticCases.GetLength(0); k++)
 			{
 				string body = ArithmeticCases[k, 0];
-				Assert.AreEqual(int.Parse(ArithmeticCases[k, 1]), InstructionsPerIteration("return function(n) local x, t = 1, { 1, 2 } for i = 1, n do " + body + " end end"), body);
+				Assert.AreEqual(InstructionsOf(ArithmeticCases, k), InstructionsPerIteration("return function(n) local x, t = 1, { 1, 2 } for i = 1, n do " + body + " end end"), body);
 			}
 		}
 
@@ -784,8 +783,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Constructors_FieldOfALocalOrAConstantIsOneInstruction()
 		{
-			// Before InitFieldF: the key, the value and TblInitN. The others are ForLoop, NewTable and the store.
-			Assert.AreEqual(3 + 2, InstructionsPerIteration("return function(n) for i = 1, n do local t = { x = i, y = 'a' } end end"));
+			// Two fields that wait in registers, the table with both of them, and the step of the loop.
+			Assert.AreEqual(4, InstructionsPerIteration("return function(n) for i = 1, n do local t = { x = i, y = 'a' } end end"));
 		}
 
 		[Test]
@@ -878,8 +877,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("attempt to perform arithmetic on local 'x' (a table value)", ex.Message);
 		}
 
-		// Instructions per loop iteration (ForLoop included). A number the compiler can compute is an operand
-		// like a literal, so it fuses. The last four stay as they are: '^' and '%' can give another result on
+		// Instructions per loop iteration, the step of the loop included. A number the compiler can compute is an operand
+		// like a literal. The last four stay as they are: '^' and '%' can give another result on
 		// the runtime that loads a dump, the sign of a nan depends on the processor, and strings convert at
 		// run time.
 		static readonly string[,] FoldingCases =
@@ -891,9 +890,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "if x == -1 then end", "2" },
 			{ "x = t[-1]", "2" },
 			{ "x = x * (2 ^ 3)", "5" },
-			{ "x = x * (7 % 4)", "5" },
-			{ "x = x * (0 / 0)", "5" },
-			{ "x = x * ('2' * 3)", "7" },
+			{ "x = x * (7 % 4)", "4" },
+			{ "x = x * (0 / 0)", "4" },
+			{ "x = x * ('2' * 3)", "4" },
 		};
 
 		[EveryLuaVersion]
@@ -903,7 +902,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			for (int k = 0; k < FoldingCases.GetLength(0); k++)
 			{
 				string body = FoldingCases[k, 0];
-				Assert.AreEqual(int.Parse(FoldingCases[k, 1]), InstructionsPerIteration("return function(n) local x, t = 1, { 1, 2 } for i = 1, n do " + body + " end end"), body);
+				Assert.AreEqual(InstructionsOf(FoldingCases, k), InstructionsPerIteration("return function(n) local x, t = 1, { 1, 2 } for i = 1, n do " + body + " end end"), body);
 			}
 		}
 

@@ -197,7 +197,7 @@ def main():
     parser.add_argument('base')
     parser.add_argument('head')
     parser.add_argument('--set', default='', metavar='NAME=VALUE',
-                        help='measure the head a second time with this environment variable, for example REGISTER_VM=1')
+                        help='measure the head a second time with this environment variable, for example DOTNET_TieredPGO=0')
     parser.add_argument('--rounds', type=int, default=10, help='processes per build; the best time counts')
     parser.add_argument('--layouts', type=int, default=4, help='orders of the functions per build, NativeAOT only')
     parser.add_argument('--work', help='an empty folder for the builds; a temporary one without it')

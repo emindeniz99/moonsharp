@@ -29,7 +29,7 @@ on:
         description: "speed: the commit or branch to measure"
         default: next
       set:
-        description: "speed: measure the head once more with an environment variable, for example REGISTER_VM=1"
+        description: "speed: measure the head once more with an environment variable, for example DOTNET_TieredPGO=0"
         default: ""
       rounds:
         description: "speed: processes per build, the best time counts"

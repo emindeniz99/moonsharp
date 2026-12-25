@@ -37,11 +37,6 @@ namespace MoonSharp.Interpreter.Tree
 	/// </summary>
 	internal sealed class RegisterCompiler
 	{
-		// The chunk gets stack code. Lua refuses the function: it has 255 registers, and 200 locals.
-		sealed class TooManyRegisters : Exception
-		{
-		}
-
 		// The calls of this class inside each other. The parser stops at 200 levels of blocks and expressions, of which one is two here
 		// at most, but for operators of many priorities in each other. Chains are no levels (Shorten).
 		const int MaxDepth = 450;
@@ -93,30 +88,22 @@ namespace MoonSharp.Interpreter.Tree
 			GrowingArray<RegisterCandidate> candidates = compiler.m_Candidates;
 			candidates.Add(main);
 
-			try
+			for (int k = 0; k < candidates.Count; k++)
 			{
-				for (int k = 0; k < candidates.Count; k++)
+				int count = candidates.Count;
+				compiler.m_Far = compiler.m_TooFar = false;
+				RegisterProto p = compiler.Compile(candidates[k]);
+
+				if (compiler.m_TooFar)
 				{
-					int count = candidates.Count;
-					compiler.m_Far = compiler.m_TooFar = false;
-					RegisterProto p = compiler.Compile(candidates[k]);
-
-					if (compiler.m_TooFar)
-					{
-						candidates.Truncate(count);
-						compiler.m_Far = true;
-						compiler.m_TooFar = false;
-						p = compiler.Compile(candidates[k]);
-					}
-
-					bc.AddRegisterCode(p);
-					compiler.CountLoad(compiler.m_Code.Count % CountInterval, 0);
+					candidates.Truncate(count);
+					compiler.m_Far = true;
+					compiler.m_TooFar = false;
+					p = compiler.Compile(candidates[k]);
 				}
-			}
-			catch (TooManyRegisters)
-			{
-				bc.DropRegisterCode();
-				return -1;
+
+				bc.AddRegisterCode(p);
+				compiler.CountLoad(compiler.m_Code.Count % CountInterval, 0);
 			}
 
 			candidates.Clear();
@@ -140,7 +127,7 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			m_Bc.UnfinishedBytes = (long)(MemoryMeter.ValueBytes + 4) * unfinished;
 			m_Bc.Script.CountCode(m_Bc); // the memory limit can end the load here
-			m_Bc.Script.MainProcessor.CountLoadWork(2 * instructions); // one stands for about two of stack code, in time too
+			m_Bc.Script.MainProcessor.CountLoadWork(2 * instructions); // it takes about as long as two instructions that run
 		}
 
 		void Clear()
@@ -412,7 +399,7 @@ namespace MoonSharp.Interpreter.Tree
 				m_Max = m_Next;
 
 			if (m_Next > MaxRegisters)
-				throw new TooManyRegisters();
+				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceAt(m_Position), "function or expression needs too many registers");
 
 			return r;
 		}
@@ -552,7 +539,7 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		/// <summary>
-		/// An operand that is read after <paramref name="later"/> was evaluated. The stack code reads it before, so a
+		/// An operand that is read after <paramref name="later"/> was evaluated. It has the value of before, so a
 		/// local that a closure can change in between is copied.
 		/// </summary>
 		int OperandBefore(Expression e, Expression later, bool constants = true)
@@ -609,7 +596,7 @@ namespace MoonSharp.Interpreter.Tree
 			return literal != null ? literal.Value : null;
 		}
 
-		static string FieldName(IndexExpression e)
+		internal static string FieldName(IndexExpression e)
 		{
 			return e.m_Name ?? ConstantKey(e).String;
 		}
@@ -618,6 +605,10 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			m_Functions.Add(new RFunction() { Address = m_FirstAddress + m_Candidates.Count, Upvalues = e.Upvalues() });
 			m_Candidates.Add(e.Candidate(name));
+
+			if (m_Bc.Hot != null)
+				m_Bc.Hot.Compiled(e, m_Functions[m_Functions.Count - 1].Address);
+
 			Place place = m_Place;
 			m_Place = new Place(e.m_Begin);
 			m_Code[Emit(0, ROp.Closure, register, 0, 0)].Wide = m_Functions.Count - 1;
@@ -794,7 +785,7 @@ namespace MoonSharp.Interpreter.Tree
 				int start = Here;
 				Assignment(assignment);
 
-				if (assignment.m_IsLocal)
+				if (assignment.m_IsLocal && ((SymbolRefExpression)assignment.m_LValues[0]).m_Ref.i_Type == SymbolRefType.Local)
 				{
 					int toClose = -1; // of all the variables one can have <close>
 
@@ -866,7 +857,7 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
-			if (s.m_IsLocal)
+			if (s.m_IsLocal && ((SymbolRefExpression)targets[0]).m_Ref.i_Type == SymbolRefType.Local) // else it is a variable of HotSource
 			{
 				// The new locals are in consecutive slots and no value can see them.
 				int first = ((SymbolRefExpression)targets[0]).m_Ref.i_Index;
@@ -1042,7 +1033,7 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (local && op >= 0)
 				{
-					// Read after the value, as in the stack code.
+					// Read after the value.
 					result = symbol.m_Ref.i_Index;
 					Operator(s.m_CompoundOperator.FromLine, op, result, result, value);
 					return;
@@ -1200,7 +1191,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Function(FunctionDefinitionStatement s)
 		{
-			if (s.m_Local)
+			if (s.m_Local && s.m_FuncSymbol.i_Type == SymbolRefType.Local)
 			{
 				// The function can capture its own variable, which has a value already for the closure to share.
 				Emit(ROp.LoadNil, s.m_FuncSymbol.i_Index, 0, 0);
@@ -1403,7 +1394,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		void NumericFor(ForLoopStatement s)
 		{
-			// limit, step, counter, as the stack code has them.
+			// limit, step, counter.
 			int b = Temporary(3);
 
 			if (m_Lua55)
@@ -1488,7 +1479,7 @@ namespace MoonSharp.Interpreter.Tree
 			int start = Here;
 			int end = -1;
 
-			// A debugger stops at 'for' in each round. Stack code has the three values of the loop there and nothing else.
+			// A debugger stops at 'for' in each round. Nothing but the three values of the loop waits there.
 			m_Next = state + 3;
 			Mark();
 			m_Next = state + 6;
@@ -1731,7 +1722,7 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					case BinaryOperatorExpression.Operator.Less: op = ROp.LtJf; break;
 					case BinaryOperatorExpression.Operator.LessOrEqual: op = ROp.LeJf; break;
-					// a > b is b < a, as in the stack code.
+					// a > b is b < a.
 					case BinaryOperatorExpression.Operator.Greater: op = ROp.LtJf; Swap(ref l, ref r); break;
 					case BinaryOperatorExpression.Operator.GreaterOrEqual: op = ROp.LeJf; Swap(ref l, ref r); break;
 					default: op = ROp.EqJf; break;

@@ -44,7 +44,6 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			if (m_ScopeTreeHead != m_ScopeTreeRoot)
 				throw new InternalErrorException("Misaligned scope frames/blocks!");
 
-			m_ScopeFrame.ToFirstBlock = m_ScopeTreeRoot.ScopeBlock.To;
 			m_ScopeFrame.HasToBeClosed = m_ScopeTreeRoot.ScopeBlock.HasToBeClosed;
 
 			// The function is parsed: nobody asks its blocks any more.

@@ -242,7 +242,7 @@ def scripts():
 
 
 # Switches of the library that the app also runs with (PhoneEngines.cs), when the source has them.
-SWITCHES = {"PHONE_LUA55": r"\benum LuaVersion\b", "PHONE_REGISTER_VM": r"\bbool RegisterVm\b"}
+SWITCHES = {"PHONE_LUA55": r"\benum LuaVersion\b"}
 
 
 def switches():

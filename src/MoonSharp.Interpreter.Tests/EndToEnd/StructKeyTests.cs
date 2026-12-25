@@ -55,13 +55,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public override int GetHashCode() { return Name.GetHashCode(); }
 		}
 
-		static Script NewScript(bool registers)
+		static Script NewScript()
 		{
 			foreach (Type type in new[] { typeof(Cell), typeof(Plain), typeof(NoHash), typeof(ByLastField), typeof(Color), typeof(Named) })
 				UserData.RegisterType(type);
 
 			var s = new Script();
-			s.Options.RegisterVm = registers;
 			s.Globals["cell"] = (Func<int, int, Cell>)((x, y) => new Cell(x, y));
 			s.Globals["plain"] = (Func<int, int, Plain>)((x, y) => new Plain { X = x, Y = y });
 			s.Globals["nohash"] = (Func<int, int, NoHash>)((x, y) => new NoHash { X = x, Y = y });
@@ -74,7 +73,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void StructKeys_ManyAreNotSearchedOneByOne()
 		{
-			Script s = NewScript(true);
+			Script s = NewScript();
 			s_Compared = 0;
 			Assert.AreEqual(1000, s.DoString(@"
 				local t, n = {}, 0
@@ -88,10 +87,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void StructKeys_AreFoundByValue()
 		{
-			foreach (bool registers in new[] { true, false })
-			{
-				Script s = NewScript(registers);
-				Assert.AreEqual("a b a b 2 b a c1 c2 x", s.DoString(@"
+			Script s = NewScript();
+			Assert.AreEqual("a b a b 2 b a c1 c2 x", s.DoString(@"
 					local t = {}
 					t[cell(1, 2)] = 'a' t[cell(2, 1)] = 'b' t[plain(1, 2)] = 'a' t[plain(2, 1)] = 'b'
 					local n = {}
@@ -104,19 +101,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					k.Name = 'two'
 					return table.concat({ t[cell(1, 2)], t[cell(2, 1)], t[plain(1, 2)], t[plain(2, 1)], count + 1, n[nohash(1, 7)], t[plain(1, 2)],
 						e[Color.Red], e[Color.Green], c[named('two')] }, ' ')").String);
-			}
 		}
 
 		// One entry for each value, as in a Dictionary of C#. The table had one entry whose key changed.
 		[Test]
 		public void StructKeys_TheTableKeepsTheValueOfTheTime()
 		{
-			foreach (bool registers in new[] { true, false })
+			foreach (string make in new[] { "cell(0, 0)", "plain(0, 0)" })
 			{
-				foreach (string make in new[] { "cell(0, 0)", "plain(0, 0)" })
-				{
-					Script s = NewScript(registers);
-					Assert.AreEqual("10 5 true nil", s.DoString(@"
+				Script s = NewScript();
+				Assert.AreEqual("10 5 true nil", s.DoString(@"
 						local p, t, n = " + make + @", {}, 0
 						for i = 1, 10 do p.X = i t[p] = i end
 						for k, v in pairs(t) do assert(k.X == v) n = n + 1 end
@@ -126,17 +120,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						local gone = t[p] == nil
 						p.X = 11
 						return n .. ' ' .. five .. ' ' .. tostring(gone) .. ' ' .. tostring(t[p])").String);
-				}
 			}
 		}
 
 		[Test]
 		public void StructKeys_ALoopThatChangesItsKeysEnds()
 		{
-			foreach (bool registers in new[] { true, false })
-			{
-				Script s = NewScript(registers);
-				Assert.AreEqual(20, s.DoString(@"
+			Script s = NewScript();
+			Assert.AreEqual(20, s.DoString(@"
 					local t, n = {}, 0
 					for i = 1, 20 do t[cell(i, 0)] = i end
 					for k, v in pairs(t) do
@@ -145,7 +136,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					end
 					assert(not pcall(next, t, cell(1000, 1000)))
 					return n").Number);
-			}
 		}
 
 		public struct Large
@@ -158,7 +148,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// Tables with eight struct keys each, until the memory limit ends it.
 		static Script FillWithStructKeys(string make)
 		{
-			Script s = NewScript(true);
+			Script s = NewScript();
 			s.Globals["large"] = (Func<Large>)(() => new Large());
 			s.DoString("keep = {} keys = 0");
 			DynValue fill = s.LoadString("local p = " + make + " for i = 1, 100000 do local k = {} keep[i] = k for j = 1, 8 do p."
@@ -211,7 +201,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void StructKeys_FromCSharp()
 		{
-			Script s = NewScript(true);
+			Script s = NewScript();
 			var t = new Table(s);
 
 			for (int i = 0; i < 100; i++)
@@ -226,7 +216,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void StructKeys_TheCopyHasTheUserValue()
 		{
-			NewScript(true); // registers the types
+			NewScript(); // registers the types
 			var s = new Script(CoreModules.Preset_Complete);
 			s.Globals["c"] = new Cell(1, 2);
 			Assert.AreEqual("x", s.DoString("debug.setuservalue(c, { 'x' }) local t = { [c] = 1 } return debug.getuservalue((next(t)))[1]").String);
@@ -235,7 +225,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void StructKeys_AStructWithoutAHashIsFoundByItsEquals()
 		{
-			Assert.AreEqual(50, NewScript(true).DoString(@"
+			Assert.AreEqual(50, NewScript().DoString(@"
 				local t, n = {}, 0
 				for i = 1, 50 do t[bylast(i, i)] = i end
 				for i = 1, 50 do if t[bylast(i + 1000, i)] == i then n = n + 1 end end

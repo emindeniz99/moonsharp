@@ -1,6 +1,6 @@
 Fault: register code: a local is read after the call to its right, which can change it
-Test: unit RegisterVmTests.RegisterVm_ProgramsMatchTheStackVm REGISTER_VM=1
-Test: unit RegisterVmTests.RegisterVm_ProgramsMatchTheStackVm REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit RegisterVmTests.RegisterVm_ProgramsMatchTheStackVm
+Test: unit RegisterVmTests.RegisterVm_ProgramsMatchTheStackVm MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
 index 38f5bef4..d0609080 100644

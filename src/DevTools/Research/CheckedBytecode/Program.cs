@@ -4,7 +4,6 @@ static class P
 	// accept <files...>: every source compiled, dumped and loaded again; refusals by message
 	static int Main(string[] argv)
 	{
-		if (Environment.GetEnvironmentVariable("REGISTER_VM") is string engine) Script.DefaultOptions.RegisterVm = engine == "1"; // dumps with the block of register code
 		if (argv[0] == "time") return Time(argv);
 		if (argv[0] == "attack") return Attack.Main2(argv);
 		if (argv[0] == "dis") { var sc = new Script(CoreModules.Preset_Complete, (LuaVersion)Enum.Parse(typeof(LuaVersion), argv[2])); sc.LoadString(File.ReadAllText(argv[1]), null, "x"); object bc = typeof(Script).GetField("m_ByteCode", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(sc); bc.GetType().GetMethod("Dump").Invoke(bc, new object[] { argv[3] }); return 0; }
@@ -23,7 +22,6 @@ static class P
 			}
 		}
 		Console.WriteLine(total + " compiled, " + ok + " dumps accepted, " + nosrc + " did not compile");
-		Trace.Report();
 		foreach (var kv in refused.OrderByDescending(k => k.Value.Count)) Console.WriteLine(kv.Value.Count + "  " + kv.Key + "\n      e.g. " + kv.Value[0]);
 		return refused.Count == 0 ? 0 : 1;
 	}

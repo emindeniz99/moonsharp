@@ -1,6 +1,6 @@
 Fault: register code: the register with the result of a call is given to the next value too
-Test: unit CallPathTests.CallPath_ResultsAsTheLastArguments REGISTER_VM=1
-Test: unit CallPathTests.CallPath_ResultsAsTheLastArguments REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit CallPathTests.CallPath_ResultsAsTheLastArguments
+Test: unit CallPathTests.CallPath_ResultsAsTheLastArguments MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
 --- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs

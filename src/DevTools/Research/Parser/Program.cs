@@ -155,13 +155,6 @@ static class Program
 
 	static int Main(string[] args)
 	{
-		// REGISTER_VM=0 loads without register code, where the build has it (ScriptOptions.RegisterVm).
-		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "0")
-		{
-			var registerVm = typeof(ScriptOptions).GetProperty("RegisterVm");
-			if (registerVm != null) registerVm.SetValue(Script.DefaultOptions, false, null);
-		}
-
 		if (args[0] == "reload")
 			return Reload(args.Length > 1 ? int.Parse(args[1]) : 400, args.Length > 2 ? args[2] : null);
 
@@ -255,7 +248,7 @@ static class Program
 			return Census.Run(root, good);
 		else if (args[0] == "kept")
 		{
-			// What stays after a collection while the script and the loaded functions live: the code of both engines.
+			// What stays after a collection while the script and the loaded functions live.
 			LoadAll(new Script(CoreModules.None), good);
 			Script script = new Script(CoreModules.None);
 			var functions = new List<DynValue>();

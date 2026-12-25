@@ -1,5 +1,5 @@
 Fault: register code reads the property for object["Name"] of a type with an indexer
-Test: unit RegisterMemberTests.RegisterMembers_BracketsAreTheIndexer REGISTER_VM=1
+Test: unit RegisterMemberTests.RegisterMembers_BracketsAreTheIndexer
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_MethodCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_MethodCall.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_MethodCall.cs

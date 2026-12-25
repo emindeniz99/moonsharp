@@ -52,7 +52,7 @@ run_games() { # rounds
         case "$name" in ours) command="games $WORK/games.lua game_ 40 0.3" ;; lua) command="games $WORK/games.lua 40 0.3" ;; *) command="games $WORK/games.js 40 0.3" ;; esac
         file="$WORK/res/$column.$round$order"
         # shellcheck disable=SC2086 # a command with its arguments
-        (cd "bin/$name" && ulimit -v 8388608 && env LUA=55 REGISTER_VM=1 timeout 600 taskset -c "${CPU:-3}" "./app-$order" $command) > "$file" 2> "$file.err" ||
+        (cd "bin/$name" && ulimit -v 8388608 && env LUA=55 timeout 600 taskset -c "${CPU:-3}" "./app-$order" $command) > "$file" 2> "$file.err" ||
           echo "$column, round $round, order $order failed: $(grep -m 1 . "$file.err" | cut -c 1-200)"
       done
     done
@@ -79,7 +79,7 @@ run_net() { # rounds
   for round in $(seq "$1"); do for name in $(shuf -e ours jint); do
     command="games $WORK/games.js 40 0.3"; [ "$name" = ours ] && command="games $WORK/games.lua game_ 40 0.3"
     # shellcheck disable=SC2086 # a command with its arguments
-    LUA=55 REGISTER_VM=1 DOTNET_TieredCompilation=0 DOTNET_gcConcurrent=0 taskset -c "${CPU:-3}" dotnet "net-$name/bin/Release/net10.0/app.dll" $command > "res-net/$name.${round}0"
+    LUA=55 DOTNET_TieredCompilation=0 DOTNET_gcConcurrent=0 taskset -c "${CPU:-3}" dotnet "net-$name/bin/Release/net10.0/app.dll" $command > "res-net/$name.${round}0"
   done; done
 }
 

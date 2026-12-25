@@ -15,7 +15,7 @@ namespace MoonSharp.Interpreter.Tree
 		{ }
 
 
-		protected static Statement CreateStatement(ScriptLoadingContext lcontext, out bool forceLast)
+		internal static Statement CreateStatement(ScriptLoadingContext lcontext, out bool forceLast)
 		{
 			Token tkn = lcontext.Lexer.Current;
 

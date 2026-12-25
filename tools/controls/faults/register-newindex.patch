@@ -1,6 +1,6 @@
 Fault: register code: t.x = v writes past __newindex
-Test: unit MetamethodCacheTests.MetamethodCache_NewIndexAddedAfterAMiss REGISTER_VM=1
-Test: unit MetamethodCacheTests.MetamethodCache_NewIndexAddedAfterAMiss REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit MetamethodCacheTests.MetamethodCache_NewIndexAddedAfterAMiss
+Test: unit MetamethodCacheTests.MetamethodCache_NewIndexAddedAfterAMiss MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..8bc8ee9e 100644

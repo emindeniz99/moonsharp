@@ -106,7 +106,7 @@ run() {
         for command in "games $WORK/games.lua game_ 40 0.3" "games $WORK/more.lua load_5kb_new 40 1" "calls 20"; do
           [[ $column = ms200refl && $command != calls* ]] && continue # the access mode is for C# objects only
           # shellcheck disable=SC2086 # a command with its arguments
-          (cd "bin/$name" && ulimit -v 8388608 && env LUA=$lua REGISTER_VM=1 "${access[@]}" timeout 300 taskset -c "${CPU:-3}" "./app-$order" $command) >> "$file" 2>> "$file.err" ||
+          (cd "bin/$name" && ulimit -v 8388608 && env LUA=$lua "${access[@]}" timeout 300 taskset -c "${CPU:-3}" "./app-$order" $command) >> "$file" 2>> "$file.err" ||
             echo "$column, round $round, order $order: $command failed: $(grep -m 1 . "$file.err" | cut -c 1-200)"
         done
       done

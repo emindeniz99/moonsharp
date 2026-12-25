@@ -374,30 +374,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					return table.concat({ r1, r2, r3, table.concat(calls, ','), table.concat(log, ','), z, w.key .. ',' .. tostring(w.other) }, '|')"));
 		}
 
-		static string RunIn(LuaVersion version, bool registers, string code)
+		static string RunIn(LuaVersion version, string code)
 		{
 			var script = new Script(CoreModules.Preset_Complete, version);
-			script.Options.RegisterVm = registers;
 			return script.DoString(code, null, "c").String;
 		}
 
 		static void InEach(string expected, string code)
 		{
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-				foreach (bool registers in new[] { false, true })
-				{
-					string how = version + (registers ? ", registers" : ", stack");
-					Assert.AreEqual(expected, RunIn(version, registers, code), how);
-					Assert.AreEqual(expected, RunDump(version, registers, code), how + ", from a dump");
-				}
+			{
+				Assert.AreEqual(expected, RunIn(version, code), version.ToString());
+				Assert.AreEqual(expected, RunDump(version, code), version + ", from a dump");
+			}
 		}
 
-		static string RunDump(LuaVersion version, bool registers, string code)
+		static string RunDump(LuaVersion version, string code)
 		{
 			var from = new Script(CoreModules.Preset_Complete, version);
-			from.Options.RegisterVm = registers;
 			var to = new Script(CoreModules.Preset_Complete, version);
-			to.Options.RegisterVm = registers;
 			to.Options.BinaryChunks = BinaryChunks.Allowed;
 
 			using (var stream = new System.IO.MemoryStream())
@@ -503,24 +498,18 @@ end)
 try(function() t.none.deep.y = f(5) end)
 return table.concat(names, ',') .. '\n' .. table.concat(out, '\n')";
 
-			foreach (bool registers in new[] { false, true })
-			{
-				Assert.AreEqual("2,3,4\nc:(4,15-33): attempt to index global 'missing' (a nil value)\nc:(5,15-30): attempt to index field 'none' (a nil value)\n"
-					+ "c:(6,15-28): table index is nil\nc:(8,1-10,7): attempt to index field 'none' (a nil value)\nc:(12,15-35): attempt to index field 'none' (a nil value)",
-					RunIn(LuaVersion.Lua52, registers, CODE));
-			}
+			Assert.AreEqual("2,3,4\nc:(4,15-33): attempt to index global 'missing' (a nil value)\nc:(5,15-30): attempt to index field 'none' (a nil value)\n"
+				+ "c:(6,15-28): table index is nil\nc:(8,1-10,7): attempt to index field 'none' (a nil value)\nc:(12,15-35): attempt to index field 'none' (a nil value)",
+				RunIn(LuaVersion.Lua52, CODE));
 		}
 
 		// Compound assignments had the order already; function t.a.b() end has no value that can run.
 		[Test]
 		public void SingleAssignment_CompoundAndFunctionStatements()
 		{
-			foreach (bool registers in new[] { false, true })
-			{
-				var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				script.Options.RegisterVm = registers;
-				script.Options.LuauFeatures = LuauFeatures.CompoundAssignment;
-				Assert.AreEqual("1,2|4|7|f", script.DoString(@"
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.Options.LuauFeatures = LuauFeatures.CompoundAssignment;
+			Assert.AreEqual("1,2|4|7|f", script.DoString(@"
 					local calls, d = {}, { 1 }
 					local function f(i) calls[#calls + 1] = i return i end
 					d[f(1)] += f(2) + 1
@@ -530,7 +519,6 @@ return table.concat(names, ',') .. '\n' .. table.concat(out, '\n')";
 					local m = { a = {} }
 					function m.a.b() return 'f' end
 					return table.concat({ table.concat(calls, ','), d[1], log[1], m.a.b() }, '|')").String);
-			}
 		}
 
 		public class TwoKeys
@@ -546,15 +534,11 @@ return table.concat(names, ',') .. '\n' .. table.concat(out, '\n')";
 		{
 			UserData.RegisterType<TwoKeys>();
 
-			foreach (bool registers in new[] { false, true })
-			{
-				var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				script.Options.RegisterVm = registers;
-				var u = new TwoKeys();
-				script.Globals["u"] = u;
-				script.DoString("local function f() return 1, 2 end local function g() return 3 end u[f()] = 4 u[f()] = g() u[1, 2] = g()");
-				Assert.AreEqual("1,2=4;1=3;1,2=3;", u.Log);
-			}
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			var u = new TwoKeys();
+			script.Globals["u"] = u;
+			script.DoString("local function f() return 1, 2 end local function g() return 3 end u[f()] = 4 u[f()] = g() u[1, 2] = g()");
+			Assert.AreEqual("1,2=4;1=3;1,2=3;", u.Log);
 		}
 
 		public class ManyValues
@@ -564,22 +548,18 @@ return table.concat(names, ',') .. '\n' .. table.concat(out, '\n')";
 			public DynValue this[int i] { get { return i == 0 ? None : Two; } }
 		}
 
-		// The stack engine gave a list as many values as the getter returned.
+		// Also where a list ends: it had as many values as the getter returned.
 		[Test]
 		public void Index_OfAUserDataIsOneValue()
 		{
 			UserData.RegisterType<ManyValues>();
 
-			foreach (bool registers in new[] { false, true })
-			{
-				var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				script.Options.RegisterVm = registers;
-				script.Globals["u"] = new ManyValues();
-				Assert.AreEqual("1nil,1a,1nil,1a", script.DoString(@"
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.Globals["u"] = new ManyValues();
+			Assert.AreEqual("1nil,1a,1nil,1a", script.DoString(@"
 					local function count(...) return select('#', ...) .. tostring((...)) end
 					local function get(f) return count(f()) end
 					return table.concat({ get(function() return u.None end), get(function() return u.Two end), count(u[0]), count(u[1]) }, ',')").String);
-			}
 		}
 
 		// Entry 4: goto to a label at the end of a block was rejected after a local ("jumps into the scope of

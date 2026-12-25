@@ -35,33 +35,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_Exp = subExpression;
 		}
 
-
-
-		public override void Compile(ByteCode bc)
-		{
-			m_Exp.Compile(bc);
-
-			switch (m_OpText)
-			{
-				case "not":
-					bc.Emit_Operator(OpCode.Not);
-					break;
-				case "#":
-					bc.Emit_Operator(OpCode.Len);
-					break;
-				case "-":
-					bc.Emit_Operator(OpCode.Neg);
-					break;
-				case "~":
-					bc.Emit_Operator(OpCode.BNot);
-					break;
-				default:
-					throw new InternalErrorException("Unexpected unary operator '{0}'", m_OpText);
-			}
-
-			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
-		}
-
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
 			DynValue v = m_Exp.Eval(context).ToScalar();

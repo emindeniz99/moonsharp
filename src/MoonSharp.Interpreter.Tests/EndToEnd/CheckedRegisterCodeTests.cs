@@ -9,7 +9,7 @@ using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
-	// The register code of a dump (ScriptOptions.RegisterVm) is checked at every load, by rules of its own
+	// The code of a dump is checked at every load, by rules of its own
 	// (RegisterCheck.cs). Each test takes the dump of a program, changes one thing in the register code of a
 	// function and expects the load to refuse it with the rule that the change breaks.
 	public partial class CheckedBytecodeTests
@@ -302,7 +302,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static Script RegisterScript(LuaVersion version, bool luau)
 		{
 			Script script = new Script(CoreModules.Preset_Complete, version);
-			script.Options.RegisterVm = true;
 
 			if (luau)
 				script.Options.LuauFeatures = LuauFeatures.All;
@@ -622,6 +621,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("a name twice in a constructor", Changed("local a = ... return { x = a, y = a }", f => f.Names[0].Keys[1] = "x"));
 			StringAssert.Contains("a constant that no script of this format writes", Changed("local a = 'x' return a",
 				f => { f.K[0].Kind = RegisterDump.SMALL_INTEGER; f.K[0].Value = 1; }));
+			StringAssert.Contains("Invalid register code", Changed("local a = 'x' return a", f => f.K[0].Kind = 9)); // no kind of constant
 		}
 
 		[Test]
@@ -728,21 +728,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local n = 0 for _, i in ipairs({ 1, 2, 3 }) do if i < 3 then goto continue end local u = i local f = function() return u end n = n + f() ::continue:: end return n",
 				"local x = 1 do local y <close> = setmetatable({}, { __close = function() x = 2 end }) return x, (function(...) return ... end)(3, 4) end",
 				"local t, n = {}, 5 local v = " + terms + " or 7 return v",
+				// Returns, breaks and gotos inside and outside of the blocks that close.
+				@"local n = 0
+				local function closer() return setmetatable({}, { __close = function() n = n + 1 end }) end
+				local function f(x)
+					if x == 0 then return 'early' end
+					for i = 1, 3 do
+						local a <close> = closer()
+						if i == x then break end
+						do local b <close> = closer() if i + 1 == x then goto next end end
+						while true do local c <close> = closer() if x > 5 then return 'deep' end break end
+						::next::
+					end
+					for k in pairs({}) do local d <close> = closer() end
+					return 'end'
+				end
+				return f(0) .. f(1) .. f(2) .. f(3) .. f(9) .. n",
 			})
 			{
-				string expected = null;
-
-				foreach (bool registers in new[] { false, true })
-				{
-					Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-					s.Options.RegisterVm = registers;
-					MemoryStream ms = new MemoryStream();
-					s.Dump(s.LoadString(source), ms);
-					ms.Position = 0;
-					string result = s.Call(s.LoadStream(ms)).ToPrintString();
-					Assert.AreEqual(expected ?? result, result, source);
-					expected = result;
-				}
+				RunsFromItsDump(source, LuaVersion.Lua55, false);
 			}
 		}
 
@@ -768,6 +772,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("code that runs past its end", Changed("local a = ... if a then a = 1 end", f => f.The("Ret0").Op = RegisterDump.Op("LoadNil")));
 			StringAssert.Contains("an unknown instruction", Changed(source, f => f.Code[0].Op = 250));
 			StringAssert.Contains("not an instruction of this format", Changed("local a = ... return a + 1", f => f.Code[f.Code.Count - 2].Op = RegisterDump.Op("AddI")));
+		}
+
+		// The flags of a dump say which language it is in, and it has no instructions that only another one writes.
+		[Test]
+		public void CheckedRegisters_InstructionsAreOfTheLanguage()
+		{
+			const string no = "not an instruction of this format";
+
+			foreach (string op in new[] { "AddI", "Bits", "FloorDivRR", "JoinStr" })
+				StringAssert.Contains(no, Changed("local a, b = ... local c = a + b return c", f => f.The("AddRR").Op = RegisterDump.Op(op)), op);
+
+			foreach (string op in new[] { "ForPrep", "FloorDivRR", "JoinStr" })
+				StringAssert.Contains(no, Changed("local s = 0 for i = 1, 3 do s = i end return s", f => f.The("ForPrepI").Op = RegisterDump.Op(op), LuaVersion.Lua55), op);
+
+			StringAssert.Contains(no, Changed("for k, v in pairs({ 1, 2 }) do end", f => f.The("ForEachPrep").N = 1));
+
+			// Luau's loop over a table keeps a function of the interpreter in the register of the iterator, which believes that the loop called it.
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				const string loop = "local got for k, v in { 1, 2 } do got = k end return got";
+				StringAssert.Contains("MOVE: takes the iterator of a loop", Changed(loop, f => f.The("Move").B = f.The("ForEach").A, version, luau: true));
+				StringAssert.Contains("the chunk was compiled with Luau syntax", Assert.Throws<SyntaxErrorException>(() =>
+					RegisterScript(version, false).LoadStream(new MemoryStream(new RegisterDump(loop, version, true).Write()))).Message);
+				RunsFromItsDump(loop, version, true);
+			}
 		}
 
 		[Test]
@@ -857,6 +886,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("a statement that starts with a local without a value", Changed("local a, c = ... local b = c a = c return a", f => f.The("Move").A = 3));
 			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Pc = f.Statements[2].Pc + 1));
 			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Pc = f.Code.Count));
+		}
+
+		// The end of a function has a rule for what waits to be closed, the end of a block has none: each time around such a loop lets one
+		// more wait, until the memory limit ends it.
+		[Test]
+		public void CheckedRegisters_WhatWaitsToBeClosedCountsAsMemory()
+		{
+			RegisterDump dump = new RegisterDump("local m = ... while true do local c <close> = m end", LuaVersion.Lua55, false);
+			RIns close = dump.Functions[0].The("CloseFrom");
+			close.Op = RegisterDump.Op("Jmp");
+			close.C = 0;
+
+			Script script = RegisterScript(LuaVersion.Lua55, false);
+			script.MemoryLimit = 4 << 20;
+			script.Globals["dump"] = script.LoadStream(new MemoryStream(dump.Write()));
+
+			DynValue r = script.DoString("return select(2, pcall(dump, setmetatable({}, { __close = function() end })))");
+			StringAssert.EndsWith("not enough memory", r.String);
 		}
 
 		[Test]

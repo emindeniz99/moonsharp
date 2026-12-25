@@ -21,15 +21,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return expressions;
 		}
 
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			foreach (var exp in expressions)
-				exp.Compile(bc);
-
-			if (expressions.Length > 1)
-				bc.Emit_MkTuple(expressions.Length);
-		}
-
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
 			if (expressions.Length >= 1)

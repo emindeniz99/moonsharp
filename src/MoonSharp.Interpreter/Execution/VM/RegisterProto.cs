@@ -1,6 +1,6 @@
 namespace MoonSharp.Interpreter.Execution.VM
 {
-	// Register code of a function (ScriptOptions.RegisterVm). Tree/RegisterCompiler.cs makes it, Processor_Registers.cs runs it,
+	// The code of a function. Tree/RegisterCompiler.cs makes it, Processor_Registers.cs runs it,
 	// docs/register-code.md explains it.
 	//
 	// R(x) is the slot base + x of the value stack. A local has the slot of its number. RK(x) is R(x), or the constant

@@ -4,18 +4,14 @@ using System.IO;
 using System.Linq;
 using MoonSharp.Interpreter;
 
-// load [off] <file.lua>...: what a load costs. For each file the time of LoadString in a Script that has loaded it
+// load <file.lua>...: what a load costs. For each file the time of LoadString in a Script that has loaded it
 // before (the best of 400), the memory that 100 loaded copies keep, per copy, and the time in ms of a full garbage
-// collection with 200 copies loaded, the middle of 21, less that of the program without them; last the memory that one copy alone keeps. "off" turns
-// ScriptOptions.RegisterVm off, which older builds do not have.
+// collection with 200 copies loaded, the middle of 21, less that of the program without them; last the memory that one copy alone keeps.
 static class Program
 {
 	static void Main(string[] args)
 	{
-		bool off = args[0] == "off";
-		var option = typeof(ScriptOptions).GetProperty("RegisterVm");
-
-		foreach (string file in args.Skip(off ? 1 : 0))
+		foreach (string file in args)
 		{
 			string source = File.ReadAllText(file);
 
@@ -26,7 +22,7 @@ static class Program
 
 			for (int round = 0; round < 8; round++)
 			{
-				Script s = NewScript(option, off);
+				Script s = new Script(CoreModules.Preset_Complete);
 
 				for (int k = 0; k < 50; k++)
 				{
@@ -36,7 +32,7 @@ static class Program
 				}
 			}
 
-			Script keep = NewScript(option, off);
+			Script keep = new Script(CoreModules.Preset_Complete);
 			keep.LoadString("return 1", null, "chunk");
 			long before = GC.GetTotalMemory(true);
 			keep.LoadString(source, null, "chunk");
@@ -74,15 +70,5 @@ static class Program
 
 		Array.Sort(times);
 		return times[times.Length / 2];
-	}
-
-	static Script NewScript(System.Reflection.PropertyInfo option, bool off)
-	{
-		Script s = new Script(CoreModules.Preset_Complete);
-
-		if (off && option != null)
-			option.SetValue(s.Options, false, null);
-
-		return s;
 	}
 }

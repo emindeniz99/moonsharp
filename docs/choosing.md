@@ -100,7 +100,7 @@ here, and Tencent's xLua 2.9 times as long as xLua-NG.
 | Tencent's xLua | 1.28 | 1.18 |
 | Lua-CSharp 0.5.8 | 1.02 | 0.79 |
 
-The smaller build costs the games of our two engines 1 to 8% of speed on that phone.
+The smaller build costs the games of MoonSharp and xLua-NG 1 to 8% of speed on that phone.
 
 The rows below about calls and the start of a game are from Linux x64, not from a phone: IL2CPP code on 2026-12-25, with Lua 5.5 in both and Unity's
 incremental collector on, as in a new project. On the phone a script calls a C# method in 454 ns with MoonSharp and 283 with xLua-NG, and reads a
@@ -135,9 +135,9 @@ source have the one of the game programs on Linux x64: 2026-12-25, one machine, 
 The same nine game programs as IL2CPP code on Linux x64 with Unity's default collector, 2026-12-25. The time is a multiple of MoonSharp's; lower is
 faster. On a phone Lua-CSharp takes 3.4 times as long as MoonSharp ([all numbers](research/2026-12-25-engines-on-a-phone.md)).
 
-| MoonSharp | MoonSharp with its older engine (`RegisterVm = false`) | Lua-CSharp 0.5.8 |
-|---:|---:|---:|
-| 1 | 1.7 | 4.2 |
+| MoonSharp | Lua-CSharp 0.5.8 |
+|---:|---:|
+| 1 | 4.2 |
 
 NovaSharp 3.0.0 and Lunil 0.22.2 were not measured again: on 2026-12-24 they took 2.5 and 5.0 times as long as Lua-CSharp. On .NET 10 Lua-CSharp
 takes 1.6 times as long as MoonSharp. It loads a script of 5 KB in 0.9 of MoonSharp's time and takes 4.5 times as long to write a float as text. Calls,

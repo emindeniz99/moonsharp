@@ -25,7 +25,7 @@ GAMES = {"entities": 6, "vectors": 100, "particles": 6, "path": 2, "events": 100
 root = sys.argv[1]
 qemu = [root + "/usr/bin/qemu-aarch64", "-L", root + "/usr/aarch64-linux-gnu"]
 ctypes.CDLL(None).personality(0x0040000)  # no random addresses, here and in the children
-environment = dict(os.environ, LUA_VERSION="5.5", REGISTER_VM="1")
+environment = dict(os.environ, LUA_VERSION="5.5")
 
 
 def out(*command):

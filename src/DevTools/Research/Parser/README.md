@@ -19,7 +19,6 @@ Cited by [2026-12-24-parser.md](../../../../docs/research/2026-12-24-parser.md) 
 | `phases.py <dump> <map> [top] [core]` | Gives each function of the JIT its own instructions and those of what it calls outside the JIT (the allocator, the core library), and sums them by phase: lexer and tokens, tree, scopes, emitting, fusing |
 | `allocs.py <report> <loads> [top] [sites]` | Bytes and objects per load by type, with the largest call sites, from Mono's allocation profile |
 | `reads.py <dump> <map> [top]` | Reads of a character of a string per character of source, by the function that reads |
-| `REGISTER_VM=0` | The variable loads without register code in every mode |
 | `kept.lua` | What Lua keeps of the same sources |
 | `load.lua` | The same loads in Lua 5.2: `lua5.2 load.lua <files>` |
 

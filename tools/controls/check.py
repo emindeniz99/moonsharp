@@ -10,10 +10,10 @@ Each fault is a patch file with a few header lines before the diff (see README.m
     Fault: what is broken, and what that lets happen
     Test: unit InterruptTests.Interrupt_StopsEndlessLoops
     Test: corpus limits.suite.json
-    Test: unit ClosureTests.ClosuresShareAnUpvalue REGISTER_VM=0 MOONSHARP_TEST_LUA=5.2
+    Test: unit ClosureTests.ClosuresShareAnUpvalue MOONSHARP_TEST_LUA=5.2
 
-A name can be followed by environment variables for that run: the engine (REGISTER_VM) and the Lua version of the tests
-that name none (MOONSHARP_TEST_LUA).
+A name can be followed by environment variables for that run: the Lua version of the tests that name none
+(MOONSHARP_TEST_LUA).
 
 The script copies the working tree, builds it, and checks that every named test passes there. Then it plants the
 faults, one in a copy at a time, builds the project it is in, and runs the tests that the fault names: each has to

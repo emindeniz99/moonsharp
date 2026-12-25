@@ -114,11 +114,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Register code names an operand by its register, as Lua does, so the code of the other operand does not
-		// matter. Stack code walks back over the instructions and gives up at a comparison or a jump: it has no name
-		// here. The messages are the output of lua 5.2.4.
+		// matter. The messages are the output of lua 5.2.4.
 		[Lua52]
 		[Test]
-		public void VariableNames_BesideAComparison_FromRegisterCode()
+		public void VariableNames_BesideAComparison()
 		{
 			string[,] cases =
 			{
@@ -131,9 +130,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				{ "local n, a, b; n[1], a, b = 1, 2, 3, tostring(1)", "attempt to index local 'n' (a nil value)" }, // a call without a result
 				{ "local a, n; n[1], a = 1, tostring(1)", "attempt to index local 'n' (a nil value)" }, // one with its result below
 			};
-
-			if (!Script.DefaultOptions.RegisterVm)
-				return;
 
 			for (int k = 0; k < cases.GetLength(0); k++)
 			{

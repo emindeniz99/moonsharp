@@ -1,6 +1,6 @@
 Fault: register code: the locals of a block that has ended keep their objects until the function returns
-Test: unit RegisterVmTests.RegisterVm_LetsGoOfWhatBlocksHeld REGISTER_VM=1
-Test: unit RegisterVmTests.RegisterVm_LetsGoOfWhatBlocksHeld REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit RegisterVmTests.RegisterVm_LetsGoOfWhatBlocksHeld
+Test: unit RegisterVmTests.RegisterVm_LetsGoOfWhatBlocksHeld MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..bff4e872 100644

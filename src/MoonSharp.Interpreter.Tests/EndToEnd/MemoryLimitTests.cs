@@ -27,13 +27,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Each script needs far more than the limit, in one way.
-		static void AssertStopped(string code, bool frees = true, bool stackCode = false)
+		static void AssertStopped(string code, bool frees = true)
 		{
 			Script s = Limited();
-
-			if (stackCode)
-				s.Options.RegisterVm = false;
-
 			DynValue r = s.DoString("return pcall(function() " + code + " end)");
 			Assert.IsFalse(r.Tuple[0].Boolean, code + " did not fail");
 			StringAssert.EndsWith("not enough memory", r.Tuple[1].String, code);
@@ -441,13 +437,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local t = {} held = t for i = 1, 1000 do t[i] = coroutine.wrap(function() f(f, 500) end) t[i]() end");
 			// a call of a function with a fixed number of parameters, which has a way of its own in register code
 			AssertStopped("local function f(f, n) " + string.Concat(Enumerable.Repeat("local a, b, c, d, e, g, h, i, j, k ", 18)) + " if n == 0 then return 0 end local r = f(f, n - 1) return r end f(f, 1500)");
-			// the values of an argument list wait on the stack while its next argument runs
+			// the values of '...' are on the stack while their function runs
 			AssertStopped(@"local t = {} held = t for i = 1, 1000 do t[i] = i + 0.5 end
-				local function v(...) return ... end
-				local function f(n) if n > 0 then v(v(table.unpack(t)), f(n - 1)) end end f(5000)", stackCode: true); // register code keeps one value of the first call
+				local function f(n, ...) if n > 0 then f(n - 1, table.unpack(t)) end end f(5000)");
 			AssertStopped(@"local s = ('x'):rep(10000)
-				local function v() end
-				local function f(n) if n > 0 then v(s:byte(1, -1), f(n - 1)) end end f(5000)", stackCode: true); // register code keeps one value of the first call
+				local function f(n, ...) if n > 0 then f(n - 1, s:byte(1, -1)) end end f(5000)");
 		}
 
 		// The stacks of a Script grew and never shrank: after one deep recursion they alone took more than the limit,
@@ -611,38 +605,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Coroutine_AWaitKeepsNoTextOfACSharpFunction()
 		{
-			foreach (bool registers in new[] { true, false })
+			foreach (string body in new[] { "pcall(load(text())) coroutine.yield()", "load(text()) coroutine.yield()", "text() coroutine.yield()",
+				"pcall(text) coroutine.yield()", "pcall(string.len, text()) coroutine.yield()", "do local t = text() end coroutine.yield()",
+				"local t = text() coroutine.yield() return t" })
 			{
-				foreach (string body in new[] { "pcall(load(text())) coroutine.yield()", "load(text()) coroutine.yield()", "text() coroutine.yield()",
-					"pcall(text) coroutine.yield()", "pcall(string.len, text()) coroutine.yield()", "do local t = text() end coroutine.yield()",
-					"local t = text() coroutine.yield() return t" })
+				Script s = new Script();
+				var texts = new List<WeakReference>();
+				s.Globals["text"] = DynValue.NewCallback((c, a) =>
 				{
-					Script s = new Script();
-					s.Options.RegisterVm = registers;
-					var texts = new List<WeakReference>();
-					s.Globals["text"] = DynValue.NewCallback((c, a) =>
-					{
-						string text = "local x = 1 --" + new string('x', 100000 + texts.Count);
-						texts.Add(new WeakReference(text));
-						return DynValue.NewString(text);
-					});
-					// The collector of Mono can take a stale place of the stack for a reference: many, and most have to go.
-					s.DoString("keep = {} for i = 1, 40 do keep[i] = coroutine.create(function() " + body + " end) assert(coroutine.resume(keep[i])) end");
+					string text = "local x = 1 --" + new string('x', 100000 + texts.Count);
+					texts.Add(new WeakReference(text));
+					return DynValue.NewString(text);
+				});
+				// The collector of Mono can take a stale place of the stack for a reference: many, and most have to go.
+				s.DoString("keep = {} for i = 1, 40 do keep[i] = coroutine.create(function() " + body + " end) assert(coroutine.resume(keep[i])) end");
 
-					for (int i = 0; i < 3; i++)
-					{
-						GC.Collect();
-						GC.WaitForPendingFinalizers();
-					}
-
-					int alive = texts.FindAll(t => t.IsAlive).Count;
-					GC.KeepAlive(s);
-
-					if (body.EndsWith("return t"))
-						Assert.AreEqual(40, alive, body);
-					else
-						Assert.Less(alive, 10, body + ", register code " + registers);
+				for (int i = 0; i < 3; i++)
+				{
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
 				}
+
+				int alive = texts.FindAll(t => t.IsAlive).Count;
+				GC.KeepAlive(s);
+
+				if (body.EndsWith("return t"))
+					Assert.AreEqual(40, alive, body);
+				else
+					Assert.Less(alive, 10, body);
 			}
 		}
 
@@ -944,16 +934,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MeasureMemory_CountsCompiledCode()
 		{
-			// Three and four instructions, and what they refer to. .NET 8 held 372 and 534 bytes, before the 144 of the two
-			// caches that x.y=z gets once it runs; and the text, 2 bytes per character.
-			AssertAboutCode(350, "a=1 ", false);
-			AssertAboutCode(413 + 144, "x.y=z ", false);
-			// Register code, once it has run: 96 bytes of it for each cache, one and three. .NET 10 held 195 and 445.
-			AssertAboutCode(195, "a=1 ", true);
-			AssertAboutCode(445, "x.y=z ", true);
+			// Once it has run: 96 bytes of it for each cache, one and three. .NET 10 held 195 and 445.
+			AssertAboutCode(195, "a=1 ");
+			AssertAboutCode(445, "x.y=z ");
 		}
 
-		static void AssertAboutCode(double expected, string statement, bool registers)
+		static void AssertAboutCode(double expected, string statement)
 		{
 			const int count = 5000;
 			StringBuilder text = new StringBuilder();
@@ -962,7 +948,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				text.Append(statement);
 
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = registers;
 			long before = s.MeasureMemory();
 			s.Globals["held"] = s.LoadString(text.ToString());
 			double measured = (double)(s.MeasureMemory() - before) / count - statement.Length;
@@ -1153,15 +1138,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				+ "local function caller() local " + names + " = 7 v179 = 8 local ok = pcall(f, 200000) local t = {} for k = 1, 50 do t[k] = k end return v0 + v179 + #t end "
 				+ "local sum = 0 for i = 1, 3 do sum = sum + caller() end return sum + select(2, coroutine.resume(coroutine.create(caller)))";
 
-			foreach (bool registers in new[] { false, true })
+			for (double room = 900000; room < 6000000; room *= 1.02)
 			{
-				for (double room = 900000; room < 6000000; room *= 1.02)
-				{
-					Script s = new Script(CoreModules.Preset_Complete);
-					s.Options.RegisterVm = registers;
-					s.MemoryLimit = s.MeasureMemory() + (long)room;
-					Assert.AreEqual(260, s.DoString(code).Number, registers + " " + room);
-				}
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.MemoryLimit = s.MeasureMemory() + (long)room;
+				Assert.AreEqual(260, s.DoString(code).Number, room.ToString());
 			}
 		}
 
@@ -1201,11 +1182,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The value stack doubles, and the new array was counted when it was there: a script held twice its limit. The handler of
 		// xpcall sees the stacks as they are at the error.
-		[TestCase(false, false)]
-		[TestCase(false, true)]
-		[TestCase(true, false)]
-		[TestCase(true, true)]
-		public void MemoryLimit_AStackIsCountedBeforeItGrows(bool lua55, bool registers)
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_AStackIsCountedBeforeItGrows(bool lua55)
 		{
 			foreach (string function in new[] {
 				"function(n) local a, b, c, d, e, f2, g, h = n, n, n, n, n, n, n, n return f(n + 1) + a end",
@@ -1216,7 +1195,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"function(n) return math.max(n, table.unpack({ n, n, n, n, n, n, n, n, f(n + 1) })) end" })
 			{
 				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
-				s.Options.RegisterVm = registers;
 				int refused = 0;
 				long limit = 0;
 				s.Globals["handler"] = DynValue.NewCallback((c, a) =>
@@ -1264,16 +1242,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A refused growth leaves the stack full, and a handler needs a place on it.
-		[TestCase(false, false)]
-		[TestCase(false, true)]
-		[TestCase(true, false)]
-		[TestCase(true, true)]
-		public void MemoryLimit_ALuaHandlerSeesTheError(bool lua55, bool registers)
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_ALuaHandlerSeesTheError(bool lua55)
 		{
 			foreach (string call in new[] { "return function() return xpcall(f, handler, 1) end", "return function() return coroutine.wrap(function() return xpcall(f, handler, 1) end)() end" })
 			{
 				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
-				s.Options.RegisterVm = registers;
 				DynValue run = s.DoString(@"
 					local function f(n) local a, b, c, d, e, f2, g, h = n, n, n, n, n, n, n, n return f(n + 1) + a end
 					local function mark(m) return 'H:' .. tostring(m) end
@@ -1331,12 +1306,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The error came back as if the handler had been done with it.
-		[TestCase(false)]
-		[TestCase(true)]
-		public void MemoryLimit_AHandlerThatRunsOutOfMemorySaysSo(bool registers)
+		[Test]
+		public void MemoryLimit_AHandlerThatRunsOutOfMemorySaysSo()
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = registers;
 			DynValue run = s.DoString("local t = {} for i = 1, 1500 do t[i] = i end "
 				+ "local function handler(m) local a = { table.unpack(t) } return 'handled: ' .. tostring(m) end return function() return xpcall(error, handler, 'bottom') end");
 			int refused = 0;
@@ -1363,14 +1336,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.EndsWith("not enough memory", s.DoString("return select(2, xpcall(error, function() full() end, 'bottom'))").String);
 		}
 
-		[TestCase(false, false)]
-		[TestCase(false, true)]
-		[TestCase(true, false)]
-		[TestCase(true, true)]
-		public void MemoryLimit_EveryCloseIsTriedAfterTheError(bool inCoroutine, bool registers)
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_EveryCloseIsTriedAfterTheError(bool inCoroutine)
 		{
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-			s.Options.RegisterVm = registers;
 			DynValue run = s.DoString(@"
 				local t = {} for i = 1, 1500 do t[i] = i end
 				local function cnt(...) return select('#', ...) end
@@ -1397,12 +1367,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The reserve goes back: errors in handlers, one after the other or one in the other, do not add up.
-		[TestCase(false)]
-		[TestCase(true)]
-		public void MemoryLimit_TheReserveOfAHandlerGoesBack(bool registers)
+		[Test]
+		public void MemoryLimit_TheReserveOfAHandlerGoesBack()
 		{
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-			s.Options.RegisterVm = registers;
 			long most = 0;
 			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
 			DynValue run = s.DoString(@"
@@ -1432,12 +1400,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Under calls that fill more than a quarter of the stack nothing else gives the room back (Processor.ShrinkStacksAfterError).
-		[TestCase(false)]
-		[TestCase(true)]
-		public void MemoryLimit_TheReserveOfAHandlerGoesBackUnderOtherCalls(bool registers)
+		[Test]
+		public void MemoryLimit_TheReserveOfAHandlerGoesBackUnderOtherCalls()
 		{
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-			s.Options.RegisterVm = registers;
 			long most = 0;
 			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
 			DynValue run = s.DoString(@"
@@ -1462,17 +1428,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				over = Math.Max(over, most - limit);
 			}
 
-			// 26 KB below it. When the room stays, 3 KB above with stack code; register code runs out of memory outside of every xpcall.
+			// 26 KB below it. When the room stays, the script runs out of memory outside of every xpcall.
 			Assert.LessOrEqual(over, 0);
 		}
 
 		// A coroutine has stacks of its own. With a reserve for each, a script could hold as many as it nests handlers.
-		[TestCase(false)]
-		[TestCase(true)]
-		public void MemoryLimit_OneHandlerAtATimeHasAReserve(bool registers)
+		[Test]
+		public void MemoryLimit_OneHandlerAtATimeHasAReserve()
 		{
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-			s.Options.RegisterVm = registers;
 			DynValue run = s.DoString(@"
 				local function deep(n) local a, b, c, d = n, n, n, n return deep(n + 1) + a end
 				local function inner(m) return 'inner ' .. m end

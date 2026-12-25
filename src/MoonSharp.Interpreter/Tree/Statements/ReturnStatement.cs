@@ -48,33 +48,5 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 			lcontext.Refs.Add(m_Ref);
 		}
-
-
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			using (bc.EnterSource(m_Ref))
-			{
-				if (m_Expression != null)
-				{
-					m_Expression.Compile(bc);
-
-					// The values are computed first; then nothing of this function runs but the closing, so
-					// the call that gave them is no tail call.
-					if (m_Closes)
-						bc.Emit_Close(0);
-
-					bc.Emit_Ret(1);
-				}
-				else
-				{
-					if (m_Closes)
-						bc.Emit_Close(0);
-
-					bc.Emit_Ret(0);
-				}
-
-			}
-		}
 	}
 }

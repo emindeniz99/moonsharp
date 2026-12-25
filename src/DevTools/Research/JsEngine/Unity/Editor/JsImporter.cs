@@ -25,9 +25,9 @@ namespace JsEngine.Editor
 			var modules = new List<JsFile.Module>();
 			// A .d.ts file only tells an editor of types.
 			bool isScript = !ctx.assetPath.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase);
-			Add(ctx, modules, ctx.assetPath, isScript ? File.ReadAllText(ctx.assetPath) : "");
+			Add(ctx, modules, ctx.assetPath, File.ReadAllText(ctx.assetPath));
 
-			for (int k = 0; k < modules.Count; k++)
+			for (int k = 0; k < modules.Count && isScript; k++)
 			{
 				string importer = modules[k].Path;
 				Module read = Read(ctx, modules[k]);

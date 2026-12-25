@@ -92,6 +92,7 @@ namespace JsEngine
 		static readonly Variable s_This = new Variable { Name = "this" }, s_Arguments = new Variable { Name = "arguments" }, s_NewTarget = new Variable { Name = "new.target" },
 			s_Callee = new Variable { Name = "the constructor" };
 
+		Reloading m_Reload; // for a module that can get another text while it runs, else null
 		readonly Runtime m_Runtime; // for its table of names
 		readonly Compiler m_Parent;
 		readonly FunctionKind m_Kind;
@@ -182,6 +183,7 @@ namespace JsEngine
 			if (parent != null)
 			{
 				m_Private = parent.m_Private;
+				m_Reload = parent.m_Reload;
 				m_Depth = parent.m_Depth;
 				m_Types = parent.m_Types;
 				m_FieldKeys = parent.m_FieldKeys;
@@ -266,6 +268,9 @@ namespace JsEngine
 		// The variable that a name means; null for a property of the global object.
 		Variable Of(Identifier id)
 		{
+			if (m_Reload != null && m_Parent == null)
+				m_Reload.Reads.Add(id);
+
 			Variable v = id.Variable;
 
 			if (v != null)
@@ -586,7 +591,7 @@ namespace JsEngine
 				var p = n as PropertyDefinition;
 				var b = n as StaticBlock;
 
-				if (b == null && (p == null || !p.Static))
+				if (b == null && (p == null || !p.Static) || m_Reload != null && m_Reload.Skips.Contains(n.Start))
 					continue;
 
 				Scope scope = b != null ? b.Scope : p.Scope;
@@ -709,6 +714,13 @@ namespace JsEngine
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 			};
+
+			if (m_Reload != null)
+			{
+				code.Living = new Living();
+				code.Captured = m_Captured.ToArray();
+				code.Taken = m_TakenVariables.ToArray();
+			}
 
 			// Not those of a script or a module: what it captured is still wanted.
 			if (m_Parent != null)
@@ -1001,6 +1013,13 @@ namespace JsEngine
 				int save = m_Next;
 				Variable v = Of(f.Id);
 				bool isOutside = scope.IsEval && !scope.Strict;
+
+				if (m_Reload != null && m_Parent == null && m_Reload.Skips.Contains(f.Start))
+				{
+					Function(f, f.Id.Name); // the one that is there goes on with this
+					continue;
+				}
+
 				int code = Function(f, f.Id.Name), r = v == null || isOutside || InCell(v) ? Temporary() : v.Slot;
 				Emit(Op.Closure, r, code, 0);
 
@@ -1361,6 +1380,10 @@ namespace JsEngine
 						m_Position = position;
 						if (pattern != null)
 							pattern.After = Here;
+
+						// Not for `v = { x } = a.b`, which has a value.
+						if (declares)
+							MarkPassing(Here - 1 - properties.Length, from, properties.Length);
 					}
 					break;
 				case NodeKind.ArrayPattern:
@@ -1799,7 +1822,7 @@ namespace JsEngine
 
 			foreach (VariableDeclarator one in d.Declarations)
 			{
-				int save = m_Next;
+				int save = m_Next, kept = m_Reload != null && m_Parent == null && m_Reload.Skips.Contains(one.Start) ? Emit(Op.Jmp, 0, 0, 0) : -1;
 				var id = one.Id as Identifier;
 				Variable v = id != null ? Of(id) : null;
 
@@ -1831,6 +1854,9 @@ namespace JsEngine
 					Named(one.Init, id.Name, v.Slot); // nothing in the value can read it
 				else
 					Write(id, Named(one.Init, id.Name, -1), true);
+
+				if (kept >= 0)
+					Patch(kept, Here);
 
 				m_Next = save;
 			}

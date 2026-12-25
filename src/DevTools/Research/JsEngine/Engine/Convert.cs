@@ -207,6 +207,12 @@ namespace JsEngine
 			return c < m_Characters.Length ? m_Characters[c] ?? (m_Characters[c] = c.ToString()) : c.ToString();
 		}
 
+		bool BitsSlowly(ref Instr i, int bp)
+		{
+			Value by = Value.Of(i.N == 0 ? (ushort)i.C : i.C);
+			return Arithmetic(5 + i.N, ref Stack[bp + i.B], ref by, bp + i.A);
+		}
+
 		// l op r: + - * / % then & | ^ << >> >>> and **, for operands that are not both numbers.
 		bool Arithmetic(int op, ref Value l, ref Value r, int to)
 		{

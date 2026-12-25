@@ -1,4 +1,4 @@
-// Written by JsEngine.Generator for Unity/Components; Unity/types.sh makes it anew.
+// Written by JsEngine.Generator for Unity/Components, Physics and Physics2D; Unity/types.sh makes it anew.
 declare class Debug {
 	protected constructor();
 	static log(message: any): void;
@@ -73,7 +73,6 @@ declare class Color {
 
 declare class Component extends UnityObject {
 	protected constructor();
-	getComponent(type: string): Component;
 	compareTag(tag: string): boolean;
 	readonly transform: Transform;
 	readonly gameObject: GameObject;
@@ -83,7 +82,6 @@ declare class Component extends UnityObject {
 declare class GameObject extends UnityObject {
 	constructor(name: string);
 	constructor();
-	getComponent(type: string): Component;
 	setActive(value: boolean): void;
 	compareTag(tag: string): boolean;
 	static find(name: string): GameObject;
@@ -253,5 +251,35 @@ declare class JsBehaviour extends Behaviour {
 	onEnable?(): void;
 	onDisable?(): void;
 	onDestroy?(): void;
+	onApplicationPause?(paused: boolean): void;
+}
+
+declare class Collision {
+	constructor();
+	readonly relativeVelocity: Vector3;
+	getRelativeVelocity(into?: Vector3): Vector3;
+	readonly collider: Collider;
+	readonly transform: Transform;
+	readonly gameObject: GameObject;
+}
+
+declare class Collider extends Component {
+	protected constructor();
+	enabled: boolean;
+	isTrigger: boolean;
+}
+
+declare class Collision2D {
+	constructor();
+	readonly collider: Collider2D;
+	readonly transform: Transform;
+	readonly gameObject: GameObject;
+	readonly relativeVelocity: Vector2;
+	getRelativeVelocity(into?: Vector2): Vector2;
+}
+
+declare class Collider2D extends Behaviour {
+	protected constructor();
+	isTrigger: boolean;
 }
 

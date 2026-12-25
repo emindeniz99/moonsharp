@@ -29,11 +29,11 @@ using UnityEngine;
 [assembly: JsEngine.JsExport(typeof(GameObject), Only = new[]
 {
 	nameof(GameObject.transform), nameof(GameObject.activeSelf), nameof(GameObject.SetActive), nameof(GameObject.tag), nameof(GameObject.CompareTag), nameof(GameObject.layer),
-	nameof(GameObject.GetComponent), nameof(GameObject.Find)
+	nameof(GameObject.Find)
 })]
 [assembly: JsEngine.JsExport(typeof(Component), Only = new[]
 {
-	nameof(Component.transform), nameof(Component.gameObject), nameof(Component.tag), nameof(Component.CompareTag), nameof(Component.GetComponent)
+	nameof(Component.transform), nameof(Component.gameObject), nameof(Component.tag), nameof(Component.CompareTag)
 })]
 [assembly: JsEngine.JsExport(typeof(Behaviour), Only = new[] { nameof(Behaviour.enabled), nameof(Behaviour.isActiveAndEnabled) })]
 [assembly: JsEngine.JsExport(typeof(Transform), Only = new[]
@@ -56,11 +56,34 @@ using UnityEngine;
 
 namespace JsEngine
 {
-	/// <summary>Vector3, Transform, GameObject, Time, Input, Debug and the like for scripts. JsGame gives them to its engine by itself.</summary>
+	/// <summary>Vector3, Transform, GameObject, Time, Input, Debug and the like for scripts.</summary>
 	public static class UnityTypes
 	{
 		/// <summary>Gives them to the scripts of an engine. Once for each engine, before its first script.</summary>
-		public static void AddTo(Engine engine) { JsExports.AddTo(engine); }
+		public static void AddTo(Engine engine)
+		{
+			JsExports.AddTo(engine);
+			JsValue f = engine.NewFunction("getComponent", GetComponent);
+
+			foreach (string name in new[] { "Component", "GameObject" })
+				engine.Global.Get(name).Get("prototype").Set("getComponent", f);
+		}
+
+		// By the name that scripts have for the class, or by the class itself. Unity's own way by a text knows only the names of C#, and with two classes of one name it finds
+		// something else in a player than in the editor.
+		static JsValue GetComponent(JsArguments arguments)
+		{
+			UnityEngine.Object from = arguments.This.To<UnityEngine.Object>();
+			var o = from as GameObject;
+			Type type = arguments.Engine.Registry.TypeOf(arguments[0]);
+
+			if (type == null || !typeof(Component).IsAssignableFrom(type))
+				throw new ArgumentException("getComponent: scripts have no component " + (arguments[0].Type == JsType.String ? arguments[0].AsString() : "like this")
+					+ ". Put [JsExport] at the class, or [assembly: JsExport(typeof(..))] for a class of Unity, and give its JsExports to the engine");
+
+			Component found = o != null ? o.GetComponent(type) : ((Component)from).GetComponent(type);
+			return found == null ? JsValue.Null : arguments.Engine.Export(found); // == of Unity: one that was destroyed is not there
+		}
 	}
 
 	[JsExport, JsName("Debug")]

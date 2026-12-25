@@ -28,7 +28,8 @@ namespace JsEngine
 				return d > 0 ? "Infinity" : "-Infinity";
 
 			Span<char> text = stackalloc char[Longest];
-			return text.Slice(0, Write(d, text)).ToString();
+			// Not ToString of the span: it asks IL2CPP for the type of its characters, 600 instructions.
+			return new string(text.Slice(0, Write(d, text)));
 		}
 
 		public const int Longest = 32;
@@ -380,7 +381,7 @@ namespace JsEngine
 				for (int k = 0; k < length; k++, scaled /= 10)
 					text[at + length - 1 - k - (k >= decimals && decimals > 0 ? 1 : 0)] = (char)('0' + (int)(scaled % 10));
 
-				return text.Slice(0, at + length).ToString();
+				return new string(text.Slice(0, at + length));
 			}
 
 			if (d != 0)
@@ -393,7 +394,7 @@ namespace JsEngine
 			if (count == 0)
 				point = 0;
 
-			return text.Slice(0, Plain(digits, count, point, decimals, text, at)).ToString();
+			return new string(text.Slice(0, Plain(digits, count, point, decimals, text, at)));
 		}
 
 		// 1,234.568 with least to most decimals (100 at most). The shortest digits are rounded, as ICU does it, and not the exact ones.
@@ -442,11 +443,11 @@ namespace JsEngine
 			if (decimals < 0 && d != 0)
 			{
 				count = Shortest(Math.Abs(d), shortest, out point);
-				return text.Slice(0, Scientific(shortest, count, count, point - 1, text, at)).ToString();
+				return new string(text.Slice(0, Scientific(shortest, count, count, point - 1, text, at)));
 			}
 
 			char[] digits = Rounded(d, decimals + 1, out count, out point);
-			return text.Slice(0, Scientific(digits, count, Math.Max(decimals, 0) + 1, point - 1, text, at)).ToString();
+			return new string(text.Slice(0, Scientific(digits, count, Math.Max(decimals, 0) + 1, point - 1, text, at)));
 		}
 
 		static char[] Rounded(double d, int keep, out int count, out int point)
@@ -473,7 +474,7 @@ namespace JsEngine
 				text[at++] = '-';
 
 			at = point < -5 || point > length ? Scientific(digits, count, length, point - 1, text, at) : Plain(digits, count, point, length - point, text, at);
-			return text.Slice(0, at).ToString();
+			return new string(text.Slice(0, at));
 		}
 
 		// Number.prototype.toString(radix) of a finite number. The language leaves the digits after the point open; these are V8's: as many as tell the number

@@ -151,6 +151,8 @@ namespace JsEngine
 		public int Count { get; private set; }
 		public readonly bool IsOwn;
 		public bool IsNew; // its memory is not charged yet
+		public readonly int Place = s_Places += 3; // in Runtime.m_Seconds; that two have the same does no harm
+		static int s_Places;
 		public const int MostShared = 64, Bytes = 128;
 		const int MostNext = 256;
 		readonly Shape m_Parent;
@@ -501,6 +503,9 @@ namespace JsEngine
 		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
+
+		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
+		public JsFunction ForLater() { return Code.Living == null ? this : new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name }; }
 	}
 
 	// C# objects of the library that a script object has as its Data, or a library function as the target of its Native, and that hold memory of the script: the entries of a Map ..
@@ -513,6 +518,66 @@ namespace JsEngine
 	// not in a program that does not install it.
 	abstract class ElementView : IHeld
 	{
+		public readonly ElementType Type;
+		public readonly ByteBuffer Buffer;
+		public readonly int Offset, Shift;
+		public readonly int Count; // -1: as many as the buffer has room for
+
+		protected ElementView(ElementType type, ByteBuffer buffer, int offset, int shift, int count)
+		{
+			Type = type;
+			Buffer = buffer;
+			Offset = offset;
+			Shift = shift;
+			Count = count;
+		}
+
+		// What Length and Get do, without calls for the usual types. False: there is no such element.
+		public bool TryGet(int at, out double d)
+		{
+			byte[] bytes = Buffer.Bytes;
+			int there = bytes.Length - Offset >> Shift;
+
+			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
+			{
+				d = 0;
+				return false;
+			}
+
+			int place = Offset + (at << Shift);
+
+			switch (Type)
+			{
+				case ElementType.Uint8:
+				case ElementType.Uint8Clamped: d = bytes[place]; return true;
+				case ElementType.Int32: d = BitConverter.ToInt32(bytes, place); return true;
+				case ElementType.Float32: d = BitConverter.ToSingle(bytes, place); break;
+				case ElementType.Float64: d = BitConverter.ToDouble(bytes, place); break;
+				default: d = Get(at); return true;
+			}
+
+			// The tag of a Value is in the bits of a NaN, and a script can write any bits.
+			if (double.IsNaN(d))
+				d = double.NaN;
+
+			return true;
+		}
+
+		// Set, if there is such an element.
+		public void TrySet(int at, double value)
+		{
+			byte[] bytes = Buffer.Bytes;
+			int there = bytes.Length - Offset >> Shift;
+
+			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
+				return;
+
+			if (Type == ElementType.Uint8)
+				bytes[Offset + at] = unchecked((byte)Runtime.ToInt32(value));
+			else
+				Set(at, value);
+		}
+
 		public abstract int Length { get; } // 0 when the buffer is gone or too short now
 		public abstract bool IsOut { get; } // that one: iterators end with an error
 		public abstract double Get(int at);

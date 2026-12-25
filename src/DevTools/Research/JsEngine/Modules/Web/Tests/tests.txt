@@ -1,0 +1,20 @@
+# The Web Platform Tests that web-tests runs: those of each part that need no page and no server. What is not here and why: README.md.
+webidl/ecmascript-binding/es-exceptions/DOMException-constants.any.js
+webidl/ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js
+webidl/ecmascript-binding/es-exceptions/DOMException-constructor-behavior.any.js
+webidl/ecmascript-binding/es-exceptions/DOMException-custom-bindings.any.js
+webidl/ecmascript-binding/es-exceptions/DOMException-is-error.any.js
+webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js
+dom/events/AddEventListenerOptions-once.any.js
+dom/events/AddEventListenerOptions-passive.any.js
+dom/events/AddEventListenerOptions-signal.any.js
+dom/events/Event-constructors.any.js
+dom/events/Event-isTrusted.any.js
+dom/events/EventTarget-add-remove-listener.any.js
+dom/events/EventTarget-addEventListener.any.js
+dom/events/EventTarget-constructible.any.js
+dom/events/EventTarget-removeEventListener.any.js
+dom/abort/AbortSignal.any.js
+dom/abort/abort-signal-any.any.js
+dom/abort/event.any.js
+dom/abort/timeout.any.js

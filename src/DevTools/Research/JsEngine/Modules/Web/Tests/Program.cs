@@ -1,0 +1,59 @@
+// web-tests run FILE.js: runs a script with all parts and prints what it logs and its last value.
+// web-tests wpt WPT LIST [--only TEXT] [--out FILE]: the Web Platform Tests of LIST, a file in the checkout WPT on each line, against expected.txt beside LIST. README.md of the module says more.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using JsEngine;
+
+static class WebTests
+{
+	// The folder with the texts of the parts.
+	static readonly string s_Parts = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "parts"));
+
+	static Func<string> Text(string name) { return () => File.ReadAllText(Path.Combine(s_Parts, name)); }
+
+	static Engine Make(Action<string> log, params JsLibrary[] more)
+	{
+		var options = new EngineOptions { Console = (level, text) => log(text), TimeLimitMs = 20000, UnhandledError = e => log("unhandled: " + e.Message), Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers } };
+
+		foreach (JsLibrary library in more)
+			options.Libraries.Add(library);
+
+		options.Libraries.Add(JsPackage.Global("DOMException", Text("dom-exception.js")));
+		options.Libraries.Add(JsPackage.Global("Event CustomEvent EventTarget AbortController AbortSignal", Text("events.js")));
+		return new Engine(options);
+	}
+
+	static int Main(string[] args)
+	{
+		if (args.Length >= 3 && args[0] == "wpt")
+			return Wpt.Run(args[1], args[2], args.Skip(3).ToArray(), Make);
+
+		if (args.Length != 2 || args[0] != "run")
+		{
+			Console.WriteLine("usage: web-tests run FILE.js | wpt WPT LIST [--only TEXT] [--out FILE]");
+			return 64;
+		}
+
+		using Engine engine = Make(Console.WriteLine);
+
+		try
+		{
+			JsValue v = engine.Run(File.ReadAllText(args[1]), Path.GetFileName(args[1]));
+			JsValue result;
+
+			for (int k = 0; k < 1000 && !v.TryGetResult(out result); k++)
+				engine.Tick(0.01);
+
+			Console.WriteLine(v.TryGetResult(out result) ? result.ToString() : "it waits");
+			return 0;
+		}
+		catch (JsException e)
+		{
+			Console.WriteLine(e.Message);
+			return 1;
+		}
+	}
+}

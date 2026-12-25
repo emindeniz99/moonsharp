@@ -1,0 +1,5 @@
+# What does not pass, the file, the test and why: the text after the second tab is what web-tests says, and nobody compares it.
+webidl/ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js	existence and property descriptor of DOMException	assert_false: get expected false got true
+webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js	Error.prototype.stack setter installs own data property on DOMException instances	assert_true: must be enumerable expected true got false
+webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js	Error.prototype.stack setter ignores Error.prototype itself	assert_equals: Error.prototype.stack must still be an accessor after calling setter on it expected "function" but got "undefined"
+dom/events/EventTarget-removeEventListener.any.js	removing a null event listener should succeed	globalThis.removeEventListener is not a function

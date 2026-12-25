@@ -36,6 +36,8 @@ namespace JsEngine
 		BitsK,      // R(A) = R(B) op the whole number C, of 16 bits: for & without a sign
 		MathStart,  // on to C, with a number in R(A), if the function N of Math is that of the library; else the next ones read it into R(A) and Math into R(A + 1)
 		MathEnd,    // if R(A) is that number: R(B) = the function for the numbers from R(A + 2) on, and on to C; else Op.Call follows
+		// N = 2: R(A) = f.call, R(A + 1) = f: on to the Call of f after the next two, which has x of f.call(x, ..) as its this. 4: the same for f.apply(x, list). 3: for f.apply(x, arguments),
+		// where the next three are for a changed one. 5: R(A) = arguments.length. 6: R(A) = arguments[R(B)], and over the next two if it has that; 7: arguments[B]. 8: over a SloppyThis if this is an object.
 		KnownCall,  // before Op.Call with the same A and B and one argument, if the method has the name of N, 0 push, 1 charCodeAt: does the usual case and goes on after the call
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
 		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one
@@ -105,6 +107,7 @@ namespace JsEngine
 		IteratorNext, // R(B) = the next value of the iterator R(A), or undefined
 		IteratorRest, // R(B) = an array of those that are left
 		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
+		MakeArguments, // R(A) = `arguments`, of a function that has it on the stack: ArgumentsStay
 		MapArguments, // the elements of the arguments object R(A) are the cells in the C registers from R(B) on
 		Brand,      // the object R(A) gets the private methods of its class; B is the name of the brand
 		MemberClosure, // as Closure, for a class with private names: R(C) is what Class left in R(made + 1)
@@ -293,7 +296,8 @@ namespace JsEngine
 		public int Parameters;
 		public bool HasRest; // the register after the parameters gets the array
 		public bool RestOnStack; // the rest parameter is only spread into calls: no array, the arguments stay under the frame
-		public bool IsPlain; // none of the two, and no `arguments`: a call has nothing to prepare
+		public bool ArgumentsStay; // `arguments` is only read and passed on: no object, all arguments stay on the stack, under the frame if there are more than parameters
+		public bool IsPlain; // none of the three, and no `arguments`: a call has nothing to prepare
 		public int PlainCount; // then the number of parameters, else -1
 		public bool IsConstructor;
 		public int FrameSize;

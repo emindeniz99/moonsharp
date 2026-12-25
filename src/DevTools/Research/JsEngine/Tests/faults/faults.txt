@@ -1476,3 +1476,27 @@ file Engine/Runtime.cs
 test kept-results.js
 - if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
 + if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
+
+== speed-args-place: more arguments than parameters are looked for where the parameters are
+file Engine/Runtime.cs
+test passed-arguments.js
+-first = frame.Extra > frame.Function.Code.Parameters ? frame.Base - frame.Extra : frame.Base + 1;
++first = frame.Base + 1;
+
+== speed-args-object: arguments that a function writes to need no object
+file Engine/Compiler.cs
+test passed-arguments.js
+-if (scope.ArgumentsGoOut > 0 || scope.ArrowsUseArguments || scope.HasEval || !f.SimpleParameters || m_IsAsync || m_IsGenerator || m_Notes != null)
++if (scope.ArrowsUseArguments || scope.HasEval || !f.SimpleParameters || m_IsAsync || m_IsGenerator || m_Notes != null)
+
+== speed-call-changed: f.call is taken for that of the library whatever it is
+file Engine/Runtime.cs
+test passed-arguments.js
+-if (!f.IsFunction || !ReferenceEquals(method.Object, i.N == 2 ? m_Call : m_Apply))
++if (!f.IsFunction || !method.IsFunction)
+
+== speed-sloppy-this: a number stays the this of a function that is not strict
+file Engine/Runtime.cs
+test language.js
+-return Stack[bp].HasProperties ? 1 : 0;
++return 1;

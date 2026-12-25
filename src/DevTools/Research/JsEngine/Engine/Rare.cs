@@ -274,6 +274,12 @@ namespace JsEngine
 					Error = b;
 					m_IsNew = false;
 					return CloseIterator(a, true);
+				case Op.MakeArguments:
+					{
+						int first, count = ArgumentsAt(out first);
+						Stack[a].SetObject(Tag.Object, ArgumentsOf(self, first, count));
+						return true;
+					}
 				case Op.MapArguments:
 					{
 						var o = (JsArray)((PlainObject)Stack[a].Object).Data;

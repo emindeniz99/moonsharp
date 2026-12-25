@@ -713,6 +713,7 @@ namespace JsEngine.Parsing
 
 						if (s.Kind == ScopeKind.Function)
 						{
+							s.ArrowsUseArguments |= outer != null;
 							id.Dynamic = dynamic || s.DeclaresByEval;
 							return true;
 						}

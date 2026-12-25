@@ -220,6 +220,8 @@ namespace JsEngine.Parsing
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
 		/// <summary>Function scopes: how often `arguments` is used other than to read arguments[i] and arguments.length or to pass it on with apply, call or `...`: who has it can write to it.</summary>
 		public int ArgumentsGoOut;
+		/// <summary>Function scopes: an arrow function inside uses `arguments`.</summary>
+		public bool ArrowsUseArguments;
 		/// <summary>Function scopes with defaults or patterns: where the body begins, whose names the parameters do not see; else 0.</summary>
 		public int BodyStart;
 		/// <summary>On the function that owns them: an arrow function inside uses this, new.target or super.</summary>
@@ -300,7 +302,7 @@ namespace JsEngine.Parsing
 		internal void Clear()
 		{
 			Count = FunctionCount = Start = EvalAt = ArgumentsGoOut = BodyStart = 0;
-			Hoisted = ClassMember = IsAroundLate = HasEval = DeclaresByEval = IsEval = UsesArguments = UsesThis = UsesNewTarget = UsesSuper = ArrowsUseThis = false;
+			Hoisted = ClassMember = IsAroundLate = HasEval = DeclaresByEval = IsEval = UsesArguments = UsesThis = UsesNewTarget = UsesSuper = ArrowsUseThis = ArrowsUseArguments = false;
 			Dynamic = BodyDynamic = null;
 			m_ByName = null;
 		}

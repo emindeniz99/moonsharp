@@ -137,6 +137,7 @@ namespace JsEngine
 			Parameters = made.Parameters;
 			HasRest = made.HasRest;
 			RestOnStack = made.RestOnStack;
+			ArgumentsStay = made.ArgumentsStay;
 			IsPlain = made.IsPlain;
 			PlainCount = made.PlainCount;
 			FrameSize = made.FrameSize;

@@ -135,7 +135,7 @@ namespace JsEngine
 		string m_NameHint; // for a function without a name: let f = function () { }
 		string m_Source, m_SourceName;
 		int m_Position, m_Try, m_Length, m_Arguments = -1, m_Generator = -1;
-		bool m_IsAsync, m_IsGenerator;
+		bool m_IsAsync, m_IsGenerator, m_ArgumentsStay;
 		Variable m_Rest; // a rest parameter that needs no array as long as it is only spread
 		bool m_RestIsRead;
 		// Registers for the arrow functions in it: a cell with `this` in a constructor of a class with extends, whose super() an arrow function may call; new.target; the function itself.
@@ -421,7 +421,9 @@ namespace JsEngine
 			for (int k = 0; k < f.Scope.Count; k++)
 				f.Scope.Variables[k].Slot = -1;
 
-			if (f.Scope.UsesArguments && m_Kind != FunctionKind.Arrow)
+			m_ArgumentsStay = f.Scope.UsesArguments && m_Kind != FunctionKind.Arrow && ArgumentsCanStay(f);
+
+			if (f.Scope.UsesArguments && m_Kind != FunctionKind.Arrow && !m_ArgumentsStay)
 				m_Arguments = Temporary();
 
 			if (m_IsAsync || m_IsGenerator)
@@ -619,6 +621,26 @@ namespace JsEngine
 			return code;
 		}
 
+		// Whether `arguments` needs no object: it is only read, or passed on by f.apply(x, arguments), and the parameters keep what they got.
+		bool ArgumentsCanStay(FunctionNode f)
+		{
+			Scope scope = f.Scope;
+
+			if (scope.ArgumentsGoOut > 0 || scope.ArrowsUseArguments || scope.HasEval || !f.SimpleParameters || m_IsAsync || m_IsGenerator || m_Notes != null)
+				return false;
+
+			for (int k = 0; k < scope.Count; k++)
+			{
+				Variable v = scope.Variables[k];
+
+				if (v.StartsAsArguments || v.Kind == VariableKind.Parameter && (v.Assigned || v.LastVar >= 0 || InCell(v)))
+					return false;
+			}
+
+			// The variable of a parameter can be one of a function in the body with the same name.
+			return System.Array.TrueForAll(f.Params, p => Of((Identifier)Target(p)).Kind == VariableKind.Parameter);
+		}
+
 		// What a parameter is without its default.
 		static Node Target(Node p)
 		{
@@ -629,7 +651,10 @@ namespace JsEngine
 		void Prologue(Scope scope, Action parameters = null)
 		{
 			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow && !IsTop)
+			{
+				Emit(Op.KnownCall, 0, 0, 0, 8);
 				Emit(Op.SloppyThis, 0, 0, 0);
+			}
 
 			for (int k = 0; k < scope.Count; k++)
 			{
@@ -814,7 +839,7 @@ namespace JsEngine
 			{
 				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
-				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, PlainCount = !rest && m_Arguments < 0 ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, StrictPlaces = m_StrictPlaces?.ToArray(), Arguments = m_Arguments,
+				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, ArgumentsStay = m_ArgumentsStay, IsPlain = !rest && m_Arguments < 0 && !m_ArgumentsStay, PlainCount = !rest && m_Arguments < 0 && !m_ArgumentsStay ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, StrictPlaces = m_StrictPlaces?.ToArray(), Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 				IsConstructor = m_Kind == Parsing.FunctionKind.Function && m_Generator < 0 || m_Kind >= Parsing.FunctionKind.Constructor,
 			};
@@ -1355,7 +1380,7 @@ namespace JsEngine
 			if (c.m_IsLate && c.m_Kind == FunctionKind.Arrow)
 				return c.m_Captured.IndexOf(s_Arguments) >= 0;
 
-			return c.m_Site != null ? c.m_Site.HasArguments : c.m_Arguments >= 0;
+			return c.m_Site != null ? c.m_Site.HasArguments : c.m_Arguments >= 0 || c.m_ArgumentsStay;
 		}
 
 		// rk: a register or a constant.

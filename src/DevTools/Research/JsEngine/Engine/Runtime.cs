@@ -16,7 +16,7 @@ namespace JsEngine
 			public JsFunction Function;
 			public JsFunction NewTarget; // if Constructs
 			// Open: the end of the list that Spread left for the call after it. All that a function needs to go on is here and in its registers.
-			// Extra: how many arguments are under the frame, if RestOnStack.
+			// Extra: how many arguments are under the frame, if RestOnStack; with ArgumentsStay how many there are: under the frame if that is more than the parameters.
 			public int Pc, Base, Result, Open, Extra;
 			public bool FromHost, Constructs;
 		}
@@ -486,6 +486,60 @@ namespace JsEngine
 			return ok;
 		}
 
+		// Where the arguments of the top frame are, with ArgumentsStay.
+		int ArgumentsAt(out int first)
+		{
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+			first = frame.Extra > frame.Function.Code.Parameters ? frame.Base - frame.Extra : frame.Base + 1;
+			return frame.Extra;
+		}
+
+		// f.call(x, ..) and f.apply(x, list), with f.call in R(a): whether the call can be one of f. That is in the next register, x as its this behind it, and the list goes there.
+		int CallDirectly(ref Instr i, int a)
+		{
+			ref Value method = ref Stack[a], f = ref Stack[a + 1];
+
+			if (!f.IsFunction || !ReferenceEquals(method.Object, i.N == 2 ? m_Call : m_Apply))
+				return 0;
+
+			if (i.N == 2)
+				return 2;
+
+			JsArray list = null;
+			int from = 0, count = 0;
+
+			if (i.N == 3)
+				count = ArgumentsAt(out from);
+			else if (Stack[a + 3].IsArray)
+			{
+				list = (JsArray)Stack[a + 3].Object;
+				count = list.Length;
+
+				if (list.Odd != null || m_HasOdd)
+					return 0;
+			}
+			else if (!Stack[a + 3].IsNullish)
+				return 0;
+
+			int end = a + 3 + count;
+
+			if (count > 256 || end + 1 > Stack.Length)
+				return 0;
+
+			for (int k = 0; list != null && k < count; k++)
+				if (list.Items[k].IsHole)
+					return 0;
+
+			for (int k = 0; k < count; k++)
+				Stack[a + 3 + k].Set(ref (list != null ? ref list.Items[k] : ref Stack[from + k]));
+
+			if (end > m_Used)
+				m_Used = end;
+
+			m_Frames[m_FrameCount - 1].Open = end;
+			return i.N == 3 ? 3 : 2;
+		}
+
 		// CallRegister and its like.
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool CallKnown(ref Instr i, FunctionCode function, int bp, int pc)
@@ -526,24 +580,13 @@ namespace JsEngine
 				ref Frame frame = ref m_Frames[m_FrameCount];
 				frame.Extra = rest;
 
-				if (rest == 0)
-					return true;
+				return rest == 0 || Above(code, ref at, count);
+			}
 
-				// The frame goes above all arguments: this and the parameters move there, and the others are under it.
-				int from = at, end = at + count + 1 + code.FrameSize;
-
-				if (end + 1 > Stack.Length && !Grow(end + 1))
-					return false;
-
-				at += count + 1;
-
-				for (int k = 0; k <= code.Parameters; k++)
-					Stack[at + k].Set(ref Stack[from + k]);
-
-				if (end > m_Used)
-					m_Used = end;
-
-				return true;
+			if (code.ArgumentsStay)
+			{
+				m_Frames[m_FrameCount].Extra = count;
+				return rest == 0 || Above(code, ref at, count);
 			}
 
 			JsObject arguments = code.Arguments >= 0 ? ArgumentsOf(f, at + 1, count) : null;
@@ -553,6 +596,25 @@ namespace JsEngine
 
 			if (arguments != null)
 				Stack[at + code.Arguments].SetObject(Tag.Object, arguments);
+
+			return true;
+		}
+
+		// The frame goes above all arguments: this and the parameters move there, and the others are under it.
+		bool Above(FunctionCode code, ref int at, int count)
+		{
+			int from = at, end = at + count + 1 + code.FrameSize;
+
+			if (end + 1 > Stack.Length && !Grow(end + 1))
+				return false;
+
+			at += count + 1;
+
+			for (int k = 0; k <= code.Parameters; k++)
+				Stack[at + k].Set(ref Stack[from + k]);
+
+			if (end > m_Used)
+				m_Used = end;
 
 			return true;
 		}
@@ -642,12 +704,49 @@ namespace JsEngine
 			return i.Target;
 		}
 
-		JsFunction m_Push, m_CharCodeAt; // for Op.KnownCall
+		JsFunction m_Push, m_CharCodeAt, m_Call, m_Apply; // for Op.KnownCall
+
+		int ReadArgument(ref Instr i, int bp)
+		{
+			int first, count = ArgumentsAt(out first);
+
+			if (i.N == 5)
+			{
+				Stack[bp + i.A].SetNumber(count);
+				return 0;
+			}
+
+			int at = i.B;
+
+			if (i.N == 6)
+			{
+				ref Value key = ref Stack[bp + i.B];
+				at = key.IsNumber ? (int)key.Number : -1;
+
+				if (at < 0 || at != key.Number)
+					return 0;
+			}
+
+			if (at >= count)
+				return 0; // a prototype can have it
+
+			Stack[bp + i.A].Set(ref Stack[first + at]);
+			return 2;
+		}
 
 		// Out of the loop, as everything that not every script does all the time.
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		int KnownCall(ref Instr i, int bp)
 		{
+			if (i.N == 8)
+				return Stack[bp].HasProperties ? 1 : 0;
+
+			if (i.N >= 5)
+				return ReadArgument(ref i, bp);
+
+			if (i.N >= 2)
+				return CallDirectly(ref i, bp + i.A);
+
 			ref Value method = ref Stack[bp + i.A], self = ref Stack[bp + i.A + 1], argument = ref Stack[bp + i.A + 2];
 
 			if (i.N == 0)

@@ -29,7 +29,7 @@ namespace JsEngine
 			Constructor("Function", 1, FunctionProto, (r, at, n, to) => r.FunctionFromText(at, n, to, "function"));
 			Method(FunctionProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsFunction ? r.Return(to, SourceOf((JsFunction)r.Stack[at].Object))
 				: r.FailType("Function.prototype.toString requires that 'this' be a Function"));
-			Method(FunctionProto, "call", 1, (r, at, n, to) =>
+			m_Call = Method(FunctionProto, "call", 1, (r, at, n, to) =>
 			{
 				if (!r.Stack[at].IsFunction)
 					return r.FailType((r.m_FrameCount > 0 ? SourceAt(r.m_Frames[r.m_FrameCount - 1].Function.Code, r.m_Pc - 1) : r.TextOf(r.Stack[at])) + " is not a function"); // no frame: a promise calls it
@@ -44,7 +44,7 @@ namespace JsEngine
 
 				return r.Call(f, at + 1, n - 1, to);
 			});
-			Method(FunctionProto, "apply", 2, (r, at, n, to) =>
+			m_Apply = Method(FunctionProto, "apply", 2, (r, at, n, to) =>
 			{
 				if (!r.Stack[at].IsFunction)
 					return r.FailType("Function.prototype.apply was called on " + r.TextOf(r.Stack[at]) + ", which is " + TypeOf(ref r.Stack[at]) + " and not a function");

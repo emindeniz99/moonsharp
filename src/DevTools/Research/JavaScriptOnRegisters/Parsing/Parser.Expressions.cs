@@ -317,6 +317,8 @@ namespace JsEngine.Parsing
 					if (!CallAsTarget(n.Argument))
 						CheckSimpleTarget(n.Argument);
 				}
+				else if (op == Operator.Delete && n.Argument is MemberExpression of && IsArguments(of.Object))
+					ArgumentsGoOut(1);
 				else if (op == Operator.Delete && m_Strict && n.Argument.Kind == NodeKind.Identifier)
 					FailAt("Delete of an unqualified identifier in strict mode", at);
 				else if (op == Operator.Delete && (n.Argument is ChainExpression chain ? chain.Expression : n.Argument) is MemberExpression m && m.Property != null && !m.Computed)
@@ -626,6 +628,9 @@ namespace JsEngine.Parsing
 							call.Callee = e;
 							call.Arguments = arguments;
 							var callee = e as MemberExpression;
+
+							if (callee != null && IsArguments(callee.Object))
+								ArgumentsGoOut(1); // as the `this` of the call
 
 							// f.apply(this, arguments), slice.call(arguments), f(...arguments): nobody writes to it.
 							foreach (Expression a in arguments)

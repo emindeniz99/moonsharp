@@ -301,6 +301,50 @@ NativeAOT code (`buffers-big.js`, 170 lines as in Node). `Uint8Array` and the ot
 **Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is a property, as in every other engine.
 
+## Bits and bytes
+
+What to use, with the ns of one operation without the loop around it (x64, 2026-12-25, one core, the best of 21 rounds; `Tests/bits-time.js`; before `& 255` and such had an instruction of their own). IL2CPP is Unity 6000.0.85f1 with `-O3`, QuickJS-ng v0.19.0 with `clang -O2`.
+
+**Up to 32 bits: plain numbers.** `| & ^ ~ << >>` work on whole numbers of 32 bits and make no garbage. `>>> 0` gives the same bits without a sign, `| 0` with one, and `Math.imul` multiplies: `*` loses the lowest bits above 2 ** 53.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| set a flag `f \|= 1 << 5`, test it `(f & 32) !== 0` | 11 | 11 | 10 |
+| a round of a hash `h = Math.imul(h ^ byte, 16777619)` | 54 | 46 | 34 |
+| a random number, xorshift32 | 46 | 36 | 38 |
+| a better one, sfc32 with 128 bits of state | 104 | 96 | 82 |
+
+**64 bits: `BigInt` for ids, two numbers for flags, 32 bits at a time for hashes and random numbers.** Each result of a `BigInt` is a new object, about 60 ns with Unity's collector, so it is for what you compare, look up and send and not for
+what runs a thousand times in a frame. Whole numbers up to 2 ** 53 need none of it: `hi * 4294967296 + lo` is exact as long as `hi` is below 2 ** 21, so a time in microseconds is a plain number.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| an id: `a === b` | 8 | 8 | 16 |
+| `map.get(id)`, and with the id as a text | 43, 50 | 36, 42 | 38, 34 |
+| 64 flags in a `BigInt`: `f \|= BIT`, `(f & BIT) !== 0n` | 36, 32 | 62, 68 | 31, 38 |
+| 64 flags in two numbers: `hi \|= 1 << 8` | 11 | 11 | 10 |
+| a round of FNV-1a with 64 bits | 104 | 212 | 121 |
+| a random number, xorshift64 | 188 | 512 | 288 |
+| `hi * 4294967296 + lo` | 5 | 6 | 15 |
+
+The table under [Big integers](#big-integers) has some of these with the constants outside the function, where each use costs a little more. Cut to 64 bits with `BigInt.asUintN(64, x)`, once at the end of an expression: `BigInt.asUintN(64, (h ^ b) * P)`. An array for many of them is `BigUint64Array`, 8 bytes each instead of 64.
+
+**Messages: `DataView` when another program says how the bytes lie, typed arrays when you do.** `DataView` takes any place and has the highest byte first, as network protocols do; `true` as the last argument is for the lowest first. Each call
+costs about 65 ns. A typed array over the same buffer is an index and not a call, but an element of 4 bytes has to lie at a multiple of 4, and the lowest byte is always first.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| `d.setUint32(4, v)`, `v = d.getUint32(4)` | 68, 63 | 74, 62 | 28, 31 |
+| `u32[1] = v`, `v = u32[1]` | 27, 18 | 27, 18 | 10, 18 |
+| the same 4 bytes one by one: `u8[4] = v >>> 24` .. | 104 | 96 | 50 |
+| an id: `d.setBigUint64(8, id)`, `id = d.getBigUint64(8)` | 74, 68 | 74, 112 | 31, 38 |
+| `b64[1] = id`, `id = b64[1]` | 27, 24 | 24, 68 | 16, 28 |
+| **a message** of a kind, an id, x, y and health: `DataView`, 15 bytes, written and read | 396, 379 | 396, 429 | 162, 388 |
+| typed arrays over one buffer, 20 bytes | 171, 146 | 154, 229 | 76, 288 |
+| `JSON.stringify` and `JSON.parse`, 49 bytes | 717, 384 | 1,517, 1,317 | 1,883, 950 |
+
+Make the buffer and its views once and use them for each message; `new DataView` for each is garbage. `bytes.slice(0, length)` is the copy to hand out.
+
 ## Big integers
 
 **A value** is the tag `BigInt` and an object of 48 bytes that never changes: the sign and the size in two `ulong`, without an array. That is enough for 128 bits, so for a product or a shift of 64 bits before it is

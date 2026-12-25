@@ -169,7 +169,7 @@ namespace JsEngine
 			m_TextIterate = Method(StringProto, SymbolIterator, "[Symbol.iterator]", 0, (r, at, n, to) =>
 			{
 				string s;
-				return r.ThisText(at, out s) && r.Return(to, r.MakeIterator(r.TextIteratorProto, new TextIterator { Text = s }));
+				return (s = r.ThisText(at)) != null && r.Return(to, r.MakeIterator(r.TextIteratorProto, new TextIterator { Text = s }));
 			});
 
 			m_ArgumentsIterator = Value.Of(m_ArrayValues);
@@ -426,8 +426,8 @@ namespace JsEngine
 		// Stack[at] as an array of what it gives one after the other. An array that is iterated plainly is one itself, so do not change it.
 		bool ToList(int at)
 		{
-			// The callers read the items without a look at accessors.
-			if (Stack[at].IsArray && ((JsArray)Stack[at].Object).Odd == null && IteratesPlainly((JsArray)Stack[at].Object))
+			// The callers read the items without a look at accessors or at the elements of prototypes.
+			if (Stack[at].IsArray && ((JsArray)Stack[at].Object).Odd == null && IteratesPlainly((JsArray)Stack[at].Object) && !HasProtoItems((JsArray)Stack[at].Object))
 				return true;
 
 			int state, before;
@@ -449,7 +449,7 @@ namespace JsEngine
 				}
 
 			m_NativeTop = before;
-			return step == 0 && Return(at, Value.Of(items));
+			return step == 0 && Return(at, items);
 		}
 
 		// What is left of the iterator at `at` as an array in Stack[to].
@@ -472,7 +472,7 @@ namespace JsEngine
 				}
 
 			m_NativeTop = before;
-			return step == 0 && Return(to, Value.Of(items));
+			return step == 0 && Return(to, items);
 		}
 
 		// ---- for await: at + 2 is true for an iterator that is not async ----

@@ -23,7 +23,7 @@ namespace JsEngine
 			int slot = isGlobal || known == null ? -1 : Global.Shape.Find(known);
 
 			if (m_ScriptVariables.ContainsKey(name) || slot >= 0 && (Global.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
-				throw new JsError("SyntaxError: Identifier '" + name + "' has already been declared");
+				throw new JsError("SyntaxError: Identifier '" + name + "' has already been declared") { Name = "SyntaxError", Text = "SyntaxError: Identifier '" + name + "' has already been declared" };
 		}
 
 		public void Declare(Many<ScriptVariable> added)

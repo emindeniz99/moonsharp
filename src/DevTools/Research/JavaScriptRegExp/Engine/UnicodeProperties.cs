@@ -15,7 +15,14 @@ namespace JavaScriptRegExp
 	{
 		readonly Dictionary<string, CharSet> m_Known = new Dictionary<string, CharSet>();
 
+		// All engines of the process share the tables, and two threads can ask.
 		public bool Find(string name, string value, bool withStrings, out CharSet set, out List<int[]> strings)
+		{
+			lock (m_Known)
+				return Look(name, value, withStrings, out set, out strings);
+		}
+
+		bool Look(string name, string value, bool withStrings, out CharSet set, out List<int[]> strings)
 		{
 			strings = null;
 			if (value == null)
@@ -59,6 +66,8 @@ namespace JavaScriptRegExp
 			for (int at = 0; (at = names.IndexOf(name, at, StringComparison.Ordinal)) >= 0; at++)
 			{
 				int end = at + name.Length;
+				if (at == 0 || end == names.Length)
+					continue;
 				char before = names[at - 1], after = names[end];
 				if ((after != '|' && after != '=') || (before != '|' && before != ':'))
 					continue;

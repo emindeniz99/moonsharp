@@ -107,7 +107,20 @@ namespace JavaScriptRegExp
 				new[] { "a long string", "[\\q{" + Times("a", 100000) + "}]" },
 				new[] { "many strings", "[\\q{a" + Times("|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab", 2000) + "}]" },
 				new[] { "emoji", Times("[\\p{RGI_Emoji}--\\q{a}]", 20) },
+				new[] { "emoji, too many", Times("\\p{RGI_Emoji}", 3000) },
+				new[] { "large properties", Times("\\p{L}", 20000) + Times("[^\\P{Ll}]", 500) },
+				new[] { "letters, the last first", Downwards(1) },
+				new[] { "large classes", Downwards(8) },
+				new[] { "too many names", Names(30000) },
 			};
+		}
+
+		static string Downwards(int times)
+		{
+			StringBuilder all = new StringBuilder("[");
+			for (int c = 55000; c > 300; c -= 2)
+				all.Append((char)c);
+			return Times(all.Append(']').ToString(), times);
 		}
 
 		/// <summary>All of them for Others.cs: name, pattern, flags, input.</summary>

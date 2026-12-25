@@ -4,8 +4,8 @@ namespace JsEngine
 {
 	sealed partial class Runtime
 	{
-		// Arithmetic with the digits of big integers, 32 bits each, the lowest first. null or false is a limit of the host, with Error set: the size of a result is asked of
-		// the memory limit before it is made (Make), and each row of a long calculation counts for the time.
+		// Arithmetic for more than 128 bits, with digits of 32 bits each, the lowest first. null or false is a limit of the host, with Error set: the size of a result is asked
+		// of the memory limit before it is made (Make), and each row of a long calculation counts for the time.
 		sealed partial class BigIntLibrary
 		{
 			const int MostDigits = 1 << 25; // 2 ** 30 bits, as in V8
@@ -13,25 +13,33 @@ namespace JsEngine
 			const uint Billion = 1000000000; // the nine decimal digits that fit into one here
 			const string Characters = "0123456789abcdefghijklmnopqrstuvwxyz";
 
+			// Those of any number. Nobody may write to them.
+			uint[] DigitsOf(BigInt n) { return n.Long != null ? n.Long.Items : Of(n.High, n.Low); }
+
+			uint[] Of(ulong high, ulong low)
+			{
+				var digits = new uint[high >> 32 != 0 ? 4 : high != 0 ? 3 : low >> 32 != 0 ? 2 : low != 0 ? 1 : 0];
+				R.Charge(24 + 4 * digits.Length);
+
+				for (int k = 0; k < digits.Length; k++)
+					digits[k] = (uint)((k < 2 ? low : high) >> (32 * (k & 1)));
+
+				return digits;
+			}
+
 			// Digits for a result, all of them 0. There can be one more than the most: Finish sees whether it is used.
 			uint[] Make(long length)
 			{
 				if (length > MostDigits + 1)
 					return TooLarge();
 
-				return R.Room(BigInt.BytesOf((int)length)) && R.Work((int)length >> 3) ? new uint[length] : null;
+				return R.Room(LongDigits.BytesOf((int)length)) && R.Work((int)length >> 3) ? new uint[length] : null;
 			}
 
 			uint[] TooLarge()
 			{
 				R.Fail("RangeError", "Maximum BigInt size exceeded");
 				return null;
-			}
-
-			uint[] Of(ulong n)
-			{
-				R.Charge(BigInt.BytesOf(2));
-				return n == 0 ? m_Zero.Digits : n <= uint.MaxValue ? new[] { (uint)n } : new[] { (uint)n, (uint)(n >> 32) };
 			}
 
 			static uint[] Trim(uint[] digits)
@@ -53,10 +61,19 @@ namespace JsEngine
 				if (digits == null)
 					return null;
 
-				digits = Trim(digits);
+				int n = digits.Length;
 
-				if (digits.Length <= MostDigits)
-					return new BigInt(R, digits, isNegative);
+				while (n > 0 && digits[n - 1] == 0)
+					n--;
+
+				if (n <= 4)
+					return Make((n > 3 ? (ulong)digits[3] << 32 : 0) | (n > 2 ? digits[2] : 0), (n > 1 ? (ulong)digits[1] << 32 : 0) | (n > 0 ? digits[0] : 0), isNegative);
+
+				if (n <= MostDigits)
+				{
+					R.Charge(BigInt.Bytes);
+					return new BigInt(new LongDigits(R, Trim(digits)), isNegative);
+				}
 
 				TooLarge();
 				return null;
@@ -183,15 +200,16 @@ namespace JsEngine
 				return sum;
 			}
 
-			BigInt Sum(BigInt a, BigInt b, bool minus)
+			// isNegative: the sign that b counts with.
+			BigInt LongSum(BigInt a, BigInt b, bool isNegative)
 			{
-				bool isNegative = b.IsNegative != minus;
+				uint[] x = DigitsOf(a), y = DigitsOf(b);
 
 				if (a.IsNegative == isNegative)
-					return Finish(Add(a.Digits, b.Digits), isNegative);
+					return Finish(Add(x, y), isNegative);
 
-				bool isLess = Compare(a.Digits, b.Digits) < 0;
-				uint[] more = isLess ? b.Digits : a.Digits, less = isLess ? a.Digits : b.Digits, rest = Make(more.Length);
+				bool isLess = Compare(x, y) < 0;
+				uint[] more = isLess ? y : x, less = isLess ? x : y, rest = Make(more.Length);
 
 				if (rest == null)
 					return null;
@@ -220,10 +238,7 @@ namespace JsEngine
 				}
 
 				if (b.Length == 0)
-					return m_Zero.Digits;
-
-				if (a.Length == 1)
-					return Of((ulong)a[0] * b[0]);
+					return b;
 
 				uint[] product = Make((long)BitsOf(a) + BitsOf(b) + 31 >> 5), space = null;
 
@@ -320,11 +335,11 @@ namespace JsEngine
 					return null;
 				}
 
-				if (exponent.Digits.Length == 0)
+				if (exponent.IsZero)
 					return m_One;
 
-				uint[] a = x.Digits, result = a;
-				uint times = exponent.Digits[0];
+				uint[] a = DigitsOf(x), result = a;
+				uint times = (uint)exponent.Low;
 				bool isNegative = x.IsNegative && (times & 1) != 0;
 
 				if (a.Length == 0 || a.Length == 1 && a[0] == 1)
@@ -334,13 +349,13 @@ namespace JsEngine
 				int size = BitsOf(a);
 				double bits = (size - 64 + Math.Log(Top(a, size), 2)) * times * (1 - 1e-12);
 
-				if (exponent.Digits.Length > 1 || bits >= 32.0 * MostDigits)
+				if (exponent.Long != null || exponent.High != 0 || exponent.Low > uint.MaxValue || bits >= 32.0 * MostDigits)
 					return Finish(TooLarge(), false);
 
 				if (!HasBits(a, size - 1))
-					return Finish(ShiftLeft(m_One.Digits, (size - 1L) * times), isNegative);
+					return Finish(ShiftLeft(new uint[] { 1 }, (size - 1L) * times), isNegative);
 
-				if (!R.Room(BigInt.BytesOf((int)(bits / 32))))
+				if (!R.Room(LongDigits.BytesOf((int)(bits / 32))))
 					return null;
 
 				for (int k = BitsOf(times) - 2; k >= 0 && result != null; k--)
@@ -359,24 +374,15 @@ namespace JsEngine
 
 			// ---- quotients ----
 
-			static ulong Low(uint[] a) { return a.Length == 0 ? 0 : a.Length == 1 ? a[0] : (ulong)a[1] << 32 | a[0]; }
-
 			// a / b, or what is left. b is not 0.
 			uint[] Divide(uint[] a, uint[] b, bool wantsRest)
 			{
 				int n = a.Length, m = b.Length;
 
 				if (Compare(a, b) < 0)
-					return wantsRest ? a : m_Zero.Digits;
+					return wantsRest ? a : new uint[0];
 
-				// Not as one ? : with both. IL2CPP keeps a quotient of ulong that waits in it in 32 bits; il2cpp.sh looks for more of them.
-				if (n <= 2 && wantsRest)
-					return Of(Low(a) % Low(b));
-
-				if (n <= 2)
-					return Of(Low(a) / Low(b));
-
-				uint[] quotient = wantsRest ? m_Zero.Digits : Make(n - m + 1);
+				uint[] quotient = wantsRest ? a : Make(n - m + 1);
 
 				if (quotient == null)
 					return null;
@@ -395,7 +401,7 @@ namespace JsEngine
 							quotient[k] = (uint)q;
 					}
 
-					return !R.Work(n) ? null : wantsRest ? Of(left) : quotient;
+					return !R.Work(n) ? null : wantsRest ? Of(0, left) : quotient;
 				}
 
 				// Knuth, The Art of Computer Programming, 4.3.1, algorithm D: the highest bit of v is set, so the first two digits of what is left and the first of v give a
@@ -489,30 +495,29 @@ namespace JsEngine
 				return to;
 			}
 
-			BigInt Shift(BigInt a, BigInt count, bool isLeft)
+			BigInt LongShift(BigInt a, BigInt count, bool isLeft)
 			{
-				uint[] by = count.Digits;
-
-				if (a.Digits.Length == 0 || by.Length == 0)
+				if (a.IsZero || count.IsZero)
 					return a;
 
-				bool isFar = by.Length > 1 || by[0] > 32u * MostDigits;
+				uint[] digits = DigitsOf(a);
+				bool isFar = count.Long != null || count.High != 0 || count.Low > 32u * MostDigits;
+				int by = isFar ? 0 : (int)count.Low;
 
 				if (isLeft != count.IsNegative)
-					return Finish(isFar ? TooLarge() : ShiftLeft(a.Digits, by[0]), a.IsNegative);
+					return Finish(isFar ? TooLarge() : ShiftLeft(digits, by), a.IsNegative);
 
-				if (isFar || by[0] >= BitsOf(a.Digits))
-					return a.IsNegative ? m_MinusOne : m_Zero;
+				if (isFar || by >= BitsOf(digits))
+					return a.IsNegative ? m_MinusOne : Make(0, 0, false);
 
 				// Down to the next one, also below 0.
-				uint[] rest = ShiftRight(a.Digits, (int)by[0]);
-				return Finish(rest != null && a.IsNegative && HasBits(a.Digits, (int)by[0]) ? Add(rest, m_One.Digits) : rest, a.IsNegative);
+				uint[] rest = ShiftRight(digits, by);
+				return Finish(rest != null && a.IsNegative && HasBits(digits, by) ? Add(rest, new uint[] { 1 }) : rest, a.IsNegative);
 			}
 
-			// 5 &, 6 |, 7 ^, as if negative ones were written as two's complement with no end.
-			BigInt Bitwise(int op, BigInt a, BigInt b)
+			BigInt LongBitwise(int op, BigInt a, BigInt b)
 			{
-				uint[] x = a.Digits, y = b.Digits;
+				uint[] x = DigitsOf(a), y = DigitsOf(b);
 				bool p = a.IsNegative, q = b.IsNegative, isNegative = op == 5 ? p && q : op == 6 ? p || q : p != q;
 				uint[] to = Make(op != 5 || p && q ? Math.Max(x.Length, y.Length) : p ? y.Length : q ? x.Length : Math.Min(x.Length, y.Length));
 
@@ -544,25 +549,23 @@ namespace JsEngine
 				return Finish(to, isNegative);
 			}
 
-			// x modulo 2 ** bits, from 0 on or, with isSigned, from -(2 ** (bits - 1)) on.
-			BigInt Wrap(double bits, BigInt x, bool isSigned)
+			// The same as Wrap for more than 64 bits.
+			BigInt LongWrap(double bits, BigInt x, bool isSigned)
 			{
-				int own = BitsOf(x.Digits);
+				uint[] digits = DigitsOf(x);
+				int own = BitsOf(digits);
 
 				if (own == 0 || (isSigned ? bits > own : bits >= own && !x.IsNegative))
 					return x;
 
-				if (bits == 0)
-					return m_Zero;
-
 				long length = (long)bits + 31 >> 5;
-				uint[] low = Make(Math.Min(length, x.Digits.Length));
+				uint[] low = Make(Math.Min(length, digits.Length));
 
 				if (low == null)
 					return null;
 
 				uint most = ((long)bits & 31) == 0 ? uint.MaxValue : (1u << ((int)bits & 31)) - 1;
-				Array.Copy(x.Digits, low, low.Length);
+				Array.Copy(digits, low, low.Length);
 
 				if (low.Length == length)
 					low[low.Length - 1] &= most;
@@ -602,46 +605,27 @@ namespace JsEngine
 				return last > 1 && shift > 0 ? top | a[last - 2] >> (32 - shift) : top;
 			}
 
-			// The nearest one, of two the even one.
-			public override double ToNumber(BigInt n)
+			double LongToNumber(uint[] a)
 			{
-				uint[] a = n.Digits;
 				int bits = BitsOf(a);
-
-				if (bits > 1024)
-					return n.IsNegative ? double.NegativeInfinity : double.PositiveInfinity;
-
-				if (bits == 0)
-					return 0;
-
-				// A double has room for 53 bits.
-				ulong top = Top(a, bits), whole = top >> 11, rest = top & 0x7FF;
-
-				if (rest > 0x400 || rest == 0x400 && ((whole & 1) != 0 || bits > 64 && HasBits(a, bits - 64)))
-					whole++;
-
-				double d = (long)whole * BitConverter.Int64BitsToDouble(bits - 53L + 1023 << 52);
-				return n.IsNegative ? -d : d;
+				return bits > 1024 ? double.PositiveInfinity : Nearest(Top(a, bits), bits, HasBits(a, bits - 64));
 			}
 
-			// The digits of a whole number that is neither negative nor too large to be one.
-			uint[] DigitsOf(double d)
+			// A whole number that is not negative.
+			BigInt FromWhole(double d, bool isNegative)
 			{
 				if (d < 9223372036854775808.0)
-					return Of((ulong)(long)d);
+					return Make(0, (ulong)(long)d, isNegative);
 
 				long bits = BitConverter.DoubleToInt64Bits(d);
-				return ShiftLeft(Of((ulong)(bits & (1L << 52) - 1 | 1L << 52)), (bits >> 52) - 1075);
+				return Finish(ShiftLeft(Of(0, (ulong)(bits & (1L << 52) - 1 | 1L << 52)), (bits >> 52) - 1075), isNegative);
 			}
 
-			// n against d, which is not NaN: -1, 0 or 1.
-			int Compare(BigInt n, double d)
+			// n, of 54 bits or more, against d, which is not NaN: -1, 0 or 1.
+			int LongCompare(BigInt n, double d)
 			{
-				int sign = n.IsNegative ? -1 : 1, bits = BitsOf(n.Digits);
-
-				if (bits <= 53)
-					return ToNumber(n).CompareTo(d);
-
+				uint[] digits = DigitsOf(n);
+				int sign = n.IsNegative ? -1 : 1, bits = BitsOf(digits);
 				d *= sign;
 
 				if (d < 9007199254740992 || double.IsInfinity(d))
@@ -654,15 +638,15 @@ namespace JsEngine
 				if (bits != others)
 					return bits < others ? -sign : sign;
 
-				ulong top = Top(n.Digits, bits), other = (ulong)(parts & (1L << 52) - 1 | 1L << 52) << 11;
-				return top != other ? top < other ? -sign : sign : bits > 64 && HasBits(n.Digits, bits - 64) ? sign : 0;
+				ulong top = Top(digits, bits), other = (ulong)(parts & (1L << 52) - 1 | 1L << 52) << 11;
+				return top != other ? top < other ? -sign : sign : bits > 64 && HasBits(digits, bits - 64) ? sign : 0;
 			}
 
 			// ---- texts ----
 
-			public override bool ToText(BigInt n, int radix, out string text)
+			bool LongToText(BigInt n, int radix, out string text)
 			{
-				uint[] a = n.Digits;
+				uint[] a = DigitsOf(n);
 				int bits = BitsOf(a), step = BitsOf((uint)radix) - 1;
 				text = "0";
 
@@ -777,7 +761,7 @@ namespace JsEngine
 
 				if (from == end)
 				{
-					n = m_Zero;
+					n = Make(0, 0, false);
 					return R.Work(s.Length >> 2);
 				}
 
@@ -798,6 +782,19 @@ namespace JsEngine
 					from++;
 
 				int count = end - from, length = 0;
+
+				// What fits into 64 bits for sure.
+				if (count <= (step > 0 ? 64 / step : 19))
+				{
+					ulong all = 0;
+
+					for (; from < end; from++)
+						all = (step > 0 ? all << step : all * 10) + (uint)DigitOf(s[from]);
+
+					n = Make(0, all, isNegative);
+					return R.Work(s.Length >> 2);
+				}
+
 				uint[] digits = Make(step > 0 ? (long)count * step + 31 >> 5 : (long)(count * 0.10381025296523007) + 1); // a 32nd of the logarithm of 10
 
 				if (digits == null || !R.Work(s.Length >> 2))

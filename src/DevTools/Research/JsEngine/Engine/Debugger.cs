@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using JsEngine.Parsing;
+#pragma warning disable 0649 // DebugServer, in an assembly of its own, sets these fields
 
 // The program with the debug server sets these fields; the Unity package has none, where a warning would be a line in the Console of every game.
 #pragma warning disable 0649
@@ -28,7 +29,7 @@ namespace JsEngine
 
 	delegate bool SetValue(Value v);
 
-	struct DebugVariable
+	sealed class DebugVariable
 	{
 		public string Name;
 		public Value Value;
@@ -62,7 +63,7 @@ namespace JsEngine
 		}
 
 		// A register, from one instruction to another.
-		struct Local
+		sealed class Local
 		{
 			public Variable Variable;
 			public int Slot, From, To;
@@ -72,7 +73,7 @@ namespace JsEngine
 		sealed class Notes : DebugNotes
 		{
 			readonly List<int> m_Pcs = new List<int>(), m_Positions = new List<int>(), m_Catches = new List<int>();
-			readonly List<bool> m_IsDebugger = new List<bool>();
+			readonly Rows<bool> m_IsDebugger = new Rows<bool>();
 			readonly List<Local> m_Locals = new List<Local>();
 
 			public override int Variables { get { return m_Locals.Count; } }
@@ -86,7 +87,7 @@ namespace JsEngine
 				{
 					m_Pcs.RemoveAt(last);
 					m_Positions.RemoveAt(last);
-					m_IsDebugger.RemoveAt(last);
+					m_IsDebugger.Count--;
 				}
 
 				m_Pcs.Add(pc);
@@ -103,11 +104,7 @@ namespace JsEngine
 			public override void EndOfVariables(int from, int pc)
 			{
 				for (int k = from; k < m_Locals.Count; k++)
-				{
-					Local v = m_Locals[k];
-					v.To = Math.Min(v.To, pc);
-					m_Locals[k] = v;
-				}
+					m_Locals[k].To = Math.Min(m_Locals[k].To, pc);
 			}
 
 			public override void Catch(int target) { m_Catches.Add(target); }
@@ -126,7 +123,7 @@ namespace JsEngine
 
 				var info = new Info
 				{
-					Pcs = m_Pcs.GetRange(0, count).ToArray(), Positions = m_Positions.GetRange(0, count).ToArray(), IsDebugger = m_IsDebugger.GetRange(0, count).ToArray(), Ops = new Op[count],
+					Pcs = m_Pcs.GetRange(0, count).ToArray(), Positions = m_Positions.GetRange(0, count).ToArray(), IsDebugger = m_IsDebugger.ToArray(), Ops = new Op[count],
 					Locals = m_Locals.ToArray(), Cells = cells.ToArray(), Values = values.ToArray(), Catches = m_Catches.ToArray(), Islands = code.Count
 				};
 

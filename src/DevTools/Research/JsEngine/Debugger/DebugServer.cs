@@ -451,7 +451,7 @@ namespace JsEngine.Debugging
 						Value v = Evaluate(of.Frame, a.Text("value") ?? "");
 						DebugVariable one = VariablesOf(of).Find(x => x.Name == a.Text("name"));
 
-						if (one.Set == null || !one.Set(v))
+						if (one == null || one.Set == null || !one.Set(v))
 							throw new ArgumentException("'" + a.Text("name") + "' cannot be set");
 
 						return Shown(v, of.Frame, "value");

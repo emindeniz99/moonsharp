@@ -11,7 +11,7 @@
 		// Each file is read alone: a type that is exported again needs `export type`.
 		"isolatedModules": true,
 
-		// The parts of the library that the engine has. Not "ES2023": that has Intl, SharedArrayBuffer and Atomics in it, and BigInt, which only
+		// The parts of the library that the engine has. Not "ES2023": that has Intl, SharedArrayBuffer, Atomics and BigInt64Array in it, and BigInt, which only
 		// some hosts add: "ES2020.BigInt" is its name here.
 		"lib": [
 			"ES2015", "ES2016.Array.Include",

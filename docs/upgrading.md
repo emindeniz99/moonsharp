@@ -64,6 +64,7 @@ In C#:
 | `DynValue.NewNumber(5).ToObject()`, and a value of a table without a script such as `JsonTableConverter.JsonToTable(json)`, is a `long`, **also with Lua 5.2 set**: a cast to `double` is an `InvalidCastException`, `is double` is false | hosts that read JSON or their own values as `object` | the converter for `object` [below](#two-converters-and-the-random-numbers-of-200), or give the script: `JsonToTable(json, script)` |
 | `ReferenceID` counts for each script: the objects of two scripts can have the same one. The number in `table: 0x00000001` is this one | hosts with one dictionary for the objects of several scripts | none: use the object as the key |
 | `CallStack` of an exception has at most 201 items, the first and the last 100 calls and one for the others | hosts that count the calls | none; `StackTrace` names how many there were |
+| `script.Call(f, new object[0])` gives the function no argument, it gave one nil; `script.CreateCoroutine((object)f).Coroutine.Resume()` too | functions that count with `select("#", ...)` | `script.Call(f, DynValue.Nil)` |
 | A coroutine with `AutoYieldCounter` comes back fewer times for the same work: one instruction does more | hosts that count the resumes, or that do a fixed number of them in a frame | a smaller counter |
 | A debugger of your own is asked less often: `GetAction` once for each statement, not for each instruction | a debugger that counts instructions to stop a script | [limits of the library](safe-scripts.md) |
 | In a release build of Unity the VS Code debug server does nothing: `Start` writes one line to the log and opens no port | games that debug release builds | the scripting define `MOONSHARP_DEBUG_SERVER` ([debugging.md](debugging.md#in-unity)) |
@@ -92,7 +93,8 @@ print(9007199254740993)                 -- 2.0.0: 9.00719925474099E+15, now: 900
 
 ### Two converters, and the random numbers of 2.0.0
 
-Each of these was tried against 2.0.0, with Lua 5.2 and with 5.5. Put them where the game registers its types; a converter is for all scripts.
+Each of these was tried against 2.0.0, with Lua 5.2 and with 5.5. `math.random` gave the same 1,000 numbers in each of its forms, for twelve
+seeds, on Mono and on .NET 10. Put them where the game registers its types; a converter is for all scripts.
 
 ```csharp
 // A fraction for an int of C# is cut off again, also in Lua 5.5. The same line for long, byte and so on, each for itself.
@@ -101,12 +103,22 @@ Script.GlobalOptions.CustomConverters.SetScriptToClrCustomConversion(DataType.Nu
 // Where C# takes an object, a number is a double again: ToObject(), table["hp"], Equals(object). Digits above 2^53 are lost, as in 2.0.0.
 Script.GlobalOptions.CustomConverters.SetScriptToClrCustomConversion(DataType.Number, typeof(object), v => v.Number);
 
-// The numbers that 2.0.0 made from a seed.
+// The numbers that 2.0.0 made from a seed, for each script that needs them.
 var script = new Script();
 var random = new System.Random();
-script.Globals["math", "randomseed"] = (Action<int>)(seed => random = new System.Random(seed));
-script.Globals["math", "random"] = (Func<int?, int?, DynValue>)((m, n) => DynValue.NewNumber(
-    m == null ? random.NextDouble() : n == null ? random.Next(1, m.Value + 1) : random.Next(m.Value, n.Value + 1)));
+script.Globals["math", "randomseed"] = DynValue.NewCallback((context, args) =>
+{
+    random = new System.Random((int)args.AsType(0, "randomseed", DataType.Number).Number);
+    return DynValue.Nil;
+});
+script.Globals["math", "random"] = DynValue.NewCallback((context, args) =>
+{
+    if (args[0].IsNil())
+        return DynValue.NewNumber(random.NextDouble());
+
+    int m = (int)args.AsType(0, "random", DataType.Number).Number, n = args[1].IsNil() ? 1 : (int)args.AsType(1, "random", DataType.Number).Number;
+    return DynValue.NewNumber(random.Next(Math.Min(m, n), Math.Max(m, n) + 1));
+});
 
 script.DoString("math.randomseed(42) level = math.random(1, 100) hp = 100");
 Console.WriteLine((double)script.Globals["level"] + " " + (double)script.Globals["hp"] + " " + DynValue.NewNumber(99.9).ToObject<int>());
@@ -157,10 +169,16 @@ Messages that changed, old first:
 
 ## 4. C# that does not compile, or does not load
 
+The C# code of the tutorials and of the host, compiled as Unity does it, with the C# compiler of 2021.3 and with that of 6000.0, stops at the first two rows and
+at nothing else. 150 more calls, written as old code writes them, stop at the third and the fourth. All compilers agree.
+
 | Symptom | Who | Remedy |
 |---|---|---|
 | `CS1061: 'MoonSharpVsCodeDebugServer' does not contain a definition for 'Current'` | hosts that chose the script for VS Code | delete the line: the client sees every script of `AttachToScript` |
 | `CS0535: ... does not implement interface member 'IDebugger.Update(WatchType, IEnumerable<WatchItem>, int)'` | hosts with a debugger of their own | add `int stackFrameIndex` |
+| `CS0509: cannot derive from sealed type 'Table'`, the same for `Closure`, `Coroutine` and `UserData` | hosts with a class derived from one of them | keep the `Table` in a field of your class |
+| `CS0121: The call is ambiguous` for `new Script(0)` | hosts that wrote 0 for no modules | `new Script(CoreModules.None)` |
+| `CS1503`, `CS1729` or `CS1061` for `DebugService.ResetBreakPoints(source, lines)` with a `HashSet<int>`, `new MoonSharpVsCodeDebugServer(script, port)` and `GetDebugger()` | hosts with a debugger of their own, or with the calls that 2.0.0 called obsolete | [the list of members](MIGRATING.md#what-of-the-public-api-of-moonsharp-200-is-gone-or-different) |
 | `MissingMethodException` for `set_Current`, `TypeLoadException` for a class with `IDebugger` | a DLL that was compiled against 2.0.0, such as a plugin, and uses one of the two members above | compile it again with the change. Any other such DLL runs as it is: a test runs one. The exception: one that calls `new Script()` and whose scripts use `io` or the system functions of `os` needs a new build with `new Script(CoreModules.Preset_Default)` |
 | `CS0133`, `CS0182`: an expression that must be constant | `Script.VERSION` in an attribute, a `case` or a `const` | it is a field now: `static readonly` instead of `const` |
 | Two warnings, `CS0618`: `JsonTableConverter.JsonToTable`, `SetClrToScriptCustomConversion<T>(Func<T, DynValue>)` | hosts with JSON or converters | `JsonTableConverter.ParseString(json, script).Table`; the second one had the warning in 2.0.0 |

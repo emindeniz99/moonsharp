@@ -1,19 +1,20 @@
 using System;
 using UnityEngine;
 
-[assembly: JsEngine.JsExport(typeof(Action), typeof(Action<float>))]
+[assembly: JsEngine.JsExport(typeof(Action), typeof(Action<float>), typeof(Action<bool>))]
 
 namespace JsEngine
 {
 	/// <summary>
 	/// Runs the class that a .js or .ts file exports as its default: one object of it for each component. A class that extends JsBehaviour is this component for the
 	/// script, with <c>this.transform</c> and the like; the constructor of any other class gets the component. <c>start()</c>, <c>update(seconds)</c>,
-	/// <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c> and <c>onDestroy()</c> are called if the class has them.
+	/// <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c>, <c>onDestroy()</c>, <c>onApplicationPause(paused)</c> and the messages of the
+	/// physics, such as <c>onCollisionEnter(collision)</c>, are called if the class has them.
 	/// </summary>
 	[AddComponentMenu("Scripts/JavaScript")]
 	[JsExport
 #if UNITY_EDITOR || JS_EXPORT_TYPES
-	(TypeScript = "start?(): void;\nupdate?(seconds: number): void;\nfixedUpdate?(seconds: number): void;\nlateUpdate?(seconds: number): void;\nonEnable?(): void;\nonDisable?(): void;\nonDestroy?(): void;")
+	(TypeScript = "start?(): void;\nupdate?(seconds: number): void;\nfixedUpdate?(seconds: number): void;\nlateUpdate?(seconds: number): void;\nonEnable?(): void;\nonDisable?(): void;\nonDestroy?(): void;\nonApplicationPause?(paused: boolean): void;" + JsMessages.TypeScript)
 #endif
 	]
 	public sealed partial class JsBehaviour : MonoBehaviour
@@ -24,6 +25,8 @@ namespace JsEngine
 		Action m_Enable, m_Disable, m_Destroy;
 		internal Action StartOnce;
 		internal Action<float> UpdateEach, FixedEach, LateEach;
+		internal Action<bool> Paused;
+		internal JsMessages Messages;
 		[NonSerialized] internal bool IsWaiting; // for the end of the file, which has an await at its top
 		[NonSerialized] internal bool IsOn, IsGone; // enabled, and destroyed: JsRunner does not ask Unity for each object in each frame
 		[NonSerialized] bool m_IsOpen;
@@ -148,6 +151,8 @@ namespace JsEngine
 				m_Enable = m_Instance.To<Action>("onEnable");
 				m_Disable = m_Instance.To<Action>("onDisable");
 				m_Destroy = m_Instance.To<Action>("onDestroy");
+				Paused = m_Instance.To<Action<bool>>("onApplicationPause");
+				JsMessages.Add(this, m_Instance);
 			}
 			catch (Exception e)
 			{
@@ -178,6 +183,14 @@ namespace JsEngine
 			m_Module = m_Instance = m_Class = default(JsValue);
 			StartOnce = m_Enable = m_Disable = m_Destroy = null;
 			UpdateEach = FixedEach = LateEach = null;
+			Paused = null;
+
+			for (; Messages != null; Messages = Messages.Next)
+			{
+				Messages.Owner = null;
+				Destroy(Messages);
+			}
+
 			IsWaiting = false;
 			m_Failures = 0;
 		}

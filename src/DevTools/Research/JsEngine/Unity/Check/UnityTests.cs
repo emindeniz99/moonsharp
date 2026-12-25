@@ -140,6 +140,61 @@ static class UnityTests
 		Equal("the end", Lines() + JsGame.Behaviours.Count, "0");
 	}
 
+	static int Hidden(GameObject o) { return o.Components.FindAll(c => c.hideFlags != HideFlags.None).Count; }
+
+	static void Messages()
+	{
+		Scene.Play();
+		Engine engine = JsGame.Engine;
+		JsExports.AddTo(engine);
+		JsValue wall = engine.Run(@"
+			class Wall extends JsBehaviour {
+				hits = 0;
+				onCollisionEnter(c) { Debug.log(`hit by ${c.gameObject.name} ${c.relativeVelocity.x} ${c.collider.gameObject === c.gameObject}`); }
+				onTriggerExit(other) { Debug.log(`${other.name} left ${other.isTrigger}`); }
+				onCollisionExit2D(c) { Debug.log(`2D ${c.relativeVelocity.y}`); }
+				onTriggerEnter2D(other) { null.x; }
+				onApplicationPause(paused) { Debug.log(`paused ${paused}`); }
+			}
+			Wall");
+		var o = new GameObject("wall");
+		JsBehaviour b = JsBehaviour.Create(o, wall), none = JsBehaviour.Create(new GameObject("none"), engine.Run("(class extends JsBehaviour { update() { } })"));
+		Equal("components for messages", Hidden(o) + " " + Hidden(none.gameObject), "4 0");
+		var ball = new GameObject("ball");
+		var hit = new Collision { collider = ball.AddComponent<Collider>(), relativeVelocity = new Vector3(3, 0, 0) };
+		var hit2D = new Collision2D { collider = ball.AddComponent<Collider2D>(), relativeVelocity = new Vector2(0, 4) };
+		Action all = () =>
+		{
+			Scene.Send(o, "OnCollisionEnter", hit); Scene.Send(o, "OnCollisionExit", hit); Scene.Send(o, "OnTriggerEnter", hit.collider); Scene.Send(o, "OnTriggerExit", hit.collider);
+			Scene.Send(o, "OnCollisionEnter2D", hit2D); Scene.Send(o, "OnCollisionExit2D", hit2D); Scene.Send(o, "OnTriggerEnter2D", hit2D.collider); Scene.Send(o, "OnTriggerExit2D", hit2D.collider);
+			Scene.Send(JsGame.Runner.gameObject, "OnApplicationPause", true);
+		};
+		all();
+		Equal("messages", Lines().Split('(')[0], "hit by ball 3 true; ball left false; 2D 4; JsException: TypeError: Cannot read properties of null ");
+		all();
+		Equal("again", Lines(), "hit by ball 3 true; ball left false; 2D 4; paused true");
+		b.enabled = false; all();
+		Equal("not enabled: Unity sends what the physics has", Lines(), "hit by ball 3 true; ball left false; 2D 4");
+		var copy = o.AddComponent<JsCollisions>(); all(); Scene.Frame(); // as Instantiate would leave it
+		Equal("a copy without an owner", Hidden(o) + " " + o.Components.Contains(copy), "4 False"); Lines();
+		b.Script = null; all(); Scene.Frame();
+		Equal("the script went", Lines() + Hidden(o), "0");
+		Scene.Stop();
+	}
+
+	// A collision for a script makes no garbage: Unity gives the same Collision object each time (Physics.reuseCollisionCallbacks).
+	static void Hits()
+	{
+		Scene.Play();
+		JsBehaviour b = JsBehaviour.Create(new GameObject("wall"), JsGame.Engine.Run("(class extends JsBehaviour { n = 0; onCollisionEnter(c) { if (c.gameObject.compareTag('Untagged')) this.n++; } })"));
+		var hit = new Collision { collider = new GameObject("ball").AddComponent<Collider>() };
+		var send = (Action<Collision>)Delegate.CreateDelegate(typeof(Action<Collision>), b.Messages, "OnCollisionEnter");
+		for (int k = 0; k < 100; k++) send(hit);
+		Equal("bytes of a collision", Bytes(() => send(hit)), 0L);
+		Equal("hits", b.Instance.Get("n").AsNumber(), 200.0);
+		Scene.Stop();
+	}
+
 	static void Events()
 	{
 		Engine engine = Make();
@@ -234,6 +289,8 @@ static class UnityTests
 	{
 		Types();
 		Behaviours();
+		Messages();
+		Hits();
 		Events();
 		Many();
 		return s_Bad;

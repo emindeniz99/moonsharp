@@ -57,6 +57,9 @@ own classes in every script, and underline what is wrong. The file is written an
   `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class. A class that extends nothing gets
   the component in its constructor.
 - **`start()`, `update(seconds)`, `fixedUpdate(seconds)`, `lateUpdate(seconds)`, `onEnable()`, `onDisable()` and `onDestroy()`** are called if the class has them, after the C# of the same frame.
+- **`onCollisionEnter(collision)`, `onCollisionExit(collision)`, `onTriggerEnter(other)`, `onTriggerExit(other)`**, the same with `2D` at the end, and **`onApplicationPause(paused)`** too. As in C#, the object
+  needs a collider, and a component that is switched off still gets collisions. `collision` has `gameObject`, `transform`, `collider` and `relativeVelocity`; `other` is the collider. Unity uses one
+  `collision` again and again: keep what you need of it, not the object. A script without such a method costs nothing for them. Not there yet: `onCollisionStay` and `onTriggerStay`.
 - **All scripts have** `GameObject`, `Transform`, `Component`, `Time`, `Input`, `Debug`, `Vector2`, `Vector3`, `Quaternion` and `Color` of Unity, with what games call often, and `UnityObject`, which is
   `UnityEngine.Object`: `UnityObject.destroy(this.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), Only = new[] { "mass", "AddForce" })]` in a file of yours, also
   `Transform` for the rest of its members.

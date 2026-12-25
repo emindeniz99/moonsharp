@@ -11,5 +11,5 @@ what=("$out/package" "$here/Check" "$here/../Tests/Api")
   echo "-analyzer:\"$out/package/Runtime/Analyzers/JsEngine.Generator.dll\""; echo "-main:All"
   find "${what[@]}" -name '*.cs' ! -path '*/obj/*' ! -path '*/bin/*' ! -path '*/Tests/Api/Program.cs' | LC_ALL=C sort
 } > "$out/all.rsp"
-rm -rf "$out/project"; mkdir "$out/project"
+export DEFINES="${DEFINES:-};JSENGINE_PHYSICS;JSENGINE_PHYSICS2D"; rm -rf "$out/project"; mkdir "$out/project"
 "$research/UnityLocal/unity-il2cpp.sh" "$1" "$out" "@$out/all.rsp" "$out/package" "$out/project"

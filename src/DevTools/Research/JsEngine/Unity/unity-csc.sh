@@ -6,7 +6,7 @@ data="$1"; package="$2"; out="$3"; mkdir -p "$out"
 refs=(-r:"$data/NetStandard/ref/2.1.0/netstandard.dll"); while read -r dll; do refs+=(-r:"$dll"); done < <(find "$data/NetStandard/compat/2.1.0/shims" -name '*.dll')
 engine=(); while read -r dll; do engine+=(-r:"$dll"); done < <(find "$data/Managed/UnityEngine" -name 'UnityEngine*.dll')
 editor=("${engine[@]}"); while read -r dll; do editor+=(-r:"$dll"); done < <(find "$data/Managed/UnityEngine" -name 'UnityEditor*.dll')
-defines="UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER"
+defines="UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;JSENGINE_PHYSICS;JSENGINE_PHYSICS2D"
 grep -aq "ReflectionProbeModule.*6000\|6000\.0\." "$data/Managed/UnityEngine/UnityEngine.CoreModule.dll" 2>/dev/null && defines="$defines;UNITY_6000_0_OR_NEWER"
 csc() { # NAME FOLDER OPTIONS
   local name="$1" folder="$2"; shift 2
@@ -19,6 +19,7 @@ for kind in editor player; do
   csc "$o/JsEngine.dll" "$package/Runtime" "-define:$d"
   csc "$o/JsEngine.Unity.dll" "$package/Components" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll"
   [ $kind = editor ] && csc "$o/JsEngine.Editor.dll" "$package/Editor" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
+  [ $kind = player ] && csc "$out/NoPhysics.dll" "$package/Components" "-define:${d//;JSENGINE_PHYSICS*2D/}" "${r[@]}" "-r:$o/JsEngine.dll" # a project without the modules
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"
 done

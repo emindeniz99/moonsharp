@@ -114,6 +114,24 @@ namespace JsEngine
 			}
 		}
 
+		// A phone: true when the game goes to the background, false when it is back.
+		void OnApplicationPause(bool paused)
+		{
+			if (JsGame.Runner != this)
+				return;
+
+			foreach (JsBehaviour b in JsGame.Behaviours.ToArray())
+				if (b.IsOn && b.Paused != null)
+					try
+					{
+						b.Paused(paused);
+					}
+					catch (JsException e)
+					{
+						JsGame.Report(e, b);
+					}
+		}
+
 		// Before Unity destroys the objects of the scene, which it does in any order.
 		void OnApplicationQuit()
 		{

@@ -98,6 +98,7 @@ namespace UnityEngine
 	public class Object
 	{
 		internal bool IsDestroyed;
+		public HideFlags hideFlags { get; set; }
 		string m_Name = "";
 		public virtual string name { get { return Alive.m_Name; } set { Alive.m_Name = value; } }
 		public static implicit operator bool(Object o) { return o != null; }
@@ -238,6 +239,27 @@ namespace UnityEngine
 	}
 
 	public class MonoBehaviour : Behaviour { }
+
+	public class Collider : Component { public bool enabled { get; set; } public bool isTrigger { get; set; } }
+	public class Collider2D : Behaviour { public bool isTrigger { get; set; } }
+
+	public class Collision
+	{
+		public GameObject gameObject { get { return collider.gameObject; } }
+		public Transform transform { get { return collider.transform; } }
+		public Collider collider { get; set; }
+		public Vector3 relativeVelocity { get; set; }
+	}
+
+	public class Collision2D
+	{
+		public GameObject gameObject { get { return collider.gameObject; } }
+		public Transform transform { get { return collider.transform; } }
+		public Collider2D collider { get; set; }
+		public Vector2 relativeVelocity { get; set; }
+	}
+
+	public enum HideFlags { None, HideInHierarchy, HideInInspector }
 
 	public class TextAsset : Object { public string text { get { return ""; } } }
 

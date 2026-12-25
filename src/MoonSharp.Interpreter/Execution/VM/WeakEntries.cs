@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using MoonSharp.Interpreter.DataStructs;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -34,6 +35,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Weak: the table can be in an entry that is in question, and hold the object that decides about it.
 			internal WeakReference Table;
 			internal int End;
+			internal bool Left;
 		}
 
 #pragma warning disable 649 // never assigned
@@ -82,7 +84,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The walk through what the script holds, and a second one through what is only behind weak entries.
 		readonly MemoryMeter m_Held, m_Behind;
 		readonly List<Table> m_Tables = new List<Table>();
-		internal readonly List<Part> Parts = new List<Part>();
+		internal readonly GrowingArray<Part> Parts = new GrowingArray<Part>();
 
 		WeakEntries(MemoryMeter held)
 		{
@@ -108,32 +110,40 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// How many entries went. <paramref name="others"/> are weak tables that the walk may not find.
+		/// How many entries went, or -1 without a collection. <paramref name="roots"/> are weak tables that the walk may not find, or
+		/// <paramref name="again"/> those that lived when their entries stayed in them.
 		/// </summary>
-		internal static int Collect(Script script, List<WeakReference> others, out bool collected)
+		internal static int Collect(Script script, List<WeakReference> roots, bool again = false)
 		{
 			ConditionalWeakTable<object, Box> boxes = new ConditionalWeakTable<object, Box>();
 			TakenTable[] tables;
 			Part[] parts;
-			WeakReference[] taken = TakeOut(script, others, boxes, out tables, out parts);
-			collected = taken.Length > 0;
+			WeakReference[] taken = TakeOut(script, roots, again, boxes, out tables, out parts);
 
-			if (!collected)
-				return 0;
+			if (taken.Length == 0)
+				return -1;
 
 			GC.Collect();
 			GC.KeepAlive(boxes);
-			return PutBack(tables, parts, taken);
+			int gone = PutBack(tables, parts, taken);
+
+			roots = new List<WeakReference>();
+
+			foreach (TakenTable t in tables)
+				if (t.Left && t.Table.IsAlive)
+					roots.Add(t.Table);
+
+			return roots.Count == 0 ? gone : gone + Math.Max(Collect(script, roots, true), 0);
 		}
 
 		// Not inlined, and the walk with all that it saw is made here: no object that is in question may stay in a local or an
 		// argument of a method that runs during the collection. Mono and IL2CPP take any old word on the stack for a reference. That
 		// is one object, now and then, but not if it is an array of all of them: so there is none, and the walk clears its own.
 		[MethodImpl(MethodImplOptions.NoInlining)]
-		static WeakReference[] TakeOut(Script script, List<WeakReference> others, ConditionalWeakTable<object, Box> boxes, out TakenTable[] tables, out Part[] parts)
+		static WeakReference[] TakeOut(Script script, List<WeakReference> roots, bool again, ConditionalWeakTable<object, Box> boxes, out TakenTable[] tables, out Part[] parts)
 		{
 			WeakEntries weak = new WeakEntries(script.NewMeter());
-			tables = weak.Walk(others);
+			tables = weak.Walk(roots, again);
 			parts = weak.Parts.ToArray();
 			var taken = new WeakReference[parts.Length];
 
@@ -143,8 +153,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (Table table = weak.m_Tables[t]; i < tables[t].End; i++)
 				{
 					Box box = new Box(), first;
-					object owner = table.WeakOwner(ref parts[i]);
 					table.WeakPlace(ref parts[i], ref box.Object, ref box.Value, false);
+					object owner = box.Object is UserData userData ? userData.Object : box.Object;
 					taken[i] = new WeakReference(box);
 
 					if (boxes.TryGetValue(owner, out first))
@@ -173,33 +183,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return taken;
 		}
 
-		TakenTable[] Walk(List<WeakReference> others)
+		// A table that is behind a weak entry can be in question itself. Its entries stay in it: taken out, a value would live as long as
+		// its key, whether the table does or not, and keep the table when it leads back to it. When the table lives, they have their
+		// turn in another collection.
+		TakenTable[] Walk(List<WeakReference> roots, bool again)
 		{
-			var tables = new List<TakenTable>();
+			var tables = new GrowingArray<TakenTable>();
 			int first = 0;
 			m_Held.Run();
 
-			do
+			// What is behind a weak entry shows before the roots, where each weak table is.
+			for (int round = again ? 1 : 0; round < 2; round++)
 			{
-				int end = m_Tables.Count;
-
-				for (int i = first; i < end; i++)
-				{
-					m_Tables[i].FindWeakParts(this);
-					tables.Add(new TakenTable { Table = new WeakReference(m_Tables[i]), End = Parts.Count });
-				}
-
-				if (first == 0)
-					foreach (WeakReference other in others)
-						m_Behind.Add(other.Target);
+				for (int i = 0; round == 1 && i < roots.Count; i++)
+					m_Behind.Add(roots[i].Target);
 
 				m_Behind.Run();
 
-				// Weak tables can be in what these hold.
-				for (; first < end; first++)
-					m_Tables[first].FollowWeakParts(m_Behind);
+				for (bool behind = false; first < m_Tables.Count; behind = true)
+				{
+					int end = m_Tables.Count;
+
+					for (int i = first; i < end; i++)
+					{
+						TakenTable table = new TakenTable { Table = new WeakReference(m_Tables[i]), End = Parts.Count };
+						m_Tables[i].FindWeakParts(this);
+
+						while (behind && Parts.Count > table.End)
+						{
+							Parts.RemoveLast();
+							table.Left = true;
+						}
+
+						table.End = Parts.Count;
+						tables.Add(table);
+					}
+
+					for (; first < end; first++)
+						m_Tables[first].FollowWeakParts(m_Behind);
+				}
 			}
-			while (first < m_Tables.Count);
 
 			return tables.ToArray();
 		}

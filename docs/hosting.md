@@ -879,7 +879,8 @@ What to know:
 - Strings, numbers, booleans, C# functions, and objects that C# compares by value (a `Vector3`) never make an entry go: a script can make the same key again.
 - A value may refer to its own key.
 - On Mono and IL2CPP a few entries can stay until a later call: their collector takes any old word on the stack for a reference, and what that object
-  holds stays with it. The same can happen to one entry on .NET. In a script with `__mode` the place on
+  holds stays with it. On .NET a `collectgarbage()` in a
+  script can leave the last objects that it used; they go with `CollectWeakTablesBlocking()` after the script has returned. In a script with `__mode` the place on
   the stack that calls from C# used is overwritten each time that they have run 1,000 instructions, so the objects of a level that `endLevel()` drops go
   when the next call collects. In the editor (Mono) they can wait for a later collection, when a short call used one of them just before. Do not wait in
   a loop until a certain entry is gone.

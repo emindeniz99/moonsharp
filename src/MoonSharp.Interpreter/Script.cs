@@ -340,13 +340,16 @@ namespace MoonSharp.Interpreter
 		{
 			HasWeakTables = true;
 
-			if (m_WeakTables.Count == m_WeakTablesLimit)
-			{
-				m_WeakTables.RemoveAll(t => !t.IsAlive);
-				m_WeakTablesLimit = Math.Max(16, m_WeakTables.Count * 2);
-			}
+			if (m_WeakTables.Count >= m_WeakTablesLimit)
+				ForgetWeakTables();
 
 			m_WeakTables.Add(new WeakReference(table));
+		}
+
+		void ForgetWeakTables()
+		{
+			m_WeakTables.RemoveAll(t => !t.IsAlive);
+			m_WeakTablesLimit = Math.Max(16, m_WeakTables.Count * 2);
 		}
 
 		/// <summary>
@@ -358,37 +361,26 @@ namespace MoonSharp.Interpreter
 		/// <returns>How many entries went.</returns>
 		public int CollectWeakTablesBlocking()
 		{
-			bool collected;
-			return CollectWeakTables(out collected);
+			return Math.Max(CollectWeakTables(), 0);
 		}
 
-		int CollectWeakTables(out bool collected)
+		/// <summary>
+		/// The same, or -1 when there was no entry to decide about, and so no collection.
+		/// </summary>
+		internal int CollectWeakTables()
 		{
 			bool entered = m_MainProcessor.EnterLoad(); // no other thread may see the tables without the entries in question
 
 			try
 			{
-				int gone = WeakEntries.Collect(this, m_WeakTables, out collected);
-				m_WeakTables.RemoveAll(t => !t.IsAlive);
+				int gone = WeakEntries.Collect(this, m_WeakTables);
+				ForgetWeakTables();
 				return gone;
 			}
 			finally
 			{
 				m_MainProcessor.LeaveLoad(entered);
 			}
-		}
-
-		/// <summary>
-		/// <see cref="CollectWeakTablesBlocking"/> for a script, which can have no weak table. False when there was no collection.
-		/// </summary>
-		internal bool CollectWeakTables()
-		{
-			bool collected = false;
-
-			if (HasWeakTables)
-				CollectWeakTables(out collected);
-
-			return collected;
 		}
 
 		// Kept for the next load, with the room of its lists.

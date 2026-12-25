@@ -96,6 +96,8 @@ the word `__mode`. What the design had not seen:
   IL2CPP, most of them gone in a later call [C].
 - **Two walks.** An entry whose key the script holds stays in its table, also when the table itself is in question. In the box it would live as long as the key, and
   a value that refers to the table would keep it [C].
+- **A key that only C# holds** does the same, and the walk cannot see it: `cache[gameObject] = { owner = enemy }` in a weak table of `enemy`, with `enemy` in a weak
+  registry, kept 50 of 50 [C]. So the entries of a table that is behind a weak entry stay in it for the first collection. If the table lives, a second one asks for them.
 - **The list of tables is weak**, or a weak table with a field that leads to its own key in another one stays [C].
 - **`setmetatable` registers the table.** The walk cannot find one that only a handler of a C# event uses [C].
 - **Keys of cleared fields** are weak in every table: `enemies[obj] = nil` keeps the key until the next new one, and so the entry in the cache [C].

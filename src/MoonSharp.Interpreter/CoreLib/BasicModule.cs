@@ -105,7 +105,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
 
-			if (!executionContext.GetScript().CollectWeakTables())
+			Script script = executionContext.GetScript();
+
+			if (!script.HasWeakTables || script.CollectWeakTables() < 0)
 				GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
 		}
 

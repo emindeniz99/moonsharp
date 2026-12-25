@@ -652,15 +652,6 @@ namespace MoonSharp.Interpreter
 			return (letters.IndexOf('k') >= 0 ? WeakKeys : 0) | (letters.IndexOf('v') >= 0 ? WeakValues : 0);
 		}
 
-		internal object WeakOwner(ref WeakEntries.Part part)
-		{
-			if (part.Slot < 0)
-				return WeakOwner(m_Array[~part.Slot].Type, m_Array[~part.Slot].Object);
-
-			ref Entry e = ref m_Entries[part.Slot];
-			return part.IsKey ? WeakOwner(e.Key.Type, e.Key.Object) : WeakOwner(e.Value.Type, e.Value.Object);
-		}
-
 		// The object whose end takes an entry with it, or null for a value that has none: strings and what else a script can
 		// make again at any time, as in Lua. For a userdata the C# object: each time that comes to Lua it gets a new userdata.
 		static object WeakOwner(DataType type, object value)
@@ -680,16 +671,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		// The key of a field that is nil stays until the next new key, for next, and is weak in every table.
-		static bool IsWeakKey(ref Entry e, int mode, out object owner)
+		static bool IsWeakKey(ref Entry e, int mode)
 		{
-			owner = (mode & WeakKeys) != 0 || e.Value.Type == DataType.Nil ? WeakOwner(e.Key.Type, e.Key.Object) : null;
-			return owner != null;
+			return ((mode & WeakKeys) != 0 || e.Value.Type == DataType.Nil) && WeakOwner(e.Key.Type, e.Key.Object) != null;
 		}
 
-		static bool IsWeakValue(ref LuaValue value, int mode, out object owner)
+		static bool IsWeakValue(ref LuaValue value, int mode)
 		{
-			owner = (mode & WeakValues) != 0 ? WeakOwner(value.Type, value.Object) : null;
-			return owner != null;
+			return (mode & WeakValues) != 0 && WeakOwner(value.Type, value.Object) != null;
 		}
 
 		// The table has grown. A word that Mono or IL2CPP finds on the stack may still be the old place of its entries, and would keep all.
@@ -704,13 +693,12 @@ namespace MoonSharp.Interpreter
 		{
 			int mode = WeakMode();
 			bool isWeak = false;
-			object owner;
 			LuaValue key = default(LuaValue);
 			meter.Add(m_MetaTable);
 
 			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
 			{
-				if (IsWeakValue(ref m_Array[i], mode, out owner))
+				if (IsWeakValue(ref m_Array[i], mode))
 					isWeak = true;
 				else
 					meter.Add(ref m_Array[i]);
@@ -719,7 +707,7 @@ namespace MoonSharp.Interpreter
 			for (int i = 0; i < m_Count; i++)
 			{
 				ref Entry e = ref m_Entries[i];
-				bool weakKey = IsWeakKey(ref e, mode, out owner), weakValue = IsWeakValue(ref e.Value, mode, out owner);
+				bool weakKey = IsWeakKey(ref e, mode), weakValue = IsWeakValue(ref e.Value, mode);
 				isWeak |= weakKey | weakValue;
 
 				if (!weakKey)
@@ -742,20 +730,19 @@ namespace MoonSharp.Interpreter
 		internal void FindWeakParts(WeakEntries weak)
 		{
 			int mode = WeakMode();
-			object owner;
 
 			for (int i = 0; m_Array != null && i < m_Array.Length; i++)
-				if (IsWeakValue(ref m_Array[i], mode, out owner) && !weak.IsHeld(m_Array[i].Object))
+				if (IsWeakValue(ref m_Array[i], mode) && !weak.IsHeld(m_Array[i].Object))
 					weak.Parts.Add(new WeakEntries.Part { Slot = ~i });
 
 			for (int i = 0; i < m_Count; i++)
 			{
 				ref Entry e = ref m_Entries[i];
 
-				if (IsWeakKey(ref e, mode, out owner) && !weak.IsHeld(e.Key.Object))
+				if (IsWeakKey(ref e, mode) && !weak.IsHeld(e.Key.Object))
 					weak.Parts.Add(new WeakEntries.Part { Slot = i, IsKey = true });
 
-				if (IsWeakValue(ref e.Value, mode, out owner) && !weak.IsHeld(e.Value.Object))
+				if (IsWeakValue(ref e.Value, mode) && !weak.IsHeld(e.Value.Object))
 					weak.Parts.Add(new WeakEntries.Part { Slot = i });
 			}
 		}
@@ -791,12 +778,8 @@ namespace MoonSharp.Interpreter
 			if (part.Slot >= 0 && part.IsKey && (WeakMode() & WeakValues) == 0)
 				WeakObject(ref m_Entries[part.Slot].Value.Object, ref value, write);
 
-			if (part.Slot < 0)
-				WeakObject(ref m_Array[~part.Slot].Object, ref o, write);
-			else if (part.IsKey)
-				WeakObject(ref m_Entries[part.Slot].Key.Object, ref o, write);
-			else
-				WeakObject(ref m_Entries[part.Slot].Value.Object, ref o, write);
+			WeakObject(ref part.Slot < 0 ? ref m_Array[~part.Slot].Object : ref part.IsKey ? ref m_Entries[part.Slot].Key.Object
+				: ref m_Entries[part.Slot].Value.Object, ref o, write);
 		}
 
 		static void WeakObject(ref object slot, ref object o, bool write)

@@ -264,6 +264,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			GC.KeepAlive(enemy);
 		}
 
+		// C# holds the key, whose value leads back to the table: the object of the table goes all the same.
+		[Test]
+		public void Weak_ACacheThatLeadsBackToItsOwner()
+		{
+			foreach (string mode in new[] { "k", "kv" })
+			{
+				Script s = NewScript();
+				var world = new Enemy();
+				s.Globals["world"] = (Func<Enemy>)(() => world);
+				Assert.LessOrEqual(Left(s, "t = weak('k') for i = 1, N do local x = {} t[x] = true x.cache = weak('" + mode + "') x.cache[world()] = { x } end"), Few, mode);
+				GC.KeepAlive(world);
+			}
+		}
+
 		// A field that was set to nil keeps its key until the next new one, for next.
 		[Test]
 		public void Weak_AClearedFieldOfAnotherTableHoldsNothing()

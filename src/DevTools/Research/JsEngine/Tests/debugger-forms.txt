@@ -223,7 +223,6 @@ step others:172:3 < (main.js):191:12 | is=false
 step others:173:3 < (main.js):191:12 | weak=WeakMap { <items unknown> }
 step others:174:3 < (main.js):191:12 | got=0
 step (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is, no weak, no got
-step (anonymous):175:5 < others:174:28 < (main.js):191:12 | 
 step (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2
 step (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1
 step (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3
@@ -454,7 +453,6 @@ step others:172:3 < (main.js):191:12 | is=false
 step others:173:3 < (main.js):191:12 | weak=WeakMap { <items unknown> }
 step others:174:3 < (main.js):191:12 | got=1
 step (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is, no weak, no got
-step (anonymous):175:5 < others:174:28 < (main.js):191:12 | 
 step (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2
 step (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1
 step (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3
@@ -787,7 +785,6 @@ breakpoint others:172:3 < (main.js):191:12 | is=false
 breakpoint others:173:3 < (main.js):191:12 | weak=WeakMap { <items unknown> }
 breakpoint others:174:3 < (main.js):191:12 | got=0
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is, no weak, no got
-breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | 
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3
@@ -948,7 +945,6 @@ breakpoint others:172:3 < (main.js):191:12 | is=false
 breakpoint others:173:3 < (main.js):191:12 | weak=WeakMap { <items unknown> }
 breakpoint others:174:3 < (main.js):191:12 | got=1
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is, no weak, no got
-breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | 
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3
@@ -1208,7 +1204,6 @@ breakpoint bits:166:3 < (main.js):190:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 
 breakpoint others:169:3 < (main.js):191:12 | k=0, no a, no x | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint others:172:3 < (main.js):191:12 | coins=Coins { n: 0 }, own=true, is=false | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
-breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
@@ -1280,7 +1275,6 @@ breakpoint bits:166:3 < (main.js):190:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 
 breakpoint others:169:3 < (main.js):191:12 | k=1, no a, no x | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint others:172:3 < (main.js):191:12 | coins=Coins { n: 1 }, own=true, is=false | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
-breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
 breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2

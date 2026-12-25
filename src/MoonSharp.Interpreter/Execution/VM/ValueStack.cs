@@ -17,6 +17,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// done with (Processor.ForgetDeadRegisters).
 		internal int DeadFrom, DeadTo;
 		int m_MaxCapacity;
+		// While an error is handled (Processor.BeginRecovery): the slots before it, and those that the memory limit gives anyway.
+		int m_BeforeReserve, m_Reserve;
 		readonly Script m_Script; // counts what the stack takes, or null for one that never grows
 
 		public ValueStack(int initialCapacity, int maxCapacity, Script script = null)
@@ -158,8 +160,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RemoveLast(Count - count);
 			else if (count > Items.Length)
 			{
+				int before = Count;
 				Count = Items.Length; // the values above the count are in use too, when Grow measures the memory
-				Grow(count);
+
+				try
+				{
+					Grow(count);
+					before = count;
+				}
+				finally
+				{
+					Count = before;
+				}
 			}
 
 			Count = count;
@@ -173,16 +185,53 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int newCapacity = Math.Max(requiredCapacity, Math.Min(Items.Length * 2, m_MaxCapacity));
 
 			if (m_Script != null)
-				m_Script.Charge((long)MemoryMeter.ValueBytes * newCapacity);
+			{
+				long bytes = (long)MemoryMeter.ValueBytes * newCapacity;
 
+				if (requiredCapacity <= m_Reserve && bytes > m_Script.MemoryLeft)
+					newCapacity = m_Reserve;
+				else
+					m_Script.Charge(bytes);
+			}
+
+			Move(newCapacity);
+		}
+
+		private void Move(int capacity)
+		{
 			LuaValue[] old = Items;
-			LuaValue[] items = new LuaValue[newCapacity];
-			Array.Copy(old, items, old.Length);
+			LuaValue[] items = new LuaValue[capacity];
+			Array.Copy(old, items, Math.Min(old.Length, capacity));
 			Items = items;
 
 			// Nobody reads it any more (src/DevTools/Research/StackStress), but a reference to it can be left in a frame of the
 			// processor's native stack, and the collectors of Mono and IL2CPP keep all that they find there.
 			Array.Clear(old, 0, old.Length);
+		}
+
+		/// <summary>
+		/// Lets the stack grow by <paramref name="slots"/> although the memory limit refuses it, until <see cref="EndReserve"/>.
+		/// </summary>
+		public void BeginReserve(int slots)
+		{
+			m_BeforeReserve = Items.Length;
+			m_Reserve = Items.Length + slots;
+		}
+
+		public void EndReserve()
+		{
+			if (Items.Length == m_Reserve && Count <= m_BeforeReserve)
+				Move(m_BeforeReserve);
+
+			m_Reserve = 0;
+		}
+
+		/// <summary>
+		/// The slots that the memory limit counts.
+		/// </summary>
+		public int CountedLength
+		{
+			get { return Items.Length == m_Reserve ? m_BeforeReserve : Items.Length; }
 		}
 
 		/// <summary>

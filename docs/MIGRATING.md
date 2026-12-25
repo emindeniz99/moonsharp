@@ -88,7 +88,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (36)</summary>
+<details><summary><b>Limits, memory and threads</b> (37)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -126,6 +126,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
 - [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
 - [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
+- [A message handler that runs out of memory leaves the error as it was](#a-message-handler-that-runs-out-of-memory-leaves-the-error-as-it-was)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -5695,6 +5696,16 @@ keys in a table that took more than half of the limit. On a table that was more 
 **After:** the array is as large as the keys that are left need, and only an array that grows is counted.
 
 **Affected:** nobody who did not get the error.
+
+## A message handler that runs out of memory leaves the error as it was
+
+**Before:** `xpcall` gave "error in error handling" when its handler got "not enough memory", so "not enough memory" of the function was
+lost: the handler of a recursion that had reached `Script.MemoryLimit` mostly had no room to run.
+
+**After:** under a memory limit a message handler and a `__close` have room for 256 values and 64 calls that the limit does not count, one at a
+time in a `Script`, until they return. When that is not enough, `xpcall` gives the error that the handler was called for.
+
+**Affected:** scripts and hosts that compare the message of such an error. A handler that fails in another way still gives "error in error handling".
 
 ## What the original changed between 2.0.0 and the base of this fork
 

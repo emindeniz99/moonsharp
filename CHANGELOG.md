@@ -385,7 +385,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
   gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.
 - With a memory limit, a deep recursion could hold 2.7 times the limit for a moment: the stack doubled and was counted
-  afterwards. It is counted first now, and refused without the larger array.
+  afterwards. It is counted first now, and refused without the larger array. A message handler of `xpcall` and a `__close` get a small room
+  of their own then, 256 values and 64 calls, and a handler that needs more memory than there is leaves the error as it was
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - With a memory limit, a long string that C# hands to a script again and again counts once until the next measurement. A property of
   1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
 - `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any

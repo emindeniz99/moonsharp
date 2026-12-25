@@ -86,13 +86,8 @@ exception, and keeps nothing of it. An error in a listener goes to `EngineOption
 
 ## Unity
 
-```csharp
-UnityTypes.AddTo(engine);                 // Vector2, Vector3, Quaternion, Color, GameObject, Transform, Time, Input, Debug ..
-JsExports.AddTo(engine);                  // the game's own classes, which can use those types
-JsLoop loop = JsLoop.Create(engine);      // calls the scripts, and engine.Tick, once per frame
-engine.Run(source, "game.ts");
-loop.Add(player, engine.Run("Player"));   // or the component JsBehaviour with "Player" in the Inspector
-```
+The [package](../Unity/README.md) has a component, `JsBehaviour`, that runs the class in a file. When the class extends it, it is the component for the script. One object, `JsRunner`, calls them all once per
+frame, and `engine.Tick` after them.
 
 ```ts
 class Player extends JsBehaviour {
@@ -106,16 +101,16 @@ class Player extends JsBehaviour {
 }
 ```
 
-- Only what games call often is there, chosen by hand in `Unity/Types/UnityTypes.cs`. The rest comes with a line of the game:
+- Only what games call often is there, chosen by hand in `Unity/Components/UnityTypes.cs`. The rest comes with a line of the game:
   `[assembly: JsExport(typeof(Rigidbody), Only = new[] { nameof(Rigidbody.AddForce), nameof(Rigidbody.mass) })]`. `Only` keeps the code small; `Name` gives a type another name.
 - `UnityEngine.Object` is `UnityObject`, since `Object` is JavaScript's. A script does not see that Unity destroyed an object: `Debug.isAlive(o)` says it, and using one is an `Error`.
-- A script's error in `update` and the like is in the Console once, and the component is switched off.
+- A script's error in `update` is in the Console in each frame, as one of C# is, and the other scripts go on.
 - `engine.Attach(o, type)` is what is behind it: an object of a script's class for an object that C# has already. `value.To<T>("update")` gives a method with its `this`.
 - C# that calls a `virtual` method of an exported class does not reach a script's `override`: ask for it with `To<T>("name")`.
-- `Assets > Write TypeScript Types of C#` writes `exports.d.ts` for all that has `[JsExport]`.
+- `JsBehaviour.Create(o, type)` adds the component with a class that is there already. `UnityTypes.AddTo(engine)` gives the types to an engine of your own.
 
 1,000 objects with the class above, `fixedUpdate` with a `rotate`, and an event that all listen to: **0 bytes** for a frame, on .NET and as IL2CPP code, and 1.28 ms as IL2CPP code (x64, incremental collector, on a stand-in
-for Unity, whose own part is not in it). `Tests/Unity/UnityTests.cs` counts the bytes.
+for Unity, whose own part is not in it). `../Unity/Check/UnityTests.cs` counts the bytes.
 
 ## What makes garbage
 
@@ -154,32 +149,32 @@ Bytes for one, on .NET. `Tests/Program.cs` fails when they grow.
 ## Measured
 
 `Bench/Bench.cs` holds both engines in one program with the same class, as IL2CPP code (Unity 6000.0.85f1, x64). Best of six processes with 25 rounds of
-20,000, in ns with the loop, 2026-12-25, core 983e229a, on a shared machine. The quotients of the six processes differ by up to 0.15. The last three columns are with the incremental collector, which
+20,000, in ns with the loop, 2026-12-25, core 0dcd77b7, on a shared machine. The quotients of the six processes differ by up to 0.11. The last three columns are with the incremental collector, which
 Unity has on by default. Bytes are the same in both.
 
 | | MoonSharp | here | times | bytes, MoonSharp | bytes, here | MoonSharp, incremental | here | times |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `call_method`, `u.add(i, 2)` | 103.0 | 38.5 | 0.37 | 0 | 0 | 115.7 | 46.0 | 0.40 |
-| `read_property` | 33.5 | 29.6 | 0.88 | 0 | 0 | 38.0 | 39.7 | 1.04 |
-| `write_property` | 29.4 | 33.5 | 1.14 | 0 | 0 | 50.8 | 43.6 | 0.86 |
-| `call_string` | 92.9 | 33.5 | 0.36 | 0 | 0 | 123.2 | 55.4 | 0.45 |
-| `call_struct`, a new object for the result | 285.7 | 155.8 | 0.55 | 96 | 128 | 329.5 | 217.6 | 0.66 |
-| `call_struct_into`, against the row above | 235.7 | 69.5 | 0.29 | 96 | 0 | 348.1 | 103.2 | 0.30 |
-| `read_list`, a property with 10 numbers | 2044.2 | 177.7 | 0.09 | 1670 | 296 | 2992.7 | 331.2 | 0.11 |
-| `pass_list`, 10 numbers to an `int[]` | 5814.2 | 151.1 | 0.03 | 1479 | 80 | 7206.1 | 258.8 | 0.04 |
-| `read_struct_field` | 34.2 | 10.2 | 0.30 | 0 | 0 | 39.4 | 10.5 | 0.27 |
-| `csharp_calls_numbers` | 191.1 | 68.3 | 0.36 | 0 | 0 | 231.4 | 82.9 | 0.36 |
-| `csharp_calls_object` | 249.2 | 83.5 | 0.34 | 64 | 0 | 363.5 | 94.2 | 0.26 |
-| the same, class not partial | 249.5 | 155.7 | 0.62 | 64 | 0 | 368.5 | 191.3 | 0.52 |
-| `csharp_calls_string` | 166.0 | 65.5 | 0.39 | 0 | 0 | 234.4 | 95.2 | 0.41 |
-| an empty loop | 4.0 | 5.4 | 1.35 | 0 | 0 | 4.2 | 5.6 | 1.33 |
+| `call_method`, `u.add(i, 2)` | 99.4 | 38.2 | 0.38 | 0 | 0 | 111.9 | 46.4 | 0.41 |
+| `read_property` | 34.3 | 29.9 | 0.87 | 0 | 0 | 37.7 | 39.5 | 1.05 |
+| `write_property` | 29.5 | 33.9 | 1.15 | 0 | 0 | 50.2 | 41.8 | 0.83 |
+| `call_string` | 86.7 | 35.5 | 0.41 | 0 | 0 | 119.9 | 56.0 | 0.47 |
+| `call_struct`, a new object for the result | 293.7 | 152.4 | 0.52 | 96 | 128 | 328.4 | 215.4 | 0.66 |
+| `call_struct_into`, against the row above | 244.0 | 68.8 | 0.28 | 96 | 0 | 354.3 | 104.2 | 0.29 |
+| `read_list`, a property with 10 numbers | 2029.2 | 174.5 | 0.09 | 1670 | 296 | 3027.4 | 340.6 | 0.11 |
+| `pass_list`, 10 numbers to an `int[]` | 5733.1 | 152.6 | 0.03 | 1479 | 80 | 7200.1 | 254.4 | 0.04 |
+| `read_struct_field` | 33.6 | 10.3 | 0.31 | 0 | 0 | 39.5 | 9.9 | 0.25 |
+| `csharp_calls_numbers` | 191.3 | 76.7 | 0.40 | 0 | 0 | 231.0 | 85.7 | 0.37 |
+| `csharp_calls_object` | 262.7 | 87.1 | 0.33 | 64 | 0 | 378.1 | 95.7 | 0.25 |
+| the same, class not partial | 262.3 | 155.2 | 0.59 | 64 | 0 | 372.9 | 192.9 | 0.52 |
+| `csharp_calls_string` | 164.6 | 68.6 | 0.42 | 0 | 0 | 236.5 | 99.8 | 0.42 |
+| an empty loop | 3.9 | 5.4 | 1.38 | 0 | 0 | 4.2 | 5.6 | 1.33 |
 
 - `call_struct_into` stands beside MoonSharp's `call_struct`: MoonSharp has no such form.
 - A property needed the engine to remember where a getter was found (`IsRemembered`); before that a write took 1.72 times MoonSharp's.
 - IL2CPP has a write barrier for each reference that goes into a struct, also on the stack. With one reference in `JsCall` in place of three, `read_property` fell
   from 46.7 to 30.9 with the incremental collector, on the core of f86a4d2f.
 - A call from C# takes about 27 ns more than before it kept the rules of `Engine`: one thread at a time, and an engine that works on after an exception of the host's console.
-- Not measured: the speed on ARM64, a phone, the editor's Mono.
+- Not measured: the speed on ARM64, a phone, the editor's Mono, and what `JsEngine.Unity` adds to a game.
 
 ```sh
 tools/upm/stage-local-package.sh   # in the root of the repository
@@ -193,8 +188,8 @@ a struct and another class as properties, and three methods.
 
 | | machine code | download |
 |---|---:|---:|
-| here, the border and the first class | 18,240 | 13,054 |
-| here, each class after it | 2,281 | 919 |
+| here, the border and the first class | 18,712 | 15,387 |
+| here, each class after it | 2,281 | 887 |
 | MoonSharp, what registered types need and the first class | 21,716 | 10,821 |
 | MoonSharp, each class after it | 3,390 | 1,018 |
 

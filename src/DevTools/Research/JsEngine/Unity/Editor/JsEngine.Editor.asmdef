@@ -1,7 +1,10 @@
 {
   "name": "JsEngine.Editor",
   "rootNamespace": "JsEngine.Editor",
-  "references": [],
+  "references": [
+    "JsEngine",
+    "JsEngine.Unity"
+  ],
   "includePlatforms": [
     "Editor"
   ],

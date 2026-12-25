@@ -1,4 +1,4 @@
-// Checked by tsc against ../../../Unity/Types/unity.d.ts.
+// Checked by tsc against unity.d.ts, which Unity/types.sh writes.
 declare const cube: GameObject;
 export {};
 

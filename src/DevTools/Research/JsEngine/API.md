@@ -125,7 +125,7 @@ A source generator in the package writes the calls, so nothing uses reflection a
 What only generated code calls (`JsCall`, `JsClass` ..) has to be public for the compiler. It stands in the namespace `JsEngine.Generated`, which this page does not promise.
 
 For an object that C# has already, such as a component, `engine.Attach(o, type)` makes the script's object, with a class that extends the exported one; `value.To<Action<float>>("update")` is a method with its
-`this`, to call in every frame. `JsBehaviour` and `JsLoop` of the Unity package do that.
+`this`, to call in every frame. `JsBehaviour` of the Unity package does that.
 
 ## Errors
 
@@ -229,13 +229,16 @@ Each can come later without a change to what is here; none can go once it is in.
 
 ## In Unity
 
-[Unity](Unity) has the package: `Unity/stage.sh OUT` writes it with all sources, and a game names that folder in `Packages/manifest.json`. `Unity/check.sh` checks it without Unity.
+[Unity](Unity) is the package; its [README](Unity/README.md) is what a game's author reads. `Unity/stage.sh OUT ZIP` writes it, as a folder and as a zip for `Packages`. `Unity/check.sh` checks it,
+with `UNITY_DATA` also with Unity's own compilers and assemblies, which are never in the repository.
 
-- `JsEngine.Unity.UnityTypes.AddTo(engine)` gives scripts `Vector2`, `Vector3`, `Quaternion`, `Color`, `GameObject`, `Transform`, `Time`, `Input` and `Debug`: what games call often. `JsBehaviour` is a component whose behaviour is a class of a script, and `JsLoop` calls them all. `unity.d.ts` has the types.
-- `Assets > Write TypeScript Types of C#` writes `exports.d.ts` with the types of all that has `[JsExport]`, those of Unity too.
-- One assembly, `JsEngine`, that does not refer to the engine of Unity, `JsEngine.Unity` for the line above, and one for the editor, which imports `.ts`, `.mts`, `.mjs` and `.cjs` files as text assets. `.js` is only offered for single files.
-- No `link.xml`: the engine uses no reflection, so stripping may take whatever no code names.
-- The sample `FirstScript` turns a cube with a TypeScript file and the module that it imports.
+- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the four public types below, and `JsEngine.Editor` with the importer.
+- **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
+- **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
+- **`JsBehaviour`**, the component: one object of the file's default class for each. A class that extends it is the component for the script, by `Attach`. One loop calls them all.
+- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often.
+- **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
+- **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 
 ## What it costs
 
@@ -303,6 +306,7 @@ JsException.FileName: public string { get; }
 JsException.IsLimit: public bool { get; }
 JsException.Line: public int { get; }
 JsException.ScriptStack: public string { get; }
+JsException.StackTrace: public override string { get; }
 JsException.Value: public JsValue { get; }
 JsException: sealed class : Exception, ISerializable
 JsExportAttribute..ctor(): public constructor

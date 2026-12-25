@@ -48,6 +48,7 @@ namespace JsEngine.Generator
 
 			var writer = new Writer(types, (member, reason) => Report(context, member, reason));
 			var ready = new List<INamedTypeSymbol>();
+			var names = new Dictionary<string, INamedTypeSymbol>();
 
 			foreach (INamedTypeSymbol t in types.Exported.OrderBy(t => t.ToDisplayString(), System.StringComparer.Ordinal).ToList())
 			{
@@ -69,6 +70,14 @@ namespace JsEngine.Generator
 
 					if (missing != null)
 						reason = "Only names '" + missing + "', which it does not declare itself";
+				}
+
+				if (reason == null && t.TypeKind != TypeKind.Delegate)
+				{
+					if (names.TryGetValue(types.NameOf(t), out INamedTypeSymbol first))
+						reason = first.ToDisplayString() + " has the same name for scripts; [JsName] gives it another one";
+					else
+						names[types.NameOf(t)] = t;
 				}
 
 				if (reason != null)

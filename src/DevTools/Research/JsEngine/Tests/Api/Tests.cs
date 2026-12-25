@@ -404,14 +404,14 @@ static class Tests
 		for (int k = 0; k < 30000; k++)
 		{
 			if (k == 10000)
-				before = GC.GetAllocatedBytesForCurrentThread();
+				before = Check.Bytes();
 
 			sum += update.Call(k, 2, 3).AsNumber() + update.Call(many).AsNumber() + player.Get("hp").AsNumber() + player.Invoke("hit", 1).AsNumber() + call.Call(1).AsNumber();
 			player.Set("hp", k);
 			engine.Tick(0.016);
 		}
 
-		before = GC.GetAllocatedBytesForCurrentThread() - before;
+		before = Check.Bytes() - before;
 		Check.Same(0L, before);
 	}
 }

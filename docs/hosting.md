@@ -752,7 +752,8 @@ a script calls write through them. The host sets `ReadOnly` to false, writes,
 and sets it back; a script has no way to do that. What stays writable:
 
 - The tables inside a read-only table. `package.loaded` and `package.preload`
-  are two of them, since `require` writes there.
+  are two of them, since `require` writes there. (`bit32` of a Lua 5.5 script,
+  which is only in `package.loaded`, is read-only.)
 - `script.Globals`, so that scripts can define global functions. A script can
   therefore still give the global `string` or `print` another value, and the
   next script that uses the same globals sees it.

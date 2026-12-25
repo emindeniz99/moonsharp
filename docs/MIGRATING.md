@@ -5812,7 +5812,7 @@ error itself, with its place, else that of the handler.
 items: 10 MB for as long as the host kept the exception, 20 MB once `ScriptStack` was read, and no `MemoryLimit` counted them.
 
 **After:** of more than 200 calls they have the first 100 and the last 100, and between them one item for the others: in `CallStack` one with the
-name "... 130872 more" and no location, in `ScriptStack` one whose `Omitted` is 130872. The exception keeps 17 KB. The message and
+name "... 130872 more" and no location, in `ScriptStack` one whose `Omitted` is 130872. The exception keeps 17 KB, or 35 KB when both lists are read. The message and
 `StackTrace` are as before, and so is the JSON of the hosts. The same holds for the calls in the `Data` of an exception of C#, and for the frames
 that a coroutine keeps after an error: the text of `debug.traceback(co)` is as before, `Coroutine.GetStackTrace` has the item in the middle,
 and `debug.getinfo(co, level)` knows 200 levels. For code that runs, a debugger, `debug.traceback` and `GetStackTrace` still see every call.

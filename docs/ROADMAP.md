@@ -195,8 +195,10 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **Small stacks on IL2CPP.** Only the count of 200 levels protects a thread there. 200 levels need up to 637 KB on x64 and 705 KB on ARM64
   ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack), before the register engine). Lower the count there, or tell hosts the size
   that a thread needs.
-- **Memory limit:** `dynamic.prepare` counts about three times what it takes.
-- **Time limit:** the time in a function of the host is seen only at the next check after it returns. The length of a table without an owner
+- **Memory limit:** `dynamic.prepare` counts about three times what it takes. A `table.move` whose target has to grow on the way can be refused with a
+  part of the values written, as can `table.remove` of Lua 5.5 when `__len` says more than there is. Lua promises nothing for either.
+- **Time limit:** the time in a function of the host is seen only at the next check after it returns. One token is one step for the compiler: a text that
+  is a single string of 50 MB takes 0.1 to 0.2 s. (The 16 MB of `Script.CreateSandboxed` refuse it first.) The length of a table without an owner
   (`new Table(null)`) is searched without asking the interrupt handler: 3.9 s for a million keys and a script that wants it so. The VM and
   the library could pass their script to the search. A lookup through a chain of `__index` tables counts a long key once and hashes it in
   each table.

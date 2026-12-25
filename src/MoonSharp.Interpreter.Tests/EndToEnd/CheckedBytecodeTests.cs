@@ -709,6 +709,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void Checked_ALongConstructorWithACallLoads()
+		{
+			// With a call among its values and a field that is no constant, a constructor is evaluated as it is
+			// written: every value waits on the stack, and each store copies the table from below them all. The check
+			// went down the stack one value at a time for each copy, and 400 values were too long to check.
+			string code = "local function f() return 1 end local x = 2 local t = { f(), "
+				+ string.Join(", ", Enumerable.Range(0, 3000)) + ", z = x } return #t .. ' ' .. t[1] .. ' ' .. t[3001] .. ' ' .. t.z";
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				Script script = new Script(CoreModules.Preset_Complete, version);
+				MemoryStream ms = new MemoryStream();
+				script.Dump(script.LoadString(code), ms);
+				ms.Position = 0;
+				Assert.AreEqual("3001 1 2999 2", script.Call(script.LoadStream(ms)).String);
+			}
+		}
+
+		[Test]
 		public void Checked_TheCheckAsksTheInterruptHandler()
 		{
 			// A long dump that the last rule of all refuses. A script that loads it is stopped before that.

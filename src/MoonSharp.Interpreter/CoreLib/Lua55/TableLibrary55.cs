@@ -396,7 +396,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return executionContext.Result("");
 
 			if (plain != null && IsPosition(args, 2, first) && IsPosition(args, 3, last))
-				return TableModule.concat(executionContext, args);
+				return TableModule.Join(executionContext, plain, separator, (int)first, (int)last);
 
 			t = t ?? args[0];
 

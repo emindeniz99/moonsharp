@@ -249,15 +249,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public override object LoadFile(string file, Table globalContext) { return "return 7"; }
 		}
 
-		// string.format keeps its buffer for the next call. The handler comes in the middle of one and can format too.
+		// string.format keeps its buffer for the next call. The handler comes in the middle of one and can format too: %-3d is one that needs it.
 		[Test]
 		public void Limits_AHandlerThatFormatsInsideAFormat()
 		{
 			Script s = Sandbox(LuaVersion.Lua55, 0);
-			DynValue inner = s.DoString("return function() return string.format('%s-%d', 'inner', 5) end");
+			DynValue inner = s.DoString("return function() return string.format('%s-%d', 'inner', 5) .. string.format('%-3d|', 5) end");
 			DynValue outer = s.DoString("q = ('ab'):rep(5e5) p = ('x%%'):rep(5e4) return function() return string.format('%q', q) == '\"' .. q .. '\"', string.format(p) == ('x%'):rep(5e4) end");
 			int looks = 0;
-			s.Options.InterruptHandler = n => { looks++; Assert.AreEqual("inner-5", s.Call(inner).String); return false; };
+			s.Options.InterruptHandler = n => { looks++; Assert.AreEqual("inner-55  |", s.Call(inner).String); return false; };
 			DynValue same = s.Call(outer);
 			Assert.Greater(looks, 10);
 			Assert.IsTrue(same.Tuple[0].Boolean, "%q");

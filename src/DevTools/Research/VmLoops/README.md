@@ -4,7 +4,7 @@
 metamethods, `pcall`, coroutines, strings, `table` functions, and nine game-style programs (`game_*`). They run
 in Lua 5.2 as well, so the time per operation can be compared with the reference interpreter. Measured on .NET 8, on Mono
 and as a NativeAOT program. `numeric.lua` holds the seven numeric loops of the register VM notes; `OPS=<file>` runs it instead.
-`vectors.lua` holds `game_vectors` alone, for the share of the garbage collector. `strings.lua` holds `game_parse` and seven more programs
+`library.lua` holds one call of a library function per case. `vectors.lua` holds `game_vectors` alone, for the share of the garbage collector. `strings.lua` holds `game_parse` and seven more programs
 that work on text as games do (CSV, a dialogue file, a HUD, joined texts, JSON, `find` and `sub`, characters); `lua strings.lua check` prints
 their results, which every engine must give.
 

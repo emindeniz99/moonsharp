@@ -2535,51 +2535,38 @@ namespace MoonSharp.Interpreter.Execution.VM
 									items = m_ValueStack.Items;
 								}
 
-								bool method = false;
-
 								if (items[a].Type == DataType.ClrFunction)
 								{
-									CallbackFunction callback = (CallbackFunction)items[a].Object;
-									int id = callback.BuiltinId;
+									int id = ((CallbackFunction)items[a].Object).BuiltinId;
 
-									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0)
+									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0
+										&& RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
 									{
-										if (RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
-										{
-											m_ValueStack.Count = bp + p.FrameSize;
-											continue;
-										}
+										m_ValueStack.Count = bp + p.FrameSize;
+										continue;
 									}
-									else if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
+
+									address = RegisterClrFunction(p, pc, bp, a, arguments, resume);
+
+									if (address == CALL_DONE)
 									{
-										address = ins.Op == ROp.CallT ? resume + 2 : resume;
+										items = m_ValueStack.Items;
+										continue;
+									}
+
+									if (address != NOT_DIRECT)
 										goto finish;
-									}
-
-									// After the library: its functions have no Method, and text programs call little else.
-									method = callback.Method != null && ins.Op == ROp.Call && (uint)ins.C <= 1u;
 								}
 
 								int depth = m_ExecutionStack.Count;
 								int call = p.Stack[pc - 1];
 
-								address = method ? RegisterMethodCall(a, arguments, resume, call, ref ins, bp, bp + p.FrameSize) : NOT_READ;
+								// The tail call can remove this frame before it fails, and another one is on top then.
+								if (ins.Op == ROp.CallT)
+									errorPtr = call + 1;
 
-								if (address == METHOD_DONE)
-								{
-									items = m_ValueStack.Items;
-									continue;
-								}
-
-								if (address == NOT_READ)
-								{
-									// The tail call can remove this frame before it fails, and another one is on top then.
-									if (ins.Op == ROp.CallT)
-										errorPtr = call + 1;
-
-									address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
-									errorPtr = resume;
-								}
+								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
+								errorPtr = resume;
 
 								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.Watcher == null)
 								{

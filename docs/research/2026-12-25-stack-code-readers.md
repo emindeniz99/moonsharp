@@ -121,7 +121,21 @@ compiler itself.
   call has handlers; `IsMethodCall` and the question "written with brackets?" of the members of C# objects read the
   opcode of the stack instruction (`IndexN`, `IndexSetN`, `ThisCall`), so a site needs that bit beside its key.
 
-## Order
+## Plan for A
+
+Written on 2026-12-25 from `Processor_Registers.cs` of `batch/2026-12-25-c` and `Processor_MethodCall.cs` of
+`perf/clr-calls-registers` (`570226d1`), before any of it is built [U]. To be made on the batch that has that branch.
+
+| Read of the stack instruction | Instead |
+|---|---|
+| `RegisterCache`, `InitName`: `.Ref`, the `FieldSite` of the stack code and its cache | `new FieldCache(p.Keys[index])`. The site of the stack code then never gets a cache, so the memory is the same; a debugger that takes a frame over starts with cold caches |
+| `t[k]` with a text key that is not a constant (`RegisterIndex` and its store): the cache of the stack site | Such an instruction has no operand left for a number. An array of caches as long as the code, made the first time a function does this, 8 bytes an instruction for those functions only |
+| Opcode `ThisCall` (a C# function was called with a colon), `IndexN` and `IndexSetN` (a name written in brackets, which a string indexer of a C# type takes) | A byte for each instruction (`RegisterProto.Flags`): 1 colon, 2 brackets. `Stack` has four |
+| `ExecIndex`, `ExecIndexSet`: the instruction, of which they read `Ref` (key and cache of the site), `NumVal` and the opcode | The constant key, the cache and the kind as arguments; the stack loop hands over its own |
+| `RegisterReturn`: the `Ret` for `ExecRet`, which reads its `NumVal` (0 or 1) and takes the address for the position of the return; and `errorPtr = ret + 1` for a handler that fails when the frame is gone | The count is known from `ROp`. The position has to be taken before the frame goes, as a `SourceRef` that `FillDebugData` finds: the one place of A where an address is the position of an error after its frame |
+| `ExecDeclaration55`, `ExecClose`, `AddPendingClose`: the name and the slot of a `global` or `<close>` variable | The name from `K` or the scopes, the slot from the instruction |
+| `RegisterForEachPrep`: the address after the loop's preparation | To be read first: whether it is a return address or a position |
+
 
 1. B: errors and names from register code, on `feat/errors-from-registers`. Needed whatever else happens, and its proof
    exists: the unit suite, the corpus and the random programs against real Lua compare the texts.

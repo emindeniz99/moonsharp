@@ -58,6 +58,12 @@ namespace JsEngine
 
 		/// <summary>Integers of any size: <c>BigInt</c>, and literals such as <c>10n</c>, which are a mistake in the syntax without it.</summary>
 		public static JsLibrary BigIntegers { get { return new JsLibrary(Library.BigInts.Install); } }
+
+		/// <summary>
+		/// Makes <c>Math.sin</c>, <c>Math.pow</c>, <c>**</c> and the like give the same number on every device, to the last digit. Without it each device's own system answers, and the last digit
+		/// can differ between two of them: that matters where several devices compute the same game, or one repeats what another recorded.
+		/// </summary>
+		public static JsLibrary DeterministicMath { get { return new JsLibrary(Library.DeterministicMath.Install); } }
 	}
 
 	/// <summary>The text of a module, from <see cref="EngineOptions.ModuleLoader"/>.</summary>

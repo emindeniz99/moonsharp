@@ -1,4 +1,5 @@
 - `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs, random regular expressions and random big integers against Node, and `numbers.js`, `json.js` and `dates.js` (in three time zones) with random numbers and dates.
+- `digits.js`: random and hard numbers through everything that writes and reads one, a hash for each 500; its last line has the seed, how many, and the number of a block to see in full. `same-math.js`: `JsLibrary.DeterministicMath` against Node, bit by bit.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.
 - `debugger.py`, `debugger-fuzz.py`, `vscode.sh` and `JS_DEBUG=step check.sh`: the debugger, see [its page](../Debugger/README.md#tests).

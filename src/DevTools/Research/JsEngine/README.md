@@ -100,7 +100,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   with `Runtime.HotReload`. Which function is which: those with the same text first, between them by place and name.
 - **Threads:** [who may call what](API.md#threads).
 - **Numbers and dates.** No runtime reads or writes a number for the engine: Mono misreads some and throws for `1e999`. `Numerals.cs`, beside the parser, finds the shortest digits, exact ones for
-  `toFixed` and its like, and the nearest number of a text. Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes
+  `toFixed` and its like, and the nearest number of a text ([Numbers](#numbers)). Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.
 - **Long literals** (`Data.cs`). A list or an object of 32 and more numbers, texts and other such literals is one constant that one instruction copies: 100,000 items are no problem, and mixed lists are cut
   into pieces. Everything else in a function is limited to 32,767 instructions, constants and registers, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
@@ -258,6 +258,57 @@ NativeAOT program from 8,092 to 8,110 KB (against 0dcd77b7). The nine games take
 `Array.fromAsync` is a script inside the library (`Scripted.cs`), compiled when somebody calls it. These changes have not been run against test262 yet: the number above is older.
 
 Before the other groups of the library JsEngine.dll with the parser had 390 KB (`netstandard2.1`, Release), of which regular expressions and texts are 156 and their tables of Unicode about 65.
+
+## Numbers
+
+**Text.** `toString`, also with a radix, `toFixed`, `toPrecision`, `toExponential`, `parseFloat`, `parseInt`, `Number(text)` and `JSON` give what Node 24.22.1 gives, on every platform. 1,000,000 numbers (random bits,
+halfway cases, denormals, neighbours of powers, 17 digits; `Tests/digits.js`, seeds 1 to 100 with 10,000 each) went through all of them on .NET 10, NativeAOT, Unity 6000.0.85f1's own Mono and as IL2CPP code for x64
+and ARM64 (qemu): not one digit differs. No class library is asked, so there is nothing that a platform could do its own way.
+
+**`+`, `-`, `*`, `/`, `%`, `Math.sqrt` and all that rounds** are the same on every device, by the rules of the hardware (IEEE 754). il2cpp calls a function for each operation, so clang joins no product and sum.
+A NaN has the same bits in a buffer everywhere.
+
+**`Math.sin` and its like are not.** The library of the device's system answers, and each has its own last digit: `Math.cos(0.1)` is 0.9950041652780258 on Linux and ...257 in Node. How many of 20,000 results are another
+number, always by one or two last places (three for `cbrt`), 2026-12-25:
+
+| | the engine on Linux, against Node | glibc 2.39 against Android's (NDK r27c) | Android's against Node | musl 1.2.4 against Node |
+|---|---:|---:|---:|---:|
+| `sin`, `cos` | 3.3%, 3.1% | 3.1%, 2.9% | 0.9%, 0.9% | 0.9%, 0.9% |
+| `tan`, `asin`, `acos`, `atan` | 3.7%, 5.3%, 6.8%, 5.0% | the same shares | 0 | 0 |
+| `atan2` | 17.3% | 17.3% | 0 | 0.01% |
+| `exp`, `log` | 8.9%, 6.2% | 0 | 8.9%, 6.2% | 8.8%, 6.2% |
+| `log10` | 2.4% | 11.3% | 11.4% | 11.4% |
+| `sinh`, `cosh`, `tanh` | 2.0%, 8.0%, 0.2% | 0.1%, 0, 0.2% | 1.9%, 8.0%, 0 | 0.4%, 8.3%, 4.6% |
+| `asinh`, `acosh`, `atanh` | 2.7%, 3.2%, 0.04% | 0.01%, 0, 0.04% | 2.7%, 3.2%, 0 | 2.9%, 3.3%, 0.03% |
+| `pow`, `**` | 0 | 0 | 0 | 0.04% |
+| `log2`, `log1p`, `expm1`, `cbrt`: made from the others | 11%, 13%, 10%, 15% | | | |
+| `hypot`, `sqrt` | 0 | 0 | 0 | 0 |
+
+.NET, Mono and IL2CPP on one x64 PC gave the same numbers, since all ask glibc; IL2CPP for ARM64 with glibc differs from that in 4% of `cbrt` and 0.02% of `asinh`. But glibc also chooses by processor: without FMA
+instructions 0.1% of `sin` differ and 0.04% of `pow`, so two PCs can disagree. musl is where the library of a Web build comes from. Not measured, because they are not to be had here: the libraries of Apple and Windows and
+those of real phones, whose Android has its own version. Expect the same of them.
+
+**For a game that runs in lockstep on several devices, or replays inputs**, one last digit is enough: it grows until a comparison goes the other way. Such a game needs
+
+- `Libraries = { JsLibrary.DeterministicMath }`: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `exp`, `expm1`, `log`, `log1p`, `log2`, `log10`, `cbrt`, `pow` and `**` in C#
+  (`DeterministicMath.cs`), the same bits everywhere;
+- `RandomSeed`, and no `Date.now()`, `performance.now()` or timers in what must repeat;
+- no numbers from Unity that are not the same either: `Mathf.Sin`, physics, `Time.deltaTime`.
+
+**The group** is fdlibm, which V8 has compiled in, so all but the power also give what Node and most browsers with V8 give (a build of V8 can take glibc's `sin` and `cos` instead). V8 asks the device for the power. That of
+fdlibm misses the nearest double in 8.7% of 20,000 cases, `10 ** -5` among them, which would show as 0.000009999999999999999. The last step is therefore another here: 0.19%, at most 0.52 of a last place, glibc 0.05% and
+0.50, and all `10 ** k` from -200 to 200 are right. Checked against V8's C++ text, with the same last step, bit by bit: 460,000 usual arguments, 420,000 odd ones and 60,000 angles up to 1.8e308 with the 3,006 nearest to
+multiples of pi/2, on .NET, NativeAOT, Unity's Mono and as IL2CPP code for x64 and ARM64 (qemu). `Tests/same-math.js` keeps it so.
+
+It costs 15,356 bytes of machine code and 11,227 to download (ARM64, `-Os`, stripping High), and nothing if no code names it. ns for one call with its loop, x64, 2026-12-25:
+
+| | `sin` | `cos` | `tan` | `atan2` | `exp` | `log` | `cbrt` | `x ** y` | `x ** 3` | `x ** 2` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| NativeAOT, the device's | 50 | 50 | 50 | 70 | 30 | 30 | 55 | 60 | 50 | 30 |
+| with the group | 65 | 60 | 70 | 80 | 50 | 45 | 45 | 140 | 130 | 35 |
+| IL2CPP, the device's | 50 | 45 | 50 | 65 | 30 | 30 | 60 | 65 | 65 | 25 |
+| with the group | 55 | 55 | 65 | 65 | 50 | 45 | 55 | 130 | 125 | 30 |
+| QuickJS-ng | 80 | 75 | 90 | 110 | 70 | 60 | 85 | 110 | 60 | 60 |
 
 ## Typed arrays
 

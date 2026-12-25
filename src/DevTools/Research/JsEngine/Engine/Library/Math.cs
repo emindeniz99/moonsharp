@@ -80,7 +80,7 @@ namespace JsEngine
 				return r.Return(to, zeros);
 			});
 			Method(math, "atan2", 2, (r, at, n, to) => { double y, x; return r.NumberArgument(at, n, 0, out y) && r.NumberArgument(at, n, 1, out x) && r.Return(to, Math.Atan2(y, x)); });
-			Method(math, "pow", 2, (r, at, n, to) => { double x, y; return r.NumberArgument(at, n, 0, out x) && r.NumberArgument(at, n, 1, out y) && r.Return(to, Power(x, y)); });
+			Method(math, "pow", 2, (r, at, n, to) => { double x, y; return r.NumberArgument(at, n, 0, out x) && r.NumberArgument(at, n, 1, out y) && r.Return(to, r.Power(x, y)); });
 			Method(math, "imul", 2, (r, at, n, to) => { double x, y; return r.NumberArgument(at, n, 0, out x) && r.NumberArgument(at, n, 1, out y) && r.Return(to, unchecked(ToInt32(x) * ToInt32(y))); });
 			Method(math, "max", 2, (r, at, n, to) => r.Extreme(at, n, to, false));
 			Method(math, "min", 2, (r, at, n, to) => r.Extreme(at, n, to, true));
@@ -107,8 +107,14 @@ namespace JsEngine
 		}
 
 		// x ** y. .NET says 1 for 1 ** NaN and 1 ** Infinity, where the language says NaN. Unity's IL2CPP says NaN for NaN ** 0, and 0 where -0 is right.
-		static double Power(double x, double y)
+		double Power(double x, double y)
 		{
+			if (m_Power != null)
+				return m_Power(x, y);
+
+			if (y == 2)
+				return x * x; // the same, and three times as fast
+
 			if (y == 0)
 				return 1;
 
@@ -127,7 +133,7 @@ namespace JsEngine
 			if (exponent > 15)
 				return exponent == 1024 ? d : d > 0 ? double.PositiveInfinity : double.NegativeInfinity;
 
-			double unit = Math.Pow(2, Math.Max(exponent, -14) - 10), rounded = Math.Round(d / unit) * unit;
+			double unit = BitConverter.Int64BitsToDouble((long)(Math.Max(exponent, -14) + 1013) << 52), rounded = Math.Round(d / unit) * unit;
 			return Math.Abs(rounded) < 65536 ? rounded : d > 0 ? double.PositiveInfinity : double.NegativeInfinity;
 		}
 

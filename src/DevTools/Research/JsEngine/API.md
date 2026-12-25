@@ -266,6 +266,11 @@ socket.Send(script.Invoke("pack").AsBytes());                               // a
 - **`AsBytes` and not `To<byte[]>()`**, because an array of its own would always be a copy. `AsBytes().ToArray()` makes one.
 - **A big integer has the type `JsType.BigInt`** and no conversion: an id of 64 bits goes as a text, `BigInt(text)` and `String(id)`. Both groups are off by default, because a game that does not name them does not contain them.
 
+## The same numbers on every device
+
+`Libraries = { JsLibrary.DeterministicMath }` makes `Math.sin`, `Math.pow`, `**` and the like the same to the last digit on every phone, PC and browser. For a game that runs in lockstep or replays inputs;
+[what else it needs](README.md#numbers), the table of who differs how much, and what it costs.
+
 ## A debugger
 
 `engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. It is a method and no option
@@ -370,6 +375,7 @@ JsExportAttribute: sealed class : Attribute
 JsHiddenAttribute..ctor(): public constructor
 JsHiddenAttribute: sealed class : Attribute
 JsLibrary.BigIntegers: public static JsLibrary { get; }
+JsLibrary.DeterministicMath: public static JsLibrary { get; }
 JsLibrary.TypedArrays: public static JsLibrary { get; }
 JsLibrary: sealed class
 JsNameAttribute..ctor(string name): public constructor

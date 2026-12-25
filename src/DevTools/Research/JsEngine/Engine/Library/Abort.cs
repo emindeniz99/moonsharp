@@ -35,11 +35,13 @@ namespace JsEngine
 	let stop;
 	const errorOf = (name, message) => { const e = new Error(message); Object.defineProperty(e, 'name', { value: name, writable: true, configurable: true }); return e; };
 	class AbortSignal {
-		#aborted = false; #reason; #listeners = []; onabort = null;
+		#aborted = false; #reason; #listeners = []; #on = null; #call = e => { if (this.#on) this.#on.call(this, e); };
 		constructor(by) { if (by !== mine) throw new TypeError('Illegal constructor'); }
 		static { stop = (signal, reason) => signal.#stop(reason); }
 		get aborted() { return this.#aborted; }
 		get reason() { return this.#reason; }
+		get onabort() { return this.#on; }
+		set onabort(f) { this.#on = typeof f === 'function' ? f : null; if (this.#on) this.addEventListener('abort', this.#call); else this.removeEventListener('abort', this.#call); }
 		throwIfAborted() { if (this.#aborted) throw this.#reason; }
 		addEventListener(type, listener) { if (type === 'abort' && typeof listener === 'function' && !this.#aborted && !this.#listeners.includes(listener)) this.#listeners.push(listener); }
 		removeEventListener(type, listener) { if (type === 'abort') this.#listeners = this.#listeners.filter(l => l !== listener); }
@@ -49,7 +51,6 @@ namespace JsEngine
 			this.#reason = reason === undefined ? errorOf('AbortError', 'This operation was aborted') : reason;
 			const all = this.#listeners;
 			this.#listeners = [];
-			if (typeof this.onabort === 'function') all.unshift(this.onabort);
 			for (const listener of all)
 				try { listener.call(this, { type: 'abort', target: this }); } catch (e) { Promise.reject(e); }
 		}

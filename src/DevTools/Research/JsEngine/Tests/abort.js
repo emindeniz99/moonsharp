@@ -8,6 +8,7 @@ const f = e => { calls++; say('heard', e.type, e.target === s, s.aborted, s.reas
 s.addEventListener('abort', f); s.addEventListener('abort', f); s.addEventListener('other', () => say('never'));
 const g = () => say('taken away'); s.addEventListener('abort', g); s.removeEventListener('abort', g);
 s.onabort = () => say('onabort');
+const t = new AbortController(); t.signal.onabort = () => say('first'); t.signal.addEventListener('abort', () => say('second')); t.signal.onabort = () => say('another first'); t.abort(); t.signal.onabort = 5; say(t.signal.onabort);
 const both = AbortSignal.any([new AbortController().signal, s]);
 c.abort(); c.abort('again');
 say(calls, s.aborted, s.reason.name, s.reason.message, both.aborted, both.reason === s.reason, s.reason instanceof Error);

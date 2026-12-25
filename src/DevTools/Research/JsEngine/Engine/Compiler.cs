@@ -702,7 +702,7 @@ namespace JsEngine
 		Value BigIntOf(BigIntLiteral e)
 		{
 			if (m_Runtime.BigInts == null)
-				throw NotYet("a big integer without Library.BigInts.Install");
+				throw Refused("BigInt is not available"); // without Library.BigInts.Install
 
 			// A long one takes time and memory, and a script can compile a text.
 			m_Runtime.StartClock();

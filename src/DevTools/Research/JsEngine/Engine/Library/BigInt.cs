@@ -6,7 +6,7 @@ namespace JsEngine
 	{
 		public static class BigInts
 		{
-			// BigInt, and literals such as 5n. Without the call the compiler refuses such a literal, and nothing else can make one.
+			// BigInt, and literals such as 5n. Without the call such a literal is a syntax error, and nothing else can make one.
 			public static void Install(Runtime runtime) { runtime.InstallBigInts(); }
 		}
 	}

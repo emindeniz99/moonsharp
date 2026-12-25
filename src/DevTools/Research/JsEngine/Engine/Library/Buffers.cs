@@ -56,6 +56,7 @@ namespace JsEngine
 			return little ? BinaryPrimitives.ReadInt32LittleEndian(span) : BinaryPrimitives.ReadInt32BigEndian(span);
 		}
 
+		// NaN has the same bits on every device: what arithmetic makes is 0xFFF8.. on x64 and 0x7FF8.. on ARM64.
 		public static void Set(byte[] bytes, int at, ElementType type, bool little, double d)
 		{
 			switch (type)
@@ -68,10 +69,10 @@ namespace JsEngine
 				case ElementType.Int32:
 				case ElementType.Uint32: Set32(bytes, at, little, Runtime.WholeOf(d)); break;
 				case ElementType.Float16: Set16(bytes, at, little, ToHalf(d)); break;
-				case ElementType.Float32: Set32(bytes, at, little, BitConverter.SingleToInt32Bits((float)d)); break;
+				case ElementType.Float32: Set32(bytes, at, little, double.IsNaN(d) ? 0x7FC00000 : BitConverter.SingleToInt32Bits((float)d)); break;
 				default:
 					var span = new Span<byte>(bytes, at, 8);
-					long bits = BitConverter.DoubleToInt64Bits(d);
+					long bits = double.IsNaN(d) ? 0x7FF8000000000000 : BitConverter.DoubleToInt64Bits(d);
 
 					if (little)
 						BinaryPrimitives.WriteInt64LittleEndian(span, bits);
@@ -609,11 +610,11 @@ namespace JsEngine
 					count = (there - from) / size;
 
 					if (count < 0)
-						return r.Fail("RangeError", "Start offset " + from + " is outside the bounds of the buffer");
+						return r.Fail("RangeError", "Start offset " + r.NumberText(from) + " is outside the bounds of the buffer");
 				}
 
 				if (from > there || count >= 0 && from + count * size > there)
-					return r.Fail("RangeError", count >= 0 && from <= there ? "Invalid typed array length: " + count : "Start offset " + from + " is outside the bounds of the buffer");
+					return r.Fail("RangeError", count >= 0 && from <= there ? "Invalid typed array length: " + r.NumberText(count) : "Start offset " + r.NumberText(from) + " is outside the bounds of the buffer");
 
 				view = new TypedView(type, buffer, (int)from, (int)count);
 				return true;
@@ -1471,7 +1472,7 @@ namespace JsEngine
 					return false;
 
 				if (from > buffer.Bytes.Length)
-					return r.Fail("RangeError", "Start offset " + from + " is outside the bounds of the buffer");
+					return r.Fail("RangeError", "Start offset " + r.NumberText(from) + " is outside the bounds of the buffer");
 
 				Value wanted = r.Argument(at, count, 2);
 
@@ -1482,14 +1483,14 @@ namespace JsEngine
 					length = buffer.Bytes.Length - from;
 
 				if (from > buffer.Bytes.Length || length >= 0 && from + length > buffer.Bytes.Length)
-					return r.Fail("RangeError", "Invalid DataView length " + length);
+					return r.Fail("RangeError", "Invalid DataView length " + r.NumberText(length));
 
 				// Reading it can have changed the buffer.
 				if (!r.ReadPrototype(m_DataProto, target) || !IsAttached(r, buffer))
 					return false;
 
 				if (from + Math.Max(length, 0) > buffer.Bytes.Length)
-					return r.Fail("RangeError", "Invalid DataView length " + length);
+					return r.Fail("RangeError", "Invalid DataView length " + r.NumberText(length));
 
 				r.Charge(PlainObject.Bytes + TypedView.Size);
 				return r.Return(to, new PlainObject(m_DataShape) { Data = new DataView { Buffer = buffer, Offset = (int)from, Count = (int)length } });

@@ -78,6 +78,11 @@ every other option that you set in it.
 
 This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stub of the editor. Nobody has run it in an editor yet.
 
+### Scripts that come as text
+
+A script from a server cannot be compiled in the build. [`ScriptCache`](script-updates.md#compile-a-script-once-on-each-device) keeps the
+bytecode of its first start on the device.
+
 ### What must match
 
 - **The version of MoonSharp.** The menu item always compiles with the one that goes into the build. Compile your own bytecode again

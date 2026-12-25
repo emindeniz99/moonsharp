@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Loaders;
 using UnityEditor;
@@ -64,33 +66,105 @@ namespace MoonSharp.UnityImporter
 			UnityAssetsScriptLoader.ReadAgain();
 #endif
 
-			foreach (string asset in importedAssets)
-				if (asset.EndsWith(".lua", StringComparison.OrdinalIgnoreCase) || asset.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
-					Reload(asset);
+			foreach (Script script in ScriptReload.GetScripts())
+				Reload(script, importedAssets);
 		}
 
-		static void Reload(string asset)
+		class SavedFile
 		{
-			foreach (Script script in ScriptReload.GetScripts())
+			public string Asset, Name, Text, Error;
+			// After how many other files it was tried last.
+			public int TriedAfter = -1;
+		}
+
+		// Files that are saved together can need each other's new text, and Unity lists them in any order.
+		static void Reload(Script script, string[] assets)
+		{
+			var saved = new List<SavedFile>();
+
+			foreach (string asset in assets)
+				if (asset.EndsWith(".lua", StringComparison.OrdinalIgnoreCase) || asset.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+					foreach (string name in ScriptReload.GetFiles(script))
+						if (IsFileOf(asset, name))
+							saved.Add(new SavedFile { Asset = asset, Name = name });
+
+			// A file comes after those that it requires: "local power = Enemy.power" is no error when Enemy is still the old one, but nil.
+			var files = new List<SavedFile>();
+
+			foreach (SavedFile file in saved)
+				AddAfterRequired(file, saved, files);
+
+			// Files that find each other through globals show no order. One that failed is tried again when another has changed since.
+			int changed = 0;
+			bool again = true;
+
+			while (again)
 			{
-				foreach (string file in ScriptReload.GetFiles(script))
+				again = false;
+
+				foreach (SavedFile file in files)
 				{
-					if (!IsFileOf(asset, file))
+					if (file.TriedAfter == changed || (file.TriedAfter >= 0 && file.Error == null))
 						continue;
 
-					try
-					{
-						ScriptReload result = script.Reload(file, File.ReadAllText(FileUtil.GetPhysicalPath(asset)));
+					file.TriedAfter = changed;
 
-						if (result.Functions + result.Statements + result.Fields + result.Kept.Count > 0)
-							Debug.Log(result.ToString());
-					}
-					catch (Exception ex)
+					if (TryReload(script, file))
 					{
-						InterpreterException error = ex as InterpreterException;
-						Debug.LogError("The old text of " + file + " goes on: " + (error != null ? error.DecoratedMessage ?? error.Message : ex.Message));
+						changed++;
+						again = true;
 					}
 				}
+			}
+
+			foreach (SavedFile file in files)
+				if (file.Error != null)
+					Debug.LogError("The old text of " + file.Name + " goes on: " + file.Error);
+		}
+
+		static void AddAfterRequired(SavedFile file, List<SavedFile> saved, List<SavedFile> files)
+		{
+			// A text that is there already was seen: files can require each other.
+			if (file.Text != null)
+				return;
+
+			try
+			{
+				file.Text = File.ReadAllText(FileUtil.GetPhysicalPath(file.Asset));
+			}
+			catch (Exception ex)
+			{
+				Debug.LogError("The old text of " + file.Name + " goes on: " + ex.Message);
+				return;
+			}
+
+			foreach (Match module in Regex.Matches(file.Text, "\\brequire\\s*\\(?\\s*[\"']([^\"']+)[\"']"))
+				foreach (SavedFile other in saved)
+					if (IsFileOf(other.Asset, module.Groups[1].Value.Replace('.', '/')))
+						AddAfterRequired(other, saved, files);
+
+			files.Add(file);
+		}
+
+		// Whether something changed. An error waits: another file may repair it.
+		static bool TryReload(Script script, SavedFile file)
+		{
+			try
+			{
+				file.Error = null;
+				ScriptReload result = script.Reload(file.Name, file.Text);
+
+				if (result.Functions + result.Statements + result.Fields + result.Kept.Count == 0)
+					return false;
+
+				Debug.Log(result.ToString());
+				return true;
+			}
+			catch (Exception ex)
+			{
+				InterpreterException error = ex as InterpreterException;
+				file.Error = error != null ? error.DecoratedMessage ?? error.Message : ex.Message;
+				return false;
 			}
 		}
 

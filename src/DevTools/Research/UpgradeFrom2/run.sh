@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs the tutorials of the original and a host of 2016 on MoonSharp 2.0.0 from NuGet, then on this repository with
+# Runs the tutorials of the original, a host of 2016 and a made-up game on MoonSharp 2.0.0 from NuGet, then on this repository with
 # Lua 5.2 set and as Lua 5.5, on Mono, and shows what differs. Needs dotnet, mono and nuget.org. About two minutes.
-#   src/DevTools/Research/UpgradeFrom2/run.sh [folder for the builds]      results/ gets the six outputs
+#   src/DevTools/Research/UpgradeFrom2/run.sh [folder for the builds]      results/ gets the outputs
 set -euo pipefail
 command -v mono > /dev/null || { echo "needs mono (apt-get install mono-complete)" >&2; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -9,7 +9,7 @@ work=${1:-$(mktemp -d)}
 export TZ=America/New_York    # os.time and os.date of a place that is not UTC
 plain() { sed -E 's/(table|function): (0x)?[0-9A-Fa-f]{8}/\1: ADDR/g' | head -c 400000; }
 
-for what in host tutorials silent; do
+for what in host tutorials silent game; do
     rm -rf "$here/$what/obj"    # the two builds have other packages
     dotnet build -c Release "$here/$what" -p:Old=true -o "$work/$what-old" -clp:ErrorsOnly -v quiet
     rm -rf "$here/$what/obj"

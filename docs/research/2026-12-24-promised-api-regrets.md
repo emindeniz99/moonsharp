@@ -19,7 +19,8 @@ and never as cheaply again.
 
 ## For the owner, by what a release makes dearer
 
-**New since 2.0.0. After the release each of these is a breaking change; today it is an edit.**
+**New since 2.0.0. Done on 2026-12-25:** 1 and 2 are `[Obsolete]`, work as before and are out of the promise. 3 was hidden from completion already, and the
+comment of 4 says that it does nothing in Lua 5.5. 3 and 4 stay promised.
 
 | # | Name | Why we would regret it | Advice |
 |---|---|---|---|

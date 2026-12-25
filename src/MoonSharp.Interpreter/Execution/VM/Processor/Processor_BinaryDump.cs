@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// One format: a dump belongs to the version of MoonSharp that wrote it, and every other number is refused.
 		// The number changes with anything that changes what the bytes mean, also between two releases. After it comes a
 		// byte of flags that says what the dump holds, and Script.VERSION: a release never loads the dump of another one.
-		const int DUMP_CHUNK_VERSION = 0x172;
+		internal const int DUMP_CHUNK_VERSION = 0x172;
 
 		const byte DUMP_FLAG_LOCATIONS = 1; // source locations after the instructions
 		const byte DUMP_FLAG_LUAU = 2;      // an instruction that only Luau's syntax uses

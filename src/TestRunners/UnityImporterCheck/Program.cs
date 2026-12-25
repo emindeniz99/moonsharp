@@ -180,6 +180,9 @@ namespace MoonSharp.UnityImporterCheck
 				Equal("a script with an error", "new 7 3", game.Call(game.Globals.Get("update")).String);
 				Equal("the error in the console", "error: The old text of enemy.lua goes on: enemy.lua:(2,21-22): syntax error near 'y'", string.Join("|", Debug.Logged));
 
+				SavedTogether();
+				Debug.Logged.Clear();
+
 				ReloadInPlayMode.Toggle();
 				File.WriteAllText(Scripts + "ai/enemy.lua", text);
 				AssetDatabase.Refresh();
@@ -195,6 +198,68 @@ namespace MoonSharp.UnityImporterCheck
 			{
 				Directory.SetCurrentDirectory(before);
 			}
+		}
+
+		// Two files of one save, in each order in which Unity can list them.
+		static void SavedTogether()
+		{
+			const string Enemy = "local Enemy = {}\nfunction Enemy.hp() return 1 end\n", Power = "function Enemy.power() return 7 end\n";
+			const string Hit = "function hit() return tostring(power) end";
+
+			foreach (bool enemyFirst in new[] { true, false })
+			{
+				string order = enemyFirst ? ", the needed file first" : ", the needed file last";
+
+				Equal("a new line that calls a new function" + order, "7; b.lua: 0 functions, 1 statement and 0 fields changed|a.lua: 0 functions, 1 statement and 0 fields changed",
+					Together(enemyFirst, "local Enemy = require 'b'\n" + Hit, Enemy + "return Enemy",
+						"local Enemy = require 'b'\nlocal power = Enemy.power()\n" + Hit, Enemy + Power + "return Enemy"));
+
+				// No error says that the value is missing.
+				Equal("a new line that copies a new field" + order, "7; b.lua: 0 functions, 0 statements and 1 field changed|a.lua: 0 functions, 1 statement and 0 fields changed",
+					Together(enemyFirst, "local Enemy = require('b')\n" + Hit, "local Enemy = { hp = 1 }\nreturn Enemy",
+						"local Enemy = require('b')\nlocal power = Enemy.power\n" + Hit, "local Enemy = { hp = 1, power = 7 }\nreturn Enemy"));
+
+				// Through a global: no text says which file needs the other.
+				Equal("a global of the other file" + order, "7; b.lua: 0 functions, 1 statement and 0 fields changed|a.lua: 0 functions, 1 statement and 0 fields changed",
+					Together(enemyFirst, Hit, "Enemy = {}\n" + Enemy.Substring(Enemy.IndexOf('\n') + 1),
+						"local power = Enemy.power()\n" + Hit, "Enemy = {}\n" + Enemy.Substring(Enemy.IndexOf('\n') + 1) + Power));
+
+				const string A = "The old text of a.lua goes on: a.lua:(1,0-27): attempt to call a nil value (field 'power')";
+				const string B = "The old text of b.lua goes on: b.lua:(3,0-17): attempt to call a nil value (global 'speed')";
+				Equal("files that need and require each other" + order, "nil; error: " + (enemyFirst ? A + "|error: " + B : B + "|error: " + A),
+					Together(enemyFirst, Hit, "Enemy = {}\n" + Enemy.Substring(Enemy.IndexOf('\n') + 1),
+						"local power = Enemy.power()\nfunction speed() return 1 end\nfunction other() return require 'b' end\n" + Hit,
+						"Enemy = {}\n" + Enemy.Substring(Enemy.IndexOf('\n') + 1) + "Enemy.x = speed()\nfunction Enemy.other() return require 'a' end\n" + Power));
+
+				// What a statement before the error did outside of the script stays done, so there is no try more than needed.
+				Equal("tries for an error that no other file repairs" + order, enemyFirst ? "nil; 1" : "nil; 2",
+					Together(enemyFirst, Hit, "Enemy = {}", "count()\nlocal power = Enemy.power()\n" + Hit, "Enemy = { hp = 1 }", true));
+			}
+		}
+
+		static int s_Game;
+
+		// What hit() of a.lua says and the lines in the Console after both files were saved, or how often the script called count.
+		static string Together(bool bFirst, string a, string b, string newA, string newB, bool tries = false)
+		{
+			// Names of its own: the scripts of the other cases are alive and would reload these files too.
+			string n = (++s_Game).ToString(), fileA = Scripts + "a" + n + ".lua", fileB = Scripts + "b" + n + ".lua";
+			int count = 0;
+			File.WriteAllText(fileA, a.Replace("'b'", "'b" + n + "'"));
+			File.WriteAllText(fileB, b);
+			AssetDatabase.Refresh();
+			Script game = Game();
+			game.Globals["count"] = (Action)(() => count++);
+			game.DoString("require 'b" + n + "'");
+			game.DoFile("a" + n + ".lua");
+			File.WriteAllText(fileA, newA.Replace("'b'", "'b" + n + "'"));
+			File.WriteAllText(fileB, newB.Replace("'a'", "'a" + n + "'"));
+			Debug.Logged.Clear();
+
+			string[] none = new string[0], files = { fileA, fileB };
+			typeof(ReloadInPlayMode).GetMethod("OnPostprocessAllAssets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+				.Invoke(null, new object[] { bFirst ? files.Reverse().ToArray() : files, none, none, none });
+			return game.Call(game.Globals.Get("hit")).String + "; " + (tries ? count.ToString() : string.Join("|", Debug.Logged).Replace(n + ".lua", ".lua"));
 		}
 
 		static void Bytecode(string dir)

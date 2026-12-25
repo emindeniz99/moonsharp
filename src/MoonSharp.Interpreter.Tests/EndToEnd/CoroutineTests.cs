@@ -584,7 +584,9 @@ checkresume(6, false, 'cannot resume dead coroutine');
 			{
 				Assert.Throws<ScriptRuntimeException>(() => co.Coroutine.Resume());
 				seen = co.Coroutine.State.ToString();
+#pragma warning disable 618 // obsolete, and works until it goes
 				Assert.Throws<InvalidOperationException>(() => script.RecycleCoroutine(co.Coroutine, script.DoString("return function() end")));
+#pragma warning restore 618
 			});
 
 			co = script.CreateCoroutine(script.DoString("return function(a, b) local x = a + b; again(); coroutine.yield(x); return x + 1 end"));

@@ -184,6 +184,24 @@ static partial class GameStart
 		Console.WriteLine("on a thread, longest pause of the other and all, {0}{1}\t{2:F0}\t{3:F0}", variant, works ? "" : ", WRONG", longest * 1e6 / Stopwatch.Frequency, all);
 	}
 
+	// The files as text, through a ScriptCache in a folder, or without one for "none": the load of all, and what the cache writes later.
+	static void LoadCached(string folder, string[] args, int first)
+	{
+		var texts = new List<string>();
+		for (int i = first; i < args.Length; i++) texts.Add(File.ReadAllText(args[i]));
+		Script s = new Script(CoreModules.Preset_SoftSandbox);
+		s.DoString("return 1");
+		long start = Stopwatch.GetTimestamp();
+		ScriptCache cache = folder != "none" ? new ScriptCache(folder, "1") : null;
+		s.Options.ScriptCache = cache;
+		foreach (string text in texts) s.LoadString(text);
+		long loaded = Stopwatch.GetTimestamp();
+		if (cache != null) cache.Save();
+		long saved = Stopwatch.GetTimestamp();
+		Console.WriteLine("{0} files, {1} from the cache: load and save\t{2:F0}\t{3:F0}", texts.Count, cache != null ? cache.Hits : 0,
+			(loaded - start) * 1e6 / Stopwatch.Frequency, (saved - loaded) * 1e6 / Stopwatch.Frequency);
+	}
+
 	static int Main(string[] args)
 	{
 		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
@@ -195,7 +213,9 @@ static partial class GameStart
 		string name = (step + " " + variant).Trim();
 		Console.Out.Flush();
 
-		if (step == "nothing")
+		if (step == "cache")
+			LoadCached(variant, args, 3);
+		else if (step == "nothing")
 			Measure(name, 5, () => new object());
 		else if (step == "script")
 		{

@@ -3,14 +3,15 @@ Test: corpus errors.suite.json
 Test: unit BinaryDumpTests.BinDump_HostCanRefuseTheDumpsOfScripts
 
 diff --git a/src/MoonSharp.Interpreter/CoreLib/LoadModule.cs b/src/MoonSharp.Interpreter/CoreLib/LoadModule.cs
+index 61341cdf4..3d5724771 100755
 --- a/src/MoonSharp.Interpreter/CoreLib/LoadModule.cs
 +++ b/src/MoonSharp.Interpreter/CoreLib/LoadModule.cs
-@@ -258,7 +258,7 @@ namespace MoonSharp.Interpreter.CoreLib
+@@ -314,7 +314,7 @@ namespace MoonSharp.Interpreter.CoreLib
  
  				DynValue fn = S.LoadString(script,
  					hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv,
--					chunkName, ChunkMode(S, mode.String, BinaryChunks.Allowed));
-+					chunkName, mode.String);
+-					chunkName, ChunkMode(S, mode.String, BinaryChunks.Allowed), ofScript: true);
++					chunkName, mode.String, ofScript: true);
  
  				if (hasEnv && env.Type != DataType.Table)
  					fn.Function.SetUpvalue(0, env);

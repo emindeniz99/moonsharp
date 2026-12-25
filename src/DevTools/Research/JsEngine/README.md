@@ -7,7 +7,7 @@ The start of the engine that the trial in [JavaScriptOnRegisters](../JavaScriptO
 the compiler expects of a parser.
 
 ```sh
-dotnet build Host -c Release -o out && Tests/check.sh dotnet out/app.dll     # against Node: the games, semantics.js, random programs and expressions
+dotnet build Host -c Release -o out && Tests/check.sh dotnet out/app.dll     # against Node: the games, semantics.js, errors.js, random programs and expressions
 dotnet publish Host -c Release -r linux-x64 -p:NativeAot=true                # NativeAOT; -p:Variant=JS_VALUE24 for the other layout of a value
 Tests/bench.sh 7 a=PROGRAM b=PROGRAM again=PROGRAM                           # medians of seven processes, in a new order each round
 ```

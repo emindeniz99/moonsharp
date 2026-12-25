@@ -324,8 +324,12 @@ namespace JsEngine
 		}
 
 		// Where the match and its groups begin and end, -1 for a group that took no part. The array is used again by the next match.
-		public int[] Match(string s, int from)
+		// False: a limit was reached, or it goes back too often.
+		public bool Match(Runtime runtime, string s, int from, out int[] places)
 		{
+			places = null;
+			int start = from;
+
 			for (; from <= s.Length; from++)
 			{
 				ref Node first = ref m_Code[0];
@@ -334,22 +338,25 @@ namespace JsEngine
 				if (first.Op == Op.Char && (from == s.Length || s[from] != first.A))
 					continue;
 
-				if (Run(s, from))
-					return m_Places;
+				int found = Run(runtime, s, from);
+
+				if (found < 0)
+					return false;
+
+				if (found > 0)
+				{
+					places = m_Places;
+					break;
+				}
 			}
 
-			return null;
+			return runtime.Work(1 + (from - start >> 3));
 		}
 
 		void Push(ref int top, int kind, int a, int b)
 		{
 			if (top + 3 > m_Stack.Length)
-			{
-				if (top > 3000000)
-					throw new JsError("RangeError: a regular expression goes back too often");
-
 				Array.Resize(ref m_Stack, 2 * m_Stack.Length);
-			}
 
 			m_Stack[top] = kind;
 			m_Stack[top + 1] = a;
@@ -357,11 +364,12 @@ namespace JsEngine
 			top += 3;
 		}
 
-		bool Run(string s, int at)
+		// 1: found, 0: not here, -1: an error. steps counts what the countdown of the runtime hears of from time to time.
+		int Run(Runtime runtime, string s, int at)
 		{
 			int[] places = m_Places;
 			Node[] code = m_Code;
-			int pc = 0, top = 0;
+			int pc = 0, top = 0, steps = 0;
 
 			for (int k = 0; k < places.Length; k++)
 				places[k] = -1;
@@ -395,6 +403,7 @@ namespace JsEngine
 								while (at < last && n.Set.Has(s[at])) at++;
 
 							ok = at - start >= n.A;
+							steps += at - start >> 3;
 
 							// Give back one after the other, down to the least: kind 1 has the place it is at, kind -least the instruction.
 							if (ok && at > start + n.A && !NeverShorter(code, pc))
@@ -448,13 +457,28 @@ namespace JsEngine
 						break;
 					case Op.Match:
 						places[1] = at;
-						return true;
+						return runtime.Work(steps >> 1) ? 1 : -1;
+				}
+
+				if (++steps >= 8192)
+				{
+					int work = steps >> 1;
+					steps = 0;
+
+					if (top > 3000000)
+					{
+						runtime.Fail("RangeError", "a regular expression goes back too often");
+						return -1;
+					}
+
+					if (!runtime.Work(work))
+						return -1;
 				}
 
 				while (!ok)
 				{
 					if (top == 0)
-						return false;
+						return runtime.Work(steps >> 1) ? 0 : -1;
 
 					top -= 3;
 					int kind = m_Stack[top], a = m_Stack[top + 1], b = m_Stack[top + 2];

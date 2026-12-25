@@ -19,6 +19,11 @@ namespace JsEngine
 		SetField,   // R(A).name = RK(C), with cache B
 		GetElem,    // R(A) = R(B)[RK(C)]
 		SetElem,    // R(A)[RK(B)] = RK(C)
+		Accessors,  // R(A).name gets the functions R(C) and R(C + 1), or undefined for one that is not there, with cache B; N = the flags
+		Delete,     // R(A) = delete R(B)[RK(C)]
+		TypeOf,     // R(A) = typeof R(B)
+		InstanceOf, // R(A) = R(B) instanceof R(C)
+		In,         // R(A) = RK(B) in R(C)
 		Self,       // R(A + 1) = R(B), R(A) = R(B).name with cache C
 
 		AddRR, SubRR, MulRR, DivRR, ModRR,  // R(A) = R(B) op R(C)
@@ -37,10 +42,12 @@ namespace JsEngine
 		LooseJf, LooseJt, // ==
 		LoopLt,     // R(A)++, to C if R(A) < RK(B)
 
-		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread. C = 1: this is undefined
+		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread, which left the end of the list in the frame. C = 1: this is undefined
 		New,        // R(B) = new R(A) ..
 		Spread,     // the elements of R(A) into R(A) ..
 		Ret,        // return RK(A)
+		Throw,      // throw RK(A)
+		Fail,       // the TypeError K[A]
 		Closure,    // R(A) = function B
 		Class,      // R(A) = class B
 		NewObject,  // R(A) = the literal C with its values from R(B) on
@@ -69,6 +76,12 @@ namespace JsEngine
 		public int Epoch;
 	}
 
+	// An error between From and To (instructions, To not included) goes on at Target, with the error in Register. The innermost comes first.
+	struct Handler
+	{
+		public int From, To, Target, Register;
+	}
+
 	struct Capture
 	{
 		public bool FromParent; // a register of the function around it, else one of that function's own captures
@@ -77,16 +90,19 @@ namespace JsEngine
 
 	sealed class ObjectLiteral
 	{
-		public string[] Keys;
+		public object[] Keys;
 		public Shape Shape;
 	}
+
+	enum MemberKind : byte { Method, Getter, Setter }
 
 	sealed class ClassCode
 	{
 		public int Constructor = -1;
 		public string Name;
-		public string[] Names;
+		public object[] Names;
 		public int[] Functions;
+		public MemberKind[] Kinds;
 		public bool[] Statics;
 	}
 
@@ -95,8 +111,11 @@ namespace JsEngine
 		public string Name;
 		public Instr[] Code;
 		public Value[] K;
-		public string[] Names;
+		public object[] Names; // of the caches
 		public PropertyCache[] Caches;
+		public int[] Positions; // of each instruction, in the source
+		public Handler[] Handlers;
+		public string Source;
 		public FunctionCode[] Functions;
 		public Capture[] Captures;
 		public ObjectLiteral[] Objects;

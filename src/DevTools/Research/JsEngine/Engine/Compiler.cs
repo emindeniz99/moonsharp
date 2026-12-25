@@ -8,10 +8,28 @@ namespace JsEngine
 	// The second walk: register code. What the nine games do not use raises NotSupportedException here.
 	sealed class Compiler
 	{
+		// What a break or a return leaves: a loop, or a try with a finally.
 		sealed class Loop
 		{
 			public List<int> Breaks = new List<int>(), Continues = new List<int>();
+
+			// For a finally: the register that says how it was entered (Kind), the one after it with the value, the jumps to it, and what goes on after it.
+			public bool IsFinally;
+			public int Kind;
+			public List<int> Entries = new List<int>();
+			public List<Exit> Exits = new List<Exit>();
 		}
+
+		enum ExitKind { Break, Continue, Return }
+
+		struct Exit
+		{
+			public ExitKind Kind;
+			public Loop Loop;
+		}
+
+		// How a finally is entered when it was not one of its Exits, whose numbers begin at 2.
+		const int EnteredAtEnd = 0, EnteredByError = 1;
 
 		readonly Analysis m_Scopes;
 		readonly Compiler m_Parent;
@@ -21,39 +39,54 @@ namespace JsEngine
 		readonly List<Value> m_K = new List<Value>();
 		readonly Dictionary<double, int> m_Numbers = new Dictionary<double, int>();
 		readonly Dictionary<string, int> m_Strings = new Dictionary<string, int>();
-		readonly List<string> m_Names = new List<string>();
+		readonly List<object> m_Names = new List<object>();
 		readonly List<FunctionCode> m_Functions = new List<FunctionCode>();
 		readonly List<Capture> m_Captures = new List<Capture>();
 		readonly List<Variable> m_Captured = new List<Variable>();
 		readonly List<ObjectLiteral> m_Objects = new List<ObjectLiteral>();
 		readonly List<ClassCode> m_Classes = new List<ClassCode>();
-		readonly Stack<Loop> m_Loops = new Stack<Loop>();
+		readonly List<Loop> m_Loops = new List<Loop>();
+		readonly List<Handler> m_Handlers = new List<Handler>();
+		readonly List<int> m_Positions = new List<int>();
+		readonly Runtime m_Runtime; // for its table of names
+		int m_Position, m_Try;
 		int m_Next = 1, m_Max = 1;
 		int m_Completion = -1; // of a program: the register with the value of the last statement
 
-		Compiler(Analysis scopes, Compiler parent, FunctionScope function)
+		Compiler(Runtime runtime, Analysis scopes, Compiler parent, FunctionScope function)
 		{
+			m_Runtime = runtime;
 			m_Scopes = scopes;
 			m_Parent = parent;
 			m_Scope = m_Function = function;
 		}
 
-		public static FunctionCode Compile(string source)
+		public static FunctionCode Compile(Runtime runtime, string source)
 		{
 			Script script = new Parser().ParseScript(source);
 			var scopes = new Analysis(script);
-			var c = new Compiler(scopes, null, (FunctionScope)scopes.Scopes[script]);
+			var c = new Compiler(runtime, scopes, null, (FunctionScope)scopes.Scopes[script]);
 			c.m_Completion = c.Temporary();
 			c.Emit(Op.LoadK, c.m_Completion, c.Constant(Value.Undefined), 0);
 			c.EnterScope(c.m_Function);
 			c.Statements(script.Body);
 			c.Emit(Op.Ret, c.m_Completion, 0, 0);
-			return c.Finish("program", 0, false);
+			FunctionCode code = c.Finish("", 0, false);
+			SetSource(code, source);
+			return code;
+		}
+
+		static void SetSource(FunctionCode code, string source)
+		{
+			code.Source = source;
+
+			foreach (FunctionCode inner in code.Functions)
+				SetSource(inner, source);
 		}
 
 		static FunctionCode Function(Analysis scopes, Compiler parent, Node node, string name, NodeList<Node> parameters, FunctionBody body)
 		{
-			var c = new Compiler(scopes, parent, (FunctionScope)scopes.Scopes[node]);
+			var c = new Compiler(parent.m_Runtime, scopes, parent, (FunctionScope)scopes.Scopes[node]);
 			bool rest = false;
 
 			foreach (Node p in parameters)
@@ -77,7 +110,7 @@ namespace JsEngine
 			return new FunctionCode
 			{
 				Name = name, Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
-				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Classes = m_Classes.ToArray(), Parameters = parameters, HasRest = rest, FrameSize = m_Max + 1,
+				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(), Parameters = parameters, HasRest = rest, FrameSize = m_Max + 1,
 			};
 		}
 
@@ -85,6 +118,7 @@ namespace JsEngine
 
 		int Emit(Op op, int a, int b, int c, int n = 0)
 		{
+			m_Positions.Add(m_Position);
 			m_Code.Add(new Instr { Op = op, A = (short)a, B = (short)b, C = (short)c, N = (sbyte)n });
 			return m_Code.Count - 1;
 		}
@@ -123,7 +157,7 @@ namespace JsEngine
 
 			if (v.IsText)
 			{
-				string s = string.Intern((string)v.Object);
+				string s = m_Runtime.NameOf((string)v.Object, true);
 
 				if (!m_Strings.TryGetValue(s, out k))
 				{
@@ -147,7 +181,7 @@ namespace JsEngine
 
 		int Cache(string name)
 		{
-			m_Names.Add(string.Intern(name));
+			m_Names.Add(m_Runtime.NameOf(name, true));
 			return m_Names.Count - 1;
 		}
 
@@ -274,7 +308,10 @@ namespace JsEngine
 		void Write(Variable v, int rk, bool declares)
 		{
 			if (v.Kind == VariableKind.Const && !declares)
-				throw new NotSupportedException("an assignment to a constant");
+			{
+				Emit(Op.Fail, Constant(Value.Of("Assignment to constant variable.")), 0, 0);
+				return;
+			}
 
 			if (v.Function != m_Function)
 				Emit(Op.SetUp, CaptureOf(v), 0, rk);
@@ -297,6 +334,7 @@ namespace JsEngine
 		void Statement(Node n)
 		{
 			int save = m_Next;
+			m_Position = n.Range.Start;
 
 			switch (n)
 			{
@@ -320,7 +358,24 @@ namespace JsEngine
 
 					break;
 				case ReturnStatement r:
-					Emit(Op.Ret, r.Argument == null ? ~Constant(Value.Undefined) : Operand(r.Argument), 0, 0);
+					{
+						int value = r.Argument == null ? ~Constant(Value.Undefined) : Operand(r.Argument);
+
+						if (m_Loops.Exists(l => l.IsFinally) && value >= 0 && VariableIn(value) != null)
+							value = Move(Temporary(), value); // the finally can change the variable
+
+						Leave(new Exit { Kind = ExitKind.Return }, value);
+					}
+					break;
+				case ThrowStatement t:
+					{
+						int value = Operand(t.Argument);
+						m_Position = n.Range.Start;
+						Emit(Op.Throw, value, 0, 0);
+					}
+					break;
+				case TryStatement t:
+					Try(t);
 					break;
 				case IfStatement i:
 					{
@@ -331,7 +386,7 @@ namespace JsEngine
 
 						if (i.Alternate != null)
 						{
-							bool ends = i.Consequent is ReturnStatement || i.Consequent is BreakStatement || i.Consequent is ContinueStatement;
+							bool ends = i.Consequent is ReturnStatement || i.Consequent is ThrowStatement || i.Consequent is BreakStatement || i.Consequent is ContinueStatement;
 							int over = ends ? -1 : Emit(Op.Jmp, 0, 0, 0);
 							Patch(no, Here);
 							Statement(i.Alternate);
@@ -362,7 +417,7 @@ namespace JsEngine
 					{
 						var loop = new Loop();
 						var yes = new List<int>();
-						m_Loops.Push(loop);
+						m_Loops.Add(loop);
 						Condition(w.Test, false, loop.Breaks);
 						m_Next = save;
 						int body = Here;
@@ -371,7 +426,7 @@ namespace JsEngine
 						Condition(w.Test, true, yes);
 						Patch(yes, body);
 						Patch(loop.Breaks, Here);
-						m_Loops.Pop();
+						m_Loops.RemoveAt(m_Loops.Count - 1);
 					}
 					break;
 				case BreakStatement b:
@@ -379,7 +434,7 @@ namespace JsEngine
 					if (n is BreakStatement ? ((BreakStatement)n).Label != null : ((ContinueStatement)n).Label != null)
 						throw new NotSupportedException("a label");
 
-					(n is BreakStatement ? m_Loops.Peek().Breaks : m_Loops.Peek().Continues).Add(Emit(Op.Jmp, 0, 0, 0));
+					Leave(new Exit { Kind = n is BreakStatement ? ExitKind.Break : ExitKind.Continue, Loop = m_Loops.FindLast(l => !l.IsFinally) }, 0);
 					break;
 				case ClassDeclaration c:
 					Class(c);
@@ -391,25 +446,126 @@ namespace JsEngine
 			m_Next = save;
 		}
 
+		// break, continue or return: straight there, or through the next finally on the way.
+		void Leave(Exit exit, int value)
+		{
+			for (int k = m_Loops.Count - 1; k >= 0; k--)
+			{
+				Loop l = m_Loops[k];
+
+				if (l.IsFinally)
+				{
+					int number = l.Exits.FindIndex(e => e.Kind == exit.Kind && e.Loop == exit.Loop);
+
+					if (number < 0)
+					{
+						number = l.Exits.Count;
+						l.Exits.Add(exit);
+					}
+
+					if (exit.Kind == ExitKind.Return)
+						Emit(value < 0 ? Op.LoadK : Op.Move, l.Kind + 1, value < 0 ? ~value : value, 0);
+
+					Emit(Op.LoadK, l.Kind, Constant(Value.Of((double)number + 2)), 0);
+					l.Entries.Add(Emit(Op.Jmp, 0, 0, 0));
+					return;
+				}
+
+				if (l == exit.Loop)
+				{
+					(exit.Kind == ExitKind.Break ? l.Breaks : l.Continues).Add(Emit(Op.Jmp, 0, 0, 0));
+					return;
+				}
+			}
+
+			Emit(Op.Ret, value, 0, 0);
+		}
+
+		void Try(TryStatement t)
+		{
+			// Those of a finally stay until its end. An error is in the second one.
+			int kind = Temporary(2), save = m_Next;
+			Loop last = t.Finalizer != null ? new Loop { IsFinally = true, Kind = kind } : null;
+
+			if (last != null)
+				m_Loops.Add(last);
+
+			m_Try++;
+			int from = Here;
+			Statement(t.Block);
+			int to = Here;
+
+			if (t.Handler != null)
+			{
+				int over = Emit(Op.Jmp, 0, 0, 0);
+
+				if (to > from)
+					m_Handlers.Add(new Handler { From = from, To = to, Target = Here, Register = kind + 1 });
+
+				Scope outer = m_Scope;
+				EnterScope(m_Scopes.Scopes[t.Handler]);
+
+				if (t.Handler.Param is Identifier)
+					Write(m_Scope.Find(((Identifier)t.Handler.Param).Name), kind + 1, true);
+				else if (t.Handler.Param != null)
+					Destructure((ObjectPattern)t.Handler.Param, kind + 1);
+
+				Statement(t.Handler.Body);
+				m_Scope = outer;
+				m_Next = save;
+				Patch(over, Here);
+				to = Here;
+			}
+
+			m_Try--;
+
+			if (last == null)
+				return;
+
+			m_Loops.RemoveAt(m_Loops.Count - 1);
+			Emit(Op.LoadK, kind, Constant(Value.Of((double)EnteredAtEnd)), 0);
+			int first = Emit(Op.Jmp, 0, 0, 0);
+
+			if (to > from)
+				m_Handlers.Add(new Handler { From = from, To = to, Target = Here, Register = kind + 1 });
+
+			Emit(Op.LoadK, kind, Constant(Value.Of((double)EnteredByError)), 0);
+			Patch(first, Here);
+			Patch(last.Entries, Here);
+			Statement(t.Finalizer);
+			int next = Emit(Op.EqJf, kind, ~Constant(Value.Of((double)EnteredByError)), 0);
+			Emit(Op.Throw, kind + 1, 0, 0, 1);
+			Patch(next, Here);
+
+			for (int k = 0; k < last.Exits.Count; k++)
+			{
+				next = Emit(Op.EqJf, kind, ~Constant(Value.Of((double)k + 2)), 0);
+				Leave(last.Exits[k], kind + 1);
+				Patch(next, Here);
+			}
+		}
+
+		void Destructure(ObjectPattern pattern, int from)
+		{
+			foreach (Node p in pattern.Properties)
+			{
+				var property = (Property)p;
+				Variable v = m_Scope.Find(((Identifier)property.Value).Name);
+				int save = m_Next, to = v.InCell ? Temporary() : v.Register;
+				Emit(Op.GetField, to, from, Cache(((Identifier)property.Key).Name));
+
+				if (v.InCell)
+					Write(v, to, true);
+
+				m_Next = save;
+			}
+		}
+
 		void Declarator(VariableDeclarationKind kind, VariableDeclarator d)
 		{
 			if (d.Id is ObjectPattern)
 			{
-				int from = Expr(d.Init, -1);
-
-				foreach (Node p in ((ObjectPattern)d.Id).Properties)
-				{
-					var property = (Property)p;
-					Variable v = m_Scope.Find(((Identifier)property.Value).Name);
-					int save = m_Next, to = v.InCell ? Temporary() : v.Register;
-					Emit(Op.GetField, to, from, Cache(((Identifier)property.Key).Name));
-
-					if (v.InCell)
-						Write(v, to, true);
-
-					m_Next = save;
-				}
-
+				Destructure((ObjectPattern)d.Id, Expr(d.Init, -1));
 				return;
 			}
 
@@ -439,7 +595,7 @@ namespace JsEngine
 
 			m_Next = save;
 			var loop = new Loop();
-			m_Loops.Push(loop);
+			m_Loops.Add(loop);
 
 			if (f.Test != null)
 				Condition(f.Test, false, loop.Breaks);
@@ -483,7 +639,7 @@ namespace JsEngine
 			}
 
 			Patch(loop.Breaks, Here);
-			m_Loops.Pop();
+			m_Loops.RemoveAt(m_Loops.Count - 1);
 			m_Scope = outer;
 		}
 
@@ -494,7 +650,7 @@ namespace JsEngine
 			Expr(f.Right, state);
 			Emit(Op.ForOfPrep, state, 0, 0);
 			var loop = new Loop();
-			m_Loops.Push(loop);
+			m_Loops.Add(loop);
 			int begin = Here;
 			EnterScope(m_Scopes.Scopes[f]); // each iteration has its own variables
 			Variable v = m_Scope.Find(((Identifier)((VariableDeclaration)f.Left).Declarations[0].Id).Name);
@@ -509,14 +665,15 @@ namespace JsEngine
 			Patch(loop.Continues, Here);
 			Emit(Op.Jmp, 0, 0, begin);
 			Patch(loop.Breaks, Here);
-			m_Loops.Pop();
+			m_Loops.RemoveAt(m_Loops.Count - 1);
 			m_Scope = outer;
 		}
 
 		void Class(ClassDeclaration c)
 		{
 			var code = new ClassCode { Name = c.Id.Name };
-			var names = new List<string>();
+			var names = new List<object>();
+			var kinds = new List<MemberKind>();
 			var functions = new List<int>();
 			var statics = new List<bool>();
 
@@ -524,7 +681,7 @@ namespace JsEngine
 			{
 				var m = (MethodDefinition)n;
 
-				if (m.Computed || m.Kind != PropertyKind.Method && m.Kind != PropertyKind.Constructor)
+				if (m.Computed || !(m.Key is Identifier))
 					throw new NotSupportedException("a member of a class of the kind " + m.Kind);
 
 				string name = ((Identifier)m.Key).Name;
@@ -535,7 +692,8 @@ namespace JsEngine
 					code.Constructor = m_Functions.Count - 1;
 				else
 				{
-					names.Add(name);
+					names.Add(m_Runtime.NameOf(name, true));
+					kinds.Add(m.Kind == PropertyKind.Get ? MemberKind.Getter : m.Kind == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method);
 					functions.Add(m_Functions.Count - 1);
 					statics.Add(m.Static);
 				}
@@ -543,11 +701,12 @@ namespace JsEngine
 
 			if (code.Constructor < 0)
 			{
-				m_Functions.Add(new FunctionCode { Name = code.Name, Code = new[] { new Instr { Op = Op.Ret, A = -1 } }, K = new[] { Value.Undefined }, Captures = new Capture[0], FrameSize = 2 });
+				m_Functions.Add(new FunctionCode { Name = code.Name, Code = new[] { new Instr { Op = Op.Ret, A = -1 } }, K = new[] { Value.Undefined }, Captures = new Capture[0], Functions = new FunctionCode[0], Handlers = new Handler[0], FrameSize = 2 });
 				code.Constructor = m_Functions.Count - 1;
 			}
 
-			code.Names = names.ConvertAll(string.Intern).ToArray();
+			code.Names = names.ToArray();
+			code.Kinds = kinds.ToArray();
 			code.Functions = functions.ToArray();
 			code.Statics = statics.ToArray();
 			m_Classes.Add(code);
@@ -757,6 +916,15 @@ namespace JsEngine
 		// The value of e in the register `to`, or with -1 in any: that of a variable, or a new one.
 		int Expr(Node e, int to)
 		{
+			int position = m_Position;
+			m_Position = e.Range.Start;
+			to = ExprAt(e, to);
+			m_Position = position;
+			return to;
+		}
+
+		int ExprAt(Node e, int to)
+		{
 			Value k;
 
 			if (IsConstant(e, out k))
@@ -811,6 +979,32 @@ namespace JsEngine
 					break;
 				case BinaryExpression b:
 					Binary(b, to);
+					break;
+				case UnaryExpression u when u.Operator == Operator.TypeOf:
+					Emit(Op.TypeOf, to, Expr(u.Argument, -1), 0);
+					break;
+				case UnaryExpression u when u.Operator == Operator.Void:
+					Expr(u.Argument, -1);
+					Emit(Op.LoadK, to, Constant(Value.Undefined), 0);
+					break;
+				case UnaryExpression u when u.Operator == Operator.Delete:
+					{
+						var m = u.Argument as MemberExpression;
+
+						if (m == null)
+							throw new NotSupportedException("delete of something else than a property");
+
+						int o = m.Computed ? RegisterBefore(m.Object, m.Property) : Expr(m.Object, -1);
+						Emit(Op.Delete, to, o, m.Computed ? Operand(m.Property) : ~Constant(Value.Of(((Identifier)m.Property).Name)));
+					}
+					break;
+				case SequenceExpression s:
+					for (int x = 0; x < s.Expressions.Count; x++)
+					{
+						Expr(s.Expressions[x], x == s.Expressions.Count - 1 ? to : -1);
+						m_Next = save;
+					}
+
 					break;
 				case UnaryExpression u:
 					Emit(u.Operator == Operator.LogicalNot ? Op.Not : u.Operator == Operator.UnaryNegation ? Op.Neg : u.Operator == Operator.UnaryPlus ? Op.ToNumber
@@ -875,23 +1069,47 @@ namespace JsEngine
 					break;
 				case ObjectExpression o:
 					{
-						int first = m_Next;
-						var keys = new List<string>();
+						int first = m_Next, count = 0;
+						var keys = new List<object>();
 
-						foreach (Node n in o.Properties)
+						while (count < o.Properties.Count && o.Properties[count] is Property && ((Property)o.Properties[count]).Kind == PropertyKind.Init)
+							count++;
+
+						for (int x = 0; x < count; x++)
 						{
-							var p = n as Property;
-							string key = p == null || p.Computed || p.Kind != PropertyKind.Init ? null : p.Key is Identifier ? ((Identifier)p.Key).Name : p.Key is StringLiteral ? ((StringLiteral)p.Key).Value : null;
+							var p = (Property)o.Properties[x];
+							string key = p.Computed ? null : p.Key is Identifier ? ((Identifier)p.Key).Name : p.Key is StringLiteral ? ((StringLiteral)p.Key).Value : null;
 
 							if (key == null || keys.Contains(key) || key == "__proto__" || key.Length > 0 && key[0] >= '0' && key[0] <= '9')
 								throw new NotSupportedException("a key like this in an object literal");
 
-							keys.Add(string.Intern(key));
+							keys.Add(m_Runtime.NameOf(key, true));
 							Expr(p.Value, Temporary());
 						}
 
 						m_Objects.Add(new ObjectLiteral { Keys = keys.ToArray() });
-						Emit(Op.NewObject, to, first, m_Objects.Count - 1);
+						// Getters and setters come after the values, so to cannot be a variable that they read before it is complete.
+						int made = count < o.Properties.Count ? first : to;
+						Emit(Op.NewObject, made, first, m_Objects.Count - 1);
+						m_Next = first + 1;
+						m_Max = Math.Max(m_Max, m_Next);
+
+						for (int x = count; x < o.Properties.Count; x++)
+						{
+							var p = o.Properties[x] as Property;
+
+							if (p == null || p.Computed || p.Kind == PropertyKind.Init || !(p.Key is Identifier))
+								throw new NotSupportedException("an object literal with a value after a getter");
+
+							int pair = Temporary(2);
+							Expr(p.Value, p.Kind == PropertyKind.Get ? pair : pair + 1);
+							Emit(Op.LoadK, p.Kind == PropertyKind.Get ? pair + 1 : pair, Constant(Value.Undefined), 0);
+							Emit(Op.Accessors, made, Cache(((Identifier)p.Key).Name), pair, (int)(Flags.Enumerable | Flags.Configurable));
+							m_Next = first + 1;
+						}
+
+						if (made != to)
+							Emit(Op.Move, to, made, 0);
 					}
 					break;
 				case RegExpLiteral r:
@@ -940,8 +1158,32 @@ namespace JsEngine
 					case Operator.GreaterThanOrEqual: Emit(Op.CmpLe, to, r, l); return;
 					case Operator.StrictEquality: Emit(Op.CmpEq, to, l, r); return;
 					case Operator.StrictInequality: Emit(Op.CmpEq, to, l, r, 1); return;
-					default: throw new NotSupportedException("== as a value");
+					default:
+						{
+							bool equal = b.Operator == Operator.Equality;
+							int jump = Emit(Op.LooseJt, l, r, 0);
+							Emit(Op.LoadK, to, Constant(Value.Of(!equal)), 0);
+							int over = Emit(Op.Jmp, 0, 0, 0);
+							Patch(jump, Here);
+							Emit(Op.LoadK, to, Constant(Value.Of(equal)), 0);
+							Patch(over, Here);
+						}
+						return;
 				}
+			}
+
+			if (b.Operator == Operator.InstanceOf)
+			{
+				int l = RegisterBefore(b.Left, b.Right);
+				Emit(Op.InstanceOf, to, l, RegisterBefore(b.Right, null));
+				return;
+			}
+
+			if (b.Operator == Operator.In)
+			{
+				int l = OperandBefore(b.Left, b.Right);
+				Emit(Op.In, to, l, RegisterBefore(b.Right, null));
+				return;
 			}
 
 			int bits = Bits(b.Operator);
@@ -1043,8 +1285,8 @@ namespace JsEngine
 					r = direct ? v.Register : Temporary();
 					Compute(op, r, old, a.Right);
 				}
-				else if (direct && (!Mentions(a.Right, id.Name) || a.Right is BinaryExpression && !(a.Right is LogicalExpression) || a.Right is CallExpression || a.Right is MemberExpression || a.Right is NewExpression
-					|| a.Right is LogicalExpression && ((LogicalExpression)a.Right).Left is Identifier && !Mentions(((LogicalExpression)a.Right).Right, id.Name)))
+				else if (direct && (m_Try == 0 && !Mentions(a.Right, id.Name) || a.Right is FunctionExpression || a.Right is ObjectExpression || a.Right is BinaryExpression && !(a.Right is LogicalExpression) || a.Right is CallExpression || a.Right is MemberExpression || a.Right is NewExpression
+					|| m_Try == 0 && a.Right is LogicalExpression && ((LogicalExpression)a.Right).Left is Identifier && !Mentions(((LogicalExpression)a.Right).Right, id.Name)))
 				{
 					// These write their register last, after they have read the old value.
 					return Expr(a.Right, v.Register) == v.Register && to >= 0 && to != v.Register ? Move(to, v.Register) : v.Register;

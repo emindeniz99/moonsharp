@@ -14,14 +14,24 @@ static class App
 			return 0; // the build script starts what it built
 
 		var runtime = new Runtime();
-		runtime.Define("print", (r, at, n) => { Console.WriteLine(r.ToText(ref r.Stack[at + 1])); return default(Value); });
+		runtime.Define("print", (r, at, n, to) =>
+		{
+			Console.WriteLine(n > 0 ? r.TextOf(r.Stack[at + 1]) : "");
+			r.Stack[to].SetEmpty(Tag.Undefined);
+			return true;
+		});
 
 		if (args[0] == "run")
 		{
 			try
 			{
-				Value v = runtime.Evaluate(File.ReadAllText(args[1]));
-				Console.WriteLine(runtime.ToText(ref v));
+				if (args.Length > 2)
+					runtime.TimeLimitMs = int.Parse(args[2]);
+
+				if (args.Length > 3)
+					runtime.MemoryLimit = long.Parse(args[3]);
+
+				Console.WriteLine(runtime.TextOf(runtime.Evaluate(File.ReadAllText(args[1]))));
 				return 0;
 			}
 			catch (JsError e)
@@ -42,7 +52,7 @@ static class App
 				new Acornima.Parser().ParseScript(source);
 				double t = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
 				start = Stopwatch.GetTimestamp();
-				Compiler.Compile(source);
+				Compiler.Compile(runtime, source);
 				double all = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
 				if (r == 0) { firstParse = t; first = all; }
 				parse = Math.Min(parse, t);
@@ -58,12 +68,14 @@ static class App
 		double scale = check ? 0.05 : double.Parse(args[3], CultureInfo.InvariantCulture);
 		var games = (JsObject)runtime.Evaluate(File.ReadAllText(args[1])).Object;
 
-		foreach (string name in games.Shape.Keys)
+		for (int g = 0; g < games.Shape.Count; g++)
 		{
+			var name = (string)games.Shape.KeyOf(g);
 			var f = (JsFunction)games.Slot(games.Shape.Find(name)).Object;
 			JsObject properties = runtime.PropertiesOf(f);
-			double n = Math.Max(1, Math.Floor(properties.Slot(properties.Shape.Find("steps")).Number * scale));
-			Value result = runtime.Call(f, Value.Undefined, Value.Of(n));
+			string steps = runtime.NameOf("steps", true);
+			double n = Math.Max(1, Math.Floor(properties.Slot(properties.Shape.Find(steps)).Number * scale));
+			Value result = runtime.CallFunction(f, Value.Undefined, Value.Of(n));
 
 			if (check)
 			{
@@ -75,7 +87,7 @@ static class App
 			for (int r = 0; r < repetitions; r++)
 			{
 				long start = Stopwatch.GetTimestamp();
-				runtime.Call(f, Value.Undefined, Value.Of(n));
+				runtime.CallFunction(f, Value.Undefined, Value.Of(n));
 				times[r] = (Stopwatch.GetTimestamp() - start) * 1e9 / Stopwatch.Frequency / n;
 			}
 			Array.Sort(times);

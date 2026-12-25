@@ -27,7 +27,7 @@ namespace MoonSharp.Interpreter.Tree
 
 	/// <summary>
 	/// Compiles functions to register code (RegisterProto.cs) after the stack
-	/// compiler. A function with something in it that is not supported keeps only its stack code.
+	/// compiler: every one that the parser takes.
 	///
 	/// Register allocation follows Lua 5.2's lcode.c in spirit (ideas only, no code): temporaries are a stack
 	/// above the locals, and a call has its function and arguments in consecutive registers at the top, so the
@@ -35,15 +35,6 @@ namespace MoonSharp.Interpreter.Tree
 	/// </summary>
 	internal sealed class RegisterCompiler
 	{
-		sealed class Unsupported : Exception
-		{
-			public Unsupported(string reason) : base(reason) { }
-		}
-
-		// Functions compiled, and why the others were not. The probe t1 reads them by reflection.
-		internal static int s_Compiled;
-		internal static readonly Dictionary<string, int> s_Fallbacks = new Dictionary<string, int>();
-
 		// The calls of this class inside each other. The parser stops at 200 levels of blocks and expressions, of which one is two here
 		// at most, but for operators of many priorities in each other. Chains are no levels (Shorten).
 		const int MaxDepth = 450;
@@ -93,39 +84,24 @@ namespace MoonSharp.Interpreter.Tree
 
 				foreach (RegisterCandidate c in candidates)
 				{
-					try
+					compiler.m_Far = compiler.m_TooFar = false;
+					RegisterProto p = compiler.Compile(c);
+
+					if (compiler.m_TooFar)
 					{
-						compiler.m_Far = compiler.m_TooFar = false;
-						RegisterProto p = compiler.Compile(c);
-
-						if (compiler.m_TooFar)
-						{
-							compiler.m_Far = true;
-							compiler.m_TooFar = false;
-							p = compiler.Compile(c);
-						}
-
-						bc.AddRegisterCode(c.Address, p);
-						System.Threading.Interlocked.Increment(ref s_Compiled);
-						bc.Script.CountCode(bc); // the memory limit can end the load here
-						work += compiler.m_Code.Count;
-
-						if (work >= 4096)
-						{
-							bc.Script.MainProcessor.CountLoadWork(work / 4);
-							work = 0;
-						}
+						compiler.m_Far = true;
+						compiler.m_TooFar = false;
+						p = compiler.Compile(c);
 					}
-					catch (Unsupported e)
-					{
-						InstructionFusion.FuseFunction(bc, c.Address);
 
-						lock (s_Fallbacks)
-						{
-							int count;
-							s_Fallbacks.TryGetValue(e.Message, out count);
-							s_Fallbacks[e.Message] = count + 1;
-						}
+					bc.AddRegisterCode(c.Address, p);
+					bc.Script.CountCode(bc); // the memory limit can end the load here
+					work += compiler.m_Code.Count;
+
+					if (work >= 4096)
+					{
+						bc.Script.MainProcessor.CountLoadWork(work / 4);
+						work = 0;
 					}
 				}
 
@@ -175,9 +151,6 @@ namespace MoonSharp.Interpreter.Tree
 			m_Symbols = m_Bc.SymbolLists[symbols];
 			m_Next = m_Max = m_Locals = m_Symbols.Length;
 			m_Address = c.Address;
-
-			if (m_Locals > MaxRegisters)
-				throw new Unsupported("too many locals");
 
 			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)
 				Declare(k);
@@ -368,7 +341,7 @@ namespace MoonSharp.Interpreter.Tree
 				m_Max = m_Next;
 
 			if (m_Next > MaxRegisters)
-				throw new Unsupported("too many registers");
+				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceOf(m_Address), "function or expression needs too many registers"); // as Lua says
 
 			return r;
 		}
@@ -391,7 +364,7 @@ namespace MoonSharp.Interpreter.Tree
 
 					return m_False >= 0 ? m_False : m_False = AddConstant(LuaValue.False);
 				default:
-					throw new Unsupported("constant type");
+					throw new InternalErrorException("Unsupported constant {0}", v.Type);
 			}
 		}
 
@@ -714,6 +687,7 @@ namespace MoonSharp.Interpreter.Tree
 		void Mark(int address)
 		{
 			m_Address = m_Marked = address;
+			Temporary(0); // the locals alone can be too many
 			m_Statements.Add(new RStatement() { Pc = Here, Address = address, Temporaries = m_Next - m_Locals });
 		}
 
@@ -785,7 +759,7 @@ namespace MoonSharp.Interpreter.Tree
 			else if (s is LabelStatement)
 				Label((LabelStatement)s);
 			else
-				throw new Unsupported("statement: " + s.GetType().Name);
+				throw new InternalErrorException("Unsupported statement {0}", s);
 
 			m_Next = save;
 		}
@@ -1381,10 +1355,6 @@ namespace MoonSharp.Interpreter.Tree
 			int variables = s.m_Names.Length;
 			int first = s.m_Names[0].i_Index;
 
-			for (int k = 1; k < variables; k++)
-				if (s.m_Names[k].i_Index != first + k)
-					throw new Unsupported("order of the variables of for");
-
 			int state = Temporary(6);
 			int wanted = s.ToCloseAddress >= 0 ? 4 : 3; // Lua 5.5: and a value to close
 			Expression[] values = s.m_RValues;
@@ -1871,7 +1841,7 @@ namespace MoonSharp.Interpreter.Tree
 			}
 			else
 			{
-				throw new Unsupported("expression: " + e.GetType().Name);
+				throw new InternalErrorException("Unsupported expression {0}", e);
 			}
 
 			if (to >= 0)
@@ -1997,7 +1967,7 @@ namespace MoonSharp.Interpreter.Tree
 				case BinaryOperatorExpression.Operator.BXor: return Bits(e, 2, to);
 				case BinaryOperatorExpression.Operator.Shl: return Bits(e, 3, to);
 				case BinaryOperatorExpression.Operator.Shr: return Bits(e, 4, to);
-				default: throw new Unsupported("operator " + e.m_Operator);
+				default: throw new InternalErrorException("Unsupported operator {0}", e.m_Operator);
 			}
 
 			if (m_Lua55)

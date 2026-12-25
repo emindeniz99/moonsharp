@@ -27,5 +27,5 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
   ([research](research/2026-12-24-checked-register-code.md)) and then runs.
 - **Nothing for a debugger.** Breakpoints, steps, a pause and a debugger that comes in the middle of a run change nothing:
   register code asks the debugger where its statements start ([debugging.md](debugging.md#limits)).
-- **No function that a script can contain.** The last ones were functions of more than 32,767 instructions, such as a file with a very
-  long table. The test `RegisterVm_NothingStaysStackCode` fails when a program of the test suite has a function without register code.
+- **No function that a script can contain.** All have register code, of any length. More than 16,000 registers, one for each local, are a
+  syntax error.

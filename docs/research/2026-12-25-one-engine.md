@@ -10,7 +10,7 @@ page says what "everything" still lacks, in what order to do it, and what can go
 
 ## Summary
 
-- **Every function has register code** since 2026-12-25: nine shapes had none (`Unsupported` in `Tree/RegisterCompiler.cs`).
+- **Every function has register code** since 2026-12-25: nine shapes had none.
 - **The debugger** needs stack code for nothing since `feat/debugger-no-way-out` [C].
 - **A dump** holds stack code and, beside it, register code; the load takes the names, positions, field keys and inner
   functions of the register code from the stack code of the same dump (`AddWhatStackCodeHas`,
@@ -21,9 +21,9 @@ page says what "everything" still lacks, in what order to do it, and what can go
 
 ## 1. The nine shapes
 
-All of them have register code now. `RegisterVm_TheFunctionsThatStayStackCode` listed them; it is
-`RegisterVm_NothingStaysStackCode` since the last one, and fails when a program of the test suite has a function without
-register code [C]. For each: where the compiler gives up, why, and what moves it. Days are [U].
+All of them have register code now. `RegisterVm_TheFunctionsThatStayStackCode` listed them, and went with the last one:
+the way back to stack code (`Unsupported`) is gone from the register compiler, so a construct that it does not know ends
+the load [C]. For each: where the compiler gives up, why, and what moves it. Days are [U].
 
 | Shape | Where it gives up | Why | What moves it | Days |
 |---|---|---|---|---|
@@ -38,9 +38,9 @@ register code [C]. For each: where the compiler gives up, why, and what moves it
 | Blocks or expressions nested about 100 deep | `:485`, `MaxDepth = 100` | The register compiler calls itself for each level, as the check of a dump does | **Done:** what the parser takes, 200 levels, has register code. Two things were deep without being nested: a chain (`a + b + c`, `a or b`, `a.b.c`, `f()()()`) is a tree as deep as it is long, and the compiler now goes down it 32 operands at a time; `a .. b .. c` and `a ^ b ^ c` are loops. 5,000 links take 70 KB of stack. Measured with 190 levels on .NET 10: 199 KB for blocks where the parser takes 148, 223 for `if` where it takes 178, and no more than the parser for calls, tables, functions and loops; on Mono never more. The limit is 450 calls, which only operators of rising priority in each other meet, 38 times `x or x and x == x .. x + x * -x ^ (`: a syntax error then, with the parser's words; Lua ends at 22 of them (`RegisterVm_ChainsOfAnyLength`, `RegisterVm_NestingAsDeepAsTheParserTakes`, `RegisterVm_OperatorsNestedTooDeepAreASyntaxError`, three lines in `EndlessRecursions.cs`) | done |
 | More than 32,767 instructions, constants, field sites or inner functions | `:198`, `:233` | `RInstr.A`, `B`, `C` are 16 bits: jump targets, indexes into `K`, cache sites | **Done,** see below (`RegisterVm_AFunctionOfAnyLength`) | done |
 
-Also `:169` and `:292`, more than 16,000 registers (8,000 until the chains were done): Lua stops at 200 locals and 255 registers; a function that needs
-8,000 is a generated one. Refuse it at compile with a message, as Lua does ("function or expression needs too many
-registers").
+Also `:169` and `:292`, more than 16,000 registers (8,000 until the chains were done): Lua stops at 200 locals and 255
+registers, and a function that needs 16,000 is a generated one. **Done:** a syntax error in Lua's words, "function or
+expression needs too many registers" (`RegisterVm_TooManyRegistersAreASyntaxError`).
 
 **The long function** is the one that real games have: a data file that is one table of 15,000 entries.
 

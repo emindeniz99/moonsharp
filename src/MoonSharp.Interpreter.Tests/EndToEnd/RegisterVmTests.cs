@@ -878,27 +878,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Greater(programs, 1000);
 		}
 
-		private static Dictionary<string, int> Fallbacks(Action compile)
+		// Of the chunk of the function: all functions of one have register code, or none.
+		private static bool IsRegisterCode(DynValue function)
 		{
-			var all = (Dictionary<string, int>)typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler")
-				.GetField("s_Fallbacks", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
-			var before = new Dictionary<string, int>(all);
-			compile();
-			var added = new Dictionary<string, int>();
-
-			foreach (KeyValuePair<string, int> reason in all)
-			{
-				int count;
-				before.TryGetValue(reason.Key, out count);
-
-				if (reason.Value != count)
-					added.Add(reason.Key, reason.Value - count);
-			}
-
-			return added;
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			object chunk = typeof(Closure).GetField("Chunk", any).GetValue(function.Function);
+			return ((Array)chunk.GetType().GetField("Registers", any).GetValue(chunk)).Length > 0;
 		}
 
-		// The list in docs/register-code.md. Who adds a construct that has no register code adds it to both.
 		// Script.LoadFunction with a table: the function has _ENV as a local, which it reads from its upvalue when it starts.
 		[TestCase(true)]
 		[TestCase(false)]
@@ -943,12 +930,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					function two() return 1000, 2000 end
 					o = { base = 5 } function o:m(...) return self.base + select('#', ...), (select(-1, ...)) end");
 
-				var fallbacks = Fallbacks(() => script.DoString("function calls(...) return "
+				script.DoString("function calls(...) return "
 					+ "{ sum(" + arguments + ") }, { select('#', " + arguments + ") }, { o:m(" + arguments + ") }, "
-					+ "{ sum(" + arguments + ", two()) }, { sum(" + arguments + ", ...) }, { select(" + count + ", " + arguments + ", ...) } end"));
-
-				if (registers)
-					Assert.AreEqual(0, fallbacks.Count, string.Join(", ", fallbacks.Keys.ToArray()));
+					+ "{ sum(" + arguments + ", two()) }, { sum(" + arguments + ", ...) }, { select(" + count + ", " + arguments + ", ...) } end");
+				Assert.AreEqual(registers, IsRegisterCode(script.Globals.Get("calls")));
 
 				int total = count * (count + 1) / 2;
 				string expected = total + " " + count + ", " + count + ", " + (5 + count) + " " + count + ", "
@@ -981,12 +966,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string[] c in cases)
 			{
-				DynValue f = null;
-				var fallbacks = Fallbacks(() => f = script.LoadString(c[0]));
-
-				if (registers)
-					Assert.AreEqual("", string.Join(", ", fallbacks.Keys.ToArray()), c[0]);
-
+				DynValue f = script.LoadString(c[0]);
+				Assert.AreEqual(registers, IsRegisterCode(f), c[0]);
 				Assert.AreEqual(c[1], TextOf(script.Call(f)), c[0]);
 
 				if (c.Length > 2)
@@ -1360,34 +1341,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertRuns(registers, "", cases);
 		}
 
-		// Whoever adds a construct that has no register code makes this fail: the stack engine is to go.
+		// A function has as many registers as locals in all its blocks, and the temporaries: 16,000 is the limit, a syntax error in the
+		// words of Lua 5.5. Stack code took any number.
 		[Test]
-		public void RegisterVm_NothingStaysStackCode()
+		[EveryLuaVersion]
+		public void RegisterVm_TooManyRegistersAreASyntaxError()
 		{
-			// The programs of the test suite.
-			Assert.IsTrue(System.IO.Directory.Exists("TestMore"));
-			int files = 0;
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Options.RegisterVm = true;
+			Assert.AreEqual(15990, script.DoString("local n = 0 " + Repeat("do local a = 1 n = n + a end ", 15990) + " return n").Number);
+			Assert.AreEqual(15900, script.DoString("return select('#'" + Repeat(", 1", 15900) + ")").Number);
 
-			var rest = Fallbacks(() =>
+			foreach (string source in new[] { "\n" + Repeat("do local a = 1 end ", 16001), "\nreturn select('#'" + Repeat(", 1", 16001) + ")", "\nlocal function f() " + Repeat("local a = 1 ", 16001) + "end" })
 			{
-				foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
-				{
-					Script s = new Script();
-					s.Options.RegisterVm = true;
-					files++;
+				var ex = Assert.Throws<SyntaxErrorException>(() => script.DoString(source, null, "many"));
+				Assert.AreEqual("function or expression needs too many registers", ex.Message);
+				StringAssert.IsMatch("^many:\\(?[12]\\b", ex.DecoratedMessage);
+			}
 
-					try
-					{
-						s.LoadString(System.IO.File.ReadAllText(file));
-					}
-					catch (SyntaxErrorException)
-					{
-					}
-				}
-			});
-
-			Assert.Greater(files, 20);
-			Assert.AreEqual("", string.Join(", ", rest.Keys.ToArray()));
+			Assert.AreEqual(1, script.DoString("return 1").Number, "the script works");
 		}
 
 		// Detaches at its n-th stop.

@@ -1,0 +1,112 @@
+# test262 for a JavaScript engine in C#
+
+A runner for [test262](https://github.com/tc39/test262), the conformance tests of ECMAScript, with the engine behind a small interface. Made on
+2026-12-25 for an engine that does not exist yet, and proven on two that do. The tests are downloaded at pinned commits, never committed here.
+
+## Is the runner right?
+
+A difference from what an engine publishes about itself was taken as a fault of this runner until something else was shown.
+
+| | Published | Here | |
+|---|---|---|---|
+| Jint 4.18.2, test262 `3655e746` | its CI passes all but the 92 files on its list | **102,515 runs, 102,515 passed** | the same |
+| QuickJS-ng 0.19.0, test262 `e4fbf577` | 64 errors in 82,550 runs | **94 in 83,120** | the same 64, and 30 that its own runner does not show |
+
+The 30, each explained:
+
+- **26 of `Atomics`.** `test262.conf` of QuickJS-ng says `Atomics=!tcc # atomics are broken in recent versions of tcc`. Its runner takes the comment
+  for a part of the value and skips all tests of the feature, with any compiler. Without the comment its own runner says 90 errors in 83,116 runs.
+- **4 in the wrong phase.** An error has to come while the text is parsed, not when it is linked or run. Its runner does not look at the phase.
+- Its list of files also drops three files whose names differ from another's only by a zero before a number: 4 runs, all good.
+
+`SelfCheck` runs before every run: 23 small tests with a known outcome. Most of test262 passes when nothing is thrown, so an engine that loses errors
+would look good otherwise.
+
+## The numbers to steer by
+
+Files of test262 `e4fbf577`; a file passes when it does as sloppy and as strict code. All folders, all features and the order for a new engine
+are in [tables.md](tables.md).
+
+| | Tests | QuickJS-ng passes | Jint passes |
+|---|---:|---:|---:|
+| All of test262 | 53,790 | 45,043 | 53,707 |
+| What [left-out/new-engine.txt](left-out/new-engine.txt) leaves, a proposal | 43,374 | 43,201 | 43,367 |
+
+QuickJS-ng has no `Intl`, `Temporal` or `Atomics.waitAsync`. Jint had the data of ICU and a time zone database, from its own test project; the plain
+package passes fewer tests of `Intl`.
+
+**The order** ([tables.md](tables.md#an-order-for-a-new-engine)) comes from the syntax tree of each test and of the harness files that it includes, not from
+the front matter, which names only what came after ES5. What it says:
+
+1. Before any test runs, `assert.js` and `sta.js` need functions, `var`, `try`, loops, `switch`, `new` and parts of `Object`, `Array`, `String` and `JSON`.
+   With that alone 6% of `test/language` can run.
+2. Object literals, destructuring, classes, parameters, generators and `let` belong to the first third: most tests of the language are written once for
+   each kind of function and class. Eighteen additions are two thirds, 27 are 91%.
+3. Async generators and private names look exotic and open 1,427 and 1,559 tests. `with` opens 280, tagged templates 43, `?.` 29. **So the count says what the
+   tests need, not what a game needs**: `?.` and templates come first for people.
+4. In the library, with the language complete, the error types, `Symbol`, the typed arrays, `Math`, `Number`, `Function` and `Reflect` give three quarters.
+
+It cannot see methods: a test that calls `[].flat()` needs `Array` here, no more. 4,680 tests have to be refused while they are parsed. An engine that
+refuses everything passes them, so do not count them as progress: look at the numbers without them, or at them only once the feature is in.
+
+## Run it
+
+```sh
+export JS_CONFORMANCE=~/.cache/javascript-conformance       # about 650 MB
+./setup.sh                                                  # test262 twice, QuickJS-ng (compiled with cc), two files of Jint
+dotnet build -c Release Bench
+bench="dotnet Bench/bin/Release/net10.0/bench.dll"
+$bench run jint --left-out left-out/new-engine.txt --expected expected/jint.txt             # 2 min with 4 cores
+$bench run quickjs-ng --left-out left-out/new-engine.txt --expected expected/quickjs-ng.txt # 1 min
+$bench run jint --only test/language/statements/class/ --out class.tsv                      # each result with its message
+# The proof above
+$bench run jint --tests $JS_CONFORMANCE/test262-jint --left-out left-out/jint.txt --timeout 60
+$bench run quickjs-ng --left-out left-out/quickjs-ng.txt
+# The tables
+$bench census census.tsv; $bench run jint --out j.tsv; $bench run quickjs-ng --out q.tsv
+python3 table.py census.tsv left-out/new-engine.txt QuickJS-ng=q.tsv Jint=j.tsv > tables.md
+```
+
+- **`--expected FILE`**: exit 1 for a failure that is not on the list, one with another outcome, a line whose test passes now, and a line whose test did
+  not run. The list may only get shorter: `--shorten` takes lines out and never adds any. Without the file the first run makes it.
+- **`--left-out FILE`**: what an engine leaves out by decision, by feature or path, each line with its reason.
+- `--jobs`, `--timeout` (30 seconds) and `--memory` (2,048 MB) are for one test. A test that crashes, hangs or takes too much costs one worker process;
+  it runs once more alone before it counts. With nothing left out Jint has one crash and two hangs in `test/staging`, and the run ends in 5 minutes.
+
+## A new engine
+
+Implement `IEngine` and `IRealm` (`Core/Engine.cs`): a realm with `print` and `$262`, run a script, run a module, run jobs, and say in which phase an
+error came. Add it to `Create` in `Bench/Program.cs`. [Bench/JintEngine.cs](Bench/JintEngine.cs) is 218 lines, half of it for what Jint keeps internal.
+
+## On IL2CPP
+
+`Core` is `netstandard2.0` and C# 9, without processes, reflection or code made at run time. `OnDevice` runs the tests of one zip file (`bench pack`) in one process:
+a journal says what is running, so a crash or a hang costs one start of the app, and the next start goes on behind it.
+
+**It has not run on IL2CPP**: the machine had no Unity. `DeviceCheck` runs the same code on NativeAOT and on Mono, all 44,709 runs of `test/language` with
+QuickJS-ng. Both gave the results of the worker processes: 44,205 passed, 504 failed, in 37 and 44 seconds.
+
+## Okojo
+
+[Okojo](https://github.com/akeit0/okojo) at `f4173296` **has not run here**: no adapter for it was built, so nothing is known about its passes, failures, crashes or hangs. From reading its runner and its lists only, against test262 `e4fbf577`:
+
+- Its runner takes *any* exception for a good result of a test that has to fail (`Test262Runner.Execution.cs`, `RunCaseCore`: "ok (negative expected)"), whatever its
+  type or phase. That is 4,754 tests. "Nothing fails" says little about these until another runner looks.
+- It leaves out about 9,900 tests outside of `staging`: `Temporal` 6,731, direct `eval` 810, Annex B 748, imports with `defer` and `source` about 500, `with` 204,
+  `caller` and `callee` 147, `Symbol.species` 109, `Map.getOrInsert` 72, `Iterator.zip` 82, `raw` tests 32, `Error.isError` 12, and some more.
+- What of that could matter to a game, in our judgement: Annex B, because older npm packages use `substr`, `escape` and functions declared inside blocks of sloppy
+  code, and `__proto__`. Direct `eval` sees no local variables; few programs of a game do that. The rest is new or rare.
+
+## Files
+
+| | |
+|---|---|
+| `setup.sh`, `quickjs/bench.c` | Downloads at pinned commits; QuickJS-ng behind six C functions, with the `$262` of its own `run-test262.c` |
+| `Core/` | Reads a test, runs it, judges it; the lists; `SelfCheck`; `OnDevice` |
+| `Bench/` | Worker processes, the two engines, the census, `pack` and `device` |
+| `DeviceCheck/` | `OnDevice` on NativeAOT and Mono |
+| `left-out/` | What each engine leaves out. `make.py` writes those of QuickJS-ng and Jint from their own configurations |
+| `expected/` | Known failures with `left-out/new-engine.txt` |
+| `table.py`, `tables.md` | The tables |
+
+Licences: test262 BSD-3, QuickJS-ng MIT, Jint BSD-2. Nothing of them is in this repository.

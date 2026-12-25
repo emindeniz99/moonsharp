@@ -1,0 +1,19 @@
+# A PROPOSAL for an engine of our own, not a decision: what it would leave out, and why. "bench run ... --left-out left-out/new-engine.txt".
+path test/intl402/ # ECMA-402 is a standard of its own; its data (CLDR) is megabytes, and INTERPRETING.md lets an engine skip it
+path test/staging/ # work in progress of other engines, not reviewed as the rest is; QuickJS-ng leaves it out too
+path test/harness/ # tests of the harness, not of an engine; run them once to check the bench
+feature Temporal # 6,700 tests, needs the time zone database; Date stays
+feature intl-normative-optional # part of ECMA-402
+feature Intl-enumeration # part of ECMA-402
+feature canonical-tz # part of ECMA-402
+feature ShadowRealm # stage 2.7: no engine ships it
+feature decorators # stage 3, no shipping engine, the design changed three times
+feature source-phase-imports # stage 3, for WebAssembly modules
+feature source-phase-imports-module-source # stage 3, for WebAssembly modules
+feature import-defer # stage 3, no shipping engine
+feature export-defer # not in the standard
+feature await-dictionary # stage 3
+feature legacy-regexp # stage 3: RegExp.$1 and the like
+feature IsHTMLDDA # document.all: browsers only
+feature tail-call-optimization # in the standard, but of the big engines only JavaScriptCore has it; 35 tests. Decide with the design of calls
+feature caller # function.caller is no part of the standard

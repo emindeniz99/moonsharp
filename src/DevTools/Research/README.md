@@ -46,6 +46,7 @@ notes from before that change have numbers of Lua 5.2.
 | [AotExceptions](AotExceptions/README.md) | Whether a method keeps its locals across a caught exception in NativeAOT code; on ARM64 with .NET 8 it loses doubles | 2026-12-24-nativeaot-arm64-doubles.md |
 | [MemoryLimit](MemoryLimit/README.md) | `Script.MeasureMemory` against the managed heap, and the time a memory limit costs | 2026-12-23-memory-limit.md |
 | [Interop](Interop/README.md) | Random snippets on random C# types: call forms, warm call sites, binding modes, threads and conversions compared; the overloads C# picks | 2026-12-23-clr-interop-hunt.md |
+| [JavaScriptConformance](JavaScriptConformance/README.md) | test262 for a JavaScript engine in C#: the runner, proven on Jint and QuickJS-ng, and the order in which a new engine gains most | its README |
 | [WhichOne](WhichOne/README.md) | The nine game programs and calls to and from C# on this interpreter and on xLua-NG, both as IL2CPP code on one machine | choosing.md |
 | [ClrCalls](ClrCalls/README.md) | 98 kinds of call between Lua and C#, in instructions, time and bytes, per binding mode, on .NET 8, Mono and IL2CPP | 2026-12-24-clr-calls.md, 2026-12-24-host-calls.md |
 | [AfterStop](AfterStop/README.md) | Whether a script that was stopped in the middle of random work behaves like a new one | 2026-12-24-errors-and-hosts.md |

@@ -1,0 +1,14 @@
+# Known failures. This list may only get shorter: --shorten takes out what passes. See ../README.md.
+Failed Sloppy test/annexB/language/function-code/block-decl-func-skip-arguments.js
+Failed Sloppy test/built-ins/DataView/prototype/byteLength/detached-buffer.js
+Failed Strict test/built-ins/DataView/prototype/byteLength/detached-buffer.js
+Failed Sloppy test/built-ins/DataView/prototype/byteLength/resizable-array-buffer-auto.js
+Failed Strict test/built-ins/DataView/prototype/byteLength/resizable-array-buffer-auto.js
+Failed Sloppy test/built-ins/DataView/prototype/byteLength/resizable-array-buffer-fixed.js
+Failed Strict test/built-ins/DataView/prototype/byteLength/resizable-array-buffer-fixed.js
+Failed Sloppy test/built-ins/DataView/prototype/byteOffset/detached-buffer.js
+Failed Strict test/built-ins/DataView/prototype/byteOffset/detached-buffer.js
+Failed Sloppy test/built-ins/DataView/prototype/byteOffset/resizable-array-buffer-auto.js
+Failed Strict test/built-ins/DataView/prototype/byteOffset/resizable-array-buffer-auto.js
+Failed Sloppy test/built-ins/DataView/prototype/byteOffset/resizable-array-buffer-fixed.js
+Failed Strict test/built-ins/DataView/prototype/byteOffset/resizable-array-buffer-fixed.js

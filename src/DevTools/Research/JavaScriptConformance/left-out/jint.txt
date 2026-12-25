@@ -1,0 +1,94 @@
+# Made by make.py from Test262Harness.settings.json of Jint 4.18.2, which says more about each.
+path test/harness/ # not among the folders of Jint's run
+path test/staging/sm/extensions/recursion.js # Jint: staging exclusions
+path test/staging/sm/Date/dst-offset-caching-1-of-8.js # Jint: staging exclusions
+path test/staging/sm/Date/dst-offset-caching-2-of-8.js # Jint: staging exclusions
+path test/staging/sm/Date/dst-offset-caching-3-of-8.js # Jint: staging exclusions
+path test/staging/sm/Date/dst-offset-caching-4-of-8.js # Jint: staging exclusions
+path test/staging/sm/Date/dst-offset-caching-5-of-8.js # Jint: staging exclusions
+path test/staging/sm/Date/dst-offset-caching-6-of-8.js # Jint: staging exclusions
+path test/staging/sm/Date/dst-offset-caching-7-of-8.js # Jint: staging exclusions
+path test/staging/sm/Date/dst-offset-caching-8-of-8.js # Jint: staging exclusions
+path test/staging/sm/regress/regress-610026.js # Jint: staging exclusions
+path test/staging/sm/regress/regress-619003-1.js # Jint: staging exclusions
+path test/staging/sm/Function/has-instance-jitted.js # Jint: staging exclusions
+path test/staging/sm/JSON/parse-mega-huge-array.js # Jint: staging exclusions
+path test/staging/sm/RegExp/unicode-braced.js # Jint: staging exclusions
+path test/staging/sm/RegExp/unicode-class-braced.js # Jint: staging exclusions
+path test/staging/sm/RegExp/unicode-ignoreCase.js # Jint: staging exclusions
+path test/staging/sm/expressions/nullish-coalescing.js # Jint: staging exclusions
+path test/staging/sm/regress/regress-1507322-deep-weakmap.js # Jint: staging exclusions
+path test/staging/sm/class/derivedConstructorArrowEvalNestedSuperCall.js # Jint: staging exclusions
+path test/staging/sm/class/derivedConstructorArrowEvalSuperCall.js # Jint: staging exclusions
+path test/staging/sm/fields/bug1587574.js # Jint: staging exclusions
+path test/staging/sm/Function/function-caller-restrictions.js # Jint: permanent exclusions
+path test/staging/sm/extensions/arguments-property-access-in-function.js # Jint: permanent exclusions
+path test/staging/sm/extensions/censor-strict-caller.js # Jint: permanent exclusions
+path test/staging/sm/extensions/function-caller-skips-eval-frames.js # Jint: permanent exclusions
+path test/staging/sm/extensions/function-properties.js # Jint: permanent exclusions
+path test/staging/sm/regress/regress-577648-1.js # Jint: permanent exclusions
+path test/staging/sm/regress/regress-577648-2.js # Jint: permanent exclusions
+path test/staging/sm/regress/regress-584355.js # Jint: permanent exclusions
+path test/staging/sm/regress/regress-586482-1.js # Jint: permanent exclusions
+path test/staging/sm/regress/regress-586482-2.js # Jint: permanent exclusions
+path test/staging/sm/regress/regress-586482-3.js # Jint: permanent exclusions
+path test/staging/sm/regress/regress-586482-4.js # Jint: permanent exclusions
+path test/staging/sm/Date/non-iso.js # Jint: permanent exclusions
+path test/staging/sm/Date/two-digit-years.js # Jint: permanent exclusions
+path test/annexB/language/function-code/block-decl-func-skip-arguments.js # Jint: stale test
+path test/intl402/Collator/prototype/compare/non-normative-phonebook.js # Jint: intl402 exclusions
+path test/intl402/Collator/usage-de.js # Jint: intl402 exclusions
+path test/intl402/DateTimeFormat/prototype/format/numbering-system.js # Jint: intl402 exclusions
+path test/intl402/DateTimeFormat/prototype/formatRangeToParts/chinese-calendar-dates.js # Jint: intl402 exclusions
+path test/intl402/DateTimeFormat/prototype/formatRangeToParts/dangi-calendar-dates.js # Jint: intl402 exclusions
+path test/intl402/DateTimeFormat/prototype/formatToParts/chinese-calendar-dates.js # Jint: intl402 exclusions
+path test/intl402/DateTimeFormat/prototype/formatToParts/dangi-calendar-dates.js # Jint: intl402 exclusions
+path test/intl402/DurationFormat/prototype/format/precision-exact-mathematical-values.js # Jint: intl402 exclusions
+path test/intl402/DurationFormat/prototype/format/mixed-non-numeric-styles-es.js # Jint: intl402 exclusions
+path test/intl402/NumberFormat/prototype/format/useGrouping-extended-en-IN.js # Jint: intl402 exclusions
+path test/intl402/NumberFormat/prototype/formatToParts/unit-de-DE.js # Jint: intl402 exclusions
+path test/intl402/NumberFormat/prototype/formatToParts/unit-ja-JP.js # Jint: intl402 exclusions
+path test/intl402/NumberFormat/prototype/formatToParts/unit-ko-KR.js # Jint: intl402 exclusions
+path test/intl402/NumberFormat/prototype/formatToParts/unit-zh-TW.js # Jint: intl402 exclusions
+path test/intl402/NumberFormat/prototype/format/unit-ja-JP.js # Jint: intl402 exclusions
+path test/intl402/NumberFormat/prototype/format/unit-zh-TW.js # Jint: intl402 exclusions
+path test/intl402/Locale/prototype/getCalendars/likely-subtags-region.js # Jint: intl402 exclusions
+path test/intl402/Locale/prototype/getCalendars/region-override.js # Jint: intl402 exclusions
+path test/intl402/Locale/prototype/getCalendars/region-priority.js # Jint: intl402 exclusions
+path test/intl402/Locale/prototype/getCalendars/subdivision-region.js # Jint: intl402 exclusions
+path test/intl402/Locale/prototype/getHourCycles/region-override.js # Jint: intl402 exclusions
+path test/intl402/Locale/prototype/getHourCycles/region-priority.js # Jint: intl402 exclusions
+path test/intl402/Locale/prototype/getHourCycles/subdivision-region.js # Jint: intl402 exclusions
+path test/intl402/Temporal/Instant/prototype/toLocaleString/dateStyle.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDate/prototype/toLocaleString/dateStyle.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDateTime/prototype/toLocaleString/dateStyle.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainMonthDay/prototype/toLocaleString/dateStyle.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainYearMonth/prototype/toLocaleString/dateStyle.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/ZonedDateTime/prototype/toLocaleString/dateStyle.js # Jint: intl402 temporal exclusions
+path test/intl402/DateTimeFormat/prototype/formatToParts/compare-to-temporal-lunisolar.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDate/from/roundtrip-from-property-bag.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDate/prototype/daysInMonth/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDate/prototype/daysInYear/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDate/prototype/inLeapYear/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDate/prototype/with/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDate/prototype/withCalendar/extreme-dates.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDateTime/from/extreme-dates.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDateTime/from/roundtrip-from-property-bag.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDateTime/prototype/daysInMonth/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDateTime/prototype/daysInYear/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDateTime/prototype/inLeapYear/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDateTime/prototype/with/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainDateTime/prototype/withCalendar/extreme-dates.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainMonthDay/from/islamic-umalqura-month-codes.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainYearMonth/from/extreme-dates.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainYearMonth/from/extreme-unsupported-dates.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainYearMonth/from/roundtrip-from-property-bag.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainYearMonth/prototype/daysInMonth/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainYearMonth/prototype/daysInYear/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/PlainYearMonth/prototype/inLeapYear/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/ZonedDateTime/from/roundtrip-from-property-bag.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/ZonedDateTime/prototype/daysInMonth/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/ZonedDateTime/prototype/daysInYear/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/ZonedDateTime/prototype/inLeapYear/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/ZonedDateTime/prototype/with/basic-islamic-umalqura.js # Jint: intl402 temporal exclusions
+path test/intl402/Temporal/ZonedDateTime/prototype/withCalendar/extreme-dates.js # Jint: intl402 temporal exclusions

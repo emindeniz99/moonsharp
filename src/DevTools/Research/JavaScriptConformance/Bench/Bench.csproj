@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The program: worker processes, the engines that exist, the lists. See ../README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>bench</AssemblyName>
+    <RootNamespace>JavaScriptConformance</RootNamespace>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <NuGetAudit>false</NuGetAudit>
+    <ICU4NSuppressNuGetBuildTasksPackVersionWarnings>true</ICU4NSuppressNuGetBuildTasksPackVersionWarnings>
+    <!-- The folder of setup.sh. -->
+    <Work Condition="'$(Work)' == ''">$(JS_CONFORMANCE)</Work>
+    <Work Condition="'$(Work)' == ''">$(HOME)/.cache/javascript-conformance</Work>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <PackageReference Include="Jint" Version="4.18.2" />
+    <PackageReference Include="ICU4N" Version="60.1.0-alpha.440" />
+    <PackageReference Include="NodaTime" Version="3.3.3" />
+    <!-- Jint is tested with the data of ICU and of the time zone database, through these two files of its tests. -->
+    <Compile Include="$(Work)/jint/Jint.Tests.Test262/IcuCldrProvider.cs;$(Work)/jint/Jint.Tests.Test262/NodaTimeZoneProvider.cs" LinkBase="Jint" />
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+  </ItemGroup>
+</Project>

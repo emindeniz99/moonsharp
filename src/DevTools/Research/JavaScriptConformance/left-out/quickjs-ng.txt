@@ -1,0 +1,50 @@
+# Made by make.py from test262.conf of QuickJS-ng 0.19.0.
+feature Atomics.waitAsync # not in QuickJS-ng 0.19.0
+feature await-dictionary # not in QuickJS-ng 0.19.0
+feature canonical-tz # not in QuickJS-ng 0.19.0
+feature decorators # not in QuickJS-ng 0.19.0
+feature import-defer # not in QuickJS-ng 0.19.0
+feature Intl-enumeration # not in QuickJS-ng 0.19.0
+feature intl-normative-optional # not in QuickJS-ng 0.19.0
+feature Intl.DateTimeFormat-datetimestyle # not in QuickJS-ng 0.19.0
+feature Intl.DateTimeFormat-dayPeriod # not in QuickJS-ng 0.19.0
+feature Intl.DateTimeFormat-extend-timezonename # not in QuickJS-ng 0.19.0
+feature Intl.DateTimeFormat-formatRange # not in QuickJS-ng 0.19.0
+feature Intl.DateTimeFormat-fractionalSecondDigits # not in QuickJS-ng 0.19.0
+feature Intl.DisplayNames-v2 # not in QuickJS-ng 0.19.0
+feature Intl.DisplayNames # not in QuickJS-ng 0.19.0
+feature Intl.DurationFormat # not in QuickJS-ng 0.19.0
+feature Intl.Era-monthcode # not in QuickJS-ng 0.19.0
+feature Intl.ListFormat # not in QuickJS-ng 0.19.0
+feature Intl.Locale-info # not in QuickJS-ng 0.19.0
+feature Intl.Locale # not in QuickJS-ng 0.19.0
+feature Intl.NumberFormat-unified # not in QuickJS-ng 0.19.0
+feature Intl.NumberFormat-v3 # not in QuickJS-ng 0.19.0
+feature Intl.RelativeTimeFormat # not in QuickJS-ng 0.19.0
+feature Intl.Segmenter # not in QuickJS-ng 0.19.0
+feature legacy-regexp # not in QuickJS-ng 0.19.0
+feature ShadowRealm # not in QuickJS-ng 0.19.0
+feature source-phase-imports-module-source # not in QuickJS-ng 0.19.0
+feature source-phase-imports # not in QuickJS-ng 0.19.0
+feature tail-call-optimization # not in QuickJS-ng 0.19.0
+feature Temporal # not in QuickJS-ng 0.19.0
+path test/intl402/ # intl not supported
+path test/built-ins/Function/prototype/restricted-property-caller.js # incompatible with the "caller" feature
+path test/built-ins/Function/prototype/restricted-property-arguments.js # incompatible with the "caller" feature
+path test/built-ins/ThrowTypeError/unique-per-realm-function-proto.js # incompatible with the "caller" feature
+path test/language/identifier-resolution/assign-to-global-undefined.js # global variable assignment performance improvement (V8, SpiderMonkey and JavaScriptCore have the same non-compliance)
+path test/language/expressions/assignment/S11.13.1_A6_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/assignment/S11.13.1_A6_T2.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.1_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.2_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.3_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.4_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.5_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.6_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.7_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.8_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.9_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.10_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/language/expressions/compound-assignment/S11.13.2_A6.11_T1.js # destructuring performance improvements (V8 has the same spec non-compliance)
+path test/staging/ # frequently broken, sometimes contain engine-dependent tests
+keep test/staging/explicit-resource-management/ # frequently broken, sometimes contain engine-dependent tests

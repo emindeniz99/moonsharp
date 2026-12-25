@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What runs one test and judges it. No processes, no reflection, C# 9: an IL2CPP program can compile it. See ../README.md. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>JavaScriptConformance.Core</AssemblyName>
+    <RootNamespace>JavaScriptConformance</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

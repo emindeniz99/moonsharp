@@ -1172,12 +1172,76 @@ namespace JsEngine
 			return Op.CallUp;
 		}
 
+		// Which function of Math this is a call of, or -1. Its arguments call nothing else, so nobody sees that Math is asked for after them.
+		int MathOf(Expression callee, Expression[] arguments)
+		{
+			var m = callee as MemberExpression;
+			var o = m != null && !m.Computed && !m.Optional && m.Property == null ? m.Object as Identifier : null;
+
+			if (o == null || o.Name != "Math" || o.Dynamic || Of(o) != null)
+				return -1;
+
+			int math = System.Array.IndexOf(Runtime.MathNames, m.Name);
+
+			if (math < 0 || arguments.Length != Runtime.MathArguments(math))
+				return -1;
+
+			foreach (Expression e in arguments)
+				if (!IsTame(e, 0))
+					return -1;
+
+			return math;
+		}
+
+		bool IsTame(Node e, int depth)
+		{
+			if (depth > 6)
+				return false;
+
+			switch (e.Kind)
+			{
+				case NodeKind.UnaryExpression:
+					return ((UnaryExpression)e).Operator == Operator.Minus && IsTame(((UnaryExpression)e).Argument, depth + 1);
+				case NodeKind.BinaryExpression:
+					return IsTame(((BinaryExpression)e).Left, depth + 1) && IsTame(((BinaryExpression)e).Right, depth + 1);
+				case NodeKind.CallExpression:
+					return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
+				default:
+					return IsWithoutCalls(e, depth);
+			}
+		}
+
+		void MathCall(MemberExpression callee, Expression[] arguments, int math, int f, int to)
+		{
+			// The operands stand above the places that the call wants.
+			Temporary(arguments.Length);
+			int a = arguments.Length > 0 ? Operand(arguments[0]) : 0, b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+			Emit(Op.MathCall, to, a, b, math);
+			int position = m_Position;
+			m_Position = callee.Object.Start;
+			Emit(Op.GetGlobal, f + 1, 0, Cache("Math"));
+			m_Position = callee.NameStart;
+			Emit(Op.Self, f, f + 1, Cache(callee.Name));
+
+			for (int k = 0; k < arguments.Length; k++)
+				Load(f + 2 + k, k == 0 ? a : b);
+
+			Emit(Op.Call, f, to, 0, arguments.Length);
+			m_Position = position;
+		}
+
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
 			// Before the arguments: behind them stand those that a ... has more of.
-			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place;
+			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place, math = template == null && !optional && eval == null ? MathOf(callee, arguments) : -1;
 			Op known;
+
+			if (math >= 0)
+			{
+				MathCall((MemberExpression)callee, arguments, math, f, to);
+				return;
+			}
 
 			if (callee.Kind == NodeKind.Super)
 			{

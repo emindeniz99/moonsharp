@@ -85,5 +85,11 @@
 	t("Math as a whole changed in an argument", () => { const M = Math, back = () => { globalThis.Math = M; return 2.5; }; globalThis.Math = { floor: () => "mine" }; return [Math.floor(back()), Math.floor(2.5)]; });
 	t("a pattern reads and writes in turns", () => { const a = [1, 2]; [a[1], a[0]] = a; const b = [1]; const [p, q = b.push(9), r] = b; return [a, p, q, r]; });
 	t("push meets a setter", () => { const r = []; Object.defineProperty(Array.prototype, "1", { set(v) { r.push("set " + v); }, configurable: true }); const a = [0]; a.push("x"); delete Array.prototype[1]; return [r, a.length, a.hasOwnProperty(1)]; });
+	t("the arguments of a function of Math change Math", () => {
+		const { floor, max } = Math, M = Math, r = [Math.floor((Math.floor = () => 7, 1.5)), Math.floor(1.5), Math.floor((Math.floor = floor, 1.5)), Math.floor(1.5)];
+		const back = () => { globalThis.Math = M; return 2.5; }, last = x => Math.max(x, (delete Math.max, 3));
+		globalThis.Math = { floor: () => "mine" }; r.push(Math.floor(back()), Math.floor(2.5), last(1), typeof Math.max);
+		Math.max = max; return r;
+	});
 	return out.join("\n");
 })()

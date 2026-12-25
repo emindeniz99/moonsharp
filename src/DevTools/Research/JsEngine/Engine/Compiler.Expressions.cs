@@ -1172,7 +1172,7 @@ namespace JsEngine
 			return Op.CallUp;
 		}
 
-		// Which function of Math this is a call of, or -1. Math is asked for after the arguments, which only a script that changes it in them could see.
+		// Which function of Math this is a call of, or -1. Its arguments call nothing else, so nobody sees that Math is asked for after them.
 		int MathOf(Expression callee, Expression[] arguments)
 		{
 			var m = callee as MemberExpression;
@@ -1187,11 +1187,29 @@ namespace JsEngine
 				return -1;
 
 			foreach (Expression e in arguments)
-				if (e.Kind == NodeKind.SpreadElement)
+				if (!IsTame(e, 0))
 					return -1;
 
 			return math;
 		}
+		bool IsTame(Node e, int depth)
+		{
+			if (depth > 6)
+				return false;
+
+			switch (e.Kind)
+			{
+				case NodeKind.UnaryExpression:
+					return ((UnaryExpression)e).Operator == Operator.Minus && IsTame(((UnaryExpression)e).Argument, depth + 1);
+				case NodeKind.BinaryExpression:
+					return IsTame(((BinaryExpression)e).Left, depth + 1) && IsTame(((BinaryExpression)e).Right, depth + 1);
+				case NodeKind.CallExpression:
+					return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
+				default:
+					return IsWithoutCalls(e, depth);
+			}
+		}
+
 
 		void MathCall(MemberExpression callee, Expression[] arguments, int math, int f, int to)
 		{

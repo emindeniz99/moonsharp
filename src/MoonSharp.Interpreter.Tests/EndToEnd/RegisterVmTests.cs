@@ -2097,5 +2097,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(results[0], results[1]);
 		}
+
+		// Each constant is there once, however often a function names it: numbers, integers and texts, more than one table of
+		// buckets holds. Register code of three rounds over the same constants is smaller by those that the other function has more.
+		[Test]
+		public void RegisterVm_AFunctionHoldsEachConstantOnce()
+		{
+			const int Constants = 600, Rounds = 3, ValueBytes = 24;
+			long[] sizes = new long[2];
+
+			for (int different = 0; different < 2; different++)
+			{
+				var code = new System.Text.StringBuilder("function f(x)\n");
+
+				for (int round = 0; round < Rounds; round++)
+					for (int k = 0; k < Constants; k++)
+					{
+						int n = 1000 + k + (different == 1 ? round * Constants : 0);
+						code.Append("x = ").Append(k % 3 == 0 ? n.ToString() : k % 3 == 1 ? n + ".5" : "'t" + n + "'").Append('\n');
+					}
+
+				code.Append("end");
+
+				foreach (bool registers in new[] { true, false })
+				{
+					var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+					s.Options.RegisterVm = registers;
+					s.DoString(code.ToString());
+					sizes[different] += registers ? s.MeasureMemory() : -s.MeasureMemory();
+				}
+			}
+
+			Assert.AreEqual((Rounds - 1) * Constants * ValueBytes, sizes[1] - sizes[0]);
+		}
 	}
 }

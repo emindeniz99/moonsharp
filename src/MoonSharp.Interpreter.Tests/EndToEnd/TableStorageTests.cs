@@ -1521,5 +1521,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				for _ in ipairs(t) do n = n + 1 end
 				return tostring(t[4]) .. ' ' .. tostring(t[i]) .. ' ' .. tostring(rawget(t, i)) .. ' ' .. n").String);
 		}
+
+		// The integers above 2^53 that no float is become the nearest one, as keys, and keep their own values.
+		[Test]
+		public void ASharedTableWithIntegerKeysEntersALua52Script()
+		{
+			var t = new Table(null);
+
+			for (int i = 53; i < 62; i++)
+				t.Set(DynValue.NewInteger((1L << i) + 1), DynValue.NewString("v" + i));
+
+			t.Set(DynValue.NewInteger(-5), DynValue.NewInteger(7));
+			new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).Globals["t"] = t;
+			var older = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			older.Globals["t"] = t;
+			Assert.AreEqual("v53 v61 7.5 10", older.DoString(@"
+				local n = 0
+				for k, v in pairs(t) do n = n + 1 assert(k == -5 or v:sub(1, 1) == 'v' and k == 2 ^ v:sub(2)) end
+				return t[2 ^ 53] .. ' ' .. t[2 ^ 61] .. ' ' .. t[-5] + 0.5 .. ' ' .. n").String);
+		}
 	}
 }

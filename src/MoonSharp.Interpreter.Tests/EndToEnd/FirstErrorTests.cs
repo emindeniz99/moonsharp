@@ -308,6 +308,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(2, ex.ScriptStack[200].Line);
 				StringAssert.Contains("  ... " + (gap.Omitted + 100) + " more\n", ex.StackTrace);
 
+				// The outermost ones are on a line of their own: the first after the gap too.
+				ex = (InterpreterException)Caught(s, "local function f(n) if n == 0 then local t; t.x = 1 end\nif n < 200 then return f(n - 1) + 1 end\nreturn f(n - 1) + 1 end\nf(400)");
+				Assert.AreEqual(2, ex.CallStack[99].Location.FromLine);
+				Assert.AreEqual(3, ex.CallStack[101].Location.FromLine);
+
 				// 200 calls are all there, one more is not.
 				foreach (int calls in new[] { 200, 201 })
 				{

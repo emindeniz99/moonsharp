@@ -182,7 +182,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **Lua 5.5 against 5.2**: `string.format("%02d:%02d")` takes 1.14 of the instructions; `string.rep`, `table.unpack`, `assert` and
   `table.remove` 1.06 to 1.07.
 - **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)). More than half
-  of a load is memory.
+  of a load is memory. Of a load from bytecode the check is nearly half, 5.9 ms of 12.5 for 500 KB
+  ([measured](research/2026-12-24-checked-register-code.md#since-2026-12-25-a-dump-of-register-code-alone)); nobody has looked for a shorter way yet.
 - **Collections**: positions as numbers take a quarter off the scripts' part of a collection, but the debugger must keep breakpoints by
   position
   ([note](research/2026-12-24-collection-length.md#three-proposals)).

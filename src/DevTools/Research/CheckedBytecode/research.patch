@@ -66,43 +66,11 @@ index 30dbb58b..6d1f6b4d 100644
  		}
  
  		// Counts the instructions that were looked at, so that a time limit of the host stops a long check too.
-diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-index 8f14bb9d..dbcacdb5 100644
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-@@ -285,6 +285,9 @@ namespace MoonSharp.Interpreter.Execution.VM
- 			}
- 		}
- 
-+		// Research (src/DevTools/Research/CheckedBytecode): the time mode loads with and without the check.
-+		static bool s_CheckDumps = true;
-+
- 		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, bool whole, bool verified, out bool hasUpvalues)
- 		{
- 			int baseAddress = chunk.Count;
-@@ -304,7 +307,7 @@ namespace MoonSharp.Interpreter.Execution.VM
- 
- 				if ((flags & DUMP_FLAG_REGISTERS) != 0)
- 				{
--					ReadRegisterCode(br, chunk, sourceID, (flags & DUMP_FLAG_LOCATIONS) != 0, hasUpvalues, verified ? null : new RegisterCheck(this, chunk, lua55, luau));
-+					ReadRegisterCode(br, chunk, sourceID, (flags & DUMP_FLAG_LOCATIONS) != 0, hasUpvalues, verified || !s_CheckDumps ? null : new RegisterCheck(this, chunk, lua55, luau));
- 					EndOfDump(br, whole);
- 					chunk.Seal();
- 					return baseAddress;
-@@ -349,7 +352,7 @@ namespace MoonSharp.Interpreter.Execution.VM
- 
- 				// Before any of it runs, and before the fusion pass reads it as code of the compiler. Not for bytes that the
- 				// host has verified itself (Script.LoadVerifiedDump).
--				if (!verified)
-+				if (!verified && s_CheckDumps)
- 					DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
- 
- 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-index 0143176b..ffb6e680 100644
+index 5328fb53..63d2765d 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -139,6 +139,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -140,6 +140,10 @@ namespace MoonSharp.Interpreter.Execution.VM
  				i = ref code[instructionPtr];
  
  				dispatch:
@@ -113,7 +81,7 @@ index 0143176b..ffb6e680 100644
  				++instructionPtr;
  
  				switch (i.FusedOpCode)
-@@ -1418,7 +1422,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -1419,7 +1423,8 @@ namespace MoonSharp.Interpreter.Execution.VM
  		}
  
  		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
@@ -124,7 +92,7 @@ index 0143176b..ffb6e680 100644
  		/// <summary>
  		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index f5e0a268..5524bc23 100644
+index 43628032..b34a4be7 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -134,6 +134,17 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -155,7 +123,7 @@ index f5e0a268..5524bc23 100644
  			for (; parameter < arguments && parameter < parameters; parameter++)
  			{
  				if (varArgs || !items[from + parameter].IsSingle)
-@@ -2815,6 +2829,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -2819,6 +2833,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  							pc = 0;
  							upvalues = closure.Upvalues;
  

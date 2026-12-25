@@ -23,6 +23,10 @@ The attack has a model of the new form (`Block.cs`) and changes positions, keys,
 200,000 with changed bytes. No failure: 352,822 of these 1,100,000 broke no rule and ran, the others were refused or stopped by the limit. Seven were "slow" on a
 machine with five times too much to do; alone two are, 2.7 s against the tool's 2 s: scripts without end, stopped, with every few instructions measured.
 
+What it costs: 193 files with 452 KB of source, 500 KB of dumps, .NET 10 on the machine below, medians of 31 rounds, twice: 22.8 and 23.1 ms from source, 12.5
+and 12.6 from the dumps with the check, 6.6 without (`CheckedBytecode time 31`). So the check is nearly half of a load, where it was a quarter beside the
+one of stack code.
+
 ## The question
 
 A dump made with `ScriptOptions.RegisterVm` ends with the register code of its functions

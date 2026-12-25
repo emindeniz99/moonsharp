@@ -1009,8 +1009,8 @@ somebody had changed could fail with any .NET exception, end the process or
 write into the locals of its caller. What can be noticed:
 
 - A dump that `Script.Dump` or `string.dump` wrote loads and runs as before.
-  The check costs about a tenth of the load (129 files: 18.4 ms without it,
-  20.3 ms with it, 36.8 ms from source).
+  The check costs about half of a load (193 files, 500 KB of dumps, .NET 10 on
+  x64: 6.6 ms without it, 12.5 ms with it, 22.8 ms from source).
 - A dump that was changed, or written by another tool, is refused with
   `SyntaxErrorException`, "bad binary format (...)", when the compiler could
   not have written it: a jump out of its function, a local, upvalue or

@@ -52,7 +52,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   ([docs/registration.md](docs/registration.md#a-list-of-what-a-script-can-reach)).
 - `Script.TimeLimitMs` stops a call, or the compiling of a text, that takes too long, without an `InterruptHandler` of your own and a clock to set before each call.
 - `Script.LoadVerifiedDump(stream)` loads bytecode without the check of its code, for bytes that the host has verified itself (a signature,
-  a hash from a signed manifest): 12.5 ms instead of 20.3 for 836 KB of dumps. Every other load checks a dump, and nothing a script calls
+  a hash from a signed manifest): 6.6 ms instead of 12.5 for 500 KB of dumps. Every other load checks a dump, and nothing a script calls
   reaches this one. [docs/script-updates.md](docs/script-updates.md#limits) has the order: signature, hash, load.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.

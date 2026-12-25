@@ -23,8 +23,9 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
 
 - **Chunks from bytecode.** A dump holds stack code only. So [a game that compiles its scripts in the build](game-start.md#compile-the-scripts-when-you-build)
   starts faster and then runs them slower.
-- **Everything while a debugger is attached.** A function that runs when the debugger comes changes over at its next statement and stays
-  stack code until it returns.
+- **Everything while a debugger looks at the instructions:** while a breakpoint is set, during a step, and until the first stop after
+  the debugger came. A function that runs then changes over at its next statement and stays stack code until it returns, so a chunk
+  that is started with a debugger attached is stack code to its end; the functions that it calls later are not.
 - **A function with more than 30,000 locals, arguments and values at once.** Only that function: the ones inside it and around it keep
   their register code.
 

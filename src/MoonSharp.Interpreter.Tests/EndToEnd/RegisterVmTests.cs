@@ -864,6 +864,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Greater(programs, 1000);
 		}
 
+		// The Assert of the runner that compiles as Unity does has no IsEmpty.
+		private static void AssertNoFallback(Action compile, string program = null)
+		{
+			Assert.AreEqual(0, Fallbacks(compile).Count, program);
+		}
+
 		private static Dictionary<string, int> Fallbacks(Action compile)
 		{
 			var all = (Dictionary<string, int>)typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler")
@@ -926,7 +932,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							else if (c[0].Contains("a.b.c"))
 								first = new Dictionary<string, object>();
 
-							Assert.IsEmpty(Fallbacks(() =>
+							AssertNoFallback(() =>
 							{
 								DynValue result = s.Call(s.LoadFunction(c[0], env, "f"), first, 2, 3);
 
@@ -936,7 +942,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 								// "3" and "3.0": numbers of the host
 								Assert.AreEqual(c[1], string.Join(" ", (result.Type == DataType.Tuple ? result.Tuple : new[] { result })
 									.Select(v => v.ToPrintString().Replace(".0", "")).ToArray()), c[0]);
-							}));
+							});
 
 							Assert.AreEqual(own, own && s.Globals.Get("b").IsNil(), c[0]);
 						}
@@ -992,8 +998,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					s.Options.RegisterVm = k == 1;
 					s.Options.LuauFeatures = LuauFeatures.All;
 					s.Globals["g"] = new Grid();
-					Assert.IsEmpty(Fallbacks(() => results[k] = s.DoString("local out = {} local function log(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end "
-						+ "local function two(...) return ... end " + program + " return table.concat(out, ' ')", null, "rare").String), program);
+					AssertNoFallback(() => results[k] = s.DoString("local out = {} local function log(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end "
+						+ "local function two(...) return ... end " + program + " return table.concat(out, ' ')", null, "rare").String, program);
 				}
 
 				Assert.AreEqual(results[0], results[1], program);
@@ -1033,9 +1039,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				{
 					Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
 					s.Options.RegisterVm = k == 1;
-					Assert.IsEmpty(Fallbacks(() => results[k] = Show(s.DoString("local a, b, c, n, out = 5, 1.5, -2, nil, {} local function log(v) out[#out + 1] = tostring(v) end "
+					AssertNoFallback(() => results[k] = Show(s.DoString("local a, b, c, n, out = 5, 1.5, -2, nil, {} local function log(v) out[#out + 1] = tostring(v) end "
 						+ "local function f(x) log(x) return x end local t = { x = 7 } t.t = t t[t] = t t.m = function(self, v) f(v) return self end t.g = function() return t end "
-						+ "local r = table.pack((function() " + program + " end)()) for i = 1, r.n do log(r[i]) end return table.concat(out, ' ')", null, "deep"))), program);
+						+ "local r = table.pack((function() " + program + " end)()) for i = 1, r.n do log(r[i]) end return table.concat(out, ' ')", null, "deep")), program);
 				}
 
 				Assert.AreEqual(results[0], results[1], program);
@@ -1082,8 +1088,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
 					s.Options.RegisterVm = k == 1;
 					s.Options.LuauFeatures = LuauFeatures.All;
-					Assert.IsEmpty(Fallbacks(() => results[k] = s.DoString("local out = {} local function log(...) for _, v in ipairs({ ... }) do out[#out + 1] = tostring(v) end end local x, z = nil, 0 "
-						+ program + " return table.concat(out, ' ')", null, "long").String));
+					AssertNoFallback(() => results[k] = s.DoString("local out = {} local function log(...) for _, v in ipairs({ ... }) do out[#out + 1] = tostring(v) end end local x, z = nil, 0 "
+						+ program + " return table.concat(out, ' ')", null, "long").String);
 				}
 
 				Assert.AreEqual(results[0], results[1]);
@@ -2212,6 +2218,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				Assert.AreEqual(expected, s.Call(f).String);
 			}
+		}
+
+		[Test]
+		public void RegisterVm_AppendsLikeTheStackVm()
+		{
+			// The register engine stores t[#t + 1] = v itself when all keys came one after the other (Table.TryAppend).
+			const string Source = @"
+				local out = {}
+				local function p(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				local function show(t) local n = 0 for k, v in pairs(t) do p(k, v) n = n + 1 end p('#' .. #t, n) for i, v in ipairs(t) do p(v) end end
+				local function fill(t, n, f) for i = 1, n do t[#t + 1] = f(i) end return t end
+				local text, whole, float, mixed = function(i) return 'v' .. i end, function(i) return i end, function(i) return i + 0.5 end, function(i) return i % 3 == 0 and 'x' or i % 3 == 1 and i or i / 2 end
+				for _, f in ipairs({ text, whole, float, mixed }) do
+					show(fill({}, 9, f)) show(fill({ 1, 2 }, 5, f)) show(fill({ 'a' }, 5, f)) show(fill({ x = 1 }, 5, f)) show(fill({ 1, nil, 3 }, 5, f)) show(fill({ nil, nil, 3 }, 3, f))
+					local t = fill({}, 6, f) t[#t] = nil t[#t] = nil show(fill(t, 4, f)) t.name = 'n' show(fill(t, 3, f)) t[3] = nil show(fill(t, 2, f))
+					t = fill({}, 6, f) t[2] = nil t[#t + 1] = f(7) p(t[7], #t) show(t) t[2] = f(2) show(t) t = fill({}, 6, f) t[2] = nil t[7] = f(7) t[2] = f(2) show(t)
+					t = fill({}, 3, f) t[6] = f(6) t[4] = f(4) p(#t) t[5] = f(5) p(#t) t[7] = f(7) show(t)
+					t = {} for i = 1, 5 do t[i] = f(i) end t[0] = 0 t[6] = f(6) show(t) t[7.0] = f(7) t[8] = nil t[9] = nil show(t)
+					t = fill({}, 5, f) for k in pairs(t) do t[k] = nil end t[1] = f(1) show(t) table.remove(t) table.insert(t, f(2)) show(fill(t, 2, f))
+				end
+				local log = {} local m = setmetatable({}, { __newindex = function(t, k, v) log[#log + 1] = k rawset(t, k, v) end }) fill(m, 6, text) p(#log, #m) m[2] = 'again' p(#log)
+				local len = setmetatable({ 1, 2, 3 }, { __len = function() return 1 end }) len[#len + 1] = 'two' p(rawlen(len), len[2])
+				p(pcall(function() local t = { 1 } t[#t + 1] = nil return #t end)) p(pcall(function() local t = { 1 } t[math.maxinteger] = 1 t[math.mininteger] = 2 t[-1] = 3 return #t, t[math.maxinteger] end))
+				return table.concat(out, ' ')";
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(Source).String;
+
+				// A table that the host made read-only, and a value of another script.
+				s.Globals["fixed"] = new Table(s, DynValue.NewNumber(1), DynValue.NewNumber(2)) { ReadOnly = true };
+				Table other = new Table(new Script());
+				s.Globals["give"] = (Func<DynValue>)(() => DynValue.NewTable(other));
+				results[k] += s.DoString("return tostring(pcall(function() fixed[#fixed + 1] = 3 end)) .. ' ' .. #fixed").String;
+				results[k] += s.DoString("local t = { 'a', 'b', 'c' } t[4] = nil return tostring(pcall(function() t[#t] = give() end)) .. #t").String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
 		}
 	}
 }

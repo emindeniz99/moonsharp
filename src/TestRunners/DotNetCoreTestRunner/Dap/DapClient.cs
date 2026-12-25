@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -40,6 +41,7 @@ namespace DotNetCoreTestRunner.Dap
 		void ReadLoop()
 		{
 			string error = "the server closed the connection";
+			int received = 0;
 
 			try
 			{
@@ -59,6 +61,9 @@ namespace DotNetCoreTestRunner.Dap
 					byte[] body = new byte[length];
 					m_Stream.ReadExactly(body, 0, length);
 					JsonObject message = JsonNode.Parse(body).AsObject();
+
+					if ((int?)message["seq"] != ++received)
+						throw new InvalidDataException("message " + received + " has the seq " + message["seq"]);
 
 					lock (m_Lock)
 					{

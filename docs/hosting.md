@@ -712,6 +712,15 @@ equivalent: creating the `io` module opens stdin, which throws
 a script from passing on the server and failing in the browser. A .NET host can
 still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
 
+## Scripts that do not trust each other
+
+**One context for each author.** Scripts in one context share everything: a script can replace `string.format`, set a global that a later script
+reads, or decide with `package.preload` and `package.searchers` what a later `load` of the same context gets, whatever source the host passed.
+An option that closes one of these ways would leave the others, so there is none. Another context has its own globals, libraries, modules and limits,
+and costs little: 28 µs and 35 KB in .NET 10 on x64, without the scripts. `dispose` it when its author is done.
+
+Load what your scripts share, such as a module of your own, into each context, before the stranger's script.
+
 ## Read-only libraries
 
 [safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
@@ -773,8 +782,8 @@ caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
 Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
-When they have `load`, also set `script.Options.BinaryChunks` to
-`BinaryChunks.FromScriptLoader` or `Refused`: MoonSharp does not check the code
+When they have `load`, leave `script.Options.BinaryChunks` at its default,
+`BinaryChunks.FromScriptLoader`, or set `Refused`: MoonSharp does not check the code
 of a dump, and one that a script changed can end the process.
 
 ## Memory limit

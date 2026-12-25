@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.Debugging;
 using NUnit.Framework;
@@ -36,10 +37,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsNull(error, error == null ? "" : error.ToString());
 		}
 
+		struct Words { public decimal A, B, C, D, E, F, G, H; }
+
+		// This thread has not ended. What its calls have left below here is overwritten, about 100 KB.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static decimal OverwriteTheStack(int depth, Words words)
+		{
+			words.A += depth;
+			return depth == 0 ? words.A : OverwriteTheStack(depth - 1, words) + words.H;
+		}
+
 		static bool IsFreed(SourceCode source)
 		{
 			for (int i = 0; i < 20 && source.Code != ""; i++)
 			{
+				OverwriteTheStack(400, new Words());
 				OnAnotherThread(() => GC.KeepAlive(new byte[100000]));
 				GC.Collect();
 				GC.WaitForPendingFinalizers();
@@ -273,7 +285,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Chunk_CallsAndResultsBetweenChunks()
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("function none() end");
 			s.DoString("local pad = { 1, 2, 3, x = { y = 1 } } function three(a) return a, a + 1, a + 2 end");
 			s.DoString("function all(...) return ... end");

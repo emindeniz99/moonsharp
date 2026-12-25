@@ -1,4 +1,4 @@
-﻿#if (!UNITY_5) || UNITY_STANDALONE
+﻿#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_DEBUG_SERVER // see ReleaseBuild.cs
 
 /*---------------------------------------------------------------------------------------------
 Copyright (c) Microsoft Corporation
@@ -30,8 +30,7 @@ using System.Net;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Reflection;
-using MoonSharp.Interpreter.Compatibility;
+using MoonSharp.Interpreter;
 
 namespace MoonSharp.VsCodeDebugger.SDK
 {
@@ -45,25 +44,14 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		 * Returns null on failure.
 		 */
 
-		public static string ExpandVariables(string format, object variables, bool underscoredOnly = true)
+		public static string ExpandVariables(string format, Table variables, bool underscoredOnly = true)
 		{
-			if (variables == null)
-			{
-				variables = new { };
-			}
-			Type type = variables.GetType();
 			return VARIABLE.Replace(format, match => {
 				string name = match.Groups[1].Value;
 				if (!underscoredOnly || name.StartsWith("_"))
 				{
-
-					PropertyInfo property = Framework.Do.GetProperty(type, name);
-					if (property != null)
-					{
-						object value = property.GetValue(variables, null);
-						return value.ToString();
-					}
-					return '{' + name + ": not found}";
+					string value = variables?.Get(name).String;
+					return value ?? '{' + name + ": not found}";
 				}
 				return match.Groups[0].Value;
 			});

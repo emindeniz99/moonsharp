@@ -44,6 +44,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return;
 			}
 
+			if (returned.Tuple.Length >= 64)
+				LibraryWork(returned.Tuple.Length >> 2);
+
 			if (!EnterItems(returned.Tuple))
 				return;
 
@@ -759,45 +762,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 
 						return FastResult(argc, st[best]);
-					}
-				case BuiltinLen:
-					if (argc != 1 || st[first].Type != DataType.String)
-						return false;
-
-					return FastResult(argc, LuaValue.FromInteger(((string)st[first].Object).Length));
-				case BuiltinSub:
-					{
-						if (argc < 2 || argc > 3 || st[first].Type != DataType.String || st[first + 1].Type != LuaValue.IntegerType
-							|| (argc == 3 && st[first + 2].Type != LuaValue.IntegerType))
-							return false;
-
-						// Positions far outside any string (math.mininteger) go the ordinary way, which
-						// does not narrow them.
-						if (FarPosition(st[first + 1].Integer) || (argc == 3 && FarPosition(st[first + 2].Integer)))
-							return false;
-
-						int i = StringRange.ToIndex(st[first + 1].Integer);
-						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Integer) : -1;
-						string s = StringRange.Apply((string)st[first].Object, i, j);
-						NewString(s.Length);
-						return FastResult(argc, LuaValue.FromString(s));
-					}
-				case BuiltinByte:
-					{
-						if (argc < 1 || argc > 2 || st[first].Type != DataType.String
-							|| (argc == 2 && st[first + 1].Type != LuaValue.IntegerType))
-							return false;
-
-						// One character, as StringRange.Apply places it; a range goes the ordinary way.
-						string s = (string)st[first].Object;
-						int i = (argc == 2) ? StringRange.ToIndex(st[first + 1].Integer) : 1;
-
-						if (i < 0) i += s.Length + 1;
-
-						if (i < 1 || i > s.Length)
-							return false;
-
-						return FastResult(argc, LuaValue.FromInteger(s[i - 1]));
 					}
 				default:
 					return false;

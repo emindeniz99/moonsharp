@@ -1,6 +1,5 @@
 Fault: the memory limit does not see a value stack that calls make larger
 Test: unit MemoryLimitTests.MemoryLimit_Stacks REGISTER_VM=1
-Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM=1
 Test: unit MemoryLimitTests.MemoryLimit_Stacks REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs

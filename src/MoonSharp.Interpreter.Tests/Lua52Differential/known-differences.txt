@@ -175,7 +175,7 @@ misc	next is pairs iterator	OK	1	false
 syntax	bitwise operators absent	OK	2	nil "=(load):(1,9): unexpected symbol near '&'"
 tables	unpack global alias	OK	2	false 7
 
-# debug.getinfo: no activelines, _ENV counted in nups, the caller's frame kept by a tail call, and C# functions as
+# debug.getinfo: no activelines, _ENV counted in nups, and C# functions as
 # levels (docs/MIGRATING.md, "debug.getinfo exists").
 getinfo	function no parameters	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 0 false "function"
 getinfo	function two parameters	OK	12	"=c" "c" "Lua" 2 2 -1 nil "" 1 2 false "function"
@@ -192,8 +192,6 @@ getinfo	currentline in a table	OK	2	1 1
 getinfo	pcall of getinfo	OK	4	true nil "" "main"
 getinfo	pcall of getinfo level 2	OK	3	true "C" -1
 getinfo	activelines	OK	1	"nil"
-getinfo	istailcall of a tail call	OK	3	false "f" "upvalue"
-getinfo	caller of a tail call	OK	1	"Lua"
 
 # The iterator of a generic for keeps "near 'for..in'".
 varnames	call iterator nil	ERR	"attempt to call a nil value near 'for..in'"

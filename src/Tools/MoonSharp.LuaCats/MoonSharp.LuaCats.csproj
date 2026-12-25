@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <!-- netstandard2.0 and C# 7.3, so the same library can run in a Unity Editor. -->
-        <TargetFramework>netstandard2.0</TargetFramework>
+        <!-- netstandard2.0 and C# 7.3, so the same library can run in a Unity Editor. net45 only checks: the editor compiles
+             editor code against the .NET Framework, which has names of its own (System.Runtime.CompilerServices.Closure). -->
+        <TargetFrameworks>netstandard2.0;net45</TargetFrameworks>
         <LangVersion>7.3</LangVersion>
         <RootNamespace>MoonSharp.LuaCats</RootNamespace>
         <Description>Writes LuaCATS definition files (for lua-language-server) from the C# types and modules a MoonSharp script can reach.</Description>

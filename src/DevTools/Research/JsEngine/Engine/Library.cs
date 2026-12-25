@@ -135,7 +135,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return FailRefused(e);
+				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
 			}
 			catch (NotSupportedException e)
 			{
@@ -149,6 +149,7 @@ namespace JsEngine
 		public string TextOf(Value v)
 		{
 			string text;
+			StartClock();
 			return ToText(ref v, out text) ? text : "[object]";
 		}
 

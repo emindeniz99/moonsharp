@@ -67,6 +67,9 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 - **Private methods** stay in the prototype; an object gets one hidden property, the brand, whose value is that prototype. A class with private names that is made a second time gets a copy of its code with new
   names, so the first one, which is all that most programs have, pays nothing (`private.js`).
 - **Old code** (`old.js`): a function declared in a block is a `var` outside it too, `this` is an object, `delete x`, `with` is not there.
+- **Big integers**, if the host calls `Library.BigInts.Install(runtime)`: literals in all bases, all operators, comparisons with numbers and texts, `BigInt()`, `asIntN`, `asUintN`, `toString` in every base
+  (`Library/BigInt.cs`, `Library/BigIntMath.cs`, `bigint.js`). [Below](#big-integers) is what they cost. Without the call `BigInt` is not defined and a literal is a syntax error.
+
 - **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
   writing to an array that has one to `SetElement`.
 
@@ -91,7 +94,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, big integers, `with` and direct `eval`, `Array.fromAsync`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, `with` and direct `eval`, `Array.fromAsync`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
 
 test262, with the runner of `research/javascript-conformance`: 72,958 of 82,908 runs pass (87%), under `language` 40,250 of 43,780 (91%), and none ends in an exception of C#; 6,661 need something of the list above.
 
@@ -265,5 +268,45 @@ test in the loop as for arrays, writing took 23 instead of 27 and reading no les
 `ArrayBuffer` and `DataView` pass. 1,909 of the others need big integers, 176 `SharedArrayBuffer`, 44 the proposal for buffers that cannot change, 24 a second realm, 6 `Proxy`. 13 are left: `ArrayBuffer`
 and `DataView` ask for the prototype of `new.target` after their arguments and not before the memory (8 runs), and the rest needs `with`, `new Number` or a global `this` in strict code.
 
-**Not there:** `BigInt64Array` and `BigUint64Array`, because the engine has no big integers. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
+**Not there:** `BigInt64Array`, `BigUint64Array` and the four methods of `DataView` for them: `ElementView` gives a `double`. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is an error that says "not there yet".
+
+## Big integers
+
+**A value** is the tag `BigInt` and an object with its digits, a `uint[]` that never changes, and the sign. The arithmetic is our own, because `System.Numerics.BigInteger` costs about 60 KB of machine code in
+a Unity game. The core knows the class and `BigIntRules`, five abstract methods; the loop has no case for big integers. Its slow paths ask when an operand is no number, and `-x`, `x++` and the counter of a
+loop went from the loop into two methods, so it has fewer instructions than before.
+
+**Plain numbers pay nothing.** By callgrind over the nine games (a third of their steps) the program runs 106,613,594 instructions instead of 106,717,696, the loop 62,993,958 instead of 63,071,943, and `Enter` as many as
+before. In time (NativeAOT, x64, the best of 40 short processes) the games take 1.02 and `more.js` 0.99, the program before, twice, 1.00: with the old loop in the new program it is 1.01, so that is where the code lies.
+
+**Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
+time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
+`limits.sh` has 45 cases.
+
+**Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
+
+| digits | 48 | 64 | 128 | 512 | 4,096 | 16,384 |
+|---|---:|---:|---:|---:|---:|---:|
+| rows alone | 2,589 | 4,561 | 18,092 | 302,632 | 19,000,000 | 305,000,000 |
+| with Karatsuba | 2,707 | 4,147 | 12,336 | 118,421 | 3,000,000 | 29,000,000 |
+
+**In a script**, ns with a round of the loop, of which the empty loop is 4 (NativeAOT, x64, 2026-12-25):
+
+| | |
+|---|---:|
+| `a + 1` with numbers | 7 |
+| `a + b`, `a & b`, `a % b` of up to 64 bits | 43 to 47 |
+| `a * b` of 64 bits, `a++` | 65 to 75 |
+| `a / b` of 128 by 64 bits, `BigInt.asIntN(64, a)` | 108 to 143 |
+| `a === b`, `a < b`, `a < 5` | 11, 30, 56 |
+| `String(a)` and `BigInt("..")` with 19 digits | 210, 133 |
+| 10,000 decimal digits: `*` by as many, `/` by 5,000, to a text, from a text | 385,000, 525,000, 2,500,000, 480,000 |
+
+**Size.** NativeAOT, x64: 25 KB of machine code more for a program that calls `Install`, and 3.7 KB in the core without it. JsEngine.dll has 600 KB instead of 586.
+
+**Judged** by Node: `bigint.js` has 664 lines, among them all pairs of 22 lengths up to 1,601 digits, and `fuzz.py bigints` makes random expressions with sizes around the borders of a digit, in all bases, beside
+numbers and texts: 900,000 agree. Of 24 faults planted in the arithmetic the two find 23, and the last one changes no result. test262 (`own.sh` of `research/javascript-conformance`): 152 of the 154 runs under
+`built-ins/BigInt` pass, the other two want a second realm; in all 70,805 instead of 70,187, and none got worse. 1,944 more need `BigInt64Array` or `DataView` with it.
+
+**Different from Node:** `toLocaleString` is `toString`, without the commas of a language, and `2n ** -1n` says "Exponent must be non-negative".

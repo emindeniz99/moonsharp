@@ -70,6 +70,7 @@ static class App
 
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
+		Library.BigInts.Install(runtime);
 		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");
 
 		if (debug != null)

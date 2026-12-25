@@ -2,15 +2,26 @@ using System.Collections.Generic;
 
 namespace JsEngine
 {
-	// What the core knows of a debugger: these three. The rest, in Debugger.cs, is not in a program that makes none, and the compiler then writes nothing down.
-	abstract class DebugHook
+	// Who looks at a script while it runs: a debugger, a profiler or both, one behind the other. On the thread of the script.
+	abstract class Watcher
+	{
+		// The host begins a call, or the loop looks after its limits.
+		public abstract void Look(bool isCall);
+		// That call of the host is over.
+		public virtual void Left() { }
+		// m_MemoryLeft must be what the memory limit leaves: a profiler can have a part of it.
+		public virtual void GiveBack() { }
+		// The engine is disposed.
+		public virtual void End() { }
+	}
+
+	// What the core knows of a debugger: these. The rest, in Debugger.cs, is not in a program that makes none, and the compiler then writes nothing down.
+	abstract class DebugHook : Watcher
 	{
 		public abstract DebugNotes NewNotes();
 		public abstract void Loaded(FunctionCode root);
 
-		// The three on the thread of the script. Look: the host begins a call, or the loop looks after its limits.
-		public abstract void Look(bool isCall);
-		// The loop is at a trap, the instruction before pc. Gives the instruction to go on with.
+		// These two on the thread of the script. The loop is at a trap, the instruction before pc. Gives the instruction to go on with.
 		public abstract int Reached(FunctionCode code, int pc);
 		// Error is new, and the frame that made it is still there.
 		public abstract void Thrown();

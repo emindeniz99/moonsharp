@@ -33,42 +33,47 @@ The suite's files are not changed and nothing in them is skipped.
 | `vararg.lua` | stops | 249 | By chance: `collectgarbage("count")` must not move over a call with a vararg table `...v`. The table is built here (594 bytes a call) and .NET reports allocation in steps of 8 KB, so the check passes or fails by where the step falls |
 | `verybig.lua` | passes | | The portable run does the short part |
 | `attrib.lua` | stops | 67 | The text of `require`'s "module not found" error lists the fork's search, not `package.path` and `package.cpath` |
-| `calls.lua` | stops | 212 | `debug.getinfo(1, 't').extraargs`: the debug library does not have it |
+| `calls.lua` | stops | 217 | `debug.getinfo(1, 't').extraargs`: the debug library does not have it |
 | `closure.lua` | does not end | 48 on | Waits in a loop for the collector to clear a weak table; .NET's collector decides when |
 | `coroutine.lua` | stops | 249 | `debug.getinfo(2).what` inside a `__close` handler that an error runs: "C" in Lua, where `pcall` is the caller by then; here the function that failed |
 | `db.lua` | stops | 16 | `debug.gethook`: no hooks in the debug library |
-| `errors.lua` | stops | 254 | `for i = io.stdin, 10 do end`: Lua's message calls the value a `FILE*`, by the `__name` of its metatable; here it is a userdata |
+| `errors.lua` | stops | 264 | `debug.upvalueid` gives a number here, and Lua a light userdata, which `debug.setuservalue` refuses by that name |
 | `files.lua` | stops | 34 | `io.stdin.close()` without a file is an error in Lua; here a file function knows its file |
 | `gc.lua` | stops | 33 | `collectgarbage("param", ...)` does not keep parameters: the collector is .NET's |
 | `gengc.lua` | stops | 122 | Checks which objects a minor collection frees |
-| `goto.lua` | stops | 321 | `global _ENV, a; a = 10`: the message names `_ENV`, Lua's names the variable `a` |
+| `goto.lua` | passes | | |
 | `heavy.lua` | ends the process | | Fills the memory until an allocation fails; without `Script.MemoryLimit` that is .NET's `OutOfMemoryException`. Not part of `all.lua` |
 | `literals.lua` | stops | 71 | `"\u{1FFFFF}"`: a string is UTF-16 here, so a code above `10FFFF` is a syntax error |
 | `locals.lua` | stops | 514 | `debug.getinfo(2).name` inside `__close` |
 | `main.lua` | not run | | Tests the stand-alone `lua` program and its options |
-| `math.lua` | stops | 312 | "number (field 'huge') has no integer representation": the message does not name the variable |
+| `math.lua` | passes | | |
 | `nextvar.lua` | passes | | |
 | `pm.lua` | stops | 102 | The suite rewrites a pattern with `utf8.charpattern` for UTF-8 bytes; here that pattern matches one character of a UTF-16 string |
 | `sort.lua` | stops | 22 | `collectgarbage("count")` has to grow by the size of `table.create(N)`: memory is counted by the limit, not reported there |
 | `strings.lua` | stops | 102 | `string.char(256)` is an error in Lua; here it is a character, because a string holds UTF-16 units ([lua-differences](../../../../docs/lua-differences.md#lua-55-mode)) |
 | `utf8.lua` | stops | 134 | `"\u{110000}"`, as in `literals.lua` |
 
-13 of 32 files pass, 17 stop at a check (`vararg.lua` by chance: it passed in the last run), one does not end and one ends
-the process. The table is that of the third run, on 2026-12-25 on the branch `fix/lua55-small`, with register code and
-without; the first, on 2026-12-24, had `events.lua` stopping at 475, and the second had `nextvar.lua` stopping at 121,
+15 of 32 files pass, 15 stop at a check (`vararg.lua` by chance: it passed in the last two runs), one does not end and one
+ends the process. `official-suite.py` runs the files and compares with `official-suite.txt`, which has "passes" or the line of
+the stop for each: a file that passed must pass, and a stop must stay where it is until `--update` writes the list anew
+(`tools/quick-check.sh` runs it; 15 seconds). It leaves out `vararg.lua`, `closure.lua`, `heavy.lua`, `main.lua` and `all.lua`,
+and lets `load` take a dump (`MS_DUMPS=1`), which a script may not by default.
+
+The table is that of the fourth run, on 2026-12-25 on the branch `fix/lua55-small-2`, with register code and
+without; the third, on `fix/lua55-small`, had `goto.lua` stopping at 321, `math.lua` at 312, `calls.lua` at 212 and
+`errors.lua` at 254; the first, on 2026-12-24, had `events.lua` stopping at 475, and the second had `nextvar.lua` stopping at 121,
 `coroutine.lua` at 184, `errors.lua` at 175 and `strings.lua` at 200.
 
 ## What is behind each stop, and what a repair would cost
 
 For this list `assert` was replaced by a function that prints the line of a failed check and goes on, so a file runs
 until an error ends it. "Checks" are the failed ones on that way; a file with a few may hide more behind the error
-that ends it. Three files would pass after one repair: `goto.lua`, `math.lua` and `attrib.lua`.
+that ends it. `goto.lua` and `math.lua` were two of the three that one repair would let pass, and pass now; the third is
+`attrib.lua`.
 
 | File | Checks | What is behind them | Price |
 |---|---|---|---|
-| `goto.lua` | 1 | `global _ENV` is refused where it is declared; Lua refuses the first global that is read after it and names that one | About 15 lines in the scopes of the compiler. The file passes then |
-| `math.lua` | 1 | "number has no integer representation" does not name the variable | About 10 lines: the name that an arithmetic error already finds, in both engines. The file passes then |
-| `attrib.lua` | 1 | `require`'s message lists `package.path` and not `package.cpath` | 3 lines, but it would list a search for C libraries that nothing does |
+| `attrib.lua` | 1 | `require`'s message lists `package.path` and not `package.cpath` | 3 lines, but it would list a search for C libraries that nothing does, and the check compares the whole text, so no sentence can say so. Left as it is |
 | `strings.lua` | 2 | `string.char(256)`; `%p` of two equal long strings | On purpose; and a string has no address |
 | `pm.lua` | 4 | Three match UTF-8 bytes with `utf8.charpattern`; one is `%p` | On purpose: a string is UTF-16 |
 | `literals.lua`, `utf8.lua` | | A code point above `10FFFF` ends the compilation | On purpose |
@@ -80,8 +85,8 @@ that ends it. Three files would pass after one repair: `goto.lua`, `math.lua` an
 | `locals.lua` | 5, then `debug.sethook` at 842 | What `__close` handlers see after an error (4), `debug.getinfo(2).name == "pcall"` among it: here the function that failed is still the caller; "in metamethod 'close'" in a traceback (1) | The first is how an error unwinds here; then hooks |
 | `db.lua` | from line 16 | Hooks, then `debug.getlocal` and `setlocal` | A feature each |
 | `files.lua` | 1, then an error at 43 | `io.stdin.close()` without a file; then `getmetatable(io.stdin).__name` | A file would need a metatable that scripts see |
-| `calls.lua` | 5, then an error at 425 | `debug.getinfo(1, "t").extraargs`; a chain of more than 15 `__call` is "'__call' chain too long", and `pcall(t)` does not follow a chain at all where `t()` does; `debug.getinfo(f).source` of `load(s, "modname")`; `string.dump` of a function with upvalues | A few lines each but the last, which is refused on purpose |
-| `errors.lua` | 20, then an error at 663 | The `__name` of a metatable as the type in messages (9, with `FILE*`) and the metatable of a file (1); `?:?:` for a function without debug information (2); the name in `t:bbb()` after many constants, "bad self" and "'table.sort'" in three messages; the length of a chunk name in a message (2); the line of an error inside a statement of several lines (3) | About 15 lines for `__name` in messages; the others one by one, and the file passes only with all of them |
+| `calls.lua` | 5, then an error at 425 | `debug.getinfo(1, "t").extraargs`; a chain of more than 15 `__call` is "'__call' chain too long" (here 100 are followed, by a call and by `pcall`, and a longer one is "attempt to call a table value"); `debug.getinfo(f).source` of `load(s, "modname")`; `string.dump` of a function with upvalues | A few lines each but the last, which is refused on purpose |
+| `errors.lua` | 14, then an error at 663 | A light userdata (1); `FILE*` as the type of a file in the message of a wrong argument (2: `math.sin(io.input())`, `io.input(XX)`) and the metatable of a file (1); `?:?:` for a function without debug information (2); the name in `t:bbb()` after many constants, "bad self" and "'table.sort'" in three messages; the length of a chunk name in a message (2); the line of an error inside a statement of several lines (3) | One by one, and the file passes only with all of them |
 
 ## With the register engine on and off
 
@@ -125,7 +130,12 @@ What the run found and the fork now does as Lua 5.5 does, each with a case in `l
 - `tostring` refuses a `__tostring` that returns no string; `%s` and `print` use `__name` as `tostring` does;
 - `string.format` takes repeated flags and says "invalid format (too long)" from 21 characters on;
 - `coroutine.close(co)` inside the `__close` handler that the same close runs answers true (Lua ends the handler there);
-- the iterator of `ipairs`, called by hand, counts beyond 32 bits.
+- the iterator of `ipairs`, called by hand, counts beyond 32 bits;
+- `pcall` and `xpcall` follow a `__call` that is a table with a `__call`, as a call does;
+- `global _ENV` is no error, and the first global that is used after it is, by its name;
+- "number (field 'huge') has no integer representation" names the variable;
+- the string `__name` of a table's metatable is its type in the messages of operators, comparisons, `for` and wrong
+  arguments, and a file is a `FILE*` in those of operators, comparisons and `for`.
 
 And one in both modes, with a unit test: a `coroutine.resume` that is refused ("cannot resume non-suspended
 coroutine") left the coroutine marked dead, so after `coroutine.resume(coroutine.running())` the main

@@ -96,7 +96,7 @@ namespace MoonSharp.Interpreter
 			Value, // a struct or an enum
 		}
 
-		// The values are of HashSource. Not that type itself: BuildTimeScopeBlock.
+		// The lowest two bits are of HashSource, the others the bytes of a struct in a box. An int: BuildTimeScopeBlock.
 		private static readonly Dictionary<Type, int> s_HashSources = new Dictionary<Type, int>();
 
 		/// <summary>
@@ -136,7 +136,45 @@ namespace MoonSharp.Interpreter
 			return new UserData { Object = RuntimeHelpers.GetObjectValue(o), Descriptor = Descriptor, UserValue = UserValue };
 		}
 
+		/// <summary>
+		/// For the memory limit: the bytes of the box when the object is a struct, which a table copies
+		/// (<see cref="ToKey"/>), else 0.
+		/// </summary>
+		internal int StructBytes
+		{
+			get { return Object is ValueType ? InfoOf(Object.GetType()) >> 2 : 0; }
+		}
+
+		// About: without the gaps between the fields.
+		private static int SizeOf(Type t)
+		{
+			if (!Framework.Do.IsValueType(t))
+				return 8;
+
+			switch (Type.GetTypeCode(t)) // of an enum, that of its numbers
+			{
+				case TypeCode.Boolean: case TypeCode.SByte: case TypeCode.Byte: return 1;
+				case TypeCode.Char: case TypeCode.Int16: case TypeCode.UInt16: return 2;
+				case TypeCode.Int32: case TypeCode.UInt32: case TypeCode.Single: return 4;
+				case TypeCode.Int64: case TypeCode.UInt64: case TypeCode.Double: case TypeCode.DateTime: return 8;
+				case TypeCode.Decimal: return 16;
+			}
+
+			int size = 0;
+
+			foreach (FieldInfo field in Framework.Do.GetFields(t))
+				if (!field.IsStatic)
+					size += field.FieldType == t ? 8 : SizeOf(field.FieldType); // IntPtr has itself
+
+			return size;
+		}
+
 		private static HashSource HashSourceOf(Type t)
+		{
+			return (HashSource)(InfoOf(t) & 3);
+		}
+
+		private static int InfoOf(Type t)
 		{
 			lock (s_HashSources)
 			{
@@ -157,11 +195,14 @@ namespace MoonSharp.Interpreter
 							result = (int)HashSource.Value;
 					}
 
+					if (Framework.Do.IsValueType(t))
+						result |= 16 + (SizeOf(t) + 7 & ~7) << 2;
+
 					UnloadableTypes.Watch(t);
 					s_HashSources[t] = result;
 				}
 
-				return (HashSource)result;
+				return result;
 			}
 		}
 

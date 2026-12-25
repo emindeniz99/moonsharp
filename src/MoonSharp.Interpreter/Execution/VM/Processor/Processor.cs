@@ -25,9 +25,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
-		// 1.5 MB. A larger stack is not kept without a memory limit either: an endless recursion leaves 22 MB.
-		const int LARGE_VALUE_STACK = 1 << 16;
-
 		// The chunk of the function that runs. Without a frame it means nothing and is that of the last one (ForgetLastChunk):
 		// to clear it after every call from C# costs a write barrier under Unity's incremental collector, and so does the
 		// next call that sets it again.
@@ -258,7 +255,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (attached != null)
 					attached.Debugger.SignalExecutionEnded();
 
-				if (m_Script.MemoryLimit != 0 || m_ValueStack.Items.Length > LARGE_VALUE_STACK)
+				if (m_Script.MemoryLimit != 0)
 					ShrinkStacks();
 			}
 

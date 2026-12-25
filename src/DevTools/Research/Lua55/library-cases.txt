@@ -413,3 +413,49 @@ return (string.format("%s %s", setmetatable({}, {__name = 5}), setmetatable({}, 
 return coroutine.isyieldable(), coroutine.wrap(function() return coroutine.isyieldable(), (string.gsub("a", ".", function() return tostring(coroutine.isyieldable()) end)) end)()
 return coroutine.wrap(function() local r = {} table.sort({2, 1}, function(a, b) r[1] = coroutine.isyieldable() return a < b end) r[2] = select(2, pcall(coroutine.isyieldable)) r[3] = coroutine.isyieldable() return r[1], r[2], r[3] end)()
 local co = coroutine.create(function() coroutine.yield() end) local a = coroutine.isyieldable(co) coroutine.resume(co) return a, coroutine.isyieldable(co)
+
+# pcall follows a call metamethod that is a table as a call does
+local c = setmetatable({}, {__call = function(...) return select("#", ...) end}) for i = 1, 14 do c = setmetatable({}, {__call = c}) end return pcall(c, "x")
+local c = setmetatable({}, {__call = function(...) return select("#", ...) end}) for i = 1, 14 do c = setmetatable({}, {__call = c}) end return c("x"), (pcall(function() return c("x") end))
+local inner = setmetatable({}, {__call = function(a, b, c) return a.n, b.n, c end}) inner.n = "inner" local outer = setmetatable({n = "outer"}, {__call = inner}) return pcall(outer, "arg")
+local inner = setmetatable({}, {__call = function(a, b, c) return c end}) local outer = setmetatable({}, {__call = inner}) return xpcall(outer, print, "arg")
+local inner = setmetatable({}, {__call = function() error("in the chain", 0) end}) return pcall(setmetatable({}, {__call = inner}))
+return pcall(setmetatable({}, {__call = {}}))
+return pcall(setmetatable({}, {__call = setmetatable({}, {__call = 5})}))
+
+# the integer error of a bitwise operator names the variable
+return math.huge << 1
+local t = {x = 1.5} return t.x | 1
+local a = 2.5 return a & 1
+local a = 2.5 return 1 & a
+local a, b = 2.5, 3.5 return a ~ b
+local a, b = 2, 3.5 return a ~ b
+x = 1.5 return x >> 1
+local a = 2.5 return ~a
+local a = 2.5 local function f() return a | 0 end return f()
+return 2.5 & 1
+local t = {} t.x = 2^63 return t.x // 1 | 0
+local a = 1.5 return 3 << a
+local t = {y = {z = 0.5}} return 1 ~ t.y.z
+local a = 0.5 a = a | a return a
+
+# the name of a metatable is the type in a message
+XX = setmetatable({}, {__name = "My Type"}) return XX + 1
+XX = setmetatable({}, {__name = "My Type"}) return 1 - XX
+XX = setmetatable({}, {__name = "My Type"}) return XX < XX
+XX = setmetatable({}, {__name = "My Type"}) return {} < XX
+XX = setmetatable({}, {__name = "My Type"}) return XX <= 1
+XX = setmetatable({}, {__name = "My Type"}) return ~XX
+XX = setmetatable({}, {__name = "My Type"}) return XX | 1
+XX = setmetatable({}, {__name = "My Type"}) return -XX
+XX = setmetatable({}, {__name = "My Type"}) return XX .. "a"
+XX = setmetatable({}, {__name = "My Type"}) XX()
+XX = setmetatable({}, {__name = "My Type"}) for i = XX, 10 do end
+XX = setmetatable({}, {__name = "My Type"}) for i = 1, XX do end
+XX = setmetatable({}, {__name = "My Type"}) return math.sin(XX)
+XX = setmetatable({}, {__name = "My Type"}) local t = XX return t + 1
+XX = setmetatable({}, {__name = "My Type"}) return (XX) + 1
+XX = setmetatable({}, {__name = "My Type"}) return 2 ^ XX
+YY = setmetatable({}, {__name = 5}) return YY + 1
+YY = setmetatable({}, {__name = 5}) return YY < YY
+XX = setmetatable({}, {__name = "My Type"}) return setmetatable({}, getmetatable(XX)) + {}

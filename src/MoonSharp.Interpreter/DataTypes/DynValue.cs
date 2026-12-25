@@ -1297,6 +1297,10 @@ namespace MoonSharp.Interpreter
 			if (this.IsVoid())
 				throw ScriptRuntimeException.BadArgumentNoValue(argNum, funcName, desiredType);
 
+			// A table of a Lua 5.5 script is called by the __name of its metatable.
+			if (this.Type == DataType.Table && this.Table.OwnerScript != null && this.Table.OwnerScript.Lua55)
+				throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType.ToErrorTypeString(), ScriptRuntimeException.TypeName(this, true), false);
+
 			throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType, this.Type, false);
 		}
 

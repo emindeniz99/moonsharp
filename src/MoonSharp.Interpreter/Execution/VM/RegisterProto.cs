@@ -143,6 +143,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 	internal sealed class RegisterProto
 	{
 		public RInstr[] Code;
+		// The most variables of a generic for that ROp.ForEach writes itself: its count is a byte.
+		public const int ShortStepVariables = 100;
+
 		// What the loop runs: Code, or, while the function has a breakpoint, a copy with ROp.Trap at the start of each
 		// statement (BreakpointTraps). Everything else reads Code. The copy is not counted by the memory limit: it is the
 		// debugger's, and a script cannot make one.

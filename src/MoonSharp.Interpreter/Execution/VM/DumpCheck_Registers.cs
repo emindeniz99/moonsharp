@@ -841,6 +841,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw RBad(pc, "not a return of the stack code", m_R[pc].Op);
 		}
 
+		// ForEach counts the variables of its loop in a byte, up to RegisterProto.ShortStepVariables; the IterCall has them all.
+		static bool IsCountOfForEach(int ofForEach, int ofCall)
+		{
+			return ofForEach == Math.Min(ofCall, RegisterProto.ShortStepVariables);
+		}
+
 		// The function and the arguments of a call. Its frame takes the registers from the function on.
 		void CallOf(ref Function fn, int pc, int openAt, int openKind)
 		{
@@ -1161,7 +1167,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.ForEach:
 					{
 						// The short way of a step goes past the two instructions that call any other iterator.
-						if (i.N < 1 || m_R[pc + 1].Op != ROp.IterCall || m_R[pc + 1].A != i.A + 3 || m_R[pc + 1].B != i.B || m_R[pc + 1].C != i.N
+						if (i.N < 1 || m_R[pc + 1].Op != ROp.IterCall || m_R[pc + 1].A != i.A + 3 || m_R[pc + 1].B != i.B || !IsCountOfForEach(i.N, m_R[pc + 1].C)
 							|| m_R[pc + 1].N != 2 || m_R[pc + 2].Op != ROp.IterTest || m_R[pc + 2].A != i.A || m_R[pc + 2].B != i.B)
 							throw RBad(pc, "without the call of its iterator", op);
 
@@ -1172,8 +1178,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						bool hidden = KindOf(i.A) == RHidden;
 
-						if (i.B < 0 || i.B + i.N > m_RFrame)
+						if (i.B < 0 || i.B + m_R[pc + 1].C > m_RFrame)
 							throw RBad(pc, "registers the function does not have", op);
+
+						// The variables that the short way does not write are nil before each step.
+						for (int k = i.N; k < m_R[pc + 1].C; k++)
+						{
+							if (KindOf(i.B + k) == RUndef)
+								throw RBad(pc, "a variable that the short step leaves without a value", op);
+						}
 
 						Jump(pc, pc + 3, pending, i.B, i.N);
 						Jump(pc, i.C, pending);
@@ -1183,7 +1196,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 					return true;
 				case ROp.IterCall:
-					if (pc == 0 || m_R[pc - 1].Op != ROp.ForEach || m_R[pc - 1].A + 3 != i.A || m_R[pc - 1].B != i.B || m_R[pc - 1].N != i.C || i.N != 2)
+					if (pc == 0 || m_R[pc - 1].Op != ROp.ForEach || m_R[pc - 1].A + 3 != i.A || m_R[pc - 1].B != i.B || !IsCountOfForEach(m_R[pc - 1].N, i.C) || i.N != 2)
 						throw RBad(pc, "the call of an iterator outside its loop", op);
 
 					CallOf(ref fn, pc, openAt, openKind);

@@ -954,7 +954,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				string expected = total + " " + count + ", " + count + ", " + (5 + count) + " " + count + ", "
 					+ (total + 3000) + " " + (count + 2) + ", " + (total + 15) + " " + (count + 2) + ", " + count + " 7 8";
 
-				foreach (string calls in new[] { "calls", "load(string.dump(calls))" })
+				foreach (string calls in new[] { "calls", "assert(load(string.dump(calls)))" })
 				{
 					DynValue result = script.DoString("local r = { " + calls + "(7, 8) } for k = 1, #r do r[k] = table.concat(r[k], ' ') end return table.concat(r, ', ')");
 					Assert.AreEqual(expected, result.String, count + " " + calls);
@@ -962,10 +962,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The short way of a step writes up to 100 variables; the others are nil before each step.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void RegisterVm_AGenericForWithManyVariables(bool registers)
+		{
+			foreach (int count in new[] { 99, 100, 101, 130, 250 })
+			{
+				string names = string.Join(", ", new string[count].Select((x, k) => "v" + k).ToArray());
+				string last = "v" + (count - 1);
+				Script script = new Script(CoreModules.Preset_Complete);
+				script.Options.RegisterVm = registers;
+				script.Options.BinaryChunks = BinaryChunks.Allowed;
+
+				var fallbacks = Fallbacks(() => script.DoString(@"
+					function many(n) local i = 0 return function() i = i + 1 if i > 2 then return nil end local t = {} for k = 1, n do t[k] = i * 1000 + k end return table.unpack(t) end end
+					function loops(t)
+						local out = {}
+						for " + names + @" in pairs(t) do out[#out + 1] = tostring(v0) .. ':' .. tostring(v1) .. ':' .. tostring(v2) .. ':' .. tostring(" + last + @") end
+						for " + names + @" in ipairs(t) do out[#out + 1] = tostring(v0) .. ':' .. tostring(v1) .. ':' .. tostring(" + last + @") end
+						for " + names + @" in many(" + count + @") do out[#out + 1] = v0 .. ':' .. " + last + @" end
+						for " + names + @" in many(" + (count - 1) + @") do out[#out + 1] = v0 .. ':' .. tostring(" + last + @") end
+						for " + names + @" in ('a1b2'):gmatch('(%a)(%d)') do out[#out + 1] = v0 .. v1 .. tostring(v2) .. tostring(" + last + @") end
+						for " + names + @" in many(" + count + @") do " + last + @" = 5 out[#out + 1] = " + last + @" end
+						return table.concat(out, ' ')
+					end"));
+
+				if (registers)
+					Assert.AreEqual(0, fallbacks.Count, string.Join(", ", fallbacks.Keys.ToArray()));
+
+				string expected = "1:7:nil:nil 2:8:nil:nil 1:7:nil 2:8:nil 1001:" + (1000 + count) + " 2001:" + (2000 + count) + " 1001:nil 2001:nil a1nilnil b2nilnil 5 5";
+
+				foreach (string loops in new[] { "loops", "assert(load(string.dump(loops)))" })
+					Assert.AreEqual(expected, script.DoString("return " + loops + "({ 7, 8 })").String, count + " " + loops);
+			}
+		}
+
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
-			string names = string.Join(", ", new string[101].Select((x, k) => "v" + k).ToArray());
 			var ifs = new StringBuilder();
 
 			for (int k = 0; k < 110; k++)
@@ -975,7 +1010,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "call before a named field", "local function two() return 1, 2 end local t = { two(), x = two() } return t[1], t[2], t.x" },
 				new[] { "t[f()] among several targets", "local function one() return 1 end local t, a = {} a, t[one()] = 5, 6 return a, t[1]" },
 				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
-				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
 				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
 				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },

@@ -1194,9 +1194,6 @@ namespace MoonSharp.Interpreter.Tree
 				if (s.m_Names[k].i_Index != first + k)
 					throw new Unsupported("order of the variables of for");
 
-			if (variables > 100)
-				throw new Unsupported("for with many variables");
-
 			int state = Temporary(6);
 			int wanted = s.ToCloseAddress >= 0 ? 4 : 3; // Lua 5.5: and a value to close
 			Expression[] values = s.m_RValues;
@@ -1227,7 +1224,15 @@ namespace MoonSharp.Interpreter.Tree
 			m_Next = state + 3;
 			Mark(s.LoopAddress);
 			m_Next = state + 6;
-			Jump(ref end, ROp.ForEach, state, first, variables);
+
+			// The short way of a step (next, ipairs, gmatch) writes as many variables as a byte counts. The others are nil
+			// before each step; the call of any other iterator writes them all.
+			int nils = Here;
+
+			for (int k = RegisterProto.ShortStepVariables; k < variables; k++)
+				Emit(ROp.LoadNil, first + k, 0, 0);
+
+			Jump(ref end, ROp.ForEach, state, first, Math.Min(variables, RegisterProto.ShortStepVariables));
 			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
 			Jump(ref end, ROp.IterTest, state, first);
 
@@ -1236,8 +1241,12 @@ namespace MoonSharp.Interpreter.Tree
 			int scopes = m_Scopes.Count;
 
 			// The IterCall writes them, and the IterTest reads the first.
-			foreach (SymbolRef name in s.m_Names)
-				Declare(name.i_Index, start + 2);
+			// The scopes come in the order in which their locals are written: those that are nil before the step first.
+			for (int k = RegisterProto.ShortStepVariables; k < variables; k++)
+				Declare(first + k, nils + k - RegisterProto.ShortStepVariables);
+
+			for (int k = 0; k < variables && k < RegisterProto.ShortStepVariables; k++)
+				Declare(first + k, start + 2);
 
 			Block(s.m_Block, false);
 

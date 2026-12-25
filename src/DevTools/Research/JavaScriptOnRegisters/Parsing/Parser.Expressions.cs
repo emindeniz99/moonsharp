@@ -1369,6 +1369,10 @@ namespace JsEngine.Parsing
 			else
 			{
 				int at = L.Start;
+
+				if (!simple)
+					m_Scope.BodyStart = at;
+
 				f.Body = ParseMaybeAssign(false);
 				CheckCover(at);
 				f.ContainsAwait = m_ContainsAwait;

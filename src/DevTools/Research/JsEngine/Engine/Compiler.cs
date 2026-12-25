@@ -351,20 +351,6 @@ namespace JsEngine
 
 			int start = Here;
 
-			// With defaults and patterns a parameter can be read by a function that was made before it has its value, if a default can call one. This decides
-			// whether it is in a cell, so it comes before the registers are given out.
-			if (!f.SimpleParameters)
-			{
-				bool runs = false;
-
-				foreach (Node p in f.Params)
-					runs |= p.Kind != NodeKind.Identifier && !(p.Kind == NodeKind.AssignmentPattern && ((AssignmentPattern)p).Left.Kind == NodeKind.Identifier && IsPlain(((AssignmentPattern)p).Right));
-
-				for (int k = 0; k < f.Scope.Count; k++)
-					if (f.Scope.Variables[k].Kind == VariableKind.Parameter && f.Scope.Variables[k].Captured && runs)
-						f.Scope.Variables[k].NeedsCheck = true;
-			}
-
 			// In code that is not strict arguments[0] is the first parameter itself: if both can be seen, the parameters are in cells and the object holds these.
 			bool mapped = m_Arguments >= 0 && m_Kind != FunctionKind.Arrow && !m_Strict && f.SimpleParameters && count > 0;
 

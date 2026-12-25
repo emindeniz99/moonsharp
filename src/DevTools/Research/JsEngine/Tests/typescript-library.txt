@@ -1,7 +1,9 @@
++ BigInt
++ BigInt.asIntN
++ BigInt.asUintN
 + Date.prototype.getYear
 + Date.prototype.setYear
 + Date.prototype.toGMTString
-- Array.prototype.@@unscopables
 - ArrayIterator.prototype.return
 - ArrayIterator.prototype.throw
 - Intl
@@ -34,10 +36,5 @@
 - RegExp.lastParen
 - RegExp.leftContext
 - RegExp.rightContext
-- RegExpExecArray.prototype.@@unscopables
-- decodeURI
-- decodeURIComponent
-- encodeURI
-- encodeURIComponent
-- escape
-- unescape
+- SuppressedError.prototype.error
+- SuppressedError.prototype.suppressed

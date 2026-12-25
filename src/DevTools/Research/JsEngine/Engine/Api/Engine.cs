@@ -199,6 +199,20 @@ namespace JsEngine
 		/// <summary>An empty array: []. <see cref="JsValue.Set(int, JsValue)"/> fills it.</summary>
 		public JsValue NewArray() { return new JsValue(this, Used.EmptyArray()); }
 
+		/// <summary>
+		/// A Uint8Array over these bytes, such as a packet from the network: no copy, so scripts and C# see what the other writes. A byte[] can stand here, or a part of one:
+		/// <c>new ArraySegment&lt;byte&gt;(buffer, 0, length)</c>. Its <c>buffer</c> is the whole array. Needs <see cref="JsLibrary.TypedArrays"/>. <see cref="JsValue.AsBytes"/> is the way back.
+		/// </summary>
+		public JsValue NewBytes(ArraySegment<byte> bytes)
+		{
+			Value view;
+
+			if (bytes.Array == null)
+				throw new ArgumentNullException(nameof(bytes));
+
+			return Used.ViewBytes(bytes, out view) ? new JsValue(this, view) : throw new InvalidOperationException("the engine has no typed arrays: JsLibrary.TypedArrays in EngineOptions.Libraries");
+		}
+
 		/// <summary>A promise that C# settles later, for a function of C# that takes its time.</summary>
 		public JsPromise NewPromise() { return new JsPromise(this, Used.NewPromise()); }
 

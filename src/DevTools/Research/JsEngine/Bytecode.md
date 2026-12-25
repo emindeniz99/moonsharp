@@ -53,6 +53,8 @@ through a backup; on a PC every program of the player can. What such code can do
 - A key that is not in the game, from the server after the login or from the keystore of the phone, stops that too.
 - A game that must not rely on either has no cache, or checks what matters on its server.
 
+**JSX and packages of npm:** the settings of JSX are in the hash, since they change the code. Modules of CommonJS are kept too. A [source map](Modules/SourceMaps/README.md) in the script stays in the kept text, and errors name the same files as from the text.
+
 ## The format
 
 Little endian; `n` is a number in 7 bits a byte, `s` one with a sign.
@@ -71,6 +73,8 @@ lines        where each line begins, without the source; or the source
 - A regular expression is its text and flags and is compiled when its function is read. The engine needs that compiler for `new RegExp` anyway.
 - Constants that belong to an engine (the global object, the helper of decorators, the object of a template) are kinds of their own.
 - The same script gives the same bytes, on any machine: also a NaN, whose sign is that of the processor before.
+
+**All functions are in a file.** From a text of more than 12,000 characters the engine compiles each function at its first call. `Save` compiles what nobody has called yet, under the limits of the engine, and gives the same file whether the script has run or not.
 
 **Functions are read at their first call.** `Load` reads the tables and the function of the file; when that makes a closure, the head of the inner function is read, and its body in `Prepare`, where a call that is not plain goes anyway. So
 the loop has nothing new, and a large library costs only what is used of it. The bytes stay in memory for that; the host must not change them.
@@ -96,34 +100,34 @@ So bytecode is for the game's own scripts: signed, or from its own server.
 
 ## Tests
 
-`Tests/bytecode.sh` ([README](Tests/README.md)): every file of `Tests/`, the nine games, the library, the modules, TypeScript and random programs print the same from a text and from a file, and what was loaded is saved once more and gives the same bytes. Without the text in the file 15 files
-print other messages, which are in `Tests/bytecode-places.txt`: the name of what is not a function, and the text of a function. 61 files made by hand, one for each rule, end as they should. 36 planted faults are all noticed.
+`Tests/bytecode.sh` ([README](Tests/README.md)): every file of `Tests/`, the nine games, the library, the modules, TypeScript and random programs print the same from a text and from a file, and what was loaded is saved once more and gives the same bytes. Without the text in the file 17 files
+print other messages, which are in `Tests/bytecode-places.txt`: the name of what is not a function, and the text of a function. 66 files made by hand, one for each rule, end as they should. 49 planted faults are all noticed, 10 of them in the cache.
 
 **100,000 damaged files** of 14 scripts, their hash made right again, under 100 ms and 16 MB, then saved, and with a profile (.NET, 2026-12-25): 32% are found when they are loaded, 37% while they run and 1% by `Save`, 17% give a value and 9% an error of the script, 4% meet the limit
-for memory and 0.2% that for time. None ends in another way or takes longer than 161 ms. 20,000 on IL2CPP gave the same. Earlier runs found five faults, among them one endless recursion of the library, which would have ended the game.
+for memory and 0.2% that for time. None ends in another way or takes longer than 161 ms. 20,000 on IL2CPP gave the same, and so did 20,000 with version 4 of the format. Earlier runs found five faults, among them one endless recursion of the library, which would have ended the game.
 
-**test262**, 82,908 runs, each result compared with the one from a text: with the text in the file one test more fails, a module that imports itself as text, and without the text two runs more, of a test that has the text of a function as a key.
+**test262** (version 3 of the format), 82,908 runs, each result compared with the one from a text: with the text in the file one test more fails, a module that imports itself as text, and without the text two runs more, of a test that has the text of a function as a key.
 
 ## Measured
 
-2026-12-25, the times and files at fc6ed9cf, the game at 12267a7c. `games.js` and `village.ts` are the size of a small game's scripts. Of the libraries `ink.js` and `mathjs.js` are minified.
+2026-12-25, at 9716d529. The compiler there leaves the functions of a text over 12,000 characters for their first call, as a file does. `games.js` and `village.ts` are the size of a small game's scripts. Of the libraries `ink.js` and `mathjs.js` are minified.
 
 **The start.** In a new engine until the top of the file has run, the first time in a process, as a player does it: ms as IL2CPP code for x64 (`-O3`, Xeon at 2.3 GHz, the median of 15), and millions of instructions as IL2CPP code for ARM64 (`-Os`, as for Android, under qemu).
 
 | | text, ms | file, ms | | text, instructions | file | |
 |---|---:|---:|---:|---:|---:|---:|
-| games.js | 3.4 | 0.4 | 12% | 4.7 | 0.5 | 11% |
-| village.ts | 4.5 | 1.2 | 27% | 6.4 | 1.6 | 24% |
-| moment.js | 11.9 | 3.2 | 27% | 19.8 | 4.7 | 24% |
-| lodash.js | 15.1 | 4.8 | 32% | 27.1 | 7.7 | 28% |
-| matter.js | 12.9 | 0.8 | 6% | 21.9 | 1.9 | 9% |
-| immutable.js | 11.0 | 1.4 | 13% | 17.4 | 2.0 | 11% |
-| rxjs.js | 14.2 | 1.5 | 11% | 22.5 | 2.1 | 9% |
-| ink.js | 22.7 | 1.9 | 8% | 35.5 | 2.7 | 8% |
-| mathjs.js | 84.2 | 11.9 | 14% | 135.2 | 21.9 | 16% |
+| games.js | 3.8 | 0.4 | 11% | 4.6 | 0.5 | 11% |
+| village.ts | 5.1 | 1.3 | 25% | 6.3 | 1.5 | 24% |
+| moment.js | 11.8 | 3.5 | 30% | 16.2 | 4.8 | 29% |
+| lodash.js | 16.8 | 5.3 | 32% | 28.7 | 7.7 | 27% |
+| matter.js | 8.6 | 1.4 | 17% | 14.9 | 1.9 | 13% |
+| immutable.js | 9.5 | 1.6 | 17% | 13.5 | 2.0 | 15% |
+| rxjs.js | 10.5 | 1.7 | 16% | 15.8 | 2.1 | 13% |
+| ink.js | 18.6 | 2.0 | 11% | 26.8 | 2.6 | 10% |
+| mathjs.js | 65.2 | 13.0 | 20% | 106.8 | 21.6 | 20% |
 
 - `Load` alone takes 0.2 to 0.5 ms the first time and 0.004 to 0.33 later: it looks at each byte once for the hash and reads the tables. The rest is the functions that run.
-- To read all functions, as if each was called, takes 6 ms for the largest file, where the compiler takes 50 (`app loads`, the best of 40).
+- To read all functions, as if each was called, takes 7 ms for the largest file. The compiler takes 19 to check its text and 41 until its top has run (`app loads`, the best of 40).
 - **What the checks cost:** the hash is most of `Load`, 4.4 instructions for a byte, about 0.25 ms for the largest file. The comparisons of the operands are 5% of the instructions that reading a function takes. The net for exceptions is one `try` for each call from C#, and the main loop has nothing new: `app check games.js` executes 18.1 million instructions of the engine with and without all this (IL2CPP, x64, callgrind).
 
 **With a cache** (`JsCache.InFolder`), the same scripts as texts, ms until the top has run, the first time in a process (IL2CPP, x64, the median of 15). The file is read from the memory of the system; a phone's storage adds its own time.
@@ -131,32 +135,32 @@ for memory and 0.2% that for time. None ends in another way or takes longer than
 | | no cache | first start | each later one | | file, KB |
 |---|---:|---:|---:|---:|---:|
 | games.js | 3.8 | 4.0 | 1.1 | 28% | 14 |
-| village.ts | 5.0 | 5.5 | 2.0 | 40% | 20 |
-| moment.js | 13.7 | 13.8 | 4.7 | 34% | 268 |
-| lodash.js | 17.8 | 18.6 | 7.5 | 42% | 680 |
-| matter.js | 14.9 | 15.5 | 3.0 | 20% | 502 |
-| immutable.js | 12.4 | 13.1 | 2.8 | 22% | 277 |
-| rxjs.js | 16.3 | 16.8 | 2.5 | 15% | 434 |
-| ink.js | 25.4 | 25.7 | 3.8 | 15% | 532 |
-| mathjs.js | 93.8 | 95.4 | 16.0 | 17% | 1,605 |
+| village.ts | 5.1 | 5.6 | 2.0 | 39% | 20 |
+| moment.js | 11.5 | 10.1 | 4.7 | 41% | 269 |
+| lodash.js | 16.4 | 16.7 | 7.3 | 45% | 681 |
+| matter.js | 8.4 | 8.9 | 3.0 | 36% | 503 |
+| immutable.js | 9.1 | 10.0 | 2.7 | 29% | 278 |
+| rxjs.js | 10.3 | 10.6 | 2.5 | 24% | 436 |
+| ink.js | 17.6 | 17.8 | 3.6 | 20% | 534 |
+| mathjs.js | 64.0 | 64.5 | 15.9 | 25% | 1,607 |
 
-- **The first start** pays a hash of the text and a look for the file, 0.1 to 0.7 ms and 1.6 for the largest. What is written comes later, on another thread. That thread takes a processor for as long as the compiler did, and its garbage is that of the game: a collection can come earlier.
+- **The first start** pays a hash of the text and a look for the file, 0.2 to 0.9 ms; for some it is lost in the noise. What is written comes later, on another thread. That thread takes a processor for as long as the compiler did, and its garbage is that of the game: a collection can come earlier.
 - **A later start** takes more than one from a file of `JsBytecode.Places`, since it reads the text too, and compares it.
-- **In a download:** 40 KB of a game that uses it (ARM64, High), and nothing of one that does not; 20 KB at Minimal in both. To list the folder with .NET would have been 76 KB more.
+- **In a download:** 38 KB of a game that uses it (ARM64, High), and nothing of one that does not; 20 KB at Minimal in both. To list the folder with .NET would have been 76 KB more.
 
 **The files,** bytes, and with `gzip -9`:
 
 | | text | gzip | `Code` | gzip | `Places` | gzip |
 |---|---:|---:|---:|---:|---:|---:|
-| games.js | 7,783 | 2,803 | 4,660 | 2,861 | 5,949 | 4,133 |
-| village.ts | 9,976 | 3,921 | 8,169 | 5,036 | 10,022 | 6,845 |
-| moment.js | 176,435 | 36,753 | 72,519 | 35,197 | 97,363 | 54,128 |
-| lodash.js | 544,098 | 96,397 | 105,191 | 51,196 | 152,442 | 87,050 |
-| matter.js | 374,389 | 73,739 | 98,151 | 44,368 | 139,181 | 74,040 |
-| immutable.js | 172,888 | 34,387 | 80,009 | 34,619 | 109,866 | 58,735 |
-| rxjs.js | 284,313 | 44,362 | 114,089 | 49,489 | 156,125 | 82,711 |
-| ink.js, minified | 247,701 | 60,429 | 233,717 | 105,791 | 283,550 | 147,255 |
-| mathjs.js, minified | 676,949 | 185,645 | 760,396 | 337,666 | 926,770 | 467,781 |
+| games.js | 7,783 | 2,812 | 4,667 | 2,880 | 5,957 | 4,154 |
+| village.ts | 9,976 | 3,932 | 8,198 | 5,067 | 10,050 | 6,888 |
+| moment.js | 176,435 | 36,696 | 73,300 | 35,817 | 98,198 | 54,851 |
+| lodash.js | 544,098 | 96,195 | 106,678 | 52,548 | 154,089 | 88,315 |
+| matter.js | 374,389 | 73,602 | 98,408 | 44,686 | 139,474 | 74,889 |
+| immutable.js | 172,888 | 34,361 | 80,667 | 35,202 | 110,547 | 59,279 |
+| rxjs.js | 284,313 | 44,095 | 115,926 | 50,634 | 158,074 | 84,045 |
+| ink.js, minified | 247,701 | 60,324 | 235,708 | 105,849 | 285,534 | 147,490 |
+| mathjs.js, minified | 676,949 | 185,603 | 762,456 | 341,077 | 929,048 | 469,884 |
 
 **A download gets larger, not smaller,** unless the text has long comments and nobody minifies it: against a minified text a file takes 1.8 times as much with `Code` and 2.4 to 2.5 times with `Places`. The instructions are most of it, 4 bytes each, and a text says the same with fewer. With the
 operations of a function first and their operands behind, together or each kind for itself, `gzip` gives 1% less to 6% more, so they stay together.
@@ -166,13 +170,12 @@ operations of a function first and their operands behind, together or each kind 
 
 | | code, High | download | code, Minimal | download |
 |---|---:|---:|---:|---:|
-| the package without `Load` | 1,551 | 1,003 | 1,661 | 1,095 |
-| the package as it is, texts and files | 1,566 | 1,014 | 1,697 | 1,116 |
-| **files only** | **1,262** | **822** | **1,421** | **959** |
-| so the parser and the compiler are | 303 | **192** | 276 | **157** |
+| the package as it is, texts and files | 1,629 | 1,065 | 1,770 | 1,168 |
+| **files only** | **1,285** | **845** | **1,463** | **999** |
+| so the parser and the compiler are | 344 | **220** | 308 | **169** |
 
-**A game with files only would be 192 KB smaller to download,** a fifth of what the package adds, or 157 with stripping Minimal. From that comes off what its scripts grow by as files: `Code` takes all of it at about 850 KB of minified scripts, `Places` at 450. The ten parts that a game can leave out today
-are 260 KB together at High ([sizes](Unity/Size/README.md)); TypeScript, decorators and `eval` among them, 49 KB, are in the 192 too. `Load` itself costs a game 11 KB of download at High and 21 at Minimal, also one that never uses it, since `JsScripts` reads both.
+**A game with files only would be 220 KB smaller to download,** a fifth of what the package adds, or 169 with stripping Minimal. From that comes off what its scripts grow by as files: `Code` takes all of it at about 1,010 KB of minified scripts, `Places` at 550. The ten parts that a game can leave out today
+are 260 KB together at High ([sizes](Unity/Size/README.md)); TypeScript, decorators and `eval` among them, 49 KB, are in the 220 too. `Load` itself costs a game 11 KB of download at High and 21 at Minimal (at 12267a7c), also one that never uses it, since `JsScripts` reads both.
 
 The option is not built. **What such a game loses:** `eval`, `new Function`, scripts as text, so also the way out for a file of another version, hot reload and the debugger, which compile, TypeScript at run time, and `Array.fromAsync`, a script inside the library that
 would have to become a file itself.

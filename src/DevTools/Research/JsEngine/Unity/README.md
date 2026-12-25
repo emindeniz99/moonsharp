@@ -133,7 +133,7 @@ static void StartKept() { .. JsGame.Start(JsScripts.Read(File.ReadAllBytes(kept)
 - **Compile them only once.** A text is compiled at each start of the game, which takes a few milliseconds for each 100 KB on a PC and more on a phone. One line in the same method, before the first script, keeps the result on the phone, for the scripts of
   the build too: `JsGame.Options.Cache = JsCache.InFolder(Path.Combine(Application.persistentDataPath, "compiled"), Application.buildGUID);`. The first start with new scripts compiles them, later ones read. The signature of a set does not cover
   that folder: [what helps](../Bytecode.md#a-text-that-is-compiled-once).
-- **Compiled files** start faster at the first start too: `ScriptExport.Compiled("1.0.1")` in place of `All` has each file as bytecode, and the text besides, which a game with another version of this package takes. `withText: false` leaves the texts out: then
+- **Compiled files** start faster at the first start too: `ScriptExport.Compiled("1.0.1")` in place of `All` has each file as bytecode, and the text besides, which a game with another version of this package takes. Packages of npm and `.json` files stay texts. `withText: false` leaves the other texts out: then
   such a game refuses the set. With gzip a set of bytecode is larger than one of texts, [here are numbers](../Bytecode.md#measured).
 - **Sign them.** HTTPS protects the way, not the server. The private key stays with you, never in the game:
 

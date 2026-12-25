@@ -648,10 +648,20 @@ namespace MoonSharp.Interpreter
 			{
 				return callback.Invoke(For(callback), args, false);
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+			{
+				if (GetScript().Options.UseLuaErrorLocations)
+					Processor.HasNoLuaPosition(ex);
+
+				throw;
+			}
+#else
 			catch (ScriptRuntimeException ex) when (GetScript().Options.UseLuaErrorLocations && Processor.HasNoLuaPosition(ex))
 			{
 				throw; // not reached: the filter only looks
 			}
+#endif
 		}
 
 		/// <summary>

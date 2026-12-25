@@ -357,6 +357,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 ### Fixed
 
+- **The log of a game on Unity 2021.3 or 2022.3 names the C# method that threw**, when the exception went out through a script. The stack
+  trace began at `Script.Call` in an IL2CPP player.
 - The exception of an endless recursion keeps 200 calls and 17 KB; it kept 131,072 calls and 10 to 20 MB, which no memory limit counted
   ([MIGRATING](docs/MIGRATING.md#an-exception-keeps-200-calls-of-a-deep-stack)).
 - Many structs of C#, such as `Vector2Int`, as keys of one table: a read takes the same time for any number of them; it was 7 to 18 µs with 4,000.

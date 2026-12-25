@@ -86,7 +86,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (33)</summary>
+<details><summary><b>Limits, memory and threads</b> (34)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -121,6 +121,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The memory limit counts all strings from C# and what a chunk keeps](#the-memory-limit-counts-all-strings-from-c-and-what-a-chunk-keeps)
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
+- [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -5348,6 +5349,19 @@ generated again.
 **A cancellation token beside `script.Globals["main"]`.** `script.CallAsync(script.Globals["main"], token)` gave the token to the Lua function
 as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
 an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
+
+## Tables take less memory, and the memory limit counts less for them
+
+**Before:** each value in the array part of a table took 24 bytes and each entry of the hash part 60, in two arrays.
+
+**After:** a list that only ever got numbers of one kind, all floats or in Lua 5.5 all integers, one after the other from `t[1]` on, takes 8 bytes a value.
+An entry of the hash part takes 56, in one array. Anything else that is stored in such a list, a string, a number of the other kind, or a nil
+where a value was, makes it an ordinary table again, once and for good. Order, length and values are the same as before.
+
+`table.unpack` checks the memory limit for the values it is about to make, not only for the list of them. A call that went over the limit by up to
+40 bytes a value stops before it starts.
+
+**Affected:** hosts that compare `Script.MeasureMemory()` or the place of a "not enough memory" error across versions.
 
 ## `pcall` of a library function names its library in a wrong argument
 

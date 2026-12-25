@@ -159,7 +159,7 @@ As of 2026-12-24, 22:20 UTC. The branch has the documents.
 | `feat/checked-bytecode` | The code of a dump is checked when it is loaded |
 | `feat/weak-tables` | `__mode`, on top of `perf/chunk-code` |
 | `perf/load-speed` | A load of source makes 18% less garbage on Mono |
-| `docs/register-objects-il2cpp` | Members of C# objects without a detour in register code |
+| `perf/table-memory` | Lists of numbers in 8 bytes a value, smaller tables with fields; members of C# objects without a detour in register code |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
 
 ## Next: the engine
@@ -205,16 +205,18 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)).
 - **Fusion of the stack code** gets no more work (upvalue operands, `repeat ... until`), because only functions without register code run
   it.
-- **Collections**: the buckets of a table inside its entries make tables 11 to 14% smaller; positions as numbers take a quarter off the
-  scripts' part of a collection, but the debugger must keep breakpoints by position
+- **Collections**: positions as numbers take a quarter off the scripts' part of a collection, but the debugger must keep breakpoints by
+  position
   ([note](research/2026-12-24-collection-length.md#three-proposals)).
 
 ### Tables
 
+- A list of numbers, 8 bytes a value, becomes an ordinary table when its last value is removed (`t[#t] = nil`, `table.remove(t)`), so a
+  stack of numbers does not stay small. `next` must still take the key that was removed last.
 - The array part never shrinks: an array of a million elements that is emptied keeps 28 MB until the script takes a new table. Shrinking
   where Lua does was tried, and a table with one named field then grew and shrank in every cycle.
 - An array with a named field allocates when it is emptied and filled again: 61 KB in a cycle of 1,000 elements.
-- Integer keys that arrive from high to low, or in any order, stay in the hash part. Moving them would keep an entry of 60 bytes for the
+- Integer keys that arrive from high to low, or in any order, stay in the hash part. Moving them would keep an entry of 56 bytes for the
   order.
 
 ## Open: correctness and safety

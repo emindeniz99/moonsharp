@@ -124,6 +124,10 @@ namespace JsEngine
 			{
 				return Fail("SyntaxError", e.Message);
 			}
+			catch (NotSupportedException e)
+			{
+				return Fail("SyntaxError", e.Message);
+			}
 
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}

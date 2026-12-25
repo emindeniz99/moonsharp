@@ -98,6 +98,7 @@ namespace JsEngine
 			if (parent != null)
 			{
 				m_Private = parent.m_Private;
+				m_Types = parent.m_Types;
 				m_FieldKeys = parent.m_FieldKeys;
 			}
 			else
@@ -114,7 +115,8 @@ namespace JsEngine
 			if (program == null)
 				throw new JsError(error.ToString());
 
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>());
+			RefuseForms(program, source);
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>()) { m_Types = typeScript ? new TypeScriptFile() : null };
 			var added = new List<ScriptVariable>();
 
 			for (int k = 0; k < program.Scope.Count; k++)
@@ -665,6 +667,7 @@ namespace JsEngine
 						v = Value.Of(-((NumericLiteral)u.Argument).Value);
 						return true;
 					}
+				case NodeKind.MemberExpression: return IsConstEnumMember((MemberExpression)e, out v);
 			}
 
 			return false;
@@ -681,8 +684,8 @@ namespace JsEngine
 
 		void NewVariable(Variable v)
 		{
-			if (m_External != null && m_External.Contains(v) || m_Globals != null && m_Globals.Contains(v))
-				return; // its cell is there, or it is a property of the global object
+			if (v.Holder != null || m_External != null && m_External.Contains(v) || m_Globals != null && m_Globals.Contains(v))
+				return; // a property of a namespace or enum, or its cell is there, or it is a property of the global object
 
 			v.Slot = Temporary();
 
@@ -840,7 +843,9 @@ namespace JsEngine
 		// One in a cell.
 		int ReadVariable(Variable v, int to)
 		{
-			if (IsOwn(v))
+			if (v.Holder != null)
+				ReadHeld(v, to);
+			else if (IsOwn(v))
 				Emit(Op.GetCell, to, v.Slot, NameFor(v));
 			else
 				Emit(Op.GetUp, to, CaptureOf(v), NameFor(v));
@@ -888,7 +893,9 @@ namespace JsEngine
 			if (declares && m_Waiting != null)
 				m_Waiting.Remove(v);
 
-			if (!IsOwn(v))
+			if (v.Holder != null)
+				WriteHeld(v, rk);
+			else if (!IsOwn(v))
 				Emit(Op.SetUp, CaptureOf(v), NameFor(v), rk, declares ? 1 : 0);
 			else if (InCell(v))
 				Emit(Op.SetCell, v.Slot, NameFor(v), rk, declares ? 0 : 1);
@@ -1243,6 +1250,9 @@ namespace JsEngine
 				case NodeKind.TSModuleDeclaration:
 					Namespace((TSModuleDeclaration)n);
 					break;
+				case NodeKind.TSImportEqualsDeclaration:
+					Alias((TSImportEqualsDeclaration)n);
+					break;
 				default:
 					throw NotYet("a statement of the kind " + n.Kind);
 			}
@@ -1264,11 +1274,14 @@ namespace JsEngine
 				var id = one.Id as Identifier;
 				Variable v = id != null ? Of(id) : null;
 
+				if (m_Types != null && d.DeclarationKind == DeclarationKind.Const)
+					NoteConstant(one, id);
+
 				if (id == null)
 					Assign(one.Id, Operand(one.Init), true);
 				else if (one.Init == null)
 				{
-					if (!isVar)
+					if (!isVar && (v == null || v.Holder == null))
 						Write(id, ~Constant(Value.Undefined), true);
 				}
 				else if (v != null && !InCell(v) && !isVar)

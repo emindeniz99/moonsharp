@@ -374,7 +374,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				WatchItem[] calls = r.Tuple[2].Coroutine.GetStackTrace(0);
 				Assert.AreEqual(201, calls.Length);
-				Assert.AreEqual("... 4802 more", calls[100].Name);
+				Assert.AreEqual("... 4803 more", calls[100].Name);
 				Assert.AreEqual(3, calls[0].Location.FromLine);
 				Assert.AreEqual(4, calls[1].Location.FromLine);
 

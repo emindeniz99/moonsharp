@@ -1,5 +1,4 @@
 ﻿using MoonSharp.Interpreter.DataStructs;
-using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution.Scopes;
 using MoonSharp.Interpreter.Tree.Statements;
 

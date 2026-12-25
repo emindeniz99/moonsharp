@@ -465,6 +465,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   one piece.
 - Scripts can handle events with numbers, enums and structs, such as `event Action<int> ScoreChanged`: `game.ScoreChanged.add(f)`. They were
   missing without a word. Raising one makes no garbage.
+- On Mono `110.12220224` is the nearest number, as in Lua: its `double.Parse` gives the one beside it for one numeral in 2,800.
 - `tostring(1e21)` is `1e+21`, as in Lua, not `1E+21`; the same for `..`, `print` and every other text of a number.
 - On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
   gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.

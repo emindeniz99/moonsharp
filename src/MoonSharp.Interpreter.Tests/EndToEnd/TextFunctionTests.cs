@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -67,22 +68,54 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		[TestCase(LuaVersion.Lua52)]
 		[TestCase(LuaVersion.Lua55)]
-		public void TextFunction_DecimalNumeralIsTheNearestNumber(LuaVersion version)
+		public void TextFunction_NumeralIsTheNearestNumber(LuaVersion version)
 		{
-			// With an exponent the runtime reads the numeral.
+			// The bits of the nearest double, computed with whole fractions. Mono's double.Parse gives another one for the first
+			// fourteen. The last six have too many digits for one division, which would give another one.
+			string[] numerals =
+			{
+				"0.000000909957", "4516697527873171723",
+				"14.680144485834", "4624453804709276780",
+				"286069.759865", "4688658253517294834",
+				"0.0009433752", "4561840323711513737",
+				"0.00748958337", "4575284923881501763",
+				"0.0000236791", "4537610061896251389",
+				"0.00005258894", "4542885582500390809",
+				"5.7186805208", "4618124680293019352",
+				"72586541e-13", "4530183532088124066",
+				"7495177332993e-5", "4724802337847236907",
+				"642201e-20", "4394646901890034795",
+				"10540418064e17", "5011168349515564789",
+				"877191169e-13", "4546100952788764409",
+				"1324169e-14", "4489085739701809939",
+				"91670.036056846743", "4681035930120771609",
+				"98759327047.813364", "4771280697015390265",
+				"0.90568801125628408", "4606332931925291869",
+				"5.2201535982165564", "4617563388877324113",
+				"0.0032100559225355575", "4569548307534476078",
+				"922.48154036157810", "4651325449259271541"
+			};
+			var script = new Script(CoreModules.Preset_Complete, version);
+
+			for (int i = 0; i < numerals.Length; i += 2)
+			{
+				DynValue read = script.DoString("return tonumber('" + numerals[i] + "'), " + numerals[i] + ", tonumber('-" + numerals[i] + "')");
+
+				Assert.AreEqual(numerals[i + 1], BitConverter.DoubleToInt64Bits(read.Tuple[0].Number).ToString(), numerals[i]);
+				Assert.AreEqual(numerals[i + 1], BitConverter.DoubleToInt64Bits(read.Tuple[1].Number).ToString(), numerals[i]);
+				Assert.AreEqual(numerals[i + 1], BitConverter.DoubleToInt64Bits(-read.Tuple[2].Number).ToString(), numerals[i]);
+			}
+		}
+
+		[TestCase(LuaVersion.Lua52)]
+		[TestCase(LuaVersion.Lua55)]
+		public void TextFunction_Numerals(LuaVersion version)
+		{
 			IsSame(@"
-				local seed = 7
-				local function random(n) seed = (seed * 16807) % 2147483647 return seed % n end
-				for i = 1, 5000 do
-					local digits, places = {}, 1 + random(26)
-					for k = 1, places + random(8) do digits[k] = ('%d'):format(random(k < 9 and 3 or 10)) end
-					local text = table.concat(digits)
-					local numeral = text:sub(1, -places - 1) .. '.' .. text:sub(-places)
-					local a, b = tonumber(numeral), tonumber(text .. 'e-' .. places)
-					assert(a == b and tonumber('-' .. numeral) == -b, numeral)
-				end
-				assert(1 / tonumber('-0.0') == -1/0 and 1 / tonumber('0.0') == 1/0 and tonumber('.') == nil and tonumber('5.') == 5 and tonumber('.5') == 0.5)
-				assert(tonumber('1.5x') == nil and tonumber(' 1.5 ') == 1.5 and tonumber('1.5 2') == nil)", version);
+				assert(1 / tonumber('-0.0') == -1/0 and 1 / tonumber('0.0') == 1/0 and 1 / tonumber('-0e5') == -1/0 and tonumber('.') == nil)
+				assert(tonumber('5.') == 5 and tonumber('.5') == 0.5 and tonumber('12.5e-1') == 1.25 and tonumber('1.5e3') == 1500 and tonumber('1e22') == 10^22)
+				assert(tonumber('1.5x') == nil and tonumber(' 1.5 ') == 1.5 and tonumber('1.5 2') == nil and tonumber('1e') == nil and tonumber('1e400') == 1/0)
+				assert(tonumber('0.00000000000000000000000001') == 1e-26 and tonumber('0.' .. ('0'):rep(400) .. '1e401') == 1)", version);
 		}
 
 		[TestCase(LuaVersion.Lua52)]

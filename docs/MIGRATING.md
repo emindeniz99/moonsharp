@@ -308,7 +308,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (46)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (47)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -356,6 +356,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Text that is no bytes is an error in `string.unpack` and in a binary file](#text-that-is-no-bytes-is-an-error-in-stringunpack-and-in-a-binary-file)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
+- [On Mono a numeral is the nearest number](#on-mono-a-numeral-is-the-nearest-number)
 
 </details>
 <details><summary><b>Tables, pairs and sort</b> (22)</summary>
@@ -6344,3 +6345,15 @@ Other symbols that no supported version of Unity and no build of the library set
 `UNITY_5`, `DEBUG_OVERLOAD_RESOLVER`, and those of old consoles and phones in the name that `GetPlatformName()` returns.
 
 **Affected:** builds of the sources that set one of them. Take it out.
+
+## On Mono a numeral is the nearest number
+
+**Before:** `tonumber`, a number in the source and `json.parse` read a numeral with a point or an exponent with the runtime's `double.Parse`.
+Mono's gives the double beside the nearest one for about one numeral in 2,800 of a sample with up to 12 digits: `110.12220224` was
+`110.12220224000001` with `%.17g`.
+
+**After:** a numeral of up to 15 digits whose power of ten is within 22 is one exact division or multiplication, so it is the
+nearest double on every runtime, as in Lua. Longer ones go to the runtime as before.
+
+**Affected:** a host on Mono (the Unity editor too) that compares such a number, or a checksum of it, with one computed before. On .NET
+nothing changes.

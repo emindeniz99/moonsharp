@@ -453,10 +453,11 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (mantissa != 0)
 					result = mantissa * Math.Pow(2, exponent / 2) * Math.Pow(2, exponent - exponent / 2);
 			}
-			else if (mantissa < 1000000000000000 && places <= 22 && exponent == 0)
+			else if (mantissa < 1000000000000000 && places - exponent <= 22 && exponent - places <= 22)
 			{
-				// Two numbers that a double holds exactly: their quotient is the nearest double (Clinger 1990).
-				result = mantissa / NumberFormatting.PowerOf10(places);
+				// Two numbers that a double holds exactly: their quotient or product is the nearest double (Clinger 1990).
+				// Mono's double.Parse gives the one beside it for one numeral in 2,800.
+				result = places >= exponent ? mantissa / NumberFormatting.PowerOf10(places - exponent) : mantissa * NumberFormatting.PowerOf10(exponent - places);
 			}
 			else if (!double.TryParse(Math.Abs(exponent) > 999 ? MoveExponent(s, start, end, exponent) : s, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
 			{

@@ -1980,6 +1980,14 @@ namespace JsEngine
 					// var { o, p } = o: the first name would write over the object.
 					if (isVar && from >= 0 && (one.Init.Kind == NodeKind.Identifier || one.Init.Kind == NodeKind.AssignmentExpression))
 						from = Move(Temporary(), from);
+					else if (!isVar && from >= 0)
+					{
+						// let { a = (o = 1), b } = o: b is still that of the first object.
+						Variable source = VariableIn(from);
+
+						if (source != null && source.Assigned && Writes(one.Id, source))
+							from = Move(Temporary(), from);
+					}
 
 					// In the register of a variable, whose slots are before `save`, it is still needed whole: let i = f(), { x } = i.
 					Assign(one.Id, from, true, default(Reference), from < save);
@@ -2079,13 +2087,37 @@ namespace JsEngine
 			return v != null && !InCell(v) && IsOwn(v) ? v : null;
 		}
 
+		// Whether a default or a computed key in a pattern assigns to v.
+		static bool Writes(Node pattern, Variable v)
+		{
+			var o = pattern as ObjectPattern;
+			var l = pattern as ArrayPattern;
+			var a = pattern as AssignmentPattern;
+
+			if (a != null)
+				return Uses(a.Right, v, true) || Writes(a.Left, v);
+
+			if (o != null)
+				foreach (Node n in o.Properties)
+					if (n is Property p && (p.Computed && Uses(p.Key, v, true) || Writes(p.Value, v)))
+						return true;
+
+			if (l != null)
+				foreach (Node n in l.Elements)
+					if (Writes(n is SpreadElement s ? s.Argument : n, v))
+						return true;
+
+			return false;
+		}
+
 		static bool IsCall(Op op) { return op >= Op.Call && op <= Op.CallValue; }
 
 		// isKept: somebody else needs the value too, as let { x } = i does after i = f(), whose call is then the last instruction.
 		// The same for [a, b], and not only after a call: any array has its items taken at once, and a loop gives the two of a pair without the pair.
 		PatternCode UnpackItems(Node[] elements, int from, bool declares, bool isKept)
 		{
-			if (elements.Length == 0 || from < 0)
+			// An assignment gives the whole value on: x = [,] = f().
+			if (elements.Length == 0 || from < 0 || !declares)
 				return null;
 
 			bool isResult = !isKept && m_Code.Count > 0 && IsCall(m_Code.Items[m_Code.Count - 1].Op) && m_Code.Items[m_Code.Count - 1].B == from;

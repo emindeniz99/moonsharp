@@ -1,0 +1,101 @@
+=== TypeError: Cannot read properties of null (reading 'hp') (hit, line 9, column 9)
+interface Unit {
+	hp: number;
+	name?: string
+}
+type Many<T> = {
+	[K in keyof T]: T[K][];
+};
+function hit(u: Unit | null, by: Array<Many<Unit>> = []): number {
+	return u!.hp - by.length;
+}
+hit(null);
+=== ReferenceError: nowhere is not defined (line 4, column 52)
+enum E {
+	A = 1, B
+}
+const x: E = E.A as any as nowhere2<string>; print(nowhere as number);
+declare function print(x: unknown): void;
+=== TypeError: f is not a function (go, line 6, column 3)
+namespace Game {
+	export let f: any = 5;
+	export interface T { x: number }
+	export function go<A extends T, B = Map<string, Array<A>>>(a?: A,
+		b?: B): void {
+		(<Function>f)();
+	}
+}
+Game.go<{ x: 1 }>();
+=== Error: broken (B, line 6, column 12)
+abstract class A<T> {
+	abstract m(): T;
+}
+class B extends A<number> {
+	constructor(private x: number, readonly y?: string) {
+		super(); throw new Error('broken');
+	}
+	m(): number { return this.x; }
+}
+new B(1);
+=== SyntaxError: Unexpected token ';' (3:14)
+interface A { x: number }
+// a comment
+let x: Array<;
+=== SyntaxError: Unexpected token '}' (2:14)
+let y: { a: string,
+	b: number | };
+=== SyntaxError: Unexpected token 'b' (1:22)
+type T = { a: number b c: string };
+=== SyntaxError: Unexpected end of input (5:1)
+class A {
+	m(): void {
+	}
+
+=== SyntaxError: `export =` is of CommonJS, which is not supported: write `export default` (3:1)
+const x: number = 1;
+
+export = x;
+=== SyntaxError: `import fs = require()` is of CommonJS, which is not supported: write `import fs from "fs"` (2:1)
+type A = 1;
+import fs = require("fs");
+=== SyntaxError: import and export need a module: load the file with ImportModule (2:1)
+type A = 1;
+export const a: A = 1;
+=== SyntaxError: Identifier 'a' has already been declared (2:5)
+let a: number = 1;
+let a: string;
+=== SyntaxError: Unexpected token '?' (1:7)
+let a ? : number;
+=== SyntaxError: A function type must stand in parentheses here (1:19)
+type A = string | () => void;
+=== SyntaxError: Unexpected token ')' (2:20)
+function f(
+	a: number, b: Map<);
+=== SyntaxError: Unexpected token '=>' (1:17)
+type F = number => string;
+=== SyntaxError: Unexpected token 'enum' (1:6)
+enum enum { A }
+=== SyntaxError: Unexpected token ':' (2:8)
+let x;
+x = ((a: 1) /* => 2 */, b);
+=== SyntaxError: Unexpected token '?' (1:14)
+let x = (a, b?).c;
+=== SyntaxError: Unexpected token ':' (1:8)
+async(a: number);
+=== SyntaxError: Unexpected token ';' (2:13)
+const f = <T,>(a: T) => {
+	let b = a +;
+};
+=== SyntaxError: Unexpected token ';' (3:4)
+const f = <T extends number>(a: T): T => {
+	const g = <U,>(b: U) => b, h = (): void => { };
+	a.;
+};
+=== SyntaxError: Unexpected token '}' (1:21)
+const f = (a): { b: } => 1;
+=== SyntaxError: Unexpected token ':' (1:12)
+let x = (a): 5;
+=== SyntaxError: Unexpected token ')' (1:49)
+const g = async <T,>(a: T): Promise<Map<string, )> => a;
+=== SyntaxError: Unexpected token ')' (1:26)
+const g = (a: T): Array<A)> => a;

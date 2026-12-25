@@ -113,6 +113,20 @@ static class SampleCheck
 			"0 " + string.Join("; ", new[] { 1, 2, 3 }.SelectMany(k => new[] { 0, 10, 20 }.Select(left => "Enemy " + k + " has " + left + " left"))));
 		Scene.Stop();
 
+		// New scripts, kept for the next start
+		Scene.Play();
+		var update = new GameObject("Sample").AddComponent<UpdateSample>();
+		Frames(1); Scene.Send(update, "GetNew"); Frames(2);
+		Is("new scripts", Lines() + File.Exists("scripts-1.0.bytes"), "Sample: hello from the scripts of the build; Sample: hello from new scriptsTrue");
+		Scene.Stop(); Scene.Play();
+		update = new GameObject("Sample").AddComponent<UpdateSample>(); Frames(2);
+		Is("the next start", Lines(), "Sample: hello from new scripts");
+		Scene.Send(update, "GetBroken"); Frames(3);
+		string broken = Lines();
+		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.EndsWith("the game's own start again; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
+		update.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
+		Scene.Stop();
+
 		// The importer
 		var context = new AssetImportContext("Assets/Arena/Resources/Brain.ts");
 		new JsEngine.Editor.JsImporter().OnImportAsset(context);
@@ -130,6 +144,9 @@ static class SampleCheck
 		Is(".js", string.Join(" ", AssetDatabase.Overridden), "Assets/b.js");
 
 #if UNITY_EDITOR
+		foreach (string wrong in new[] { "Assets/a.ts", "Assets/b.js", "Assets/d.ts", "Assets/Stop.js" }) File.Delete(wrong);
+		JsScripts all = JsEngine.Editor.ScriptExport.All("3");
+		Is("the scripts of the project", string.Join(" ", all.Files.Keys), "Assets/Arena/Resources/Brain.ts Assets/Arena/Resources/steering.ts Assets/End.js Assets/Spinner/Resources/Spinner.js Assets/Update/Resources/Greeter.js");
 		string types = JsEngine.Editor.ScriptTypes.Text();
 		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);

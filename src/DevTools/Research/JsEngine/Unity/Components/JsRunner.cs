@@ -29,17 +29,19 @@ namespace JsEngine
 			}
 
 			m_Frame++;
+			JsGame.BeginFrame();
 			Begin();
 			CallAll(Phase.Update, Time.deltaTime);
 			JsGame.Tick();
+			JsGame.HadUpdate = true;
 #if UNITY_EDITOR
 			if (Time.realtimeSinceStartup < m_NextLook)
 				return;
 
 			m_NextLook = Time.realtimeSinceStartup + 0.5f;
 
-			if (JsGame.HaveFilesChanged())
-				JsGame.Restart();
+			if (JsGame.HaveFilesChanged() && JsGame.Restart(null) == null)
+				Debug.Log("JavaScript: started again with the changed files");
 #endif
 		}
 
@@ -50,12 +52,16 @@ namespace JsEngine
 
 			Begin();
 			CallAll(Phase.Fixed, Time.fixedDeltaTime);
+			JsGame.HadFixedUpdate = true;
 		}
 
 		void LateUpdate()
 		{
-			if (JsGame.Runner == this)
-				CallAll(Phase.Late, Time.deltaTime);
+			if (JsGame.Runner != this)
+				return;
+
+			CallAll(Phase.Late, Time.deltaTime);
+			JsGame.EndFrame();
 		}
 
 		// What comes before the first update of an object, and before its first fixedUpdate, whichever is first.

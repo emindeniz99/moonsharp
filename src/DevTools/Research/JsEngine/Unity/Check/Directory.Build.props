@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;JSENGINE_PHYSICS;JSENGINE_PHYSICS2D</DefineConstants>
+    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER</DefineConstants>
     <DefineConstants Condition="'$(Player)' != 'true'">$(DefineConstants);UNITY_EDITOR</DefineConstants>
   </PropertyGroup>
 </Project>

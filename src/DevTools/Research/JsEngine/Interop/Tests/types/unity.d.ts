@@ -1,4 +1,4 @@
-// Written by JsEngine.Generator for Unity/Components; Unity/types.sh makes it anew.
+// Written by JsEngine.Generator for Unity/Components, Physics and Physics2D; Unity/types.sh makes it anew.
 declare class Debug {
 	protected constructor();
 	static log(message: any): void;
@@ -6,24 +6,6 @@ declare class Debug {
 	static logError(message: any): void;
 	static drawLine(start: Vector3Like, end: Vector3Like, color: ColorLike, duration?: number): void;
 	static isAlive(o: UnityObject | null): boolean;
-}
-
-declare class Collision {
-	constructor();
-	readonly relativeVelocity: Vector3;
-	getRelativeVelocity(into?: Vector3): Vector3;
-	readonly collider: Collider;
-	readonly transform: Transform;
-	readonly gameObject: GameObject;
-}
-
-declare class Collision2D {
-	constructor();
-	readonly collider: Collider2D;
-	readonly transform: Transform;
-	readonly gameObject: GameObject;
-	readonly relativeVelocity: Vector2;
-	getRelativeVelocity(into?: Vector2): Vector2;
 }
 
 declare class Input {
@@ -199,12 +181,6 @@ declare class Behaviour extends Component {
 	readonly isActiveAndEnabled: boolean;
 }
 
-declare class Collider extends Component {
-	protected constructor();
-	enabled: boolean;
-	isTrigger: boolean;
-}
-
 declare enum Space { World = 0, Self = 1 }
 
 declare class Transform extends Component {
@@ -266,11 +242,6 @@ declare class Transform extends Component {
 	readonly childCount: number;
 }
 
-declare class Collider2D extends Behaviour {
-	protected constructor();
-	isTrigger: boolean;
-}
-
 declare class JsBehaviour extends Behaviour {
 	protected constructor();
 	start?(): void;
@@ -281,13 +252,34 @@ declare class JsBehaviour extends Behaviour {
 	onDisable?(): void;
 	onDestroy?(): void;
 	onApplicationPause?(paused: boolean): void;
-	onCollisionEnter?(collision: Collision): void;
-	onCollisionExit?(collision: Collision): void;
-	onTriggerEnter?(other: Collider): void;
-	onTriggerExit?(other: Collider): void;
-	onCollisionEnter2D?(collision: Collision2D): void;
-	onCollisionExit2D?(collision: Collision2D): void;
-	onTriggerEnter2D?(other: Collider2D): void;
-	onTriggerExit2D?(other: Collider2D): void;
+}
+
+declare class Collision {
+	constructor();
+	readonly relativeVelocity: Vector3;
+	getRelativeVelocity(into?: Vector3): Vector3;
+	readonly collider: Collider;
+	readonly transform: Transform;
+	readonly gameObject: GameObject;
+}
+
+declare class Collider extends Component {
+	protected constructor();
+	enabled: boolean;
+	isTrigger: boolean;
+}
+
+declare class Collision2D {
+	constructor();
+	readonly collider: Collider2D;
+	readonly transform: Transform;
+	readonly gameObject: GameObject;
+	readonly relativeVelocity: Vector2;
+	getRelativeVelocity(into?: Vector2): Vector2;
+}
+
+declare class Collider2D extends Behaviour {
+	protected constructor();
+	isTrigger: boolean;
 }
 

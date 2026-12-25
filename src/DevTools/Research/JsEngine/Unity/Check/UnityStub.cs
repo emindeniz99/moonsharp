@@ -327,7 +327,7 @@ namespace UnityEngine
 		public static int frameCount { get; set; }
 	}
 
-	public static class Application { public static bool isPlaying = true; }
+	public static class Application { public static string version = "1.0", persistentDataPath = "."; public static bool isPlaying = true; }
 
 	public enum LogType { Error, Assert, Warning, Log, Exception }
 	public enum LogOption { None, NoStacktrace }
@@ -336,6 +336,7 @@ namespace UnityEngine
 	{
 		public static readonly List<string> Lines = new List<string>();
 		public static void DrawLine(Vector3 start, Vector3 end, Color color, float duration) { Lines.Add("line " + end.x + " " + color.r); }
+		public static void LogWarning(object message, Object context) { LogWarning(message); }
 		public static void LogWarning(object message) { Lines.Add("Warning: " + message); }
 		public static void LogError(object message, Object context) { LogError(message); }
 		public static void LogError(object message) { Lines.Add("Error: " + message); }
@@ -347,6 +348,7 @@ namespace UnityEngine
 	}
 
 	public class SerializeField : Attribute { }
+	public class ContextMenu : Attribute { public ContextMenu(string itemName) { } }
 	public class TooltipAttribute : Attribute { public TooltipAttribute(string text) { } }
 	public class AddComponentMenu : Attribute { public AddComponentMenu(string name) { } }
 	public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int order) { } }
@@ -503,7 +505,8 @@ namespace UnityEditor
 	public static class ProjectWindowUtil { public static void CreateAssetWithContent(string filename, string content) { } }
 	public class AssetPostprocessor { }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
-	public static class AssetDatabase { public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
+	public static class EditorUtility { public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
+	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
 namespace UnityEditor.AssetImporters

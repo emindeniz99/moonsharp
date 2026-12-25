@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# types.sh UNITY_DATA DLL ANALYZER OUT: compiles Components against the engine DLLs of an editor and JsEngine.dll, and writes the types for TypeScript into OUT/unity.d.ts.
+# types.sh DLLS OUT.d.ts: writes the types for TypeScript of Components, Physics and Physics2D into a file, from the assemblies for the editor that unity-csc.sh made in DLLS.
 # check.sh compares them with ../Interop/Tests/types/unity.d.ts, which tsc checks; copy it there after a change.
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"; U="$1"; mkdir -p "$4"
-dotnet "$U/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -target:library -langversion:9.0 -optimize+ -warnaserror+ -define:UNITY_5_3_OR_NEWER "-define:JS_EXPORT_TYPES;JSENGINE_PHYSICS;JSENGINE_PHYSICS2D" \
-  "-r:$U/NetStandard/ref/2.1.0/netstandard.dll" $(find "$U/NetStandard/compat/2.1.0/shims" -name '*.dll' | sed 's/^/-r:/') $(find "$U/Managed/UnityEngine" -name 'UnityEngine*.dll' | sed 's/^/-r:/') \
-  "-r:$2" "-analyzer:$3" "-out:$4/JsEngine.Unity.dll" "-generatedfilesout:$4" "$here"/Components/*.cs | { grep -v '^info JSX003' || true; }
-python3 -I - "$(find "$4" -name JsExports.g.cs)" "$4/unity.d.ts" <<'P'
-import json, re, sys
-text = re.search(r'public const string TypeScript = (".*");', open(sys.argv[1]).read()).group(1)
-open(sys.argv[2], 'w').write('// Written by JsEngine.Generator for Unity/Components; Unity/types.sh makes it anew.\n' + json.loads(text))
+python3 -I - "$1/editor" "$2" <<'P'
+import re, sys, pathlib
+text = '// Written by JsEngine.Generator for Unity/Components, Physics and Physics2D; Unity/types.sh makes it anew.\n'
+for name in ('JsEngine.Unity', 'JsEngine.Unity.Physics', 'JsEngine.Unity.Physics2D'):
+    data = (pathlib.Path(sys.argv[1]) / (name + '.dll')).read_bytes()
+    # A constant text of an assembly is UTF-16 in its table of constants. It begins with the first declaration and ends with the last one.
+    found = max(re.findall(rb'(?:(?:[\x09\x0a\x20-\x7e]\x00){200,})', data), key=len).decode('utf-16-le')
+    text += found[re.search(r'(?:interface|declare) ', found).start():found.rindex('}\n') + 2] + '\n'
+pathlib.Path(sys.argv[2]).write_text(text)
 P

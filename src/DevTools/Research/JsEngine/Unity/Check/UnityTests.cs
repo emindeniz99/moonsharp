@@ -1,6 +1,8 @@
 // The types of Unity for scripts, components of scripts, UnityEvent, and what a frame with 1,000 scripts costs. Program.cs runs them.
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
 using JsEngine;
 using UnityEngine;
 using UnityEngine.Events;
@@ -25,6 +27,12 @@ static class UnityTests
 			s_Bad++;
 			Console.WriteLine("FAILED " + what + "\n  got    " + got + "\n  wanted " + wanted);
 		}
+	}
+
+	static string Thrown(Action f)
+	{
+		try { f(); return "nothing"; }
+		catch (Exception e) { return e.GetType().Name + ": " + e.Message; }
 	}
 
 	static Engine Make()
@@ -140,6 +148,90 @@ static class UnityTests
 		Equal("the end", Lines() + JsGame.Behaviours.Count, "0");
 	}
 
+	static void Later()
+	{
+		File.WriteAllText("Assets/a.ts", "import { by } from './b'; export default class A extends JsBehaviour { start() { console.log('own ' + by); } onDestroy() { console.log('end'); } }");
+		File.WriteAllText("Assets/b.ts", "export const by = 1;");
+		var file = (JsFile)Scene.Import("Assets/a.ts");
+		string said = "";
+		Action<Exception> done = e => said += e == null ? "good " : "(" + e.GetType().Name + ": " + e.Message.Split('(')[0].Trim() + ") ";
+		Func<string, string, JsScripts> make = (version, b) => new JsScripts(version, new Dictionary<string, string> { { "Assets/b.ts", b } });
+		Func<string> told = () => { string s = said; said = ""; return s + "| " + Lines(); };
+
+		// in place of a file, in a game that runs
+		Scene.Play();
+		new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Lines();
+		JsGame.Start(make("2", "export const by: number = 2;"), done);
+		Equal("not before the next frame", told(), "| "); Scene.Frame();
+		Equal("new scripts", told() + JsGame.Scripts.Version, "| end; own 22"); Scene.Frame(); Equal("after the first frame", told(), "good | ");
+
+		// what goes wrong
+		string wrong = "nothing";
+		try { JsGame.Start(make("3", "export const by = ;"), done); } catch (JsException e) { wrong = e.FileName + ":" + e.Line; }
+		Scene.Frame(); Equal("a mistake", wrong + told() + JsGame.Scripts.Version, "Assets/b.ts:1| 2");
+		JsGame.Start(make("4", "throw new Error('top');"), done); Scene.Frame();
+		Equal("an error at the top: the scripts before go on", told().Replace("\n", "") + JsGame.Scripts.Version, "(JsException: Error: top) | JsException: Error: top (Assets/b.ts:1:7) |  at script () (at Assets/b.ts:1)2");
+		foreach (string late in new[] { "constructor() { super(); null.x; }", "start() { null.x; }", "update() { null.x; }", "fixedUpdate() { null.x; }", "lateUpdate() { null.x; }", "start() { Promise.reject(new TypeError('Cannot read properties of null')); }", "onEnable() { for (;;) { } }" })
+		{
+			JsGame.Options.TimeLimitMs = 50;
+			JsGame.Start(new JsScripts("5", new Dictionary<string, string> { { "Assets/a.ts", "export default class extends JsBehaviour { " + late + " }" } }), done);
+			for (int k = 0; k < 3; k++) Scene.Frame();
+			string all = told();
+			Equal(late, (late.Contains("for") ? all.Contains("time") : all.StartsWith("(JsException: TypeError: Cannot read properties of null) ")) + " " + all.EndsWith("; own 1") + (JsGame.Scripts == null), "True TrueTrue");
+			JsGame.Options.TimeLimitMs = 2000;
+		}
+		JsGame.Start(new JsScripts("6", new Dictionary<string, string> { { "Assets/a.ts", "let n = 0; export default class extends JsBehaviour { update() { if (++n > 2) null.x; } }" } }), done);
+		for (int k = 0; k < 5; k++) Scene.Frame();
+		Equal("an error later is one of the game", told().Contains("good") && JsGame.Scripts.Version == "6", true);
+		JsGame.Start(null, done); Scene.Frame(); Scene.Frame(); Equal("the own ones again", told() + (JsGame.Scripts == null), "good | own 1True");
+		JsGame.Start(make("7", "export const by = 7;"), done); JsGame.Start(make("8", "export const by = 8;"), done); Scene.Frame(); Scene.Frame();
+		Equal("two at once", told(), "(OperationCanceledException: JsGame.Start was called again) good | end; own 8");
+		Scene.Stop(); Lines(); Equal("the next play begins with the own ones", JsGame.Scripts == null, true);
+
+		// from the start, as with bytes that the game kept
+		Scene.Play(); JsGame.Start(make("9", "export const by = 9;"), done);
+		new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Equal("at the start", told(), "good | own 9"); Scene.Stop(); Lines();
+		Scene.Play(); JsGame.Start(make("10", "null.x;"), done);
+		new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Scene.Frame(); Equal("at the start, with an error", told().EndsWith("; own 1") + "" + (JsGame.Scripts == null), "TrueTrue"); Scene.Stop(); Lines();
+		Scene.Play(); JsGame.Start(make("11", "await new Promise(f => setTimeout(f, 600)); export const by = 11;"), done);
+		new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Scene.Frame(); Equal("one that waits", told(), "| "); Scene.Frame(); Scene.Frame(); Equal("no more", told(), "good | own 11"); Scene.Stop(); Lines();
+
+		// the bytes
+		RSA key = RSA.Create();
+		key.ImportParameters(Key);
+		Func<byte[], byte[], bool> isSigned = (data, signature) => key.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+		var set = new JsScripts("1.0\n2", new Dictionary<string, string> { { "b.ts", "\u011f\ud83d\ude00" }, { "a.ts", "" } });
+		byte[] bytes = set.ToBytes(data => key.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+		JsScripts read = JsScripts.Read(bytes, isSigned);
+		Equal("read", read.Version + read.Files.Count + read.Files["b.ts"] + read.Files["a.ts"], "1.0\n22\u011f\ud83d\ude00");
+		Equal("the same bytes", Convert.ToBase64String(read.ToBytes()), Convert.ToBase64String(new JsScripts("1.0\n2", new Dictionary<string, string> { { "a.ts", "" }, { "b.ts", "\u011f\ud83d\ude00" } }).ToBytes()));
+		Func<byte[], string> refuses = data => { try { JsScripts.Read(data, isSigned); return "nothing"; } catch (InvalidDataException e) { return e.Message.Split(':')[0]; } };
+		Equal("no signature", refuses(set.ToBytes()), "the signature of the scripts is wrong"); Equal("another one", refuses(set.ToBytes(data => new byte[256])), "the signature of the scripts is wrong");
+		Equal("a check that throws", Thrown(() => JsScripts.Read(bytes, (data, signature) => throw new Exception("oh"))), "InvalidDataException: the signature of the scripts is wrong"); Equal("no scripts", refuses(new byte[] { 1, 2, 3, 4, 5 }), "these are no scripts of JsScripts.ToBytes");
+		int passed = 0;
+
+		for (int k = 0; k < bytes.Length; k++)
+		{
+			byte was = bytes[k]; bytes[k] ^= 0x90; passed += refuses(bytes) == "nothing" ? 1 : 0; bytes[k] = was;
+			var part = new byte[k]; Array.Copy(bytes, part, k); passed += refuses(part) == "nothing" ? 1 : 0;
+		}
+
+		Equal("each byte changed, and each end", passed, 0);
+	}
+
+	// Made for this test, and used nowhere else.
+	static readonly RSAParameters Key = new RSAParameters
+	{
+		Exponent = new byte[] { 1, 0, 1 },
+		Modulus = Convert.FromBase64String("jK8WZ40MOGXnD6PgFfKO/jmCLD5KuKo9q1ZASBoAiLyqaJoNaqUnTBEYI/iVvzMusWXLkv+quVP9nBNiJPblSNVrl9ZLwt4sWGwsD1+NhV6e45jienq4GOwHbAY5gtEh5jCMKHAbgXnOgUpLIqekiODpUX9mJQBUX1AxAN+2wNGU7BlE3OvmQeXZkfb7nXQTiW5YwSjbmGdDr7qLHNDx0XUozclKRpveobPh6xNU20irtPLz1o7q2f4yGFEzjSbpQQw9+M/2UiASPaaOtmI0YeqFxrklvuwIjJ+GkpiqlpfrGyWhg/YtjrN08JiCOiVS0gbt70UgAmTz5tsOOYPO1Q=="),
+		D = Convert.FromBase64String("FLbE7DtC1N0AL/fXizO7JShvh7cmRllemicpcNRPRtLMnnksR4sIpbUQol88ITpWgi00U7EMQJxix4O9HCc0LEysOl+FqSwQSHao6ByQGFaNu4Iruo/uIlFCaH/kIORNAvkb8epLyn0WUEgRlwkq+zJueB7zebg6NAx5IqFN5cbeJIHtI2JSWYkjE6PkU+F1LM8A48RBWx4ankL+GPAJWuT0uu5LztaB/u9y0RUmzdbigW1nUgyJDCpDJXJvyJN/aEJMU9BOQclQ7A5hu+yPzW3TzcRgJiZLDHMmG3q/S41sLXjd3bJdx+4UK0FFbwS9B09bQBsUTLluBOmgIvvwcw=="),
+		P = Convert.FromBase64String("xJVLWPN7kWt5iNhckawVrLL3QoTHDEYH2yA8zxyW0rzRTRTtycYjr4U4LRWxG+bMezP/DguXHmY9IQlkapr+F2ig9ynMnWLXA5JcLmsiMma7Otnn9XAf9McAyWACm5CoU2C0lATuiJEVakYHS6/Gb5wRcxSatt/kYH5g+28O7xc="),
+		Q = Convert.FromBase64String("tzSQ1Sd+REKcvh0T6IJ3YMuOgenYAqx4HWDgDs1uml3k4TQZ66A7CX5QSJdAZl/YtAfR2m0Rvgch9W9mC//19l7GLc0gPI7+Rv7TNaOZlHCJQzczv9jVaRXoUXFwdWTeBhhoxDSseaVy9Fvrx/Fr32cHaZj0qDOU1pKaOe7JhPM="),
+		DP = Convert.FromBase64String("o05O0K88SLratKbgh5dITjZCF/1LidOndQ6b1YYveROoX/tx6nvyaz4lQ7bQcZhS6EpyqI1SVcujHo254KGvUWz2wzzzIQ/aBLqSX3FacDpNcX9SJd+mfGbRLXjX0bnjS5h7irdqHQNBog5YwzRbiZ5CFLLaL+9gvhRepqFE67M="),
+		DQ = Convert.FromBase64String("sAyKVNpzoqKkPqhwlhCxKMnS8pJE6iTT899Az9inPR2XMLXBZsR9ltzTxz3ZO8dE1ZNiHFSNJR9ziYd393YK5KokJKUmIiuCu7RqP/QrRBJ0RKwKRYPXZ/kOWxz4ZUb9d7wDCPBZATh0485lH6il8XLvE5FRIUUX9K3CGIOXEPM="),
+		InverseQ = Convert.FromBase64String("qiId/Q7AUJWCX20LMKeida7S7R0d70nBFZZAGvareldI0dGpufUs+FrKnWHwSTM7gZwLQd5biUDjM+3OdL++myS7K6Fir2qXd8OEDJfUjg/WJWOS0uMv6nApOOcT6Ca2LoU34p0uoCxhiclhz/Yvxs10NnMM5BGrmWeNPVfJbsc=")
+	};
+
 	static void Hint()
 	{
 		Scene.Play();
@@ -162,11 +254,25 @@ static class UnityTests
 
 	static int Hidden(GameObject o) { return o.Components.FindAll(c => c.hideFlags != HideFlags.None).Count; }
 
+	// As Instantiate would leave it: without an owner.
+	static Component Copy(GameObject o, string type)
+	{
+		Type t = o.Components.Find(c => c.GetType().Name == type).GetType();
+		return (Component)typeof(GameObject).GetMethod("AddComponent").MakeGenericMethod(t).Invoke(o, null);
+	}
+
 	static void Messages()
 	{
 		Scene.Play();
 		Engine engine = JsGame.Engine;
-		JsExports.AddTo(engine);
+		string without = @"(class extends JsBehaviour { onTriggerExit2D() { } })";
+		JsBehaviour early = JsBehaviour.Create(new GameObject("early"), engine.Run(without));
+#if UNITY_EDITOR
+		Equal("a warning without JsPhysics2D", Lines(), "Warning: JavaScript: onTriggerExit2D() of a script is never called. Scripts get collisions with one line of C#: JsGame.Add(JsPhysics2D.AddTo);");
+#endif
+		Equal("nothing without it", Hidden(early.gameObject) + Lines(), "0");
+		JsGame.Add(JsPhysics.AddTo);
+		JsGame.Add(JsPhysics2D.AddTo);
 		JsValue wall = engine.Run(@"
 			class Wall extends JsBehaviour {
 				hits = 0;
@@ -195,7 +301,7 @@ static class UnityTests
 		Equal("again", Lines(), "hit by ball 3 true; ball left false; 2D 4; paused true");
 		b.enabled = false; all();
 		Equal("not enabled: Unity sends what the physics has", Lines(), "hit by ball 3 true; ball left false; 2D 4");
-		var copy = o.AddComponent<JsCollisions>(); all(); Scene.Frame(); // as Instantiate would leave it
+		GameObject p = Scene.Objects.Find(x => x.name == "wall"); Component copy = Copy(p, "JsCollisions"); all(); Scene.Frame();
 		Equal("a copy without an owner", Hidden(o) + " " + o.Components.Contains(copy), "4 False"); Lines();
 		b.Script = null; all(); Scene.Frame();
 		Equal("the script went", Lines() + Hidden(o), "0");
@@ -285,9 +391,6 @@ static class UnityTests
 
 	static long Bytes(Action frame)
 	{
-#if !UNITY_6000_0_OR_NEWER
-		return 0; // Check.Bytes of Tests/Api says why
-#endif
 		GC.Collect();
 		il2cpp_gc_disable();
 		long before = GC.GetTotalMemory(false);
@@ -309,6 +412,7 @@ static class UnityTests
 	{
 		Types();
 		Behaviours();
+		Later();
 		Hint();
 		Messages();
 		Hits();

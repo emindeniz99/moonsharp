@@ -57,9 +57,12 @@ own classes in every script, and underline what is wrong. The file is written an
   `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class. A class that extends nothing gets
   the component in its constructor.
 - **`start()`, `update(seconds)`, `fixedUpdate(seconds)`, `lateUpdate(seconds)`, `onEnable()`, `onDisable()` and `onDestroy()`** are called if the class has them, after the C# of the same frame.
-- **`onCollisionEnter(collision)`, `onCollisionExit(collision)`, `onTriggerEnter(other)`, `onTriggerExit(other)`**, the same with `2D` at the end, and **`onApplicationPause(paused)`** too. As in C#, the object
-  needs a collider, and a component that is switched off still gets collisions. `collision` has `gameObject`, `transform`, `collider` and `relativeVelocity`; `other` is the collider. Unity uses one
-  `collision` again and again: keep what you need of it, not the object. A script without such a method costs nothing for them. Not there yet: `onCollisionStay` and `onTriggerStay`.
+- **`onApplicationPause(paused)`** is for phones: true when the game goes to the background, false when it is back.
+- **Collisions** need one line of C# before the first script runs, `JsGame.Add(JsPhysics.AddTo);`, or `JsPhysics2D`. Then a class can have `onCollisionEnter(collision)`, `onCollisionExit(collision)`,
+  `onTriggerEnter(other)` and `onTriggerExit(other)`, in 2D the same with `2D` at the end. As in C#, the object needs a collider, and a component that is switched off still gets collisions. `collision` has
+  `gameObject`, `transform`, `collider` and `relativeVelocity`; `other` is the collider. Unity uses one `collision` again and again: keep what you need of it, not the object. A script without such a method
+  costs nothing for them, and a game without the line has nothing of Unity's physics in it because of scripts.
+- **Other messages of Unity** a game adds itself, with a class that extends `JsMessages`, and `JsGame.AddMessages`: `Physics/JsPhysics.cs` of the package shows how. `onTriggerStay` is one of them.
 - **All scripts have** `GameObject`, `Transform`, `Component`, `Time`, `Input`, `Debug`, `Vector2`, `Vector3`, `Quaternion` and `Color` of Unity, with what games call often, and `UnityObject`, which is
   `UnityEngine.Object`: `UnityObject.destroy(this.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), Only = new[] { "mass", "AddForce" })]` in a file of yours, also
   `Transform` for the rest of its members.
@@ -91,6 +94,45 @@ own classes in every script, and underline what is wrong. The file is written an
 
 Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:
 `adb forward tcp:4711 tcp:4711`, with nothing else on port 4711 of your computer.
+
+## New scripts after the game is in the store
+
+A script is text, so a game can get new ones without a new build. The package takes them, checks them and starts them; how they come to the player is up to the game.
+
+```csharp
+// in the editor, or in a build script: all .js and .ts files below Assets, also as Assets > Write Scripts for Players
+byte[] bytes = ScriptExport.All("1.0.1").ToBytes(Sign);
+
+// in the game, with the bytes from your server
+JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
+{
+    if (error == null)
+        File.WriteAllBytes(kept, bytes); // they work: give them to JsGame.Start at the next start of the game, before the first script
+});
+```
+
+- **`JsScripts.Read`** finds a damaged download by its hash, and with a function of yours a wrong signature: an `InvalidDataException`.
+- **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, as when a file changes in the editor:
+  what was in their variables is gone, what is in C# stays.
+- **If a script fails in its first frame**, the constructor, `start()`, the first `update()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again, and `error` says why. What
+  the first frame has done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
+- **A file replaces the one with the same path** in the project. The set need not have all files, and can have new ones that others import. A new component, scene or C# class needs a new build.
+- **Keep the version of the build in the name of the file**, as the sample *Update* does. Else old scripts from your server hide newer ones of the next build.
+- **Sign them.** HTTPS protects the way, not the server. The private key stays with you, never in the game:
+
+```csharp
+static bool IsSigned(byte[] data, byte[] signature)
+{
+    using (RSA rsa = RSA.Create())
+    {
+        rsa.ImportParameters(new RSAParameters { Modulus = Convert.FromBase64String("..your public key.."), Exponent = new byte[] { 1, 0, 1 } });
+        return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+    }
+}
+```
+
+  An old set stays signed: compare `Version` if nobody shall be able to bring one back.
+- The stores have rules for code that comes later. Read them for your game.
 
 ## From C#
 

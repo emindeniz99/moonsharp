@@ -11,7 +11,7 @@ namespace JsEngine
 	/// The one engine that all <see cref="JsBehaviour"/> of a game share. It starts when somebody needs it, runs promises and timers once per frame, and shows
 	/// errors and console.log in Unity's Console. In the editor it starts again when a script file changes.
 	/// </summary>
-	public static class JsGame
+	public static partial class JsGame
 	{
 		static readonly List<Action<Engine>> s_Exports = new List<Action<Engine>> { UnityTypes.AddTo };
 		static readonly Dictionary<string, string> s_Code = new Dictionary<string, string>(); // of the assets, by path
@@ -101,6 +101,40 @@ namespace JsEngine
 			return s_Extends.Call(type).AsBoolean() ? Engine.Attach(b, type) : s_New.Call(type, Engine.Export(b));
 		}
 
+		static readonly List<Action<JsBehaviour, JsValue>> s_Messages = new List<Action<JsBehaviour, JsValue>>();
+
+		/// <summary>
+		/// For messages of Unity that JsBehaviour does not send: find gets each new script object with its component, and adds a <see cref="JsMessages"/> if the script has a
+		/// method for it. Once, before the first script runs.
+		/// </summary>
+		public static void AddMessages(Action<JsBehaviour, JsValue> find)
+		{
+			if (find == null)
+				throw new ArgumentNullException(nameof(find));
+
+			if (!s_Messages.Contains(find))
+				s_Messages.Add(find);
+		}
+
+		internal static void FindMessages(JsBehaviour b, JsValue script)
+		{
+			foreach (Action<JsBehaviour, JsValue> find in s_Messages)
+				find(b, script);
+
+#if UNITY_EDITOR
+			if (!ReferenceEquals(b.Messages, null))
+				return;
+
+			foreach (string name in new[] { "onCollisionEnter", "onCollisionExit", "onTriggerEnter", "onTriggerExit" })
+				foreach (string end in new[] { "", "2D" })
+					if (script.Get(name + end).Type == JsType.Function)
+					{
+						Debug.LogWarning("JavaScript: " + name + end + "() of a script is never called. Scripts get collisions with one line of C#: JsGame.Add(JsPhysics" + end + ".AddTo);", b);
+						return;
+					}
+#endif
+		}
+
 		static Engine NewEngine()
 		{
 			var engine = new Engine(Options);
@@ -143,6 +177,10 @@ namespace JsEngine
 			foreach (string path in ModulePaths.For(specifier, importer))
 			{
 				string code;
+
+				if (Scripts != null && Scripts.Files.TryGetValue(path, out code))
+					return new JsSource(path, code);
+
 #if UNITY_EDITOR
 				if (ReadFile(path, out code))
 					return new JsSource(path, code);
@@ -167,6 +205,9 @@ namespace JsEngine
 		// An error of update() would come 60 times in a second: the first one from a place is shown whole, and then a line for 10, 100, 1000 ..
 		internal static void Report(Exception e, UnityEngine.Object context)
 		{
+			if (s_IsOnTrial && s_Failure == null)
+				s_Failure = e;
+
 			var error = e as JsException;
 			string place = error != null && error.Line > 0 ? error.FileName + ":" + error.Line + ":" + error.Column : e.Message;
 			int count;
@@ -238,6 +279,7 @@ namespace JsEngine
 			Behaviours.Clear();
 			Use(null);
 			Runner = null;
+			EndStart();
 			s_Code.Clear();
 			s_Errors.Clear();
 #if UNITY_EDITOR
@@ -246,13 +288,63 @@ namespace JsEngine
 #endif
 		}
 
+		// A new engine with the files of now. If one of them has a mistake, its error is shown and given back, and the old scripts go on. begins: before the first new one.
+		internal static Exception Restart(Action begins)
+		{
+			Engine engine = null;
+#if UNITY_EDITOR
+			s_Files.Clear();
+#endif
+			s_Errors.Clear();
+
+			try
+			{
+				engine = NewEngine();
+
+				if (s_Engine != null)
+					s_Engine.HandDebuggerTo(engine);
+
+				foreach (JsBehaviour b in Behaviours)
+					if (b.Script != null)
+						Import(engine, b.Script);
+			}
+			catch (Exception e)
+			{
+				Report(e, null);
+
+				if (engine != null)
+				{
+					if (s_Engine != null)
+						engine.HandDebuggerTo(s_Engine);
+
+					engine.Dispose();
+				}
+
+				return e;
+			}
+
+			foreach (JsBehaviour b in Behaviours.ToArray())
+				b.End();
+
+			Use(engine);
+
+			if (begins != null)
+				begins();
+
+			foreach (JsBehaviour b in Behaviours.ToArray())
+				b.Begin();
+
+			return null;
+		}
+
 #if UNITY_EDITOR
 		// Unity compiled C# in play mode, and does not call again what gave the exports: takes those of all assemblies.
 		internal static void AddAll()
 		{
 			foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
 			{
-				Type type = assembly.IsDynamic || assembly == typeof(JsGame).Assembly ? null : assembly.GetType("JsEngine.JsExports");
+				Type type = assembly.IsDynamic || assembly == typeof(JsGame).Assembly ? null
+					: assembly.GetType("JsEngine.JsPhysics") ?? assembly.GetType("JsEngine.JsPhysics2D") ?? assembly.GetType("JsEngine.JsExports");
 
 				if (type != null)
 					Add((Action<Engine>)Delegate.CreateDelegate(typeof(Action<Engine>), type.GetMethod("AddTo")));
@@ -291,50 +383,6 @@ namespace JsEngine
 					return true;
 
 			return false;
-		}
-
-		// A new engine with the new files. If one of them has a mistake, its error is shown and the old scripts go on.
-		internal static void Restart()
-		{
-			Engine engine = null;
-			s_Files.Clear();
-			s_Errors.Clear();
-
-			try
-			{
-				engine = NewEngine();
-
-				if (s_Engine != null)
-					s_Engine.HandDebuggerTo(engine);
-
-				foreach (JsBehaviour b in Behaviours)
-					if (b.Script != null)
-						Import(engine, b.Script);
-			}
-			catch (Exception e)
-			{
-				Report(e, null);
-
-				if (engine != null)
-				{
-					if (s_Engine != null)
-						engine.HandDebuggerTo(s_Engine);
-
-					engine.Dispose();
-				}
-
-				return;
-			}
-
-			foreach (JsBehaviour b in Behaviours.ToArray())
-				b.End();
-
-			Use(engine);
-
-			foreach (JsBehaviour b in Behaviours.ToArray())
-				b.Begin();
-
-			Debug.Log("JavaScript: started again with the changed files");
 		}
 #endif
 	}

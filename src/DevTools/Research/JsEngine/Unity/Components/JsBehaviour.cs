@@ -8,13 +8,13 @@ namespace JsEngine
 	/// <summary>
 	/// Runs the class that a .js or .ts file exports as its default: one object of it for each component. A class that extends JsBehaviour is this component for the
 	/// script, with <c>this.transform</c> and the like; the constructor of any other class gets the component. <c>start()</c>, <c>update(seconds)</c>,
-	/// <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c>, <c>onDestroy()</c>, <c>onApplicationPause(paused)</c> and the messages of the
-	/// physics, such as <c>onCollisionEnter(collision)</c>, are called if the class has them.
+	/// <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c>, <c>onDestroy()</c> and <c>onApplicationPause(paused)</c> are called if the class has them,
+	/// and with JsPhysics also <c>onCollisionEnter(collision)</c> and the like.
 	/// </summary>
 	[AddComponentMenu("Scripts/JavaScript")]
 	[JsExport
 #if UNITY_EDITOR || JS_EXPORT_TYPES
-	(TypeScript = "start?(): void;\nupdate?(seconds: number): void;\nfixedUpdate?(seconds: number): void;\nlateUpdate?(seconds: number): void;\nonEnable?(): void;\nonDisable?(): void;\nonDestroy?(): void;\nonApplicationPause?(paused: boolean): void;" + JsMessages.TypeScript)
+	(TypeScript = "start?(): void;\nupdate?(seconds: number): void;\nfixedUpdate?(seconds: number): void;\nlateUpdate?(seconds: number): void;\nonEnable?(): void;\nonDisable?(): void;\nonDestroy?(): void;\nonApplicationPause?(paused: boolean): void;")
 #endif
 	]
 	public sealed partial class JsBehaviour : MonoBehaviour
@@ -152,7 +152,7 @@ namespace JsEngine
 				m_Disable = m_Instance.To<Action>("onDisable");
 				m_Destroy = m_Instance.To<Action>("onDestroy");
 				Paused = m_Instance.To<Action<bool>>("onApplicationPause");
-				JsMessages.Add(this, m_Instance);
+				JsGame.FindMessages(this, m_Instance);
 			}
 			catch (Exception e)
 			{
@@ -185,11 +185,8 @@ namespace JsEngine
 			UpdateEach = FixedEach = LateEach = null;
 			Paused = null;
 
-			for (; Messages != null; Messages = Messages.Next)
-			{
-				Messages.Owner = null;
-				Destroy(Messages);
-			}
+			for (; !ReferenceEquals(Messages, null); Messages = Messages.Next)
+				Messages.Remove();
 
 			IsWaiting = false;
 			m_Failures = 0;

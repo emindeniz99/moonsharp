@@ -18,8 +18,8 @@ done
 if [ -n "${UNITY_DATA:-}" ]; then
   for data in $UNITY_DATA; do
     "$here/unity-csc.sh" "$data" "$package" "$work/unity" || bad=1
-    "$here/types.sh" "$data" "$work/unity/editor/JsEngine.dll" "$package/Runtime/Analyzers/JsEngine.Generator.dll" "$work/types" || bad=1
-    diff "$here/../Interop/Tests/types/unity.d.ts" "$work/types/unity.d.ts" > /dev/null || { echo "Interop/Tests/types/unity.d.ts is not what types.sh writes"; bad=1; }
+    "$here/types.sh" "$work/unity" "$work/unity.d.ts" || bad=1
+    diff "$here/../Interop/Tests/types/unity.d.ts" "$work/unity.d.ts" > /dev/null || { echo "Interop/Tests/types/unity.d.ts is not what types.sh writes"; bad=1; }
   done
 else
   echo "not compiled with an editor's own compiler: no UNITY_DATA"

@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+
+namespace JsEngine
+{
+	/// <summary>
+	/// Script files with a version, to put in place of those in the game after it is in the store: <c>JsGame.Start(JsScripts.Read(bytes))</c>. How the bytes come to the
+	/// player is up to the game. They have a hash, so a damaged download is found, and a signature if the game wants one, so nobody else can write them.
+	/// </summary>
+	public sealed class JsScripts
+	{
+		const int Magic = 0x3153534a; // JSS1
+		readonly SortedDictionary<string, string> m_Files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+		/// <summary>The files by their path in the project, such as Assets/Scripts/enemy.ts, with their text. It need not be all files of the game.</summary>
+		public JsScripts(string version, IEnumerable<KeyValuePair<string, string>> files)
+		{
+			Version = version ?? throw new ArgumentNullException(nameof(version));
+
+			foreach (KeyValuePair<string, string> file in files ?? throw new ArgumentNullException(nameof(files)))
+				m_Files[file.Key] = file.Value ?? throw new ArgumentException("no text for " + file.Key, nameof(files));
+		}
+
+		/// <summary>What the game calls it. The package only keeps it.</summary>
+		public string Version { get; }
+
+		/// <summary>The text of each file by its path.</summary>
+		public IReadOnlyDictionary<string, string> Files { get { return m_Files; } }
+
+		/// <summary>For a server or a file. The same files give the same bytes. sign gets what a signature has to cover, and gives the signature.</summary>
+		public byte[] ToBytes(Func<byte[], byte[]> sign = null)
+		{
+			byte[] content = Write(w =>
+			{
+				w.Write(Version);
+				w.Write(m_Files.Count);
+
+				foreach (KeyValuePair<string, string> file in m_Files)
+				{
+					w.Write(file.Key);
+					w.Write(file.Value);
+				}
+			});
+			byte[] signature = sign == null ? new byte[0] : sign(content);
+			return Write(w =>
+			{
+				w.Write(Magic);
+				w.Write(Hash(content));
+				w.Write(signature.Length);
+				w.Write(signature);
+				w.Write(content);
+			});
+		}
+
+		/// <summary>
+		/// What <see cref="ToBytes"/> wrote. An InvalidDataException if a byte is wrong or missing. isSigned gets what was signed and the signature, and says whether it is
+		/// yours; without it nobody looks at the signature. Nothing of the files is read before that.
+		/// </summary>
+		public static JsScripts Read(byte[] data, Func<byte[], byte[], bool> isSigned = null)
+		{
+			if (data == null)
+				throw new ArgumentNullException(nameof(data));
+
+			try
+			{
+				var r = new BinaryReader(new MemoryStream(data));
+
+				if (r.ReadInt32() != Magic)
+					throw new InvalidDataException("these are no scripts of JsScripts.ToBytes");
+
+				byte[] hash = r.ReadBytes(32), signature = r.ReadBytes(Math.Max(0, r.ReadInt32())), content = r.ReadBytes(data.Length);
+
+				if (!Same(hash, Hash(content)))
+					throw new InvalidDataException("the scripts are damaged: their hash is another one");
+
+				if (isSigned != null && !IsSigned(content, signature, isSigned))
+					throw new InvalidDataException("the signature of the scripts is wrong");
+
+				r = new BinaryReader(new MemoryStream(content));
+				string version = r.ReadString();
+				var files = new List<KeyValuePair<string, string>>();
+
+				for (int count = r.ReadInt32(); count > 0; count--)
+					files.Add(new KeyValuePair<string, string>(r.ReadString(), r.ReadString()));
+
+				return new JsScripts(version, files);
+			}
+			catch (Exception e) when (e is EndOfStreamException || e is FormatException)
+			{
+				throw new InvalidDataException("the scripts are damaged: something is missing");
+			}
+		}
+
+		static bool IsSigned(byte[] content, byte[] signature, Func<byte[], byte[], bool> check)
+		{
+			try
+			{
+				return signature.Length > 0 && check(content, signature);
+			}
+			catch (Exception)
+			{
+				return false; // RSA.VerifyData of Unity has an IndexOutOfRangeException for a signature of zeros
+			}
+		}
+
+		static byte[] Write(Action<BinaryWriter> write)
+		{
+			var stream = new MemoryStream();
+			write(new BinaryWriter(stream));
+			return stream.ToArray();
+		}
+
+		static byte[] Hash(byte[] content)
+		{
+			using (SHA256 sha = SHA256.Create())
+				return sha.ComputeHash(content);
+		}
+
+		static bool Same(byte[] a, byte[] b)
+		{
+			if (a.Length != b.Length)
+				return false;
+
+			for (int k = 0; k < a.Length; k++)
+				if (a[k] != b[k])
+					return false;
+
+			return true;
+		}
+
+		/// <summary>Reads all files without running them. The first mistake in the syntax is a <see cref="JsException"/>.</summary>
+		internal void Check()
+		{
+			var r = new Runtime();
+
+			foreach (KeyValuePair<string, string> file in m_Files)
+			{
+				if (file.Key.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase))
+					continue;
+
+				try
+				{
+					Compiler.CompileModule(r, new Module { Name = file.Key }, file.Value, Engine.IsTypeScript(file.Key));
+				}
+				catch (JsError e)
+				{
+					throw new JsException(e, default(JsValue), false, null);
+				}
+			}
+		}
+	}
+}

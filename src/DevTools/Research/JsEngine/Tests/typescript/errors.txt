@@ -99,3 +99,10 @@ let x = (a): 5;
 const g = async <T,>(a: T): Promise<Map<string, )> => a;
 === SyntaxError: Unexpected token ')' (1:26)
 const g = (a: T): Array<A)> => a;
+=== SyntaxError: Decorators are not supported (3:2)
+const log = (x: any, _: any) => x;
+class A {
+	@log hit(): void { }
+}
+=== SyntaxError: Decorators are not supported (1:20)
+let sealed: any; { @sealed class B { } }

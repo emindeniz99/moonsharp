@@ -30,7 +30,13 @@ namespace JsEngine
 			{
 				f.Shape = FunctionShape;
 
+				if (f.Name != null)
+					AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name));
+
 				if (f.Code != null)
+					AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)f.Code.Length));
+
+				if (f.Code != null && f.IsConstructor)
 				{
 					Charge(PlainObject.Bytes + 100);
 					var proto = new PlainObject(ObjectShape);
@@ -218,6 +224,13 @@ namespace JsEngine
 			return f.Instance = NewRoot(proto ?? ObjectProto);
 		}
 
+		// What a class of the library made for a class of a script that extends it.
+		bool Adopt(int at, JsFunction target)
+		{
+			JsObject o = ObjectOf(ref Stack[at]);
+			return SetPrototype(o, (target.Instance ?? MakeInstance(target)).Proto);
+		}
+
 		// ---- reading ----
 
 		bool ReadGlobal(ref PropertyCache c, Name name, int to)
@@ -278,6 +291,9 @@ namespace JsEngine
 				return true;
 			}
 
+			if (name.IsPrivate)
+				return FailType("Cannot read private member " + name + " from an object whose class did not declare it");
+
 			if (!start.Shape.IsOwn)
 				Remember(ref c, start.Shape, null, -1, null, Epoch);
 
@@ -311,11 +327,14 @@ namespace JsEngine
 			if (start == null)
 				return false;
 
+			return name != null && ReadLength(ref v, name, to) || GetFrom(start, v, name, to);
+		}
+
+		// The property of start or its prototypes; a getter gets self.
+		bool GetFrom(JsObject start, Value self, Name name, int to)
+		{
 			if (name != null)
 			{
-				if (ReadLength(ref v, name, to))
-					return true;
-
 				for (JsObject o = start; o != null; o = o.Shape.Proto)
 				{
 					int slot = o.Shape.Find(name);
@@ -324,7 +343,7 @@ namespace JsEngine
 						continue;
 
 					if ((o.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
-						return CallGetter((Accessor)o.Slot(slot).Object, v, to);
+						return CallGetter((Accessor)o.Slot(slot).Object, self, to);
 
 					Stack[to].Set(ref o.Slot(slot));
 					return true;
@@ -488,7 +507,7 @@ namespace JsEngine
 
 		// ---- writing ----
 
-		bool WriteField(ref Value v, ref PropertyCache c, Name name, ref Value value)
+		bool WriteField(ref Value v, ref PropertyCache c, Name name, ref Value value, bool defines = false)
 		{
 			JsObject o = StartOf(ref v, name, "set");
 
@@ -506,7 +525,14 @@ namespace JsEngine
 				return true;
 			}
 
-			if (!Put(ref v, name, ref value))
+			if (defines)
+			{
+				if (name.IsPrivate && slot >= 0)
+					return FailType("Cannot initialize " + name + " twice on the same object");
+
+				Define(o, name, Flags.All, value);
+			}
+			else if (!Put(ref v, name, ref value))
 				return false;
 
 			// A name was added, and nothing else happened: the next object of this shape can do the same.
@@ -541,27 +567,33 @@ namespace JsEngine
 					var pair = (Accessor)o.Slot(slot).Object;
 
 					if (pair.Setter == null)
-						return FailType("Cannot set property " + name + " of an object which has only a getter");
+						return Refuse("Cannot set property " + name + " of an object which has only a getter");
 
 					return CallWith(pair.Setter, v, 1, value, Top());
 				}
 
 				if ((flags & Flags.Writable) == 0)
-					return FailType("Cannot assign to read only property '" + name + "' of object");
+					return Refuse("Cannot assign to read only property '" + name + "' of object");
+
+				if (o != start && !name.IsPrivate)
+					break;
 
 				if (o != start)
-					break;
+					return FailType("Private method " + name + " is not writable");
 
 				o.Slot(slot).Set(ref value);
 				Forget(o, name);
 				return true;
 			}
 
+			if (name.IsPrivate)
+				return FailType("Cannot write private member " + name + " to an object whose class did not declare it");
+
 			if (!v.HasProperties)
-				return FailType("Cannot create property '" + name + "' on a " + TypeOf(ref v));
+				return Refuse("Cannot create property '" + name + "' on a " + TypeOf(ref v));
 
 			if (start.IsClosed)
-				return FailType("Cannot add property " + name + ", object is not extensible");
+				return Refuse("Cannot add property " + name + ", object is not extensible");
 
 			AddProperty(start, name, Flags.All, value);
 			return true;
@@ -607,7 +639,7 @@ namespace JsEngine
 					return FailType("elements of an object of this kind are not there yet");
 
 				if (o.IsClosed)
-					return FailType("Cannot add property " + at + ", object is not extensible");
+					return Refuse("Cannot add property " + at + ", object is not extensible");
 
 				Charge(JsArray.Bytes);
 				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
@@ -620,7 +652,7 @@ namespace JsEngine
 		public bool SetItem(JsArray o, int at, ref Value value, bool isArray = true)
 		{
 			if (o.IsClosed && at >= o.Length)
-				return FailType("Cannot add property " + at + ", object is not extensible");
+				return Refuse("Cannot add property " + at + ", object is not extensible");
 
 			if (at >= o.Items.Length)
 			{
@@ -704,7 +736,10 @@ namespace JsEngine
 				if (slot >= 0)
 				{
 					if ((o.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
-						return FailType("Cannot delete property '" + name + "'");
+					{
+						Stack[to].SetBoolean(false);
+						return Refuse("Cannot delete property '" + name + "'");
+					}
 
 					Rebuild(o, o.Shape.Proto, slot, true, 0);
 				}

@@ -31,8 +31,8 @@ build_jsreg() { # ../JavaScriptOnRegisters, with the parser that Jint has; build
 jsengine() { # name, defines: ../JsEngine
   local engine="$here/../JsEngine"
   rm -rf "$1-dll"; mkdir "$1-dll"
-  cp nuget/acornima/lib/netstandard2.1/*.dll nuget/system.runtime.compilerservices.unsafe/lib/netstandard2.0/*.dll "$1-dll/"
-  MAIN="$engine/Host/App.cs" foreign "$1" "" "$1-dll" ${2:+"-define:$2"} "$engine"/Engine/*.cs
+  cp nuget/system.runtime.compilerservices.unsafe/lib/netstandard2.0/*.dll "$1-dll/" # not used: foreign wants a DLL
+  MAIN="$engine/Host/App.cs" foreign "$1" "" "$1-dll" ${2:+"-define:$2"} "$engine"/Engine/*.cs "$here"/../JavaScriptOnRegisters/Parsing/*.cs
 }
 build_js16() { jsengine js16 ""; }
 build_js24() { jsengine js24 JS_VALUE24; }

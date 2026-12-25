@@ -1,17 +1,20 @@
 using System;
 using System.Collections.Generic;
-using Acornima;
-using Acornima.Ast;
+using JsEngine.Parsing;
 
 namespace JsEngine
 {
-	// The second walk: register code. What the nine games do not use raises NotSupportedException here.
-	sealed class Compiler
+	// Register code from the parser's tree. What is not there yet raises NotSupportedException here, before anything runs.
+	//
+	// A variable is in a register. One that another function uses, or that may be read before its declaration ran, is in a cell in that register.
+	sealed partial class Compiler
 	{
-		// What a break or a return leaves: a loop, or a try with a finally.
+		// What a break or a return leaves: a loop, a switch, a statement with a label, or a try with a finally.
 		sealed class Loop
 		{
 			public List<int> Breaks = new List<int>(), Continues = new List<int>();
+			public bool IsLoop, IsSwitch;
+			public List<string> Labels;
 
 			// For a finally: the register that says how it was entered (Kind), the one after it with the value, the jumps to it, and what goes on after it.
 			public bool IsFinally;
@@ -31,9 +34,17 @@ namespace JsEngine
 		// How a finally is entered when it was not one of its Exits, whose numbers begin at 2.
 		const int EnteredAtEnd = 0, EnteredByError = 1;
 
-		readonly Analysis m_Scopes;
+		// What an arrow function takes from the function around it by value, since nobody can assign to it.
+		static readonly Variable s_This = new Variable { Name = "this" }, s_Arguments = new Variable { Name = "arguments" };
+
+		readonly Runtime m_Runtime; // for its table of names
 		readonly Compiler m_Parent;
-		readonly FunctionScope m_Function;
+		readonly FunctionKind m_Kind;
+		// The function's scope, and those of the class fields that are compiled into it.
+		readonly List<Scope> m_Scopes = new List<Scope>();
+		ClassNode m_Class; // of a constructor: its fields
+		Dictionary<string, Name> m_Private; // the #names of the class that this function stands in
+		readonly bool m_Strict;
 		Scope m_Scope;
 		readonly List<Instr> m_Code = new List<Instr>();
 		readonly List<Value> m_K = new List<Value>();
@@ -48,28 +59,41 @@ namespace JsEngine
 		readonly List<Loop> m_Loops = new List<Loop>();
 		readonly List<Handler> m_Handlers = new List<Handler>();
 		readonly List<int> m_Positions = new List<int>();
-		readonly Runtime m_Runtime; // for its table of names
-		int m_Position, m_Try;
+		readonly List<Variable> m_InRegisters = new List<Variable>();
+		List<string> m_Labels; // before the next statement
+		List<int> m_Chain; // the jumps of the ?. of the chain that is compiled now
+		string m_NameHint; // for a function without a name: let f = function () { }
+		int m_Position, m_Try, m_Length, m_Arguments = -1;
+		bool m_ThisIsThere = true; // false in a constructor of a class with extends until super() surely ran
 		int m_Next = 1, m_Max = 1;
 		int m_Completion = -1; // of a program: the register with the value of the last statement
 
-		Compiler(Runtime runtime, Analysis scopes, Compiler parent, FunctionScope function)
+		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind)
 		{
 			m_Runtime = runtime;
-			m_Scopes = scopes;
 			m_Parent = parent;
-			m_Scope = m_Function = function;
+			m_Kind = kind;
+			m_Scopes.Add(scope);
+			m_Scope = scope;
+			m_Strict = scope.Strict;
+
+			if (parent != null)
+				m_Private = parent.m_Private;
 		}
 
-		public static FunctionCode Compile(Runtime runtime, string source)
+		public static FunctionCode Compile(Runtime runtime, string source, bool typeScript = false)
 		{
-			Script script = new Parser().ParseScript(source);
-			var scopes = new Analysis(script);
-			var c = new Compiler(runtime, scopes, null, (FunctionScope)scopes.Scopes[script]);
+			ParseError error;
+			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript }, out error);
+
+			if (program == null)
+				throw new JsError(error.ToString());
+
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function);
 			c.m_Completion = c.Temporary();
 			c.Emit(Op.LoadK, c.m_Completion, c.Constant(Value.Undefined), 0);
-			c.EnterScope(c.m_Function);
-			c.Statements(script.Body);
+			c.Prologue(program.Scope);
+			c.Statements(program.Body);
 			c.Emit(Op.Ret, c.m_Completion, 0, 0);
 			FunctionCode code = c.Finish("", 0, false);
 			SetSource(code, source);
@@ -84,22 +108,230 @@ namespace JsEngine
 				SetSource(inner, source);
 		}
 
-		static FunctionCode Function(Analysis scopes, Compiler parent, Node node, string name, NodeList<Node> parameters, FunctionBody body)
-		{
-			var c = new Compiler(parent.m_Runtime, scopes, parent, (FunctionScope)scopes.Scopes[node]);
-			bool rest = false;
+		static Exception NotYet(string what) { return new NotSupportedException(what + " is not there yet"); }
 
-			foreach (Node p in parameters)
+		// ---- functions ----
+
+		int Function(FunctionNode f, string name, ClassNode c = null)
+		{
+			if (f.Async || f.Generator)
+				throw NotYet("an async function or a generator");
+
+			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c };
+			m_Functions.Add(inner.Body(f, name));
+			return m_Functions.Count - 1;
+		}
+
+		FunctionCode Body(FunctionNode f, string name)
+		{
+			m_Position = f.Start;
+			m_ThisIsThere = m_Kind != FunctionKind.DerivedConstructor;
+			int count = f.Params.Length;
+			bool rest = count > 0 && f.Params[count - 1].Kind == NodeKind.RestElement;
+			int first = Temporary(count);
+
+			while (m_Length < count && f.Params[m_Length].Kind != NodeKind.RestElement && f.Params[m_Length].Kind != NodeKind.AssignmentPattern)
+				m_Length++;
+
+			for (int k = 0; k < f.Scope.Count; k++)
+				f.Scope.Variables[k].Slot = -1;
+
+			if (f.Scope.UsesArguments && m_Kind != FunctionKind.Arrow)
+				m_Arguments = Temporary();
+
+			for (int k = 0; k < count; k++)
 			{
-				rest = p is RestElement;
-				string id = ((Identifier)(rest ? ((RestElement)p).Argument : p)).Name;
-				c.m_Function.Variables[id].Register = c.Temporary();
+				Node p = Target(f.Params[k]);
+
+				if (p.Kind != NodeKind.Identifier)
+					continue;
+
+				Variable v = ((Identifier)p).Variable;
+
+				if (!InCell(v) || f.SimpleParameters)
+					v.Slot = first + k;
+
+				if (!InCell(v))
+					m_InRegisters.Add(v);
 			}
 
-			c.EnterScope(c.m_Function);
-			c.Statements(body.Body);
-			c.Emit(Op.Ret, ~c.Constant(Value.Undefined), 0, 0);
-			return c.Finish(name, rest ? parameters.Count - 1 : parameters.Count, rest);
+			// With defaults and patterns a parameter can be read by a function that was made before it has its value.
+			if (!f.SimpleParameters)
+			{
+				for (int k = 0; k < f.Scope.Count; k++)
+				{
+					Variable v = f.Scope.Variables[k];
+
+					if (v.Kind == VariableKind.Parameter && v.Slot < 0)
+						NewVariable(v);
+				}
+			}
+			else
+			{
+				for (int k = 0; k < f.Scope.Count; k++)
+				{
+					Variable v = f.Scope.Variables[k];
+
+					if (v.Slot >= 0 && InCell(v))
+						Emit(Op.CellFrom, v.Slot, 0, 0);
+				}
+			}
+
+			Prologue(f.Scope, () =>
+			{
+				for (int k = 0; k < count && !f.SimpleParameters; k++)
+				{
+					int save = m_Next;
+					Node p = f.Params[k];
+					Assign(p.Kind == NodeKind.RestElement ? ((SpreadElement)p).Argument : p, first + k, true);
+					m_Next = save;
+				}
+			});
+
+			if (m_Kind == FunctionKind.Constructor)
+				Fields();
+
+			var block = f.Body as BlockStatement;
+
+			if (block != null)
+			{
+				foreach (Statement s in block.Body)
+				{
+					Statement(s);
+					var e = s as ExpressionStatement;
+
+					// Nothing jumps over a statement of the body itself but a return.
+					if (e != null && e.Expression.Kind == NodeKind.CallExpression && ((CallExpression)e.Expression).Callee.Kind == NodeKind.Super)
+						m_ThisIsThere = true;
+				}
+
+				Emit(Op.Ret, ~Constant(Value.Undefined), 0, 0);
+			}
+			else
+				Emit(Op.Ret, Operand((Expression)f.Body), 0, 0);
+
+			FunctionCode code = Finish(name, rest ? count - 1 : count, rest);
+			code.Start = f.Start;
+			code.End = f.End;
+			return code;
+		}
+
+		// What a parameter is without its default.
+		static Node Target(Node p)
+		{
+			if (p.Kind == NodeKind.TSParameterProperty)
+				throw NotYet("a parameter that is a field");
+
+			return p.Kind == NodeKind.AssignmentPattern ? ((AssignmentPattern)p).Left : p.Kind == NodeKind.RestElement ? ((SpreadElement)p).Argument : p;
+		}
+
+		// this, the own name of a function expression, the variables, the functions.
+		void Prologue(Scope scope, Action parameters = null)
+		{
+			if (scope.HasEval)
+				throw NotYet("a direct eval");
+
+			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow)
+				Emit(Op.SloppyThis, 0, 0, 0);
+
+			for (int k = 0; k < scope.Count; k++)
+			{
+				Variable v = scope.Variables[k];
+
+				if (v.Kind != VariableKind.FunctionName)
+					continue;
+
+				NewVariable(v);
+				int r = InCell(v) ? Temporary() : v.Slot;
+				Emit(Op.Callee, r, 0, 0);
+
+				if (InCell(v))
+					Emit(Op.SetCell, v.Slot, 0, r);
+			}
+
+			if (parameters != null)
+				parameters();
+
+			EnterScope(scope, true);
+		}
+
+		// One function for the static fields and the static blocks of a class, called once with the class as this.
+		int StaticFields(ClassNode c)
+		{
+			Compiler inner = null;
+
+			foreach (Node n in c.Body)
+			{
+				var p = n as PropertyDefinition;
+				var b = n as StaticBlock;
+
+				if (b == null && (p == null || !p.Static))
+					continue;
+
+				Scope scope = b != null ? b.Scope : p.Scope;
+
+				if (inner == null)
+					inner = new Compiler(m_Runtime, this, scope ?? c.Scope, FunctionKind.Method);
+				else if (scope != null)
+					inner.m_Scopes.Add(scope);
+
+				if (b != null)
+				{
+					inner.EnterScope(b.Scope);
+					inner.Statements(b.Body);
+				}
+				else
+					inner.Field(p);
+			}
+
+			if (inner == null)
+				return -1;
+
+			inner.Emit(Op.Ret, ~inner.Constant(Value.Undefined), 0, 0);
+			m_Functions.Add(inner.Finish("", 0, false));
+			return m_Functions.Count - 1;
+		}
+
+		// The fields of an object, in its constructor: this.name = value for each.
+		void Fields()
+		{
+			if (m_Class == null)
+				return;
+
+			foreach (Node n in m_Class.Body)
+			{
+				var p = n as PropertyDefinition;
+
+				if (p != null && !p.Static)
+					Field(p);
+			}
+		}
+
+		void Field(PropertyDefinition p)
+		{
+			if (p.Computed || p.Accessor)
+				throw NotYet("a field with a computed name or an accessor");
+
+			int save = m_Next;
+			Scope outer = m_Scope;
+
+			if (p.Scope != null)
+			{
+				m_Scopes.Add(p.Scope);
+				m_Scope = p.Scope;
+			}
+
+			string text = KeyText(p.Key);
+			int value = p.Value == null ? ~Constant(Value.Undefined) : Named(p.Value, text, -1);
+			m_Position = p.Start;
+
+			if (text != null && Runtime.IndexOf(text) >= 0)
+				Emit(Op.DefineElem, 0, ~Constant(Value.Of(text)), value);
+			else
+				Emit(Op.SetField, 0, p.Key.Kind == NodeKind.PrivateIdentifier ? Cache(Private(p.Key)) : Cache(text), value, 1);
+
+			m_Scope = outer;
+			m_Next = save;
 		}
 
 		FunctionCode Finish(string name, int parameters, bool rest)
@@ -109,8 +341,9 @@ namespace JsEngine
 
 			return new FunctionCode
 			{
-				Name = name, Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
-				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(), Parameters = parameters, HasRest = rest, FrameSize = m_Max + 1,
+				Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
+				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(),
+				Parameters = parameters, HasRest = rest, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 			};
 		}
 
@@ -139,6 +372,8 @@ namespace JsEngine
 
 			jumps.Clear();
 		}
+
+		int Constant(double d) { return Constant(Value.Of(d)); }
 
 		int Constant(Value v)
 		{
@@ -179,10 +414,17 @@ namespace JsEngine
 
 		static bool Same(Value a, Value b) { return Value.Same(ref a, ref b); }
 
-		int Cache(string name)
+		int Cache(string name) { return Cache(m_Runtime.NameOf(name, true)); }
+
+		int Cache(Name name)
 		{
-			m_Names.Add(m_Runtime.NameOf(name, true));
+			m_Names.Add(name);
 			return m_Names.Count - 1;
+		}
+
+		Name Private(Node key)
+		{
+			return m_Private[((PrivateIdentifier)key).Name];
 		}
 
 		int Temporary(int count = 1)
@@ -193,68 +435,105 @@ namespace JsEngine
 			return r;
 		}
 
-		static bool IsConstant(Node e, out Value v)
+		int Move(int to, int from)
+		{
+			if (to != from)
+				Emit(Op.Move, to, from, 0);
+
+			return to;
+		}
+
+		// A register or a constant into a register.
+		int Load(int to, int rk)
+		{
+			if (rk >= 0)
+				return Move(to, rk);
+
+			Emit(Op.LoadK, to, ~rk, 0);
+			return to;
+		}
+
+		bool IsConstant(Node e, out Value v)
 		{
 			v = Value.Undefined;
 
-			switch (e)
+			switch (e.Kind)
 			{
-				case NumericLiteral n: v = Value.Of(n.Value); return true;
-				case StringLiteral s: v = Value.Of(s.Value); return true;
-				case BooleanLiteral b: v = Value.Of(b.Value); return true;
-				case NullLiteral _: v = Value.Null; return true;
-				case UnaryExpression u:
-					if (u.Operator == Operator.UnaryNegation && u.Argument is NumericLiteral)
+				case NodeKind.NumericLiteral: v = Value.Of(((NumericLiteral)e).Value); return true;
+				case NodeKind.StringLiteral: v = Value.Of(((StringLiteral)e).Value); return true;
+				case NodeKind.BooleanLiteral: v = Value.Of(((BooleanLiteral)e).Value); return true;
+				case NodeKind.NullLiteral: v = Value.Null; return true;
+				case NodeKind.Identifier: return ((Identifier)e).Variable == null && !((Identifier)e).Dynamic && ((Identifier)e).Name == "undefined";
+				case NodeKind.TemplateLiteral:
 					{
+						var t = (TemplateLiteral)e;
+
+						if (t.Expressions.Length > 0)
+							return false;
+
+						v = Value.Of(t.Cooked[0]);
+						return true;
+					}
+				case NodeKind.UnaryExpression:
+					{
+						var u = (UnaryExpression)e;
+
+						if (u.Operator != Operator.Minus || u.Argument.Kind != NodeKind.NumericLiteral)
+							return false;
+
 						v = Value.Of(-((NumericLiteral)u.Argument).Value);
 						return true;
 					}
-
-					return false;
 			}
 
 			return false;
 		}
 
-		bool IsUndefined(Node e)
+		// ---- variables ----
+
+		// For the error when it is used too early.
+		int NameFor(Variable v) { return v.NeedsCheck ? Constant(Value.Of(v.Name)) : 0; }
+
+		static bool InCell(Variable v) { return v.Captured || v.NeedsCheck; }
+
+		bool IsOwn(Variable v) { return m_Scopes.Contains(v.Scope.Function); }
+
+		void NewVariable(Variable v)
 		{
-			return e is Identifier && ((Identifier)e).Name == "undefined" && m_Scope.Find("undefined") == null;
+			v.Slot = Temporary();
+
+			if (InCell(v))
+				Emit(Op.NewCell, v.Slot, 0, 0, v.Kind == VariableKind.Var || v.Kind == VariableKind.Function ? 0 : 1);
+			else
+			{
+				m_InRegisters.Add(v);
+
+				if (v.Kind == VariableKind.Var)
+					Emit(Op.LoadK, v.Slot, Constant(Value.Undefined), 0);
+			}
 		}
 
-		// ---- scopes ----
-
-		void EnterScope(Scope scope)
+		void EnterScope(Scope scope, bool ofFunction = false)
 		{
+			if (scope == null)
+				return;
+
 			m_Scope = scope;
 
-			foreach (Variable v in scope.Variables.Values)
+			for (int k = 0; k < scope.Count; k++)
+				if (!ofFunction || scope.Variables[k].Slot < 0)
+					NewVariable(scope.Variables[k]);
+
+			for (int k = 0; k < scope.FunctionCount; k++)
 			{
-				if (v.Kind == VariableKind.Parameter)
-				{
-					if (v.InCell)
-						Emit(Op.CellFrom, v.Register, 0, 0);
-
-					continue;
-				}
-
-				v.Register = Temporary();
-
-				if (v.InCell)
-					Emit(Op.NewCell, v.Register, 0, 0, v.Kind == VariableKind.Let || v.Kind == VariableKind.Const ? 1 : 0);
-				else if (v.Kind == VariableKind.Var)
-					Emit(Op.LoadK, v.Register, Constant(Value.Undefined), 0);
-			}
-
-			foreach (FunctionDeclaration f in scope.Functions)
-			{
+				FunctionNode f = scope.Functions[k];
 				int save = m_Next;
-				m_Functions.Add(Function(m_Scopes, this, f, f.Id.Name, f.Params, f.Body));
-				Variable v = scope.Variables[f.Id.Name];
-				int r = v.InCell ? Temporary() : v.Register;
-				Emit(Op.Closure, r, m_Functions.Count - 1, 0);
+				Variable v = f.Id.Variable;
+				int code = Function(f, f.Id.Name), r = InCell(v) ? Temporary() : v.Slot;
+				Emit(Op.Closure, r, code, 0);
 
-				if (v.InCell)
-					Emit(Op.SetCell, v.Register, 0, r);
+				if (InCell(v))
+					Emit(Op.SetCell, v.Slot, 0, r);
 
 				m_Next = save;
 			}
@@ -267,118 +546,344 @@ namespace JsEngine
 			if (k >= 0)
 				return k;
 
+			var capture = new Capture();
+
+			if (v == s_This || v == s_Arguments)
+			{
+				if (m_Parent.m_Kind == FunctionKind.Arrow)
+					capture.Index = m_Parent.CaptureOf(v);
+				else
+				{
+					capture.From = CaptureFrom.Value;
+					capture.Index = v == s_This ? 0 : m_Parent.m_Arguments;
+				}
+			}
+			else if (m_Parent.IsOwn(v))
+			{
+				capture.From = CaptureFrom.Cell;
+				capture.Index = v.Slot;
+			}
+			else
+				capture.Index = m_Parent.CaptureOf(v);
+
 			m_Captured.Add(v);
-			bool own = v.Function == m_Parent.m_Function;
-			m_Captures.Add(new Capture { FromParent = own, Index = own ? v.Register : m_Parent.CaptureOf(v) });
+			m_Captures.Add(capture);
 			return m_Captured.Count - 1;
 		}
 
-		int Read(Identifier id, int to)
+		int This(int to)
 		{
-			Variable v = m_Scope.Find(id.Name);
-
-			if (v != null && v.Function == m_Function && !v.InCell)
+			if (m_Kind == FunctionKind.Arrow)
 			{
-				if (to < 0 || to == v.Register)
-					return v.Register;
+				if (to < 0)
+					to = Temporary();
 
-				Emit(Op.Move, to, v.Register, 0);
+				Emit(Op.GetUp, to, CaptureOf(s_This), Constant(Value.Of("this")));
 				return to;
+			}
+
+			if (!m_ThisIsThere)
+				Emit(Op.CheckThis, 0, 0, 0);
+
+			return to < 0 ? 0 : Move(to, 0);
+		}
+
+		int Read(Identifier id, int to, bool orUndefined = false)
+		{
+			Variable v = id.Variable;
+
+			if (id.Dynamic)
+				throw NotYet("a name inside with or eval");
+
+			if (v != null && !InCell(v) && IsOwn(v))
+				return to < 0 ? v.Slot : Move(to, v.Slot);
+
+			if (v == null && id.Name == "arguments")
+			{
+				if (m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
+					return to < 0 ? m_Arguments : Move(to, m_Arguments);
+
+				if (HasArguments())
+				{
+					if (to < 0)
+						to = Temporary();
+
+					Emit(Op.GetUp, to, CaptureOf(s_Arguments), 0);
+					return to;
+				}
 			}
 
 			if (to < 0)
 				to = Temporary();
 
 			if (v == null)
-			{
-				if (IsUndefined(id))
-					Emit(Op.LoadK, to, Constant(Value.Undefined), 0);
-				else
-					Emit(Op.GetGlobal, to, 0, Cache(id.Name));
-			}
-			else if (v.Function == m_Function)
-				Emit(Op.GetCell, to, v.Register, 0);
+				Emit(orUndefined ? Op.GetGlobalOr : Op.GetGlobal, to, 0, Cache(id.Name));
+			else if (IsOwn(v))
+				Emit(Op.GetCell, to, v.Slot, NameFor(v));
 			else
-				Emit(Op.GetUp, to, CaptureOf(v), 0);
+				Emit(Op.GetUp, to, CaptureOf(v), NameFor(v));
 
 			return to;
 		}
 
-		// rk: a register or a constant.
-		void Write(Variable v, int rk, bool declares)
+		bool HasArguments()
 		{
-			if (v.Kind == VariableKind.Const && !declares)
+			Compiler c = this;
+
+			while (c != null && c.m_Kind == FunctionKind.Arrow)
+				c = c.m_Parent;
+
+			return c != null && c.m_Arguments >= 0;
+		}
+
+		// rk: a register or a constant.
+		void Write(Identifier id, int rk, bool declares)
+		{
+			Variable v = id.Variable;
+
+			if (id.Dynamic)
+				throw NotYet("a name inside with or eval");
+
+			if (v == null)
 			{
-				Emit(Op.Fail, Constant(Value.Of("Assignment to constant variable.")), 0, 0);
+				Emit(Op.SetGlobal, 0, Cache(id.Name), rk);
 				return;
 			}
 
-			if (v.Function != m_Function)
-				Emit(Op.SetUp, CaptureOf(v), 0, rk);
-			else if (v.InCell)
-				Emit(Op.SetCell, v.Register, 0, rk);
-			else if (rk < 0)
-				Emit(Op.LoadK, v.Register, ~rk, 0);
-			else if (rk != v.Register)
-				Emit(Op.Move, v.Register, rk, 0);
+			if ((v.Kind == VariableKind.Const || v.Kind == VariableKind.FunctionName) && !declares)
+			{
+				if (v.Kind == VariableKind.Const || m_Strict)
+					Emit(Op.Fail, Constant(Value.Of("Assignment to constant variable.")), 0, 0);
+
+				return;
+			}
+
+			WriteVariable(v, rk, declares);
+		}
+
+		void WriteVariable(Variable v, int rk, bool declares)
+		{
+			if (!IsOwn(v))
+				Emit(Op.SetUp, CaptureOf(v), NameFor(v), rk);
+			else if (InCell(v))
+				Emit(Op.SetCell, v.Slot, NameFor(v), rk, declares ? 0 : 1);
+			else
+				Load(v.Slot, rk);
+		}
+
+		// A value into anything that can stand on the left of =, with its default. `declares`: it is the declaration of the variables in it.
+		void Assign(Node target, int from, bool declares)
+		{
+			int save = m_Next;
+
+			switch (target.Kind)
+			{
+				case NodeKind.Identifier:
+					Write((Identifier)target, from, declares);
+					break;
+				case NodeKind.AssignmentPattern:
+					{
+						var a = (AssignmentPattern)target;
+						int value = Temporary();
+						Load(value, from);
+						int over = Emit(Op.EqJf, value, ~Constant(Value.Undefined), 0);
+						Named(a.Right, a.Left.Kind == NodeKind.Identifier ? ((Identifier)a.Left).Name : null, value);
+						Patch(over, Here);
+						Assign(a.Left, value, declares);
+					}
+					break;
+				case NodeKind.MemberExpression:
+					{
+						if (from < 0)
+							from = Load(Temporary(), from);
+
+						Reference r = MakeReference((MemberExpression)target, null);
+						SetMember(r, from);
+					}
+					break;
+				case NodeKind.ObjectPattern:
+					{
+						Node[] properties = ((ObjectPattern)target).Properties;
+
+						if (from < 0)
+							from = Load(Temporary(), from);
+
+						bool rest = properties.Length > 0 && properties[properties.Length - 1].Kind == NodeKind.RestElement;
+						int keys = rest ? Temporary(properties.Length - 1) : 0, next = m_Next;
+
+						if (properties.Length == 0 || rest)
+							Emit(Op.CheckObject, from, 0, 0);
+
+						for (int k = 0; k < properties.Length; k++)
+						{
+							var p = properties[k] as Property;
+
+							if (p == null)
+							{
+								int left = Temporary();
+								Emit(Op.RestProperties, left, from, keys, k);
+								Assign(((SpreadElement)properties[k]).Argument, left, declares);
+								break;
+							}
+
+							string text = p.Computed ? null : KeyText(p.Key);
+							int value = m_Next;
+
+							// A variable in a register gets the value at once.
+							if (p.Value.Kind == NodeKind.Identifier && declares && ((Identifier)p.Value).Variable != null && !InCell(((Identifier)p.Value).Variable) && IsOwn(((Identifier)p.Value).Variable))
+								value = ((Identifier)p.Value).Variable.Slot;
+							else
+								Temporary();
+
+							if (text != null && Runtime.IndexOf(text) < 0)
+							{
+								Emit(Op.GetField, value, from, Cache(text));
+
+								if (rest)
+									Emit(Op.LoadK, keys + k, Constant(Value.Of(text)), 0);
+							}
+							else
+							{
+								int key = text != null ? ~Constant(Value.Of(text)) : Operand(p.Key);
+
+								if (rest)
+									Load(keys + k, key);
+
+								Emit(Op.GetElem, value, from, key);
+							}
+
+							Assign(p.Value, value, declares);
+							m_Next = next;
+						}
+					}
+					break;
+				case NodeKind.ArrayPattern:
+					{
+						Node[] elements = ((ArrayPattern)target).Elements;
+						int list = Temporary();
+						Load(list, from);
+						Emit(Op.ToList, list, 0, 0);
+						int next = m_Next;
+
+						for (int k = 0; k < elements.Length; k++)
+						{
+							if (elements[k] == null)
+								continue;
+
+							int value = Temporary();
+
+							if (elements[k].Kind == NodeKind.RestElement)
+							{
+								Emit(Op.RestItems, value, list, ~Constant(k));
+								Assign(((SpreadElement)elements[k]).Argument, value, declares);
+							}
+							else
+							{
+								Emit(Op.GetElem, value, list, ~Constant(k));
+								Assign(elements[k], value, declares);
+							}
+
+							m_Next = next;
+						}
+					}
+					break;
+				default:
+					throw NotYet("an assignment to " + target.Kind);
+			}
+
+			m_Next = save;
 		}
 
 		// ---- statements ----
 
-		void Statements(NodeList<Statement> body)
+		void Statements(Statement[] body)
 		{
 			foreach (Statement s in body)
 				Statement(s);
 		}
 
-		void Statement(Node n)
+		Loop Open(bool isLoop, bool isSwitch)
+		{
+			var loop = new Loop { IsLoop = isLoop, IsSwitch = isSwitch, Labels = m_Labels };
+			m_Labels = null;
+			m_Loops.Add(loop);
+			return loop;
+		}
+
+		void Close(Loop loop)
+		{
+			Patch(loop.Breaks, Here);
+			m_Loops.RemoveAt(m_Loops.Count - 1);
+		}
+
+		static bool Ends(Statement s)
+		{
+			return s.Kind == NodeKind.ReturnStatement || s.Kind == NodeKind.ThrowStatement || s.Kind == NodeKind.BreakStatement || s.Kind == NodeKind.ContinueStatement;
+		}
+
+		void Statement(Statement n)
 		{
 			int save = m_Next;
-			m_Position = n.Range.Start;
+			Scope outer = m_Scope;
+			m_Position = n.Start;
 
-			switch (n)
+			switch (n.Kind)
 			{
-				case FunctionDeclaration _:
-				case EmptyStatement _:
-				case Directive _:
-					return;
-				case ExpressionStatement e:
-					if (m_Completion >= 0)
-						Expr(e.Expression, m_Completion);
-					else
-						Effect(e.Expression);
-
+				case NodeKind.EmptyStatement:
+				case NodeKind.DebuggerStatement:
 					break;
-				case VariableDeclaration d:
-					foreach (VariableDeclarator v in d.Declarations)
+				case NodeKind.ExpressionStatement:
 					{
-						Declarator(d.Kind, v);
-						m_Next = save;
+						Expression e = ((ExpressionStatement)n).Expression;
+
+						if (m_Completion >= 0)
+							Expr(e, m_Completion);
+						else
+							Effect(e);
 					}
-
 					break;
-				case ReturnStatement r:
+				case NodeKind.VariableDeclaration:
+					Declaration((VariableDeclaration)n);
+					break;
+				case NodeKind.DeclarationStatement:
 					{
-						int value = r.Argument == null ? ~Constant(Value.Undefined) : Operand(r.Argument);
+						var c = ((DeclarationStatement)n).Declaration as ClassNode;
 
-						if (m_Loops.Exists(l => l.IsFinally) && value >= 0 && VariableIn(value) != null)
+						if (c == null)
+							break; // a function: EnterScope has made it
+
+						Variable v = c.Id.Variable;
+						int to = InCell(v) ? Temporary() : v.Slot;
+						Class(c, c.Id.Name, to);
+
+						if (InCell(v))
+							WriteVariable(v, to, true);
+					}
+					break;
+				case NodeKind.ReturnStatement:
+					{
+						Expression e = ((ReturnStatement)n).Argument;
+						int value = e == null ? ~Constant(Value.Undefined) : Operand(e);
+
+						if (value >= 0 && m_Loops.Exists(l => l.IsFinally) && VariableIn(value) != null)
 							value = Move(Temporary(), value); // the finally can change the variable
 
 						Leave(new Exit { Kind = ExitKind.Return }, value);
 					}
 					break;
-				case ThrowStatement t:
+				case NodeKind.ThrowStatement:
 					{
-						int value = Operand(t.Argument);
-						m_Position = n.Range.Start;
+						int value = Operand(((ThrowStatement)n).Argument);
+						m_Position = n.Start;
 						Emit(Op.Throw, value, 0, 0);
 					}
 					break;
-				case TryStatement t:
-					Try(t);
+				case NodeKind.TryStatement:
+					Try((TryStatement)n);
 					break;
-				case IfStatement i:
+				case NodeKind.IfStatement:
 					{
+						var i = (IfStatement)n;
 						var no = new List<int>();
 						Condition(i.Test, false, no);
 						m_Next = save;
@@ -386,38 +891,62 @@ namespace JsEngine
 
 						if (i.Alternate != null)
 						{
-							bool ends = i.Consequent is ReturnStatement || i.Consequent is ThrowStatement || i.Consequent is BreakStatement || i.Consequent is ContinueStatement;
-							int over = ends ? -1 : Emit(Op.Jmp, 0, 0, 0);
+							int over = Ends(i.Consequent) ? -1 : Emit(Op.Jmp, 0, 0, 0);
 							Patch(no, Here);
 							Statement(i.Alternate);
 
-							if (!ends)
+							if (over >= 0)
 								Patch(over, Here);
 						}
 						else
 							Patch(no, Here);
 					}
 					break;
-				case BlockStatement b:
+				case NodeKind.BlockStatement:
 					{
-						Scope outer = m_Scope;
-						EnterScope(m_Scopes.Scopes[n]);
+						var b = (BlockStatement)n;
+						EnterScope(b.Scope);
 						Statements(b.Body);
-						m_Scope = outer;
-						m_Next = save;
 					}
-					return;
-				case ForStatement f:
-					For(f);
 					break;
-				case ForOfStatement f:
-					ForOf(f);
-					break;
-				case WhileStatement w:
+				case NodeKind.LabeledStatement:
 					{
-						var loop = new Loop();
+						var l = (LabeledStatement)n;
+						(m_Labels ?? (m_Labels = new List<string>())).Add(l.Label.Name);
+
+						switch (l.Body.Kind)
+						{
+							case NodeKind.LabeledStatement:
+							case NodeKind.ForStatement:
+							case NodeKind.ForInStatement:
+							case NodeKind.ForOfStatement:
+							case NodeKind.WhileStatement:
+							case NodeKind.DoWhileStatement:
+							case NodeKind.SwitchStatement:
+								Statement(l.Body);
+								break;
+							default:
+								{
+									Loop loop = Open(false, false);
+									Statement(l.Body);
+									Close(loop);
+								}
+								break;
+						}
+					}
+					break;
+				case NodeKind.ForStatement:
+					For((ForStatement)n);
+					break;
+				case NodeKind.ForInStatement:
+				case NodeKind.ForOfStatement:
+					ForEach((ForEachStatement)n);
+					break;
+				case NodeKind.WhileStatement:
+					{
+						var w = (WhileStatement)n;
+						Loop loop = Open(true, false);
 						var yes = new List<int>();
-						m_Loops.Add(loop);
 						Condition(w.Test, false, loop.Breaks);
 						m_Next = save;
 						int body = Here;
@@ -425,25 +954,69 @@ namespace JsEngine
 						Patch(loop.Continues, Here);
 						Condition(w.Test, true, yes);
 						Patch(yes, body);
-						Patch(loop.Breaks, Here);
-						m_Loops.RemoveAt(m_Loops.Count - 1);
+						Close(loop);
 					}
 					break;
-				case BreakStatement b:
-				case ContinueStatement _:
-					if (n is BreakStatement ? ((BreakStatement)n).Label != null : ((ContinueStatement)n).Label != null)
-						throw new NotSupportedException("a label");
-
-					Leave(new Exit { Kind = n is BreakStatement ? ExitKind.Break : ExitKind.Continue, Loop = m_Loops.FindLast(l => !l.IsFinally) }, 0);
+				case NodeKind.DoWhileStatement:
+					{
+						var w = (WhileStatement)n;
+						Loop loop = Open(true, false);
+						var yes = new List<int>();
+						int body = Here;
+						Statement(w.Body);
+						Patch(loop.Continues, Here);
+						Condition(w.Test, true, yes);
+						Patch(yes, body);
+						Close(loop);
+					}
 					break;
-				case ClassDeclaration c:
-					Class(c);
+				case NodeKind.SwitchStatement:
+					Switch((SwitchStatement)n);
+					break;
+				case NodeKind.BreakStatement:
+				case NodeKind.ContinueStatement:
+					{
+						Identifier label = ((JumpStatement)n).Label;
+						bool isBreak = n.Kind == NodeKind.BreakStatement;
+						Loop loop = m_Loops.FindLast(l => !l.IsFinally && (label != null ? l.Labels != null && l.Labels.Contains(label.Name) : l.IsLoop || isBreak && l.IsSwitch));
+						Leave(new Exit { Kind = isBreak ? ExitKind.Break : ExitKind.Continue, Loop = loop }, 0);
+					}
 					break;
 				default:
-					throw new NotSupportedException("a statement of the kind " + n.Type);
+					throw NotYet("a statement of the kind " + n.Kind);
 			}
 
+			m_Scope = outer;
 			m_Next = save;
+		}
+
+		void Declaration(VariableDeclaration d)
+		{
+			if (d.DeclarationKind > DeclarationKind.Const)
+				throw NotYet("using");
+
+			bool isVar = d.DeclarationKind == DeclarationKind.Var;
+
+			foreach (VariableDeclarator one in d.Declarations)
+			{
+				int save = m_Next;
+				var id = one.Id as Identifier;
+				Variable v = id != null ? id.Variable : null;
+
+				if (id == null)
+					Assign(one.Id, Operand(one.Init), true);
+				else if (one.Init == null)
+				{
+					if (!isVar)
+						Write(id, ~Constant(Value.Undefined), true);
+				}
+				else if (v != null && !InCell(v) && !isVar)
+					Named(one.Init, id.Name, v.Slot); // nothing in the value can read it
+				else
+					Write(id, Named(one.Init, id.Name, -1), true);
+
+				m_Next = save;
+			}
 		}
 
 		// break, continue or return: straight there, or through the next finally on the way.
@@ -464,9 +1037,9 @@ namespace JsEngine
 					}
 
 					if (exit.Kind == ExitKind.Return)
-						Emit(value < 0 ? Op.LoadK : Op.Move, l.Kind + 1, value < 0 ? ~value : value, 0);
+						Load(l.Kind + 1, value);
 
-					Emit(Op.LoadK, l.Kind, Constant(Value.Of((double)number + 2)), 0);
+					Emit(Op.LoadK, l.Kind, Constant(number + 2), 0);
 					l.Entries.Add(Emit(Op.Jmp, 0, 0, 0));
 					return;
 				}
@@ -503,12 +1076,10 @@ namespace JsEngine
 					m_Handlers.Add(new Handler { From = from, To = to, Target = Here, Register = kind + 1 });
 
 				Scope outer = m_Scope;
-				EnterScope(m_Scopes.Scopes[t.Handler]);
+				EnterScope(t.Handler.Scope);
 
-				if (t.Handler.Param is Identifier)
-					Write(m_Scope.Find(((Identifier)t.Handler.Param).Name), kind + 1, true);
-				else if (t.Handler.Param != null)
-					Destructure((ObjectPattern)t.Handler.Param, kind + 1);
+				if (t.Handler.Param != null)
+					Assign(t.Handler.Param, kind + 1, true);
 
 				Statement(t.Handler.Body);
 				m_Scope = outer;
@@ -523,79 +1094,75 @@ namespace JsEngine
 				return;
 
 			m_Loops.RemoveAt(m_Loops.Count - 1);
-			Emit(Op.LoadK, kind, Constant(Value.Of((double)EnteredAtEnd)), 0);
+			Emit(Op.LoadK, kind, Constant(EnteredAtEnd), 0);
 			int first = Emit(Op.Jmp, 0, 0, 0);
 
 			if (to > from)
 				m_Handlers.Add(new Handler { From = from, To = to, Target = Here, Register = kind + 1 });
 
-			Emit(Op.LoadK, kind, Constant(Value.Of((double)EnteredByError)), 0);
+			Emit(Op.LoadK, kind, Constant(EnteredByError), 0);
 			Patch(first, Here);
 			Patch(last.Entries, Here);
 			Statement(t.Finalizer);
-			int next = Emit(Op.EqJf, kind, ~Constant(Value.Of((double)EnteredByError)), 0);
+			int next = Emit(Op.EqJf, kind, ~Constant(EnteredByError), 0);
 			Emit(Op.Throw, kind + 1, 0, 0, 1);
 			Patch(next, Here);
 
 			for (int k = 0; k < last.Exits.Count; k++)
 			{
-				next = Emit(Op.EqJf, kind, ~Constant(Value.Of((double)k + 2)), 0);
+				next = Emit(Op.EqJf, kind, ~Constant(k + 2), 0);
 				Leave(last.Exits[k], kind + 1);
 				Patch(next, Here);
 			}
 		}
 
-		void Destructure(ObjectPattern pattern, int from)
+		void Switch(SwitchStatement s)
 		{
-			foreach (Node p in pattern.Properties)
+			int value = Expr(s.Discriminant, Temporary());
+			EnterScope(s.Scope);
+			Loop loop = Open(false, true);
+			var jumps = new int[s.Cases.Length];
+			int save = m_Next, other = -1;
+
+			for (int k = 0; k < jumps.Length; k++)
 			{
-				var property = (Property)p;
-				Variable v = m_Scope.Find(((Identifier)property.Value).Name);
-				int save = m_Next, to = v.InCell ? Temporary() : v.Register;
-				Emit(Op.GetField, to, from, Cache(((Identifier)property.Key).Name));
+				if (s.Cases[k].Test == null)
+				{
+					other = k;
+					continue;
+				}
 
-				if (v.InCell)
-					Write(v, to, true);
-
+				jumps[k] = Emit(Op.EqJt, value, Operand(s.Cases[k].Test), 0);
 				m_Next = save;
 			}
-		}
 
-		void Declarator(VariableDeclarationKind kind, VariableDeclarator d)
-		{
-			if (d.Id is ObjectPattern)
+			int none = Emit(Op.Jmp, 0, 0, 0);
+
+			for (int k = 0; k < jumps.Length; k++)
 			{
-				Destructure((ObjectPattern)d.Id, Expr(d.Init, -1));
-				return;
+				Patch(k == other ? none : jumps[k], Here);
+				Statements(s.Cases[k].Consequent);
 			}
 
-			Variable variable = m_Scope.Find(((Identifier)d.Id).Name);
+			if (other < 0)
+				Patch(none, Here);
 
-			if (d.Init == null)
-			{
-				if (kind != VariableDeclarationKind.Var)
-					Write(variable, ~Constant(Value.Undefined), true);
-			}
-			else if (!variable.InCell && kind != VariableDeclarationKind.Var)
-				Expr(d.Init, variable.Register); // nothing in the value can read it
-			else
-				Write(variable, Operand(d.Init), true);
+			Close(loop);
 		}
 
 		void For(ForStatement f)
 		{
-			Scope outer = m_Scope;
-			EnterScope(m_Scopes.Scopes[f]);
+			EnterScope(f.Scope);
 			int save = m_Next;
+			var declaration = f.Init as VariableDeclaration;
 
-			if (f.Init is Expression)
-				Effect((Expression)f.Init);
+			if (declaration != null)
+				Declaration(declaration);
 			else if (f.Init != null)
-				Statement(f.Init);
+				Effect((Expression)f.Init);
 
 			m_Next = save;
-			var loop = new Loop();
-			m_Loops.Add(loop);
+			Loop loop = Open(true, false);
 
 			if (f.Test != null)
 				Condition(f.Test, false, loop.Breaks);
@@ -606,20 +1173,19 @@ namespace JsEngine
 			Patch(loop.Continues, Here);
 
 			// The next iteration has its own variables, for the closures.
-			foreach (Variable v in m_Scope.Variables.Values)
-				if (v.InCell)
-					Emit(Op.NextCell, v.Register, 0, 0);
+			for (int k = 0; f.Scope != null && k < f.Scope.Count; k++)
+				if (InCell(f.Scope.Variables[k]))
+					Emit(Op.NextCell, f.Scope.Variables[k].Slot, 0, 0);
 
 			// i++ and i < n are one instruction.
-			var up = f.Update as UpdateExpression;
+			var up = f.Update as UnaryExpression;
 			var test = f.Test as BinaryExpression;
-			Variable counter = up != null && up.Operator == Operator.Increment && up.Argument is Identifier ? m_Scope.Find(((Identifier)up.Argument).Name) : null;
+			Variable counter = up != null && up.Operator == Operator.Increment && up.Argument.Kind == NodeKind.Identifier ? InRegister((Identifier)up.Argument) : null;
 
-			if (counter != null && !counter.InCell && counter.Function == m_Function && test != null && test.Operator == Operator.LessThan && test.Left is Identifier
-				&& m_Scope.Find(((Identifier)test.Left).Name) == counter && !Mentions(test.Right, counter.Name))
+			if (counter != null && test != null && test.Operator == Operator.Less && test.Left.Kind == NodeKind.Identifier && ((Identifier)test.Left).Variable == counter && !Uses(test.Right, counter, false))
 			{
 				int limit = Operand(test.Right);
-				Emit(Op.LoopLt, counter.Register, limit, body);
+				Emit(Op.LoopLt, counter.Slot, limit, body);
 			}
 			else
 			{
@@ -638,814 +1204,47 @@ namespace JsEngine
 				}
 			}
 
-			Patch(loop.Breaks, Here);
-			m_Loops.RemoveAt(m_Loops.Count - 1);
-			m_Scope = outer;
+			Close(loop);
 		}
 
-		void ForOf(ForOfStatement f)
+		// Its variable, if it is one of this function in a register that can be assigned to.
+		Variable InRegister(Identifier id)
 		{
-			Scope outer = m_Scope;
+			Variable v = id.Variable;
+			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
+		}
+
+		void ForEach(ForEachStatement f)
+		{
+			if (f.Await)
+				throw NotYet("for await");
+
 			int state = Temporary(2);
 			Expr(f.Right, state);
+
+			if (f.Kind == NodeKind.ForInStatement)
+				Emit(Op.KeysIn, state, 0, 0);
+
 			Emit(Op.ForOfPrep, state, 0, 0);
-			var loop = new Loop();
-			m_Loops.Add(loop);
+			Loop loop = Open(true, false);
 			int begin = Here;
-			EnterScope(m_Scopes.Scopes[f]); // each iteration has its own variables
-			Variable v = m_Scope.Find(((Identifier)((VariableDeclaration)f.Left).Declarations[0].Id).Name);
-			int save = m_Next, to = v.InCell ? Temporary() : v.Register;
+			EnterScope(f.Scope); // each iteration has its own variables
+			var declaration = f.Left as VariableDeclaration;
+			Node target = declaration != null ? declaration.Declarations[0].Id : f.Left;
+			int save = m_Next;
+			var id = target as Identifier;
+			bool direct = id != null && id.Variable != null && !InCell(id.Variable) && IsOwn(id.Variable) && (declaration != null || InRegister(id) != null);
+			int to = direct ? id.Variable.Slot : Temporary();
 			loop.Breaks.Add(Emit(Op.ForOf, state, to, 0));
 
-			if (v.InCell)
-				Write(v, to, true);
+			if (!direct)
+				Assign(target, to, declaration != null);
 
 			m_Next = save;
 			Statement(f.Body);
 			Patch(loop.Continues, Here);
 			Emit(Op.Jmp, 0, 0, begin);
-			Patch(loop.Breaks, Here);
-			m_Loops.RemoveAt(m_Loops.Count - 1);
-			m_Scope = outer;
-		}
-
-		void Class(ClassDeclaration c)
-		{
-			var code = new ClassCode { Name = c.Id.Name };
-			var names = new List<Name>();
-			var kinds = new List<MemberKind>();
-			var functions = new List<int>();
-			var statics = new List<bool>();
-
-			foreach (Node n in c.Body.Body)
-			{
-				var m = (MethodDefinition)n;
-
-				if (m.Computed || !(m.Key is Identifier))
-					throw new NotSupportedException("a member of a class of the kind " + m.Kind);
-
-				string name = ((Identifier)m.Key).Name;
-				var f = (FunctionExpression)m.Value;
-				m_Functions.Add(Function(m_Scopes, this, f, name, f.Params, f.Body));
-
-				if (m.Kind == PropertyKind.Constructor)
-					code.Constructor = m_Functions.Count - 1;
-				else
-				{
-					names.Add(m_Runtime.NameOf(name, true));
-					kinds.Add(m.Kind == PropertyKind.Get ? MemberKind.Getter : m.Kind == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method);
-					functions.Add(m_Functions.Count - 1);
-					statics.Add(m.Static);
-				}
-			}
-
-			if (code.Constructor < 0)
-			{
-				m_Functions.Add(new FunctionCode { Name = code.Name, Code = new[] { new Instr { Op = Op.Ret, A = -1 } }, K = new[] { Value.Undefined }, Captures = new Capture[0], Functions = new FunctionCode[0], Handlers = new Handler[0], FrameSize = 2 });
-				code.Constructor = m_Functions.Count - 1;
-			}
-
-			code.Names = names.ToArray();
-			code.Kinds = kinds.ToArray();
-			code.Functions = functions.ToArray();
-			code.Statics = statics.ToArray();
-			m_Classes.Add(code);
-			Variable v = m_Scope.Find(c.Id.Name);
-			int to = v.InCell ? Temporary() : v.Register;
-			Emit(Op.Class, to, m_Classes.Count - 1, 0);
-
-			if (v.InCell)
-				Write(v, to, true);
-		}
-
-		// ---- conditions ----
-
-		// Jumps when the truth of e is `when`.
-		void Condition(Node e, bool when, List<int> jumps)
-		{
-			int save = m_Next;
-			var u = e as UnaryExpression;
-			var l = e as LogicalExpression;
-			var b = e as BinaryExpression;
-
-			if (u != null && u.Operator == Operator.LogicalNot)
-			{
-				Condition(u.Argument, !when, jumps);
-			}
-			else if (l != null && l.Operator != Operator.NullishCoalescing)
-			{
-				if (l.Operator == Operator.LogicalOr == when)
-				{
-					Condition(l.Left, when, jumps);
-					Condition(l.Right, when, jumps);
-				}
-				else
-				{
-					var over = new List<int>();
-					Condition(l.Left, !when, over);
-					Condition(l.Right, when, jumps);
-					Patch(over, Here);
-				}
-			}
-			else if (b != null && !(b is LogicalExpression) && Comparison(b.Operator) >= 0)
-			{
-				int left = OperandBefore(b.Left, b.Right), right = Operand(b.Right);
-
-				switch (b.Operator)
-				{
-					case Operator.LessThan: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, left, right, 0)); break;
-					case Operator.LessThanOrEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, left, right, 0)); break;
-					case Operator.GreaterThan: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, right, left, 0)); break;
-					case Operator.GreaterThanOrEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, right, left, 0)); break;
-					case Operator.StrictEquality: jumps.Add(Emit(when ? Op.EqJt : Op.EqJf, left, right, 0)); break;
-					case Operator.StrictInequality: jumps.Add(Emit(when ? Op.EqJf : Op.EqJt, left, right, 0)); break;
-					case Operator.Equality: jumps.Add(Emit(when ? Op.LooseJt : Op.LooseJf, left, right, 0)); break;
-					default: jumps.Add(Emit(when ? Op.LooseJf : Op.LooseJt, left, right, 0)); break;
-				}
-			}
-			else
-			{
-				jumps.Add(Emit(when ? Op.JmpT : Op.JmpF, Expr(e, -1), 0, 0));
-			}
-
-			m_Next = save;
-		}
-
-		static int Comparison(Operator o)
-		{
-			switch (o)
-			{
-				case Operator.LessThan:
-				case Operator.LessThanOrEqual:
-				case Operator.GreaterThan:
-				case Operator.GreaterThanOrEqual:
-				case Operator.StrictEquality:
-				case Operator.StrictInequality:
-				case Operator.Equality:
-				case Operator.Inequality:
-					return 0;
-			}
-
-			return -1;
-		}
-
-		// ---- expressions ----
-
-		static bool Mentions(Node n, string name)
-		{
-			if (n == null)
-				return false;
-
-			if (n is Identifier)
-				return ((Identifier)n).Name == name;
-
-			foreach (Node child in n.ChildNodes)
-				if (Mentions(child, name))
-					return true;
-
-			return false;
-		}
-
-		static bool Assigns(Node n, string name)
-		{
-			if (n == null)
-				return false;
-
-			if (n is AssignmentExpression && Mentions(((AssignmentExpression)n).Left, name) || n is UpdateExpression && Mentions(n, name))
-				return true;
-
-			foreach (Node child in n.ChildNodes)
-				if (Assigns(child, name))
-					return true;
-
-			return false;
-		}
-
-		int Operand(Node e)
-		{
-			Value v;
-
-			if (IsConstant(e, out v))
-				return ~Constant(v);
-
-			return IsUndefined(e) ? ~Constant(Value.Undefined) : Expr(e, -1);
-		}
-
-		// An operand that is read after `then` has run: i + (i = 5) wants the old i.
-		int OperandBefore(Node e, Node then)
-		{
-			int r = Operand(e);
-
-			string name = r >= 0 ? VariableIn(r) : null;
-
-			if (name != null && Assigns(then, name))
-			{
-				int copy = Temporary();
-				Emit(Op.Move, copy, r, 0);
-				return copy;
-			}
-
-			return r;
-		}
-
-		// The variable whose register it is. The value of c = (n = 1) can be in the register of n.
-		string VariableIn(int register)
-		{
-			for (Scope s = m_Scope; s != null && s.Function == m_Function; s = s.Parent)
-				foreach (Variable v in s.Variables.Values)
-					if (v.Register == register && !v.InCell)
-						return v.Name;
-
-			return null;
-		}
-
-		int RegisterBefore(Node e, Node then)
-		{
-			int r = OperandBefore(e, then);
-
-			if (r < 0)
-			{
-				int to = Temporary();
-				Emit(Op.LoadK, to, ~r, 0);
-				return to;
-			}
-
-			return r;
-		}
-
-		// For what it does, not for its value.
-		void Effect(Node e)
-		{
-			var u = e as UpdateExpression;
-
-			if (u != null && u.Argument is Identifier)
-				Update(u, -1, true);
-			else
-				Expr(e, -1);
-		}
-
-		static int Bits(Operator o)
-		{
-			switch (o)
-			{
-				case Operator.BitwiseAnd: return 0;
-				case Operator.BitwiseOr: return 1;
-				case Operator.BitwiseXor: return 2;
-				case Operator.LeftShift: return 3;
-				case Operator.RightShift: return 4;
-				case Operator.UnsignedRightShift: return 5;
-			}
-
-			return -1;
-		}
-
-		static int Arithmetic(Operator o)
-		{
-			switch (o)
-			{
-				case Operator.Addition: case Operator.AdditionAssignment: return 0;
-				case Operator.Subtraction: case Operator.SubtractionAssignment: return 1;
-				case Operator.Multiplication: case Operator.MultiplicationAssignment: return 2;
-				case Operator.Division: case Operator.DivisionAssignment: return 3;
-				case Operator.Remainder: case Operator.RemainderAssignment: return 4;
-			}
-
-			throw new NotSupportedException("the operator " + o);
-		}
-
-		// The value of e in the register `to`, or with -1 in any: that of a variable, or a new one.
-		int Expr(Node e, int to)
-		{
-			int position = m_Position;
-			m_Position = e.Range.Start;
-			to = ExprAt(e, to);
-			m_Position = position;
-			return to;
-		}
-
-		int ExprAt(Node e, int to)
-		{
-			Value k;
-
-			if (IsConstant(e, out k))
-			{
-				if (to < 0)
-					to = Temporary();
-
-				Emit(Op.LoadK, to, Constant(k), 0);
-				return to;
-			}
-
-			if (e is Identifier)
-				return Read((Identifier)e, to);
-
-			if (e is ThisExpression)
-			{
-				if (to < 0)
-					return 0;
-
-				Emit(Op.Move, to, 0, 0);
-				return to;
-			}
-
-			if (e is AssignmentExpression)
-			{
-				int next = m_Next, r = Assignment((AssignmentExpression)e, to);
-				m_Next = r < next ? next : r + 1;
-				return r;
-			}
-
-			if (to < 0)
-				to = Temporary();
-
-			int save = m_Next;
-
-			switch (e)
-			{
-				case UpdateExpression u:
-					Update(u, to, false);
-					break;
-				case LogicalExpression l:
-					{
-						if (l.Operator == Operator.NullishCoalescing)
-							throw new NotSupportedException("??");
-
-						int left = Expr(l.Left, l.Left is Identifier ? -1 : to);
-						int over = Emit(Op.OrJmp, to, left, 0, l.Operator == Operator.LogicalOr ? 1 : 0);
-						m_Next = save;
-						Expr(l.Right, to);
-						Patch(over, Here);
-					}
-					break;
-				case BinaryExpression b:
-					Binary(b, to);
-					break;
-				case UnaryExpression u when u.Operator == Operator.TypeOf:
-					Emit(Op.TypeOf, to, Expr(u.Argument, -1), 0);
-					break;
-				case UnaryExpression u when u.Operator == Operator.Void:
-					Expr(u.Argument, -1);
-					Emit(Op.LoadK, to, Constant(Value.Undefined), 0);
-					break;
-				case UnaryExpression u when u.Operator == Operator.Delete:
-					{
-						var m = u.Argument as MemberExpression;
-
-						if (m == null)
-							throw new NotSupportedException("delete of something else than a property");
-
-						int o = m.Computed ? RegisterBefore(m.Object, m.Property) : Expr(m.Object, -1);
-						Emit(Op.Delete, to, o, m.Computed ? Operand(m.Property) : ~Constant(Value.Of(((Identifier)m.Property).Name)));
-					}
-					break;
-				case SequenceExpression s:
-					for (int x = 0; x < s.Expressions.Count; x++)
-					{
-						Expr(s.Expressions[x], x == s.Expressions.Count - 1 ? to : -1);
-						m_Next = save;
-					}
-
-					break;
-				case UnaryExpression u:
-					Emit(u.Operator == Operator.LogicalNot ? Op.Not : u.Operator == Operator.UnaryNegation ? Op.Neg : u.Operator == Operator.UnaryPlus ? Op.ToNumber
-						: throw new NotSupportedException("the operator " + u.Operator), to, Expr(u.Argument, -1), 0);
-					break;
-				case ConditionalExpression c:
-					{
-						var no = new List<int>();
-						Condition(c.Test, false, no);
-						Expr(c.Consequent, to);
-						int over = Emit(Op.Jmp, 0, 0, 0);
-						Patch(no, Here);
-						m_Next = save;
-						Expr(c.Alternate, to);
-						Patch(over, Here);
-					}
-					break;
-				case MemberExpression m:
-					{
-						if (m.Optional)
-							throw new NotSupportedException("?.");
-
-						int o = m.Computed ? RegisterBefore(m.Object, m.Property) : Expr(m.Object, -1);
-						Member(m, o, to);
-					}
-					break;
-				case CallExpression c:
-					Call(c, to);
-					break;
-				case NewExpression n:
-					{
-						int f = Temporary(2);
-						Expr(n.Callee, f);
-						Emit(Op.New, f, to, 0, Arguments(n.Arguments));
-					}
-					break;
-				case FunctionExpression f:
-					m_Functions.Add(Function(m_Scopes, this, f, "", f.Params, f.Body));
-					Emit(Op.Closure, to, m_Functions.Count - 1, 0);
-					break;
-				case ArrayExpression a:
-					{
-						for (int done = 0; done == 0 || done < a.Elements.Count;)
-						{
-							int first = m_Next, count = Math.Min(50, a.Elements.Count - done);
-
-							for (int x = 0; x < count; x++)
-							{
-								Node element = a.Elements[done + x];
-
-								if (element == null || element is SpreadElement)
-									throw new NotSupportedException("a hole or ... in an array literal");
-
-								Expr(element, Temporary());
-							}
-
-							Emit(done == 0 ? Op.NewArray : Op.AddItems, to, first, count);
-							done += Math.Max(count, 1);
-							m_Next = save;
-						}
-					}
-					break;
-				case ObjectExpression o:
-					{
-						int first = m_Next, count = 0;
-						var keys = new List<Name>();
-
-						while (count < o.Properties.Count && o.Properties[count] is Property && ((Property)o.Properties[count]).Kind == PropertyKind.Init)
-							count++;
-
-						for (int x = 0; x < count; x++)
-						{
-							var p = (Property)o.Properties[x];
-							string key = p.Computed ? null : p.Key is Identifier ? ((Identifier)p.Key).Name : p.Key is StringLiteral ? ((StringLiteral)p.Key).Value : null;
-
-							if (key == null || keys.Exists(n => n.Text == key) || key == "__proto__" || key.Length > 0 && key[0] >= '0' && key[0] <= '9')
-								throw new NotSupportedException("a key like this in an object literal");
-
-							keys.Add(m_Runtime.NameOf(key, true));
-							Expr(p.Value, Temporary());
-						}
-
-						m_Objects.Add(new ObjectLiteral { Keys = keys.ToArray() });
-						// Getters and setters come after the values, so to cannot be a variable that they read before it is complete.
-						int made = count < o.Properties.Count ? first : to;
-						Emit(Op.NewObject, made, first, m_Objects.Count - 1);
-						m_Next = first + 1;
-						m_Max = Math.Max(m_Max, m_Next);
-
-						for (int x = count; x < o.Properties.Count; x++)
-						{
-							var p = o.Properties[x] as Property;
-
-							if (p == null || p.Computed || p.Kind == PropertyKind.Init || !(p.Key is Identifier))
-								throw new NotSupportedException("an object literal with a value after a getter");
-
-							int pair = Temporary(2);
-							Expr(p.Value, p.Kind == PropertyKind.Get ? pair : pair + 1);
-							Emit(Op.LoadK, p.Kind == PropertyKind.Get ? pair + 1 : pair, Constant(Value.Undefined), 0);
-							Emit(Op.Accessors, made, Cache(((Identifier)p.Key).Name), pair, (int)(Flags.Enumerable | Flags.Configurable));
-							m_Next = first + 1;
-						}
-
-						if (made != to)
-							Emit(Op.Move, to, made, 0);
-					}
-					break;
-				case RegExpLiteral r:
-					{
-						Value v = Value.Of(Tag.Literal, new RegExpProgram(r.RegExp.Pattern, r.RegExp.Flags));
-						Emit(Op.RegExp, to, Constant(v), 0);
-					}
-					break;
-				default:
-					throw new NotSupportedException("an expression of the kind " + e.Type);
-			}
-
-			m_Next = save;
-			return to;
-		}
-
-		void Member(MemberExpression m, int o, int to)
-		{
-			string name = NameIn(m);
-
-			if (name == null)
-			{
-				Emit(Op.GetElem, to, o, Operand(m.Property));
-				return;
-			}
-
-			Emit(name == "length" ? Op.GetLength : Op.GetField, to, o, Cache(name));
-		}
-
-		// o.name and o["name"], unless it is the place of an element.
-		static string NameIn(MemberExpression m)
-		{
-			if (!m.Computed)
-				return ((Identifier)m.Property).Name;
-
-			var s = m.Property as StringLiteral;
-			return s != null && Runtime.IndexOf(s.Value) < 0 ? s.Value : null;
-		}
-
-		static bool IsText(Node e)
-		{
-			var b = e as BinaryExpression;
-			return e is StringLiteral || b != null && !(b is LogicalExpression) && b.Operator == Operator.Addition && (IsText(b.Left) || IsText(b.Right));
-		}
-
-		void Binary(BinaryExpression b, int to)
-		{
-			if (Comparison(b.Operator) >= 0)
-			{
-				int l = OperandBefore(b.Left, b.Right), r = Operand(b.Right);
-
-				switch (b.Operator)
-				{
-					case Operator.LessThan: Emit(Op.CmpLt, to, l, r); return;
-					case Operator.LessThanOrEqual: Emit(Op.CmpLe, to, l, r); return;
-					case Operator.GreaterThan: Emit(Op.CmpLt, to, r, l); return;
-					case Operator.GreaterThanOrEqual: Emit(Op.CmpLe, to, r, l); return;
-					case Operator.StrictEquality: Emit(Op.CmpEq, to, l, r); return;
-					case Operator.StrictInequality: Emit(Op.CmpEq, to, l, r, 1); return;
-					default:
-						{
-							bool equal = b.Operator == Operator.Equality;
-							int jump = Emit(Op.LooseJt, l, r, 0);
-							Emit(Op.LoadK, to, Constant(Value.Of(!equal)), 0);
-							int over = Emit(Op.Jmp, 0, 0, 0);
-							Patch(jump, Here);
-							Emit(Op.LoadK, to, Constant(Value.Of(equal)), 0);
-							Patch(over, Here);
-						}
-						return;
-				}
-			}
-
-			if (b.Operator == Operator.InstanceOf)
-			{
-				int l = RegisterBefore(b.Left, b.Right);
-				Emit(Op.InstanceOf, to, l, RegisterBefore(b.Right, null));
-				return;
-			}
-
-			if (b.Operator == Operator.In)
-			{
-				int l = OperandBefore(b.Left, b.Right);
-				Emit(Op.In, to, l, RegisterBefore(b.Right, null));
-				return;
-			}
-
-			int bits = Bits(b.Operator);
-
-			if (bits >= 0)
-			{
-				int l = OperandBefore(b.Left, b.Right);
-				Emit(Op.Bits, to, l, Operand(b.Right), bits);
-				return;
-			}
-
-			int op = Arithmetic(b.Operator);
-
-			if (op == 0 && IsText(b))
-			{
-				// ((a + "x") + b) + c is one text from the first text on: the left spine, as long as one of its first two is a text.
-				var parts = new List<Node>();
-				Node n = b;
-
-				while (true)
-				{
-					var x = n as BinaryExpression;
-
-					if (x == null || x is LogicalExpression || x.Operator != Operator.Addition || !IsText(x.Left) && !IsText(x.Right))
-						break;
-
-					parts.Insert(0, x.Right);
-					n = x.Left;
-				}
-
-				parts.Insert(0, n);
-
-				if (parts.Count < 100)
-				{
-					int first = m_Next;
-
-					foreach (Node p in parts)
-						Expr(p, Temporary());
-
-					Emit(Op.Concat, to, first, parts.Count);
-					return;
-				}
-			}
-
-			int left = RegisterBefore(b.Left, b.Right), right = Operand(b.Right);
-
-			if (right < 0 && m_K[~right].IsNumber)
-				Emit((Op)((int)Op.AddRK + op), to, left, ~right);
-			else
-			{
-				if (right < 0)
-				{
-					int copy = Temporary();
-					Emit(Op.LoadK, copy, ~right, 0);
-					right = copy;
-				}
-
-				Emit((Op)((int)Op.AddRR + op), to, left, right);
-			}
-		}
-
-		// op with a register on the left.
-		void Compute(int op, int to, int left, Node value)
-		{
-			int right = Operand(value);
-
-			if (right < 0 && m_K[~right].IsNumber)
-				Emit((Op)((int)Op.AddRK + op), to, left, ~right);
-			else
-				Emit((Op)((int)Op.AddRR + op), to, left, right < 0 ? Expr(value, -1) : right);
-		}
-
-		int Assignment(AssignmentExpression a, int to)
-		{
-			int op = a.Operator == Operator.Assignment ? -1 : Arithmetic(a.Operator);
-
-			if (a.Left is Identifier)
-			{
-				var id = (Identifier)a.Left;
-				Variable v = m_Scope.Find(id.Name);
-
-				if (v == null)
-					throw new NotSupportedException("an assignment to a global");
-
-				bool direct = v.Function == m_Function && !v.InCell && v.Kind != VariableKind.Const;
-				int r;
-
-				if (op >= 0)
-				{
-					int old = Read(id, -1);
-
-					if (direct && Assigns(a.Right, id.Name))
-					{
-						int copy = Temporary();
-						Emit(Op.Move, copy, old, 0);
-						old = copy;
-					}
-
-					r = direct ? v.Register : Temporary();
-					Compute(op, r, old, a.Right);
-				}
-				else if (direct && (m_Try == 0 && !Mentions(a.Right, id.Name) || a.Right is FunctionExpression || a.Right is ObjectExpression || a.Right is BinaryExpression && !(a.Right is LogicalExpression) || a.Right is CallExpression || a.Right is MemberExpression || a.Right is NewExpression
-					|| m_Try == 0 && a.Right is LogicalExpression && ((LogicalExpression)a.Right).Left is Identifier && !Mentions(((LogicalExpression)a.Right).Right, id.Name)))
-				{
-					// These write their register last, after they have read the old value.
-					return Expr(a.Right, v.Register) == v.Register && to >= 0 && to != v.Register ? Move(to, v.Register) : v.Register;
-				}
-				else
-					r = Operand(a.Right);
-
-				Write(v, r, false);
-
-				if (r < 0)
-				{
-					if (to < 0)
-						to = Temporary();
-
-					Emit(Op.LoadK, to, ~r, 0);
-					return to;
-				}
-
-				return to >= 0 && to != r ? Move(to, r) : r;
-			}
-
-			var m = a.Left as MemberExpression;
-
-			if (m == null)
-				throw new NotSupportedException("an assignment to a pattern");
-
-			int o = RegisterBefore(m.Object, m.Computed ? (Node)new SequenceExpression(NodeList.From(new[] { m.Property as Expression, a.Right })) : a.Right);
-			string name = NameIn(m);
-			int key = name == null ? OperandBefore(m.Property, a.Right) : Cache(name);
-			int value;
-
-			if (op >= 0)
-			{
-				value = Temporary();
-				Member(m, o, value);
-				Compute(op, value, value, a.Right);
-			}
-			else
-				value = Operand(a.Right);
-
-			if (name == null)
-				Emit(Op.SetElem, o, key, value);
-			else
-				Emit(Op.SetField, o, key, value);
-
-			if (value < 0)
-			{
-				if (to < 0)
-					return 0; // nobody asks: a statement
-
-				Emit(Op.LoadK, to, ~value, 0);
-				return to;
-			}
-
-			return to >= 0 && to != value ? Move(to, value) : value;
-		}
-
-		int Move(int to, int from)
-		{
-			Emit(Op.Move, to, from, 0);
-			return to;
-		}
-
-		void Update(UpdateExpression u, int to, bool effect)
-		{
-			int by = u.Operator == Operator.Increment ? 1 : -1;
-			var id = u.Argument as Identifier;
-			Variable v = id != null ? m_Scope.Find(id.Name) : null;
-
-			if (v == null)
-				throw new NotSupportedException("++ of something else than a variable");
-
-			int save = m_Next;
-			bool direct = v.Function == m_Function && !v.InCell && v.Kind != VariableKind.Const;
-			int r = direct ? v.Register : Read(id, Temporary());
-
-			if (!effect && !u.Prefix)
-				Emit(Op.ToNumber, to, r, 0);
-
-			Emit(Op.Inc, r, 0, 0, by);
-
-			if (!direct)
-				Write(v, r, false);
-
-			if (!effect && u.Prefix)
-				Emit(Op.Move, to, r, 0);
-
-			m_Next = save;
-		}
-
-		// The arguments follow the function and its this. The number of them, or ~n when the last is a list.
-		int Arguments(NodeList<Expression> arguments)
-		{
-			for (int k = 0; k < arguments.Count; k++)
-			{
-				Node e = arguments[k];
-				int r = Temporary();
-
-				if (e is SpreadElement)
-				{
-					if (k < arguments.Count - 1)
-						throw new NotSupportedException("... before another argument");
-
-					Expr(((SpreadElement)e).Argument, r);
-					Emit(Op.Spread, r, 0, 0);
-					return ~k;
-				}
-
-				Expr(e, r);
-			}
-
-			if (arguments.Count > 120)
-				throw new NotSupportedException("a call with so many arguments");
-
-			return arguments.Count;
-		}
-
-		void Call(CallExpression c, int to)
-		{
-			if (c.Optional)
-				throw new NotSupportedException("?.");
-
-			int f = Temporary(2);
-			Node callee = c.Callee;
-
-			while (callee is ParenthesizedExpression)
-				callee = ((ParenthesizedExpression)callee).Expression;
-
-			var m = callee as MemberExpression;
-
-			if (m != null)
-			{
-				int save = m_Next;
-
-				if (m.Computed)
-				{
-					Expr(m.Object, f + 1);
-					Emit(Op.GetElem, f, f + 1, Operand(m.Property));
-				}
-				else
-					Emit(Op.Self, f, Expr(m.Object, -1), Cache(((Identifier)m.Property).Name));
-
-				m_Next = save;
-			}
-			else
-				Expr(callee, f);
-
-			Emit(Op.Call, f, to, m == null ? 1 : 0, Arguments(c.Arguments));
+			Close(loop);
 		}
 	}
 }

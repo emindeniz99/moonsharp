@@ -3,8 +3,8 @@
 The start of the engine that the trial in [JavaScriptOnRegisters](../JavaScriptOnRegisters/README.md) was for, by the design of
 `docs/research/2026-12-25-javascript-engine-design.md` (branch `research/javascript-design`). It stands here until it moves to a place of its own.
 
-`Engine/` is the library (C# 9, `netstandard2.1`, no `unsafe`), `Host/` the program for tests and benchmarks, `Tests/` what judges it. [PARSER.md](PARSER.md) says what
-the compiler expects of a parser.
+`Engine/` is the library (C# 9, `netstandard2.1`, no `unsafe`), `Host/` the program for tests and benchmarks, `Tests/` what judges it. The parser is that of
+`../JavaScriptOnRegisters/Parsing`, compiled in; the head of its `Ast.cs` says what the compiler may rely on. A file that ends in `.ts` is read as TypeScript.
 
 ```sh
 dotnet build Host -c Release -o out && Tests/check.sh dotnet out/app.dll     # against Node: the games, semantics.js, errors.js, random programs and expressions
@@ -28,10 +28,15 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   prototype. All places that do this are in `Properties.cs` and end in `Changed`. `errors.js` has a case for each.
 - **Texts** of 256 characters and more that `+` makes are joined when somebody reads them.
 
-Not there: `extends`, `super`, generators, `async`, modules, destructuring but for plain object patterns, spread but as the last argument, `for-in`, `switch`, `?.`, `??`, labels,
-templates, and most of the library. `NotSupportedException` says so while it compiles; the parser is still Acornima.
+- **The language.** Functions with defaults, rest and patterns; arrow functions, which take `this`, `super` and `arguments` with them; classes with `extends`, `super`, fields, static blocks,
+  accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 98 lines that agree
+  with Node.
 
-Known gaps: the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
+Not there: generators, `async`, modules, the iterator protocol (`for-of`, spread and patterns take arrays and texts only), `with` and direct `eval`, tagged templates, symbols that a script can
+make, big integers, `enum` and `namespace` of TypeScript, `super()` and `new.target` in an arrow function, and most of the library. `NotSupportedException` says so while it compiles.
+
+Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a function declared in a block is not
+visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
 ## Measured
 
@@ -49,5 +54,20 @@ The program `v16`, twice, gives 1.000 and 0.997.
 So everything that the first list adds costs about 4% together. `game_events` (1.11 to 1.13), `game_parse` and `game_inventory` pay the most. `text_keys` is 1.22 to 1.27, because a text made at run
 time has to be looked up in the table of names first.
 
-As IL2CPP code (Unity 6000.0, x64, measured at 74f6bf3d, before errors and limits; times our Lua engine): 16 bytes 0.94, 24 bytes 0.97, QuickJS-ng 0.97, and 0.91 with four values inside
-every object. There an allocation costs more than under .NET. `game_events` lost by it, since arrays had the four places too; now they have not.
+With the own parser in place of Acornima (both at the commit that brought it in) the NativeAOT program has 4.9 MB instead of 9.7, `games.js` is parsed and compiled in 0.29 ms instead of 0.46, and the
+nine games take 1.04 (the program before, twice: 0.993) and `more.js` 0.98 (0.976). By instruction counts `game_events` and `game_vectors` need 2% more, in calls: `arguments` and `new.target`.
+
+As IL2CPP code (Unity 6000.0, x64, six rounds of four link orders), times our Lua engine over the nine games:
+
+| | |
+|---|---|
+| 74f6bf3d, before errors and limits, four values inside every object, arrays too | 0.91 |
+| 08f10a07, with errors and limits, four values inside plain objects only | 0.91 |
+| 08f10a07 without the four values | 0.96 |
+| QuickJS-ng | 0.97 |
+
+The mean hides that errors, limits and the classes for names and objects cost something: against 74f6bf3d `game_parse` takes 1.16, `game_path` 1.10, `text_build` 1.20, `text_chars` 1.18, `closures`
+1.10, `text_keys` 1.06; `game_vectors`, `game_results` and `game_entities` take 0.94 to 0.95. In an earlier round values of 16 bytes gave 0.94 and those of 24 bytes 0.97. In `text_build` the collector
+marks more: a text that is not joined yet has a reference to its runtime.
+
+JsEngine.dll with the parser has 184 KB (`netstandard2.1`, Release).

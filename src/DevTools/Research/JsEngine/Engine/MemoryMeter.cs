@@ -82,6 +82,7 @@ namespace JsEngine
 				case JsFunction f:
 					m_Bytes += JsFunction.Bytes;
 					AddFields(f);
+					Add(f.Home);
 					Add(f.Instance);
 
 					if (f.Cells != null)

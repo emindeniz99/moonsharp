@@ -1,3 +1,3 @@
-- `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, random programs and random regular expressions against Node.
+- `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs and random regular expressions against Node.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.

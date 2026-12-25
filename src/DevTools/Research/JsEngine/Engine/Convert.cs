@@ -205,6 +205,14 @@ namespace JsEngine
 				return m_Numbers[n] ?? (m_Numbers[n] = n.ToString(CultureInfo.InvariantCulture));
 			}
 
+			return NumberToText(d);
+		}
+
+		public static string NumberToText(double d)
+		{
+			if ((int)d == d)
+				return ((int)d).ToString(CultureInfo.InvariantCulture);
+
 			if (double.IsNaN(d))
 				return "NaN";
 
@@ -264,7 +272,7 @@ namespace JsEngine
 			return c < m_Characters.Length ? m_Characters[c] ?? (m_Characters[c] = c.ToString()) : c.ToString();
 		}
 
-		// l op r: + - * / % and then & | ^ << >> >>>, for operands that are not both numbers.
+		// l op r: + - * / % then & | ^ << >> >>> and **, for operands that are not both numbers.
 		bool Arithmetic(int op, ref Value l, ref Value r, int to)
 		{
 			Value a, b;
@@ -291,6 +299,7 @@ namespace JsEngine
 				case 7: x = ToInt32(x) ^ ToInt32(y); break;
 				case 8: x = ToInt32(x) << (ToInt32(y) & 31); break;
 				case 9: x = ToInt32(x) >> (ToInt32(y) & 31); break;
+				case 11: x = double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y) ? double.NaN : Math.Pow(x, y); break;
 				default: x = (uint)ToInt32(x) >> (ToInt32(y) & 31); break;
 			}
 
@@ -388,7 +397,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool Concat(int at, int count, int to)
+		bool Concat(int at, int count, int to, bool textFirst)
 		{
 			// What is an object becomes a text or a number first, and then nothing here can call a script. The first two are a sum of their own when neither is a
 			// text: (1 + 2) + "x" is not compiled to this instruction.
@@ -400,7 +409,7 @@ namespace JsEngine
 				{
 					Value simple;
 
-					if (!ToPrimitive(ref Stack[at + k], false, out simple))
+					if (!ToPrimitive(ref Stack[at + k], textFirst, out simple))
 						return false;
 
 					Stack[at + k].Set(ref simple);

@@ -165,6 +165,11 @@ static class UnityTests
 		string there = save(new[] { "Assets/late.ts", "export const late = 1000;" });
 		Equal("now it is there", there.Contains("took the new code of Assets/live.ts") + " " + (count() > before + 1000) + b.Instance.Equals(instance) + ReferenceEquals(engine, JsGame.Engine), "True TrueTrueTrue");
 
+		// Not a file of the project
+		File.WriteAllText("private.ts", "export const secret = 1;");
+		Equal("the disk of the developer", save(new[] { "Assets/idle.js", "import { secret } from '../private.ts'; console.log(secret);" , "Assets/live.ts", "import './idle.js';\n" + ship }).Contains("Cannot find module '../private.ts'"), true);
+		save(new[] { "Assets/idle.js", "", "Assets/live.ts", ship });
+
 		// What only a new object has
 		string last = "";
 		Func<string, string, string> start = (from, to) =>
@@ -202,7 +207,7 @@ static class UnityTests
 		Equal("begins now", save(new[] { "Assets/idle.js", "export default class Idle extends JsBehaviour { update() { console.log('idle!'); } }" }).Contains("idle!") && count() > before, true);
 		Scene.Stop();
 
-		foreach (string file in new[] { "live.ts", "idle.js" })
+		foreach (string file in new[] { "live.ts", "idle.js", "../private.ts" })
 			File.Delete("Assets/" + file);
 
 		Lines();

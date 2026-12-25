@@ -120,8 +120,8 @@ a357 1
 d359 1
 a359 1
 				chunk.Seal();
-src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Builtins.cs dd9878fa0adb80d69660c07c09c90b2c58ce14ef
-d250 71
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Builtins.cs 899bb88935dad8ae185abc3b02ed0ca57a767cb5
+d258 71
 src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs 55bd467d1c9014d1fae5c54d0836980fd4708195
 d100 1
 a100 1

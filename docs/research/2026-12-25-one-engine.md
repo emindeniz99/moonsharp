@@ -1,6 +1,6 @@
 # One engine: what the stack engine is still needed for
 
-Date: 2026-12-25. Part 1 was written at `10add8ab`, the rest at the end of the work, on `refactor/one-engine` at `3f766506`. [C] is read in the code
+Date: 2026-12-25. Part 1 was written at `10add8ab`, the rest at the end of the work, on `refactor/one-engine` at `76a58482`. [C] is read in the code
 or measured there, [S] comes from another page, [U] is an estimate. Paths are below `src/MoonSharp.Interpreter`.
 
 The owner's decision: the stack engine is deleted once everything runs on register code and a phone has run it. This
@@ -12,9 +12,9 @@ page says what stood in the way, and what goes with it. It continues [the list o
   with a function of more than 16,000 registers. A load makes register code alone, and a dump holds it alone.
 - **The delete is one command:** `python3 src/DevTools/Research/OneEngine/delete.py` takes 8,328 lines out of 66 files, by a list of lines. It has not
   been run on any branch: the lead says when.
-- **It was tried in a copy** [C]: that builds, 2,903 unit tests pass in each version of Lua, and the 63 that do not are listed in part 3. The corpus
+- **It was tried in a copy** [C]: that builds, 2,912 unit tests pass in each version of Lua, and the 62 that do not are listed in part 3. The corpus
   passes from source and from bytecode, 470 of 470, and the official tests of Lua 5.5.1 stop where they stop today.
-- **What it saves:** 78,336 bytes of the DLL (911,872 to 833,536), and 96,890 bytes of the download (IL2CPP, x64, compressed).
+- **What it saves:** 78,336 bytes of the DLL (912,384 to 834,048), and 96,890 bytes of the download (IL2CPP, x64, compressed).
 - **What a host can still see change** is in part 5: four things.
 
 ## 1. The nine shapes
@@ -72,7 +72,7 @@ All of it is done [C].
 
 ## 3. Tests and tools
 
-The 63 tests of the unit suite that fail in the copy without the stack engine, in both versions of Lua [C]:
+The 62 tests of the unit suite that fail in the copy without the stack engine, in both versions of Lua [C]:
 
 - **Go**, because they are about stack code itself: the 23 `Checked_*` of `CheckedBytecodeTests` (`DumpCheck`; the rules of register code have the
   24 `CheckedRegisters_*`); 7 of `CompilerFusionTests` (`Arithmetic_LocalAndConstantOperandsAreOneInstruction`, `Compare_ConditionIsOneInstruction`,
@@ -88,7 +88,6 @@ The 63 tests of the unit suite that fail in the copy without the stack engine, i
 - **Get another number or text:** `Load_ManyUpvalues` and both `RegisterVm_MoreRegistersThanAnInstructionCanName` (the syntax error),
   `ProcessorLoop_AutoYieldCountsEveryInstruction`, `MeasureMemory_CountsCompiledCode`, `MeasureMemory_FindsWhatOneObjectAloneHolds`,
   `BinDump_TheFormatHasANewNumberWhenTheInstructionsChange`.
-- **Not of this:** `Interop_Members_WhatADescriptorRemembersIsBounded`, which depends on the tests that ran before it.
 
 Also:
 
@@ -100,7 +99,7 @@ Also:
 
 ## 4. What goes
 
-`src/DevTools/Research/OneEngine/delete.txt` has every line, for the files as they are at `3f766506`; `delete.py` applies it, and refuses when one of the
+`src/DevTools/Research/OneEngine/delete.txt` has every line, for the files as they are at `76a58482`; `delete.py` applies it, and refuses when one of the
 files has changed since (its first lines say what to do then). It was found by cutting the entries of the stack engine, the loader, the dump and
 the loop, then letting .NET's linker say what the public API no longer reaches, and then by hand what a shared function did for stack code.
 
@@ -122,7 +121,7 @@ Measured on the copy [C]:
 
 | | With the stack engine | Without | |
 |---|---:|---:|---:|
-| `MoonSharp.Interpreter.dll`, `netstandard2.0` | 911,872 | 833,536 | -78,336 |
+| `MoonSharp.Interpreter.dll`, `netstandard2.0` | 912,384 | 834,048 | -78,336 |
 | A program with the library as IL2CPP code, stripped file | 9,754,672 | 9,543,584 | -211,088 |
 | Its machine code | 5,173,369 | 5,037,990 | -135,379 |
 | Its metadata | 1,796,896 | 1,762,908 | -33,988 |

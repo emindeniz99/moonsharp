@@ -1568,7 +1568,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// no room left for it, so it gets some of its own, as in Lua (LUAI_MAXSTACK + 200 in ldo.c).
 			int valueLimit = m_ValueStack.Limit, frameLimit = m_ExecutionStack.Limit;
 			m_ValueStack.Limit = valueLimit + HANDLER_VALUE_RESERVE;
-			m_ExecutionStack.Limit = STACK_SIZE + HANDLER_FRAME_RESERVE;
+			m_ExecutionStack.Limit = frameLimit + HANDLER_FRAME_RESERVE;
 
 			try
 			{

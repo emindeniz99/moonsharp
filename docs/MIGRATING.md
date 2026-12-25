@@ -4847,7 +4847,12 @@ that register code does not have run as before ([register-code.md](register-code
 - An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
-  that the functions on the call stack show their locals as they are.
+  that the functions on the call stack show their locals as they are. Two breakpoints are passed by, once, when the debugger attaches
+  inside a function `f` that is running:
+  - one on the line that called `f`: after `f` returns, the rest of `local r = f(1)`, `f(1) + 1` or `g(f(1), 2)` does not stop. The next line does.
+  - one on the `end` of an `if` block whose last statement is that call.
+
+  Attach before the script starts, or set the breakpoint on the line after. From the next time on, both lines stop.
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.

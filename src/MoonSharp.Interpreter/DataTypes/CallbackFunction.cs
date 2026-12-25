@@ -159,30 +159,12 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal Interop.OverloadedMethodMemberDescriptor.Bound Method;
 
-		private CallbackFunction m_ForScripts;
-
 		/// <summary>
-		/// This function, or for a <see cref="Method"/> that <see cref="ServesEveryObject"/> one that a script may have
-		/// (debug.getinfo): the VM calls the first with an object of its class, a script calls it with anything.
+		/// This function, or for a <see cref="Method"/> that <see cref="ServesEveryObject"/> the one that a script may have.
 		/// </summary>
 		internal CallbackFunction ForScripts
 		{
-			get
-			{
-				if (!ServesEveryObject || Method == null)
-					return this;
-
-				return m_ForScripts ?? (m_ForScripts = new CallbackFunction((context, args) =>
-				{
-					UserData self = args.UserDataAt(0);
-					var descriptor = self?.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-
-					if (descriptor == null || descriptor.FindMethodForCall(Name) != this)
-						throw new ScriptRuntimeException("calling '" + Name + "' on bad self");
-
-					return Method.Overloads.PerformOverloadedCall(context.GetScript(), self.Object, context, new CallbackArguments(args.GetArray(1), false));
-				}, Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true });
-			}
+			get { return ServesEveryObject && Method != null ? Method.Overloads.CallbackForScripts : this; }
 		}
 
 		/// <summary>

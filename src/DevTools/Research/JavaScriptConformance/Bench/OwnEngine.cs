@@ -37,7 +37,7 @@ sealed class OwnEngine : IEngine
 
 	public string Name => "our engine";
 
-	public IRealm Open(TestFile test, ITestFiles files, Action<string> print) => new Realm(test, print);
+	public IRealm Open(TestFile test, ITestFiles files, Action<string> print) => new Realm(test, files, print);
 
 	sealed class Realm : IRealm
 	{
@@ -46,8 +46,17 @@ sealed class OwnEngine : IEngine
 		readonly Runtime m_Runtime = new() { TimeLimitMs = TIME, MemoryLimit = MEMORY };
 		readonly StringBuilder m_Harness = new();
 
-		public Realm(TestFile test, Action<string> print)
+		// The test itself comes from here and not from the files, as it may be changed.
+		string m_Main, m_MainText;
+
+		public Realm(TestFile test, ITestFiles files, Action<string> print)
 		{
+			m_Runtime.ModuleLoader = (specifier, referrer) =>
+			{
+				string path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(referrer.Length > 0 ? referrer : "/" + test.Path), specifier));
+				string text = path == m_Main ? m_MainText : files.ReadText(path.TrimStart('/'));
+				return text == null ? null : new ModuleSource { Name = path, Text = text };
+			};
 			m_Runtime.Define("print", (r, at, n, to) =>
 			{
 				print(n > 0 ? r.TextOf(r.Stack[at + 1]) : "undefined");
@@ -102,7 +111,13 @@ sealed class OwnEngine : IEngine
 
 		static bool CanRead(string source, bool module, out ParseError error) => Parser.Parse(source, new ParserOptions { Module = module }, out error) != null;
 
-		public void RunHarness(string name, string source) => Load(source);
+		public void RunHarness(string name, string source)
+		{
+			Load(source);
+
+			if (!s_Shares && name == "doneprintHandle.js")
+				m_Harness.Append("globalThis.$DONE = $DONE;\n"); // asyncHelpers.js looks for it there
+		}
 
 		void Load(string source)
 		{
@@ -125,14 +140,36 @@ sealed class OwnEngine : IEngine
 			if (!CanRead(source, true, out ParseError error))
 				throw new ScriptError(Phase.Parse, "SyntaxError", error.Message);
 
-			throw new NotSupportedException("a module is not there yet");
+			if (!s_Shares)
+				ShareHarness();
+
+			m_Main = "/" + path;
+			m_MainText = source;
+			Catch(Phase.AfterParse, () =>
+			{
+				JsObject promise = m_Runtime.ImportModule(m_Main);
+				m_Runtime.RunJobs();
+
+				if (m_Runtime.StateOf(promise, out Value error) == PromiseState.Rejected)
+					throw new JsError(m_Runtime.TextOf(error));
+			});
 		}
 
-		void Evaluate(string source)
+		// A module cannot be joined with the harness: what the harness declares becomes properties of the global object.
+		void ShareHarness()
+		{
+			string names = string.Join(" ", Regex.Matches(m_Harness.ToString(), @"^(?:async )?(?:function\*? |var |let |const |class )([\w$]+)", RegexOptions.Multiline).Select(x => x.Groups[1].Value).Distinct()
+				.Select(x => "globalThis." + x + " = " + x + ";"));
+			Evaluate(m_Harness + names);
+		}
+
+		void Evaluate(string source) => Catch(Phase.Runtime, () => m_Runtime.Evaluate(source));
+
+		static void Catch(Phase phase, Action action)
 		{
 			try
 			{
-				m_Runtime.Evaluate(source);
+				action();
 			}
 			catch (JsError e)
 			{
@@ -144,11 +181,15 @@ sealed class OwnEngine : IEngine
 				if (e.Message.Contains("there yet") || e.Message.Contains("this trial has no") || e.Message.Contains("are there for arrays only"))
 					throw new NotSupportedException(e.Message);
 
-				throw new ScriptError(Phase.Runtime, name.Success ? name.Value : null, e.Message);
+				throw new ScriptError(phase, name.Success ? name.Value : null, e.Message);
 			}
 		}
 
-		public bool RunJobs() => false; // there are none yet
+		public bool RunJobs()
+		{
+			Catch(Phase.Runtime, () => m_Runtime.RunJobs());
+			return false; // nothing comes from outside
+		}
 
 		public void Dispose() { }
 	}

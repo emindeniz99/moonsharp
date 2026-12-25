@@ -88,10 +88,35 @@ The first time it downloads test262 (260 MB). It needs neither Jint nor QuickJS-
 - **`expected/own.txt`** has every test that does not pass, by folder; the head of `Bench/KnownFailures.cs` says how. It may only get shorter. After a merge conflict in it take either side and run `--shorten`.
 - **Not there yet** is counted apart from failed: the engine threw `NotSupportedException`, said "not there yet" in an error, or a script asked for a global of the standard that is missing. A method that is missing
   counts as failed. A text that has to be refused and was read is a failure, whatever the compiler says after it.
+- A test that was not there yet and now ends in an exception of C# is WORSE too: it says where to look. After a merge that brings a part of the language, make the list anew (delete it, run `--shorten`) and say so in the commit.
 - **Limits**: 5 seconds and 512 MB inside the engine, 10 seconds and 2 GB around it.
-- **The harness and the test are one program**, because a script does not see yet what an earlier one declared. The adapter notices when that changes. Until then `$262.evalScript` cannot be right.
+- **The harness and the test are one program**, because a script does not see yet what an earlier one declared. The adapter notices when that changes. Until then `$262.evalScript` cannot be right, and before a module all that the harness declares is copied to the global object.
 - **An error's kind** is the first word of its text, as `Evaluate` gives nothing else to C#.
-- Of the passes 7,544 are texts that must be refused, which the parser does alone.
+- Of the passes 7,585 are texts that must be refused, which the parser does alone.
+
+### What fails under `test/language`
+
+Core e00e07d5 with the branch `research/javascript-lib-object`: 35,961 of 43,780 runs pass. The other 7,819, by their first cause, put together by hand:
+
+| Runs | Cause | One test |
+|---:|---|---|
+| 2,256 | `yield*` in an async generator | expressions/async-generator/expression-yield-star-before-newline.js |
+| 1,293 | direct `eval` | arguments-object/10.5-1-s.js |
+| 577 | `new Number`, `new String` (library) | expressions/addition/S11.6.1_A3.1_T1.2.js |
+| 382 | a function in brackets gets no name: `x = (function () { })` | expressions/arrow-function/dstr/ary-ptrn-elem-id-init-fn-name-cover.js |
+| 344 | big integers | expressions/addition/bigint-and-number.js |
+| 338 | a wrong regular expression is read; the parser does not look into it | literals/regexp/early-err-arithmetic-modifiers-add-remove-i.js |
+| 286 | the global `eval` | eval-code/indirect/parse-failure-1.js |
+| 274 | `with` | comments/hashbang/use-strict.js |
+| 227 | `using` and `await using` | statements/await-using/Symbol.asyncDispose-getter.js |
+| 200 | `isNaN` (library) | comments/S7.4_A1_T1.js |
+
+60 runs end in an exception of C#, which a script can cause at will. The shortest that we have:
+
+- `InvalidCastException`: `var p; function f(_ = p = function () { return x; }) { var x = 1; p; } f();` A closure in a default value over a name that the body declares again.
+- `NullReferenceException` (setters) and `IndexOutOfRangeException` (`for-in`, `for-of`): the same with `expressions/object/scope-setter-paramsbody-var-open.js` and `statements/for-in/scope-head-lex-open.js`.
+- `InvalidCastException` in the compiler: `f()++`, which has to be an error when it runs.
+- `ArgumentOutOfRangeException` in the regular expressions: `annexB/built-ins/RegExp/incomplete_hex_unicode_escape.js`.
 
 ## Random programs: what test262 does not see
 

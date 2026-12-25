@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using JsEngine.Parsing;
 
 namespace JsEngine
@@ -72,7 +73,7 @@ namespace JsEngine
 
 		void Enter()
 		{
-			if (++m_Depth > MaxDepth)
+			if (++m_Depth > MaxDepth || (m_Depth & 15) == 0 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
 				throw Refused("The code is nested too deep");
 		}
 
@@ -1061,10 +1062,10 @@ namespace JsEngine
 		}
 
 		// f() = 1, which is an error only when it runs.
-		int NoTarget(Expression call, int to)
+		int NoTarget(Expression call, int to, string where = "assignment")
 		{
 			Effect(call);
-			Emit(Op.Fail, Constant(Value.Of("Invalid left-hand side in assignment")), 0, 0, 1);
+			Emit(Op.Fail, Constant(Value.Of("Invalid left-hand side in " + where)), 0, 0, 1);
 			return to < 0 ? Temporary() : to;
 		}
 

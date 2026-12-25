@@ -1033,6 +1033,14 @@ namespace JsEngine
 
 			bool Each(Runtime r, int at, int count, int to, Visit how)
 			{
+				long held = r.m_HeldBytes;
+				bool ok = EachItem(r, at, count, to, how);
+				r.m_HeldBytes = held;
+				return ok;
+			}
+
+			bool EachItem(Runtime r, int at, int count, int to, Visit how)
+			{
 				TypedView view, made = null;
 				JsFunction f;
 				int own;
@@ -1071,7 +1079,13 @@ namespace JsEngine
 						case Visit.Filter:
 							if (yes)
 							{
-								r.Charge(16);
+								// Only this list has them until the end.
+								int bytes = view.Big != null ? 16 + BigInt.Bytes : 16;
+
+								if (!r.Room(bytes))
+									return false;
+
+								r.m_HeldBytes += bytes;
 								kept.Add(item);
 							}
 

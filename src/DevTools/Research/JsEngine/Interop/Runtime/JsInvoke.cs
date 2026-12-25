@@ -3,12 +3,12 @@ using System;
 namespace JsEngine.Generated
 {
 	// A function of a script, held by C#.
-	public sealed class JsFunctionHandle
+	public sealed class JsFunctionHandle : IHeldByHost
 	{
 		public JsRegistry Registry { get; }
-		internal readonly Runtime Runtime;
-		internal JsFunction Function; // null: a listener whose engine is gone
-		internal readonly PlainObject This;
+		internal Runtime Runtime { get; private set; } // these are null when the engine is gone
+		internal JsFunction Function { get; private set; }
+		internal PlainObject This { get; private set; }
 		Func<JsFunctionHandle, Delegate> m_Make;
 		Delegate m_Delegate;
 		readonly bool m_IsListener;
@@ -21,10 +21,18 @@ namespace JsEngine.Generated
 			Runtime = registry.Runtime;
 			This = self;
 			m_IsListener = isListener;
+			registry.Note(this);
+		}
+
+		void IHeldByHost.LetGo()
+		{
+			Runtime = null;
+			Function = null;
+			This = null;
 		}
 
 		// The engine was disposed: a function that C# still has, in an event for example, does nothing any more and gives default. Else a script that is loaded again would answer twice.
-		public bool IsGone { get { return Registry.Engine.IsDisposed; } }
+		public bool IsGone { get { return Runtime == null; } }
 
 		internal bool IsListener { get { return m_IsListener; } }
 
@@ -36,12 +44,7 @@ namespace JsEngine.Generated
 			while (h.m_IsListener != isListener || !ReferenceEquals(h.m_Make, make) && h.m_Make != null)
 			{
 				if (h.m_Next == null)
-				{
 					h.m_Next = new JsFunctionHandle(Registry, Function, This, isListener);
-
-					if (isListener)
-						Registry.Listen(h.m_Next);
-				}
 
 				h = h.m_Next;
 			}

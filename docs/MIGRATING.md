@@ -12,7 +12,7 @@ made, so a later entry can change what an earlier one says.
 A script sorts the entries by the words in their headings. If you do not find one here, search the page.
 
 <!-- index: python3 tools/check-docs.py --index -->
-<details><summary><b>Unity, IL2CPP and other platforms</b> (26)</summary>
+<details><summary><b>Unity, IL2CPP and other platforms</b> (27)</summary>
 
 - [The Unity package requires Unity 2021.3](#the-unity-package-requires-unity-20213)
 - [NativeAOT counts as an AOT platform](#nativeaot-counts-as-an-aot-platform)
@@ -28,6 +28,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`require` finds scripts in Unity without setup](#require-finds-scripts-in-unity-without-setup)
 - [The Unity package calls Unity's API itself](#the-unity-package-calls-unitys-api-itself)
 - [Unity's Medium and High stripping keep the standard library](#unitys-medium-and-high-stripping-keep-the-standard-library)
+- [No debug server in release builds of Unity](#no-debug-server-in-release-builds-of-unity)
 - [Arrays, large whole numbers, events and private setters on IL2CPP](#arrays-large-whole-numbers-events-and-private-setters-on-il2cpp)
 - [`print` writes to the Unity console](#print-writes-to-the-unity-console)
 - [`UnityAssetsScriptLoader` reads again in every play session](#unityassetsscriptloader-reads-again-in-every-play-session)
@@ -3781,10 +3782,19 @@ the other library tables, unless the project had its own `link.xml` for MoonShar
 read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal, does not strip the package.
 
 **After:** editor code in the package gives its `link.xml` to every build. The VS Code debugger package needs none: its messages are not
-read by reflection any more, so a server that is used works at every level, and one that is not used goes at Medium and High. At Minimal and
-Low its code stays in the player ([debugging.md](debugging.md#in-unity)).
+read by reflection any more.
 
 **Affected:** projects that build at Medium or High. The player grows by what was missing.
+
+## No debug server in release builds of Unity
+
+**Before:** a Unity player with the package `org.moonsharp.debugger.vscode` had the whole debug server in every build, and code that started it
+opened its port on players' devices.
+
+**After:** in a build that is no development build, the members of `MoonSharpVsCodeDebugServer` do nothing, no port is opened, `Port` is 0 and
+`Start` writes one line to the log. The scripting define `MOONSHARP_DEBUG_SERVER` brings the server back ([debugging.md](debugging.md#in-unity)).
+
+**Affected:** a game that debugs release builds. The editor, development builds, .NET and the DLL are as before.
 
 ## Arrays, large whole numbers, events and private setters on IL2CPP
 

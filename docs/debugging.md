@@ -40,12 +40,18 @@ server.Dispose(); // when the host ends; a stopped script goes on
   times as long. A function that runs at that moment stays slow until it returns
   ([register-code.md](register-code.md#what-still-runs-as-stack-code)), and so does the chunk that runs when the debugger
   comes: attach before the first script loads, or let the files that you load return and call their functions.
-- The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship.
+- The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship;
+  [in Unity](#in-unity) it is out by itself.
 
 ## In Unity
 
-This component has the server in the editor and in development builds, and in a release build it is empty. Copy it, add it to an object
-that lives as long as the scripts, and call `Attach` before the script loads its files:
+**The server is in the editor and in development builds. A release build does not have it**, at any stripping level: the class is there, so
+your code compiles, but its members do nothing, no port is opened and `Start` says so once in the log. You need no `#if`. To debug a
+release build, add `MOONSHARP_DEBUG_SERVER` to Project Settings > Player > Scripting Define Symbols, and take it out again before you ship.
+A project that has `MoonSharp.VsCodeDebugger.dll` in place of the package has the server in every build.
+
+This component starts the server with the first script and frees the port at the end. Copy it if you like, add it to an object that
+lives as long as the scripts, and call `Attach` before the script loads its files:
 
 ```csharp
 using MoonSharp.Interpreter;
@@ -53,7 +59,6 @@ using UnityEngine;
 
 public class ScriptDebugging : MonoBehaviour
 {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer server;
 
     public void Attach(Script script, string name)
@@ -70,18 +75,11 @@ public class ScriptDebugging : MonoBehaviour
         if (server != null)
             server.Dispose();
     }
-#else
-    public void Attach(Script script, string name) { }
-#endif
 }
 ```
 
 **On an Android phone** make a development build, connect the cable and forward the port, `adb forward tcp:41912 tcp:41912`. Then
 attach as on the computer.
-
-**What a release build still has.** Without a use of the server Unity removes its code only at the Managed Stripping Level Medium or
-High (Project Settings, Player). At Minimal, the default of IL2CPP, and at Low, the code of a package stays in the player. It does nothing
-there: no port is open until somebody calls `Start`. To have it out, take the package `org.moonsharp.debugger.vscode` out of the project before the release build.
 
 Nobody has run this in Unity yet.
 

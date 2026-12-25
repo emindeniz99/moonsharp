@@ -213,6 +213,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
+  time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
+  `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact
   length, a block keeps its locals in an array, an operator chain is parsed and
   compiled over shared stacks, and the lexer reads a character of the source

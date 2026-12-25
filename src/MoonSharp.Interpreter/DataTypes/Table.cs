@@ -225,6 +225,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The string that is the key of entry <paramref name="entry"/>, which <see cref="FindStringEntry(string, int)"/> gave.
+		/// </summary>
+		internal string KeyText(int entry)
+		{
+			return (string)m_Entries[entry].Key.Object;
+		}
+
+		/// <summary>
 		/// Reads entry <paramref name="entry"/> into <paramref name="value"/> when it exists and holds string key
 		/// <paramref name="key"/> with a value (not nil); else false, with <paramref name="value"/> unchanged.
 		/// An entry index found in one table can be tried on any other: tables that got the same keys in the same

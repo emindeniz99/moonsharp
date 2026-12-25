@@ -4158,23 +4158,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
+		// 'score ' .. n: the characters of both in one buffer, so that the text of the number is no garbage. Null for what is not that.
+		private string JoinNumber(ref LuaValue l, ref LuaValue r)
+		{
+			if (l.Type == DataType.String && l.Object != null)
+				return r.Type != DataType.String ? NumberFormatting.Concat(m_Script.JoinBuffer(), (string)l.Object, ref r, false, m_Lua55) : null;
+
+			return r.Type == DataType.String && r.Object != null ? NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55) : null;
+		}
+
 		private int ExecConcat(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
 
-			// 'score ' .. n: the characters of both in one buffer, so that the text of the number is no garbage.
-			string joined = null;
-
-			if (l.Type == DataType.String)
-			{
-				if (r.Type != DataType.String)
-					joined = NumberFormatting.Concat(m_Script.JoinBuffer(), (string)l.Object, ref r, false, m_Lua55);
-			}
-			else if (r.Type == DataType.String)
-			{
-				joined = NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55);
-			}
+			string joined = JoinNumber(ref l, ref r);
 
 			if (joined != null)
 			{

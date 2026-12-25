@@ -48,9 +48,12 @@ System.AttributeUsageAttribute
 System.AttributeUsageAttribute::Void .ctor(System.AttributeTargets)
 System.BitConverter
 System.BitConverter::static Double Int64BitsToDouble(Int64)
+System.BitConverter::static Double ToDouble(Byte[], Int32)
 System.BitConverter::static Int32 SingleToInt32Bits(Single)
+System.BitConverter::static Int32 ToInt32(Byte[], Int32)
 System.BitConverter::static Int64 DoubleToInt64Bits(Double)
 System.BitConverter::static Single Int32BitsToSingle(Int32)
+System.BitConverter::static Single ToSingle(Byte[], Int32)
 System.Boolean
 System.Buffer
 System.Buffer::static Void BlockCopy(System.Array, Int32, System.Array, Int32, Int32)

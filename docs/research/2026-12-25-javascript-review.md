@@ -1,6 +1,6 @@
 # A second reader for the JavaScript engine
 
-Date: 2026-12-25. Branch: `research/javascript-review`, with the core branch `research/javascript-on-registers` merged up to c4ea085e, the Unity package up to 1593637c, the profiler up to 6e178918 and Temporal up to 0574dc01. x64 Linux, 4 cores
+Date: 2026-12-25. Branch: `research/javascript-review`, with the core branch `research/javascript-on-registers` merged up to b527371b, the Unity package up to 1593637c, the profiler up to 6e178918 and Temporal up to 0574dc01. x64 Linux, 4 cores
 (Xeon, 2.1 GHz), .NET 10, il2cpp of Unity 6000.0.85f1, Node 22. Marks: [C] ran or read in the code, [S] secondary, [U] not tried.
 
 Several sessions wrote [the engine](../../src/DevTools/Research/JsEngine/README.md) at the same time on one day, and nobody else had read it. The questions here: where does
@@ -114,7 +114,7 @@ scripts again.
 
 | # | Where | The smallest script or change | It was | Commit |
 |---|---|---|---|---|
-| 40 | `Op.Math` of the core | `Math.floor((Math.floor = () => 7, 1.5))` | 7, and 1 in Node: it asked whether `Math` is the library's after the arguments. The core asks before them now (`Op.MathStart`). The branch of the speed work at c72bc283 still has the fault | bf38bf4b, 44fb21da |
+| 40 | `Op.Math` of the core | `Math.floor((Math.floor = () => 7, 1.5))` | 7, and 1 in Node: it asked whether `Math` is the library's after the arguments. The core asked before them for a time (`Op.MathStart`), and lost that again in the merge of the speed work (b527371b): repaired a second time, with a test that `check.sh` runs. The branch of the speed work still has the fault | bf38bf4b, ae1186ad |
 | 41 | `Properties.cs`, `Descriptors.cs` | `s[4294967294] = 1`, `Object.defineProperty(s, "1000000000", ..)` on an array | a property with a name, and `length` stayed, without an error. Now the RangeError of `s[3000000] = 1` | 67c44821 |
 | 42 | `Reload.cs`, what counts as the same text | a pattern `/a b/` that becomes `/a  b/`, or `/[/*]a/` | taken for the old one | f7a4995e |
 | 43 | `Reload.cs`, classes | two class expressions with one name | they shared their private names: objects lost their own and had those of the other class | f7a4995e |
@@ -171,13 +171,14 @@ Counts of the tree at the end, unless a commit stands there [C].
 
 | What | Result |
 |---|---|
-| The engine's own checks (`check.sh`, `limits.sh`, `Tests/Api`, `debugger.py`, `chains.sh`, `hostile.py`) | all pass, on .NET and, but for `Tests/Api` and `debugger.py`, also as IL2CPP code; `limits.sh` has 321 scripts, `chains.sh` 12 recursions more, 53 tests of the API; new are `review.js` (36 lines) and about 100 of the limits |
-| The border (`Interop/Tests/check.sh`), 21 checks new | 256 of 256, and in 96 runs with 16 at a time on four cores. Three of the older checks failed there now and then, by their own fault: repaired |
+| The engine's own checks (`check.sh`, `limits.sh`, `Tests/Api`, `debugger.py`, `chains.sh`, `hostile.py`) | all pass, on .NET and, but for `Tests/Api` and `debugger.py`, also as IL2CPP code; `limits.sh` has 321 scripts, `chains.sh` 12 recursions more, 54 tests of the API; new are `review.js` (36 lines) and about 100 of the limits |
+| The border (`Interop/Tests/check.sh`), 22 checks new | 257 of 257, and in 96 runs with 16 at a time on four cores. Three of the older checks failed there now and then, by their own fault: repaired |
 | `tools/check-devtools.py`, all programs of `src/DevTools` | 34 of 36, and 36 after two repairs of tests: one of those three, and two facts about variables that the parser check still had from before `eval`, red on the core too |
 | `Unity/check.sh` with the class libraries of three editors | `PACKAGE_PASS` and `SAMPLES_PASS`, 668 of 668 members there |
 | Random programs against Node: closures, loops, `try`, generators, destructuring, classes | 32,000, and 19,800 while the last repairs and merges went on, 0 different. 2,400 of them with a table of 16 names and a collection every 400th, which finds a name that is dropped too early |
 | 145 programs by hand against Node, about what the assignment names, and direct `eval` and `with` | the differences left are V8's own (it reads `global` where the language says `flags`), texts of messages, and rows below |
 | Random changes of a program that runs, against a new engine (`reload-fuzz.py`) | 10,500 on .NET and 600 as IL2CPP code: 0 wrong |
+| Planted faults (`Tests/faults/check.py`), one at a time | 177, all noticed. After the joins the tool did not start, 12 entries named old lines, and two faults were noticed by no test: a class decorator that is left out, and the error of a limit that C# swallows. Both have a test |
 | Temporal (`Modules/Temporal/Tests/check.sh`, without a Node that has Temporal) | `TEMPORAL_PASS`, 108 lines on the side of the host |
 | Patterns: the checks of `JavaScriptRegExp` against Chromium, 186,000 random ones against Node | 0 wrong; one bug of V8 (`/\B/u` inside a pair) |
 | 132,000 scripts with changed words and characters, compiled here and in Node | 0 different |
@@ -201,8 +202,8 @@ At the end the core at b63eeb93 against this branch, with the three repairs of t
 Half of the 1.015 is one game, `game_events` with 1.07. Alone, over 8 rounds, it is 1.007 (the same program again 0.993): chance. .NET was measured a commit before 651f0269, which changes only what
 runs when memory is short [C].
 
-After the newest parts and their repairs, the core at c4ea085e against this branch at 6de4378d, .NET 10 without tiers, 5 rounds: the nine games 0.978 (the same program again 0.999), `more.js` 1.012 (1.006) [C]. Not measured
-again as IL2CPP code [U].
+At the very end the core at b527371b against this branch, .NET 10 without tiers, 4 rounds: the nine games 0.999 (the same program again 1.000), `more.js` 0.989 (0.996). To ask for `Math` before the arguments costs 4 ns, and
+only where they call a function of the script, as in `Math.floor(f())` [C]. Not measured again as IL2CPP code [U].
 
 ## Cost under IL2CPP
 
@@ -262,6 +263,6 @@ fault 40. It was tested by itself at 704cddfb: with changes of `Math` inside of 
 
 Not run: a real Unity editor or player with the engine in it, Mono, ARM64, a phone, test262.
 
-`tools/quick-check.sh` passes but for two checks of the interpreter for Lua, of which the branch changes no file [C]. The official tests of Lua need .NET 8, which this machine has not; with .NET 10
-(`DOTNET_ROLL_FORWARD=Major`) they are as their list says. And `RegisterLoop` calls `RegisterTrap` and `StepsByInstruction`, which `inlining.txt` does not have: that was so before this branch, or comes from this
-machine [U]. In the shared tools the branch changes `Il2cppInstructions`, whose result for `MoonSharp.Interpreter.dll` is as before: nothing found.
+`tools/quick-check.sh` (at 12f2a6d8) passes but for two checks of the interpreter for Lua, of which the branch changes no file [C]. The official tests of Lua need .NET 8, which this machine has not; with .NET 10
+(`DOTNET_ROLL_FORWARD=Major`) they are as their list says. And `RegisterLoop` calls `RegisterTrap` and `StepsByInstruction`, which `inlining.txt` does not have: that comes from the main line or
+from this machine, and was not looked into [U]. In the shared tools the branch changes `Il2cppInstructions`, whose result for `MoonSharp.Interpreter.dll` is as before: nothing found.

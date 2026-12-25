@@ -8,7 +8,7 @@ interface Case {
   name: string; op?: string; module?: string; function?: string;
   args?: unknown[]; argsJson?: string; expect?: unknown; expectOutput?: string;
   expectError?: { kind?: string; messageContains?: string } & Partial<Position> & Partial<Pick<HostError, "variable" | "frames">>;
-  chunk?: string; source?: string; input?: unknown; inputJson?: string;
+  chunk?: string; source?: string; repeat?: number; input?: unknown; inputJson?: string;
 }
 
 /**
@@ -50,15 +50,16 @@ export async function runSuite(runtime: MoonSharpRuntime, suiteUrl: string, lua?
 }
 
 function execute(context: ScriptContext, c: Case): HostResult {
+  const source = (c.source ?? "").repeat(c.repeat ?? 1); // "repeat" makes a long source of a short one
   switch (c.op ?? "invoke") {
     case "invoke":
       return context.invoke(c.module!, c.function!, c.argsJson !== undefined ? { json: c.argsJson } : c.args ?? []);
     case "load":
-      return context.load(c.chunk ?? c.name, c.source!);
+      return context.load(c.chunk ?? c.name, source);
     case "validate":
-      return context.validate(c.chunk ?? c.name, c.source!);
+      return context.validate(c.chunk ?? c.name, source);
     case "run":
-      return context.runJson(c.chunk ?? c.name, c.source!, c.inputJson ?? (c.input === undefined ? null : toJson(c.input)));
+      return context.runJson(c.chunk ?? c.name, source, c.inputJson ?? (c.input === undefined ? null : toJson(c.input)));
     default:
       throw new Error(`unknown op ${c.op}`);
   }

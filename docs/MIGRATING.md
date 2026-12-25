@@ -44,7 +44,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [What the original changed between 2.0.0 and the base of this fork](#what-the-original-changed-between-200-and-the-base-of-this-fork)
 
 </details>
-<details><summary><b>JSON hosts, command line, browser and Java</b> (20)</summary>
+<details><summary><b>JSON hosts, command line, browser and Java</b> (21)</summary>
 
 - [Host JSON output skips fields set to nil](#host-json-output-skips-fields-set-to-nil)
 - [Host JSON output rejects unpaired surrogates](#host-json-output-rejects-unpaired-surrogates)
@@ -66,6 +66,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The shell prints values as `print` does and names its version](#the-shell-prints-values-as-print-does-and-names-its-version)
 - [A Lua 5.5 host context refuses `int64`](#a-lua-55-host-context-refuses-int64)
 - [`ScriptHost.ContractVersion` and `PortableModules` are fields, not constants](#scripthostcontractversion-and-portablemodules-are-fields-not-constants)
+- [The time limit of the hosts covers compiling](#the-time-limit-of-the-hosts-covers-compiling)
 
 </details>
 <details><summary><b>Bytecode and register code</b> (9)</summary>
@@ -6051,3 +6052,14 @@ the static members of the type, as without the policy, which also makes `Globals
 "it is not registered".
 
 **Affected:** scripts that used reflection through that policy. To give it to scripts that you trust, register the types: `UserData.RegisterType(typeof(int).GetType())`.
+
+## The time limit of the hosts covers compiling
+
+**Before:** `timeLimitMs` of a `ScriptHost`, a worker, the browser package or Java began to stop things when Lua ran. The source that a host passed
+to `run` or `validate` was compiled to its end first: 7 MB took 2.2 s under a limit of 100 ms. A call that the host made itself through
+`ScriptHost.Script` was stopped by the clock of the last operation, so often at once.
+
+**After:** compiling counts as part of the operation and stops with the same `interrupted` error, "time limit of 100 ms exceeded"; `chunk` and `line`
+are `null`. `ScriptHost.TimeLimitMs` is the `TimeLimitMs` of its `Script`, so setting one sets the other, and each call through `Script` has that time for itself.
+
+**Affected:** hosts that validate long sources under a short limit: validate in a context with a longer one, or with none for sources of your own.

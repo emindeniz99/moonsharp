@@ -82,7 +82,7 @@ namespace JsEngine
 		CheckThis,  // an error if super() has not made R(0) yet
 		SetThis,    // R(0) = R(B), what super() made; N = 1: and the cell R(C); N = 2: only the variable C of the closure
 		ThisBack,   // R(0) = what is in the cell R(B)
-		DeclareGlobal, // the global B = undefined if it is not there; N = 1: = the function R(C)
+		DeclareGlobal, // the global B = undefined if it is not there; N = 1: = the function R(C); N = 2: an error if there cannot be such a function
 		SetHome,    // super in the function R(A) starts at the prototype of R(B)
 		GetSuper,   // R(A) = super[RK(C)] for the object R(B)
 		SetSuper,   // super[RK(B)] = RK(C) for the object R(A)
@@ -116,7 +116,18 @@ namespace JsEngine
 		Data,       // R(A) = a copy of the DataLiteral K[B]
 		Power,      // R(A) = R(B) ** R(C)
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
+		FindName,   // R(A) = the object R(B) if it has the name C, for with and eval, else undefined
+		GetHeld,    // R(A) = the name C of the object R(B) that FindName found; N = 1: no error when it is gone
+		SetHeld,    // the name B of the object R(A) = RK(C)
+		HeldThis,   // R(A) = the object R(B) if it is that of a with, else undefined: the this of a call
+		ToObject,   // R(A) as an object
+		EvalVariables, // R(A) = a new object for the variables that eval declares
+		DeclareIn,  // the variable B in that object R(A); N = 1: = R(C), a function
+		IsEval,     // R(A) = whether R(B) is the eval of the language
+		DirectEval, // R(A) = eval(R(B)) with this, arguments and new.target in R(C) ..; N = 1: R(B) is a list. The next instruction, Site, says which EvalSite
+		Site,
 		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally
+		Steps,      // here begins a round of a long loop or a long function, which counts as A calls for the limits
 	}
 
 	struct Instr
@@ -207,6 +218,9 @@ namespace JsEngine
 			foreach (Name name in Names)
 				changes |= name.IsPrivate && names.ContainsKey(name);
 
+			foreach (EvalSite site in Sites)
+				changes |= site.Private != null;
+
 			foreach (Value v in K)
 				changes |= v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object);
 
@@ -218,6 +232,7 @@ namespace JsEngine
 			copy.Caches = new PropertyCache[Caches.Length];
 			copy.Names = System.Array.ConvertAll(Names, name => names.ContainsKey(name) ? names[name] : name);
 			copy.K = System.Array.ConvertAll(K, v => v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object) ? Value.Of(Tag.Symbol, names[(Name)v.Object]) : v);
+			copy.Sites = System.Array.ConvertAll(Sites, s => s.With(names));
 			copy.Classes = System.Array.ConvertAll(Classes, c => c.Again());
 			copy.CopiedBytes = 300 + 48 * Names.Length + 16 * K.Length;
 
@@ -239,6 +254,7 @@ namespace JsEngine
 		public string Source;
 		public int Start, End; // in the source
 		public FunctionCode[] Functions;
+		public EvalSite[] Sites; // of its calls of eval
 		public Capture[] Captures;
 		public Capture[] Values; // Cells: a value of the function around it; Value: one of its registers
 		public ObjectLiteral[] Objects;

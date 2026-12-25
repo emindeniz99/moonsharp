@@ -7,7 +7,7 @@ namespace JsEngine
 	/// A JavaScript engine: its own globals, library and limits. Several can live beside each other and share nothing. One thread at a time may use an
 	/// engine and its values; it may be made on one thread and used on another later.
 	/// </summary>
-	public sealed class Engine : IDisposable
+	public sealed partial class Engine : IDisposable
 	{
 		readonly Action<JsException> m_UnhandledError;
 		Runtime m_Runtime; // null after Dispose
@@ -118,6 +118,7 @@ namespace JsEngine
 		/// <summary>
 		/// Once per frame: runs what promises have waiting, and the callbacks of setTimeout and setInterval whose time has come. Nothing of this happens
 		/// outside of it. An error in one of them goes to <see cref="EngineOptions.UnhandledError"/>; without that the first one is thrown when the rest is done.
+		/// After the time of <see cref="EngineOptions.TimeLimitMs"/> no other timer begins: they come in the next Tick, and this one takes twice that time at most.
 		/// </summary>
 		/// <param name="deltaSeconds">How far the clock of setTimeout and setInterval goes on. A paused game gives 0.</param>
 		public void Tick(double deltaSeconds = 0)
@@ -125,10 +126,22 @@ namespace JsEngine
 			Runtime r = Used;
 			JsException first = null;
 			r.Advance(deltaSeconds);
-			Try(null, ref first);
+			long deadline = r.NewDeadline;
 
-			for (TimerData timer; (timer = r.NextTimer()) != null;)
-				Try(timer, ref first);
+			if (m_Registry != null)
+				m_Registry.Settle();
+
+			try
+			{
+				Try(null, ref first);
+
+				for (TimerData timer; m_Runtime != null && (timer = r.NextTimer(deadline)) != null;)
+					Try(timer, ref first);
+			}
+			finally
+			{
+				r.TaskDeadline = long.MaxValue; // also after an exception of the host's own code
+			}
 
 			if (first != null)
 				throw first;
@@ -139,6 +152,9 @@ namespace JsEngine
 		{
 			for (int step = timer == null ? 1 : 0; step < 2 && m_Runtime != null; step++)
 			{
+				if (step == 0)
+					m_Runtime.TaskDeadline = m_Runtime.NewDeadline;
+
 				try
 				{
 					if (step == 0)
@@ -148,12 +164,25 @@ namespace JsEngine
 				}
 				catch (JsException e)
 				{
-					if (m_UnhandledError == null)
-						first = first ?? e;
-					else
-						m_UnhandledError(e);
+					Tell(e, ref first);
 				}
 			}
+		}
+
+		// An error that no script catches. What the host does with the engine then has a time of its own.
+		void Tell(JsException e, ref JsException first)
+		{
+			if (m_UnhandledError == null)
+			{
+				first = first ?? e;
+				return;
+			}
+
+			Runtime r = m_Runtime;
+			long deadline = r.TaskDeadline;
+			r.TaskDeadline = long.MaxValue;
+			m_UnhandledError(e);
+			r.TaskDeadline = deadline;
 		}
 
 		void RunJobs()
@@ -166,12 +195,7 @@ namespace JsEngine
 
 			for (Value reason; r.TakeUnhandled(out reason);)
 			{
-				JsException e = r.ExceptionFor(this, reason, false);
-
-				if (m_UnhandledError != null)
-					m_UnhandledError(e);
-				else
-					first = first ?? e;
+				Tell(r.ExceptionFor(this, reason, false), ref first);
 			}
 
 			if (first != null)
@@ -203,6 +227,9 @@ namespace JsEngine
 		{
 			if (m_Thread != 0)
 				throw new InvalidOperationException("the engine is running a script");
+
+			if (m_Registry != null)
+				m_Registry.Dispose();
 
 			m_Runtime = null;
 		}
@@ -276,7 +303,7 @@ namespace JsEngine
 			return state != PromiseState.Pending;
 		}
 
-		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject }
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach }
 
 		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
 		// arguments they are in `more`.
@@ -319,6 +346,9 @@ namespace JsEngine
 							r.RejectPromise((JsObject)o.Object, r.NewError(r.TextOf(r.Stack[at + 1])));
 							ok = true;
 							break;
+						case Doing.Attach:
+							ok = m_Registry.Attach((JsFunction)o.Object, more, at);
+							break;
 						case Doing.Invoke:
 							ok = r.CallMethod(o, key, at, count);
 							break;
@@ -352,6 +382,14 @@ namespace JsEngine
 			return e == null ? result : throw e;
 		}
 
+		// An exception of C# in a call from a script becomes an error; what another script threw goes on as it was.
+		internal bool Failed(Runtime r, Exception e)
+		{
+			// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
+			var ours = e as JsException;
+			return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+		}
+
 		// A function of C# that a script calls.
 		bool CallBack(JsCallback callback, int at, int count, int to)
 		{
@@ -365,9 +403,7 @@ namespace JsEngine
 			}
 			catch (Exception e)
 			{
-				// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
-				var ours = e as JsException;
-				return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+				return Failed(r, e);
 			}
 		}
 	}

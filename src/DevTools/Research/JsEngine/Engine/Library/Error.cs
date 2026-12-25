@@ -72,7 +72,8 @@ namespace JsEngine
 					|| !r.Stack[end].IsUndefined && !r.ToText(ref r.Stack[end], out message))
 					return false;
 
-				return r.Return(to, Value.Of(message.Length == 0 ? name : name.Length == 0 ? message : name + ": " + message));
+				return message.Length == 0 || name.Length == 0 ? r.Return(to, Value.Of(name.Length == 0 ? message : name))
+					: r.RoomForText((long)name.Length + message.Length + 2) && r.Return(to, Value.Of(name + ": " + message));
 			});
 		}
 
@@ -109,6 +110,8 @@ namespace JsEngine
 			Charge(PlainObject.Bytes + 100);
 			Shape shape;
 
+			m_ErrorShapes = m_ErrorShapes ?? new Dictionary<JsObject, Shape>();
+
 			if (!m_ErrorShapes.TryGetValue(proto, out shape))
 				m_ErrorShapes[proto] = shape = NewRoot(proto).With(NameMessage, Flags.Writable | Flags.Configurable);
 
@@ -126,6 +129,6 @@ namespace JsEngine
 			return o;
 		}
 
-		readonly Dictionary<JsObject, Shape> m_ErrorShapes = new Dictionary<JsObject, Shape>();
+		Dictionary<JsObject, Shape> m_ErrorShapes;
 	}
 }

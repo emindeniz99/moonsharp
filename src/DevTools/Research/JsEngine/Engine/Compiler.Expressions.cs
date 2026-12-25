@@ -15,7 +15,7 @@ namespace JsEngine
 		// ---- conditions ----
 
 		// Jumps when the truth of e is `when`.
-		void Condition(Expression e, bool when, List<int> jumps)
+		void Condition(Expression e, bool when, Rows<int> jumps)
 		{
 			int save = m_Next, position = m_Position;
 			m_Position = e.Start;
@@ -34,7 +34,7 @@ namespace JsEngine
 				}
 				else
 				{
-					var over = new List<int>();
+					var over = new Rows<int>();
 					Condition(b.Left, !when, over);
 					Condition(b.Right, when, jumps);
 					Patch(over, Here);
@@ -305,7 +305,7 @@ namespace JsEngine
 				case NodeKind.ConditionalExpression:
 					{
 						var c = (ConditionalExpression)e;
-						var no = new List<int>();
+						var no = new Rows<int>();
 						Condition(c.Test, false, no);
 						Expr(c.Consequent, to);
 						int over = Emit(Op.Jmp, 0, 0, 0);
@@ -330,8 +330,8 @@ namespace JsEngine
 					break;
 				case NodeKind.ChainExpression:
 					{
-						List<int> outer = m_Chain;
-						m_Chain = new List<int>();
+						Rows<int> outer = m_Chain;
+						m_Chain = new Rows<int>();
 						Expr(((ChainExpression)e).Expression, to);
 						int over = Emit(Op.Jmp, 0, 0, 0);
 						Patch(m_Chain, Here);
@@ -344,7 +344,7 @@ namespace JsEngine
 					GetMember(MakeReference((MemberExpression)e, null), to);
 					break;
 				case NodeKind.CallExpression:
-					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to);
+					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to, null, ((CallExpression)e).Eval);
 					break;
 				case NodeKind.NewExpression:
 					{
@@ -446,6 +446,47 @@ namespace JsEngine
 		// For OrJmp: when the left side is the value.
 		static int ShortCut(Operator o) { return o == Operator.Or ? 1 : o == Operator.And ? 0 : 2; }
 
+		void Delete(Expression target, int to)
+		{
+			if (target.Kind == NodeKind.Identifier && ((Identifier)target).Dynamic)
+			{
+				DeleteDynamic((Identifier)target, to);
+				return;
+			}
+
+			if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && (((Identifier)target).Name != "arguments" || !HasArguments()))
+			{
+				// A property of the global object.
+				int global = Temporary();
+				Emit(Op.LoadK, global, Constant(Value.Of(m_Runtime.Global)), 0);
+				Emit(Op.Delete, to, global, ~Constant(Value.Of(((Identifier)target).Name)));
+				return;
+			}
+
+			if (target.Kind == NodeKind.Identifier)
+			{
+				Emit(Op.LoadK, to, Constant(Value.Of(false)), 0);
+				return;
+			}
+
+			if (target.Kind != NodeKind.MemberExpression)
+			{
+				Effect(target);
+				Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
+				return;
+			}
+
+			Reference r = MakeReference((MemberExpression)target, null);
+
+			if (r.IsSuper)
+			{
+				Emit(Op.Fail, Constant(Value.Of("Unsupported reference to 'super'")), 0, 0, 1);
+				return;
+			}
+
+			Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
+		}
+
 		void Unary(UnaryExpression u, int to)
 		{
 			switch (u.Operator)
@@ -459,53 +500,23 @@ namespace JsEngine
 					break;
 				case Operator.Delete:
 					{
-						Expression target = u.Argument;
+						var chain = u.Argument as ChainExpression;
 
-						if (target.Kind == NodeKind.ChainExpression)
+						if (chain == null)
 						{
-							// true where the chain ends early.
-							List<int> outer = m_Chain;
-							m_Chain = new List<int>();
-							Unary(new UnaryExpression(u.Kind) { Operator = u.Operator, Argument = ((ChainExpression)target).Expression, Start = u.Start, End = u.End }, to);
-							int over = Emit(Op.Jmp, 0, 0, 0);
-							Patch(m_Chain, Here);
-							Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
-							Patch(over, Here);
-							m_Chain = outer;
+							Delete(u.Argument, to);
 							break;
 						}
 
-						if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && !((Identifier)target).Dynamic && (((Identifier)target).Name != "arguments" || !HasArguments()))
-						{
-							// A property of the global object.
-							int global = Temporary();
-							Emit(Op.LoadK, global, Constant(Value.Of(m_Runtime.Global)), 0);
-							Emit(Op.Delete, to, global, ~Constant(Value.Of(((Identifier)target).Name)));
-							break;
-						}
-
-						if (target.Kind == NodeKind.Identifier)
-						{
-							Emit(Op.LoadK, to, Constant(Value.Of(false)), 0);
-							break;
-						}
-
-						if (target.Kind != NodeKind.MemberExpression)
-						{
-							Effect(target);
-							Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
-							break;
-						}
-
-						Reference r = MakeReference((MemberExpression)target, null);
-
-						if (r.IsSuper)
-						{
-							Emit(Op.Fail, Constant(Value.Of("Unsupported reference to 'super'")), 0, 0, 1);
-							break;
-						}
-
-						Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
+						// delete a?.b is true when there is no a.
+						Rows<int> outer = m_Chain;
+						m_Chain = new Rows<int>();
+						Delete(chain.Expression, to);
+						int over = Emit(Op.Jmp, 0, 0, 0);
+						Patch(m_Chain, Here);
+						Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
+						Patch(over, Here);
+						m_Chain = outer;
 					}
 					break;
 				case Operator.BitNot:
@@ -844,6 +855,9 @@ namespace JsEngine
 			var o = (Operator)(a.Operator - Operator.Assign);
 			var id = a.Left as Identifier;
 
+			if (id != null && id.Dynamic)
+				return DynamicAssignment(a, id, o, to);
+
 			if (o == Operator.And || o == Operator.Or || o == Operator.Nullish)
 			{
 				if (to < 0)
@@ -960,12 +974,19 @@ namespace JsEngine
 			var id = u.Argument as Identifier;
 			Variable v = id != null ? InRegister(id) : null;
 			Reference member = default(Reference);
+			int holder = -1;
 
 			if (id == null)
 			{
 				member = MakeReference((MemberExpression)u.Argument, null, -1, true);
 				r = Temporary();
 				GetMember(member, r);
+			}
+			else if (id.Dynamic)
+			{
+				r = Temporary();
+				holder = Holder(id);
+				ReadFrom(holder, id, r);
 			}
 			else
 				r = v != null ? v.Slot : Read(id, Temporary());
@@ -982,7 +1003,7 @@ namespace JsEngine
 			if (id == null)
 				SetMember(member, r);
 			else if (v == null)
-				Write(id, r, false);
+				WriteTo(holder, id, r, false);
 
 			if (!effect && u.Prefix)
 				Move(to, r);
@@ -1071,7 +1092,7 @@ namespace JsEngine
 		}
 
 		// template: that of a tag, whose texts are the first argument.
-		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null)
+		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
 			int f = Temporary(2), place;
 			Op known;
@@ -1109,8 +1130,10 @@ namespace JsEngine
 				return;
 			}
 
+			bool isHeld = callee.Kind == NodeKind.Identifier && ((Identifier)callee).Dynamic;
+
 			// (a?.b)() keeps its this, and the chain ends at the parenthesis.
-			List<int> chain = m_Chain;
+			Rows<int> chain = m_Chain;
 			var inner = callee as ChainExpression;
 			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
 
@@ -1119,7 +1142,7 @@ namespace JsEngine
 				int save = m_Next;
 
 				if (inner != null)
-					m_Chain = new List<int>();
+					m_Chain = new Rows<int>();
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
 				{
@@ -1141,7 +1164,9 @@ namespace JsEngine
 
 				m_Next = save;
 			}
-			else if (template == null && !optional && (known = Known(callee, out place)) != Op.Call)
+			else if (isHeld)
+				DynamicCallee((Identifier)callee, f);
+			else if (template == null && !optional && eval == null && (known = Known(callee, out place)) != Op.Call)
 			{
 				int given = Arguments(arguments);
 				m_Position = callee.Start;
@@ -1163,7 +1188,11 @@ namespace JsEngine
 				n++;
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
-			Emit(Op.Call, f, to, m == null ? 1 : 0, n);
+			int done = eval != null ? DirectEval(eval, f, to, n) : -1;
+			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
+
+			if (done >= 0)
+				Patch(done, Here);
 		}
 
 		void Yield(YieldExpression y, int to)
@@ -1304,7 +1333,7 @@ namespace JsEngine
 		void Object(ObjectExpression o, int to)
 		{
 			int first = m_Next, count = 0;
-			var keys = new List<Name>();
+			var keys = new Many<Name>();
 
 			// The plain names at the start are one shape.
 			for (; count < o.Properties.Length; count++)
@@ -1313,7 +1342,7 @@ namespace JsEngine
 				string key = p == null || p.Computed || p.PropertyKind != PropertyKind.Init || UsesSuper(p.Value) ? null : KeyText(p.Key);
 
 				// What has more names goes on one by one: each takes a register here.
-				if (key == null || count == 200 || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.Exists(n => n.Text == key))
+				if (key == null || count == 200 || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.IndexOf(m_Runtime.NameOf(key, true)) >= 0)
 					break;
 
 				keys.Add(m_Runtime.NameOf(key, true));
@@ -1406,11 +1435,11 @@ namespace JsEngine
 			var own = new List<Name>();
 			m_Private = privates != null ? new Dictionary<string, Name>(privates) : new Dictionary<string, Name>();
 			FunctionNode constructor = null;
-			var names = new List<Name>();
-			var functions = new List<int>();
+			var names = new Many<Name>();
+			var functions = new Rows<int>();
 			var kinds = new Rows<MemberKind>();
 			var statics = new Rows<bool>();
-			var later = new List<MethodDefinition>();
+			var later = new Many<MethodDefinition>();
 
 			foreach (Node n in c.Body)
 			{
@@ -1461,7 +1490,7 @@ namespace JsEngine
 				Emit(Op.ToKey, value, 0, 0);
 				WriteVariable(key, value, true);
 				m_Next = save;
-				m_FieldKeys[p] = key;
+				(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
 			}
 
 			var code = new ClassCode { Name = name };
@@ -1528,8 +1557,9 @@ namespace JsEngine
 			Emit(Op.Class, made, m_Classes.Count - 1, heritage, own.Count > 0 ? 1 : 0);
 			Op closure = own.Count > 0 ? Op.MemberClosure : Op.Closure;
 
-			foreach (MethodDefinition m in later)
+			for (int k = 0; k < later.Count; k++)
 			{
+				MethodDefinition m = later[k];
 				int save = m_Next, key = m.Computed ? Expr(m.Key, Temporary()) : ~Constant(Value.Of(KeyText(m.Key))), f = Temporary();
 				Emit(closure, f, Function(m.Value, m.Computed ? "" : Prefix(m.MethodKind) + KeyText(m.Key)), made + 1);
 				Emit(Op.Method, made, key, f, (int)Member(m.MethodKind) | (m.Static ? 4 : 0));

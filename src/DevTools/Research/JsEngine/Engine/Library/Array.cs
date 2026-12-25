@@ -14,6 +14,13 @@ namespace JsEngine
 
 		void SetupArray()
 		{
+			var hidden = new PlainObject(NewRoot(null)); // from a with
+
+			foreach (string name in new[] { "at", "copyWithin", "entries", "fill", "find", "findIndex", "findLast", "findLastIndex", "flat", "flatMap", "includes", "keys", "toReversed", "toSorted", "toSpliced", "values" })
+				AddProperty(hidden, NameOf(name, true), Flags.All, Value.Of(true));
+
+			Define(ArrayProto, SymbolUnscopables, Flags.Configurable, Value.Of(hidden));
+
 			JsFunction array = m_Array = Constructor("Array", 1, ArrayProto, (r, at, n, to) => r.NewArray(at, n, to));
 			Method(PropertiesOf(array), "isArray", 1, (r, at, n, to) =>
 			{
@@ -174,7 +181,7 @@ namespace JsEngine
 				if (!plain && (!r.ThisObject(at) || !r.LengthOf(at, out length)) || n > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out separator))
 					return false;
 
-				return (plain || r.m_Joining.Contains(self as JsObject) || r.Snapshot(at, false, false, false, length)) && r.JoinItems(self as JsObject ?? (JsObject)r.Stack[at].Object, r.Stack[at].Object as JsArray, separator, out text) && r.Return(to, Value.Of(text));
+				return (plain || r.m_Joining.IndexOf(self as JsObject) >= 0 || r.Snapshot(at, false, false, false, length)) && r.JoinItems(self as JsObject ?? (JsObject)r.Stack[at].Object, r.Stack[at].Object as JsArray, separator, out text) && r.Return(to, Value.Of(text));
 			});
 			Method(ArrayProto, "toString", 0, (r, at, n, to) => r.ArrayText(at, to));
 
@@ -182,17 +189,18 @@ namespace JsEngine
 			{
 				int c;
 				double length;
-				string text = "", one;
+				string one;
 
 				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || !r.Reserve(1, out c))
 					return false;
 
 				var o = (JsObject)r.Stack[at].Object;
 
-				if (r.m_Joining.Contains(o))
+				if (r.m_Joining.IndexOf(o) >= 0)
 					return r.Return(to, Value.Of(""));
 
 				var b = new System.Text.StringBuilder();
+				int joining = r.m_Joining.Count;
 				r.m_Joining.Add(o);
 				bool ok = true;
 
@@ -213,7 +221,7 @@ namespace JsEngine
 						&& r.ToText(ref r.Stack[c], out one) && r.RoomForText((long)b.Length + one.Length) && b.Append(one) != null;
 				}
 
-				r.m_Joining.Remove(o);
+				r.m_Joining.Cut(joining);
 				return ok && r.Return(to, Value.Of(b.ToString()));
 			});
 
@@ -287,14 +295,6 @@ namespace JsEngine
 
 				return r.Return(to, r.Stack[made]);
 			});
-
-			// What `with (array)` leaves to the variables around it.
-			var hidden = new PlainObject(new Shape(null));
-
-			foreach (string name in "at copyWithin entries fill find findIndex findLast findLastIndex flat flatMap includes keys toReversed toSorted toSpliced values".Split(' '))
-				AddProperty(hidden, NameOf(name, true), Flags.All, Value.Of(true));
-
-			Define(ArrayProto, SymbolUnscopables, Flags.Configurable, Value.Of(hidden));
 		}
 
 		// ---- `this` ----
@@ -328,7 +328,7 @@ namespace JsEngine
 		// An array shows the elements of its prototypes where it has none. Nobody does that, so it only has to be right.
 		bool HasProtoItems(JsArray o)
 		{
-			for (JsObject p = o.Shape.Proto; p != null; p = p.Shape.Proto)
+			for (JsObject p = o.Shape.Proto; p != null; p = Above(p))
 			{
 				JsArray elements = ElementsOf(p);
 
@@ -1022,7 +1022,7 @@ namespace JsEngine
 			text = "";
 
 			// An array inside itself is empty there.
-			if (m_Joining.Contains(self))
+			if (m_Joining.IndexOf(self) >= 0)
 				return true;
 
 			if (!Room(24 + 8L * o.Length) || !Work(o.Length))
@@ -1030,6 +1030,7 @@ namespace JsEngine
 
 			var parts = new string[o.Length];
 			long length = 0, held = m_HeldBytes;
+			int joining = m_Joining.Count;
 			m_Joining.Add(self);
 			bool ok = true;
 
@@ -1043,7 +1044,7 @@ namespace JsEngine
 					length += parts[k].Length + separator.Length;
 			}
 
-			m_Joining.Remove(self);
+			m_Joining.Cut(joining);
 			ok = ok && RoomForText(length);
 			m_HeldBytes = held;
 

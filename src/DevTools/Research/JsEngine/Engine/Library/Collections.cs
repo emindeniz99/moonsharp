@@ -190,7 +190,7 @@ namespace JsEngine
 				return "[object Array]";
 
 			// The name of its class, without asking a getter.
-			for (JsObject o = ObjectOf(ref v); o != null; o = o.Shape.Proto)
+			for (JsObject o = ObjectOf(ref v); o != null; o = Above(o))
 			{
 				int slot = o.Shape.Find(NameConstructor);
 

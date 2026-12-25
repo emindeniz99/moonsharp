@@ -966,7 +966,7 @@ namespace JsEngine
 
 				int length = view.Length, call = own + 2;
 				Value self = r.Argument(at, count, 1);
-				var kept = how == Visit.Filter ? new List<double>() : null;
+				var kept = how == Visit.Filter ? new Rows<double>() : null;
 
 				if (how == Visit.Map && !ConstructLike(r, at, view, own, length, out made))
 					return false;
@@ -1031,7 +1031,7 @@ namespace JsEngine
 						return false;
 
 					for (int k = 0; k < kept.Count; k++)
-						made.Set(k, kept[k]);
+						made.Set(k, kept.Items[k]);
 
 					if (!r.Work(kept.Count >> 2))
 						return false;
@@ -1150,6 +1150,16 @@ namespace JsEngine
 
 			static bool Join(Runtime r, int at, int to, Value by, bool local)
 			{
+				long held = r.m_HeldBytes;
+				string text;
+				bool ok = JoinTexts(r, at, by, local, out text);
+				r.m_HeldBytes = held;
+				return ok && r.Return(to, Value.Of(text));
+			}
+
+			static bool JoinTexts(Runtime r, int at, Value by, bool local, out string text)
+			{
+				text = null;
 				TypedView view;
 				string separator = ",";
 				int own;
@@ -1187,13 +1197,18 @@ namespace JsEngine
 						else
 							parts[k] = r.NumberText(item.Number);
 
-						r.Charge(24 + 2 * parts[k].Length);
+						if (!r.HoldText(parts[k]))
+							return false;
 					}
 
 					size += parts[k].Length + separator.Length;
 				}
 
-				return r.RoomForText(size) && r.Work((int)Math.Min(int.MaxValue, size >> 4)) && r.Return(to, Value.Of(string.Join(separator, parts)));
+				if (!r.RoomForText(size) || !r.Work((int)Math.Min(int.MaxValue, size >> 4)))
+					return false;
+
+				text = string.Join(separator, parts);
+				return true;
 			}
 
 			static bool Reverse(Runtime r, TypedView view)
@@ -1462,8 +1477,8 @@ namespace JsEngine
 			void SetupData(Runtime runtime)
 			{
 				DataGetter(runtime, "buffer", (r, v) => ObjectOf(r, v.Buffer));
-				DataGetter(runtime, "byteLength", (r, v) => Value.Of((double)v.Length), true);
-				DataGetter(runtime, "byteOffset", (r, v) => Value.Of((double)v.Offset), true);
+				DataGetter(runtime, "byteLength", (r, v) => Value.Of(v.IsOut ? 0.0 : v.Length));
+				DataGetter(runtime, "byteOffset", (r, v) => Value.Of(v.IsOut ? 0.0 : v.Offset));
 				runtime.Define(m_DataProto, runtime.SymbolToStringTag, Flags.Configurable, Value.Of("DataView"));
 
 				for (int k = 0; k < s_Names.Length; k++)
@@ -1479,7 +1494,7 @@ namespace JsEngine
 				}
 			}
 
-			void DataGetter(Runtime runtime, string name, Func<Runtime, DataView, Value> get, bool wantsBuffer = false)
+			void DataGetter(Runtime runtime, string name, Func<Runtime, DataView, Value> get)
 			{
 				runtime.Getter(m_DataProto, name, (r, at, n, to) =>
 				{
@@ -1488,7 +1503,7 @@ namespace JsEngine
 					if (view == null)
 						return r.FailType("this is not a DataView");
 
-					return (!wantsBuffer || !view.IsOut || r.FailType("Cannot perform the operation on a detached or too short ArrayBuffer")) && r.Return(to, get(r, view));
+					return r.Return(to, get(r, view));
 				});
 			}
 

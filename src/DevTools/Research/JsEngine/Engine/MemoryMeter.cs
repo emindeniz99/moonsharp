@@ -87,11 +87,11 @@ namespace JsEngine
 					m_Bytes += Shape.Bytes + (shape.IsOwn ? 80 * shape.Count : 0);
 					shape.Visit(this);
 					break;
-				case Dictionary<int, Value> far:
+				case Dictionary<int, Cell> far:
 					m_Bytes += 40L * far.Count;
 
-					foreach (Value v in far.Values)
-						Add(v.Object);
+					foreach (Cell cell in far.Values)
+						Add(cell);
 
 					break;
 				case JsFunction f:

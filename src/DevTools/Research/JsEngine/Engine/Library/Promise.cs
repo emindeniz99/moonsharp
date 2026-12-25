@@ -90,7 +90,7 @@ namespace JsEngine
 			while (m_Jobs.Count > 0 || AddCleanups())
 			{
 				Job job = m_Jobs.Take();
-				m_Kept.Clear();
+				m_Kept?.Clear();
 
 				m_Reaction = job.Reaction;
 

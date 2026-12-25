@@ -28,7 +28,7 @@ namespace JsEngine
 		public JsFunction JobRunner { get { return m_RunJobs; } }
 
 		// Something for the job runner: a job, or an object that is gone and that a FinalizationRegistry waits for.
-		public bool HasWork { get { return HasJobs || m_Registries.Count > 0; } }
+		public bool HasWork { get { return HasJobs || m_Registries != null && m_Registries.Count > 0; } }
 
 		public bool IsStopped { get { return m_Stopped; } }
 
@@ -39,7 +39,7 @@ namespace JsEngine
 			if (entry.IsOutermost)
 			{
 				m_HeldBytes = 0;
-				m_Kept.Clear();
+				m_Kept?.Clear();
 				StartClock();
 
 				if (m_Debugger != null)
@@ -61,12 +61,15 @@ namespace JsEngine
 
 		public void Close(ref Entry entry)
 		{
+			m_NativeTop = entry.Top;
+
 			if (!entry.IsOutermost)
 				return;
 
 			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
 			m_Used = 0;
-			m_Result = Error = Value.Undefined;
+			m_Result.SetEmpty(Tag.Undefined);
+			Error.SetEmpty(Tag.Undefined);
 		}
 
 		// A .NET exception went through the runtime.
@@ -118,6 +121,15 @@ namespace JsEngine
 			m_HostError = e;
 			m_HostErrorObject = Error.Object;
 			return false;
+		}
+
+		// The same without a call that fails.
+		public Value ErrorOf(Exception e)
+		{
+			Value error = NewError(e.Message);
+			m_HostError = e;
+			m_HostErrorObject = error.Object;
+			return error;
 		}
 
 		// An error of a script that went through a function of C#.
@@ -191,8 +203,9 @@ namespace JsEngine
 
 		// ---- setTimeout and setInterval ----
 
-		// By Due, and by Id among those that are due together.
+		// By Due, and by Id among those that are due together. Before m_FirstTimer they are gone.
 		readonly List<TimerData> m_Waiting = new List<TimerData>();
+		int m_FirstTimer;
 		double m_Clock; // ms
 		int m_LastTimer, m_Turn;
 
@@ -226,7 +239,7 @@ namespace JsEngine
 		void AddTimer(TimerData timer)
 		{
 			timer.Turn = m_Turn;
-			int low = 0, high = m_Waiting.Count;
+			int low = m_FirstTimer, high = m_Waiting.Count;
 
 			while (low < high)
 			{
@@ -248,7 +261,7 @@ namespace JsEngine
 			if (!NumberArgument(at, count, 0, out id))
 				return false;
 
-			for (int k = 0; k < m_Waiting.Count; k++)
+			for (int k = m_FirstTimer; k < m_Waiting.Count; k++)
 				if (m_Waiting[k].Id == id)
 				{
 					m_Waiting.RemoveAt(k);
@@ -267,13 +280,21 @@ namespace JsEngine
 		}
 
 		// The next one whose time has come. One that was set since Advance waits for the next turn, so that a turn ends; an interval comes once in a turn.
-		public TimerData NextTimer()
+		public TimerData NextTimer(long deadline)
 		{
-			if (m_Waiting.Count == 0 || m_Waiting[0].Due > m_Clock || m_Waiting[0].Turn == m_Turn)
+			TimerData timer = m_FirstTimer < m_Waiting.Count ? m_Waiting[m_FirstTimer] : null;
+
+			// What has no time any more waits for the next turn. It is among the first then, so that nothing waits for ever.
+			if (timer == null || timer.Due > m_Clock || timer.Turn == m_Turn || deadline != long.MaxValue && Stopwatch.GetTimestamp() > deadline)
 				return null;
 
-			TimerData timer = m_Waiting[0];
-			m_Waiting.RemoveAt(0);
+			m_Waiting[m_FirstTimer++] = null;
+
+			if (m_FirstTimer > 16 && 2 * m_FirstTimer > m_Waiting.Count)
+			{
+				m_Waiting.RemoveRange(0, m_FirstTimer);
+				m_FirstTimer = 0;
+			}
 
 			if (timer.Period >= 0)
 			{
@@ -286,8 +307,9 @@ namespace JsEngine
 
 		void VisitTimers(MemoryMeter meter)
 		{
-			foreach (TimerData timer in m_Waiting)
+			for (int k = m_FirstTimer; k < m_Waiting.Count; k++)
 			{
+				TimerData timer = m_Waiting[k];
 				meter.Count(100);
 				meter.Add(timer.Function);
 				meter.Add(timer.Arguments, timer.Arguments.Length);

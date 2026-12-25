@@ -12,7 +12,7 @@ namespace JsEngine
 		public readonly PlainObject Global;
 		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
-		readonly List<JsObject> m_Joining = new List<JsObject>();
+		readonly Many<JsObject> m_Joining = new Many<JsObject>();
 		readonly string[] m_Numbers = new string[1024];
 		readonly string[] m_Characters = new string[128];
 
@@ -107,14 +107,17 @@ namespace JsEngine
 			VisitTimers(meter);
 			meter.Count(m_HeldBytes);
 
-			foreach (Name symbol in m_SymbolsByKey.Values)
-				meter.Add(symbol);
+			if (m_SymbolsByKey != null)
+				foreach (Name symbol in m_SymbolsByKey.Values)
+					meter.Add(symbol);
 
-			foreach (string label in m_Timers.Keys)
-				meter.Add(label);
+			if (m_Timers != null)
+				foreach (string label in m_Timers.Keys)
+					meter.Add(label);
 
-			foreach (string label in m_Counters.Keys)
-				meter.Add(label);
+			if (m_Counters != null)
+				foreach (string label in m_Counters.Keys)
+					meter.Add(label);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);
@@ -138,11 +141,12 @@ namespace JsEngine
 		{
 			JsFunction f;
 
-			if (!Room(20L * source.Length))
+			if (!Room(TreeBytes(source)))
 				return false;
 
 			try
 			{
+				CountOnly((int)Math.Min(8L * source.Length, int.MaxValue / 2));
 				f = Compiler.CompileScript(this, source, false, true);
 			}
 			catch (JsError e)
@@ -155,6 +159,25 @@ namespace JsEngine
 			}
 
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
+		}
+
+		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
+		static long TreeBytes(string source)
+		{
+			long bytes = 20L * source.Length;
+			bool inWord = false;
+
+			foreach (char c in source)
+			{
+				bool isWord = c >= '0' && c <= '9' || (c | 32) >= 'a' && (c | 32) <= 'z';
+
+				if (c > ' ' && !(isWord && inWord))
+					bytes += 80;
+
+				inWord = isWord;
+			}
+
+			return bytes;
 		}
 
 		// The text of a value, for C#; "[object]" if a script's toString fails.

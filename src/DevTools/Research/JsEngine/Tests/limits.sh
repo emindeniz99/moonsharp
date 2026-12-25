@@ -25,6 +25,8 @@ stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*a*b
 stops "$T" 200 $all 'let a = []; for (let i = 0; i < 3000; i++) a.push(a.length); while (true) a.indexOf(-1);'
 stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
 stops "$T" 200 $all 'while (true) { using a = null; }'
+stops "$T" 200 $all 'let a = 1; while (true) eval("a")'
+stops "$T" 200 $all 'with ({ a: 1 }) while (true) a;'
 # The console and the stack: what they print has an end, and a getter or a circle does not matter.
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 100; i++) a.push([1, 2, 3, { a: a }]); while (true) console.log(a);'
 stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 20000; i++) o["k" + i] = i; while (true) console.log("%o", o, o);'
@@ -179,10 +181,6 @@ stops "$M" 9000 10000000 'let s = " "; while (true) s = encodeURIComponent(s + s
 stops "$T" 200 $all '[].indexOf.call({ length: 1e15 }, 1);'
 stops "$T" 200 $all '[].reverse.call({ length: 1e15 });'
 stops "$T" 200 $all '[].fill.call({ length: 1e15, set 0(v) { } }, 1, -1e14, -1e14 + 1); [].shift.call({ length: 1e15 });'
-# A long literal is one instruction.
-L="$(python3 -c 'print("[" + "1,[2,{a:3}]," * 5000 + "]")')"
-stops "$T" 200 $all "while (true) $L;"
-stops "$M" 9000 10000000 "const a = []; while (true) a.push($L);"
 # One instruction or one call with a long text or many items is much work.
 L='const s = "x".repeat(4000000), t = "x".repeat(3999999) + "y";'
 stops "$T" 200 $all "$L while (true) s === t;"
@@ -213,6 +211,38 @@ stops "$M" 9000 10000000 'const a = []; while (true) a.push(Symbol("x".repeat(10
 stops "$M" 9000 10000000 'let i = 0; while (true) Symbol.for("x".repeat(100000) + i++);'
 stops "$M" 9000 10000000 'let i = 0; while (true) console.count("x".repeat(100000) + i++);'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return " + "1;".repeat(10000) + a.length));'
+# A pattern can ask for much work before it runs, and a long one between two steps.
+R='function f(p, flags) { while (true) try { new RegExp(p, flags).test("aaaa"); } catch (e) { if (!(e instanceof SyntaxError)) throw e; } }'
+stops "$T" 200 $all "$R"' let p = "["; for (let k = 55000; k > 300; k -= 2) p += String.fromCharCode(k); f((p + "]").repeat(8));'
+stops "$T" 200 $all "$R"' let p = ""; for (let k = 0; k < 40000; k++) p += "[" + String.fromCharCode(256 + k, 45, 258 + k) + "]"; f(p);'
+stops "$T" 200 $all "$R"' let p = ""; for (let k = 0; k < 20000; k++) p += "(?<a" + k + ">x)"; f(p + "\\k<a19999>".repeat(20000));'
+stops "$T" 200 $all "$R"' f("\\p{RGI_Emoji}".repeat(3000), "v");'
+stops "$T" 200 $all "$R"' f("\\p{L}".repeat(20000) + "[^\\P{Ll}]".repeat(5000), "iu");'
+stops "$T" 200 $all 'new RegExp("[a-c]".repeat(240000) + "d").test("a".repeat(1000000));'
+# Thousands of instructions between two jumps back or calls count too, and so does a class with many names.
+stops "$T" 200 $all 'const f = new Function("o", "while (true) { " + "o.b=o.a**2.5%7;".repeat(4000) + " }"); f({ a: 1.1 });'
+stops "$T" 200 $all 'const f = new Function("o", "return " + "o.a*2+".repeat(8000) + "1"), o = { a: 1 }; while (true) f(o);'
+stops "$T" 200 $all 'const f = new Function("o", "for (const x of o) { " + "o.b=o.a**2.5%7;".repeat(4000) + " }"); const a = Array(1000).fill(1); a.a = 1.1; while (true) f(a);'
+stops "$T" 200 $all 'let s = "class A {"; for (let k = 0; k < 30000; k++) s += "#k" + k + ";"; s += " m() {"; for (let k = 0; k < 30000; k++) s += "this.#k" + k + ";"; while (true) try { new Function(s + "} }"); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }'
+# What the console shows has an end, with long names too.
+stops "undefined" 9000 $all 'const o = {}; for (let k = 0; k < 90; k++) o["x".repeat(100000) + k] = 1; console.table(Array(900).fill(o));'
+stops "undefined" 9000 $all 'const e = new Error("x\n".repeat(500000)); let o = e; for (let k = 0; k < 40; k++) o = [o, o, o]; console.dir(o, { depth: 50 });'
+# To make a text takes time, also for a host that sets no limit for memory.
+L='const s = "x".repeat(1000000);'
+for one in 's.concat(s)' 's.anchor(s)' 's.big()' 'String(Symbol(s))' 'String(new Error(s))' 'Error.captureStackTrace({ __proto__: new Error(s) })' 'new AggregateError(Array(100000))' 'JSON.parse("9".repeat(100000))'; do stops "$T" 200 100000000000 "$L while (true) { $one; }"; done
+# Each of many prototypes is a step.
+P='let p = Object.create(null); for (let k = 0; k < 200000; k++) p = Object.create(p);'
+for one in '"x" in p' 'Reflect.get(p, "x")' 'Reflect.set(p, "x", 1); delete p.x' 'p[5]' 'p[5] = 1; delete p[5]' 'Iterator.from({ __proto__: p, next() { } })' 'JSON.stringify({ a: p })' 'try { String(p); } catch (e) { }' 'try { p.x(); } catch (e) { }' 'new Error("x", p)' \
+  'console.log(p)' 'const a = [, 1]; Object.setPrototypeOf(a, p); Array.prototype.indexOf.call(a, 1)' 'Object.setPrototypeOf({}, p)' 'Object.prototype.__lookupGetter__.call(p, "x")'; do stops "$T" 500 $all "$P while (true) { $one; }"; done
+stops "$T" 500 $all 'let p = {}; while (true) p = { __proto__: p };'
+stops "$T" 500 $all 'let p = {}; for (let k = 0; k < 200000; k++) p = new Proxy(p, {}); while (true) Array.isArray(p);'
+stops "$T" 500 $all 'const s = " ".repeat(4000000); while (true) parseInt(s, 1);'
+stops "$M" 9000 10000000 'Number.prototype.toLocaleString = () => "x".repeat(1000000) + Math.random(); new Uint8Array(100000).toLocaleString();'
+# A long literal is one instruction.
+L="$(python3 -c 'print("[" + "1,[2,{a:3}]," * 5000 + "]")')"
+stops "$T" 200 $all "while (true) $L;"
+stops "$M" 9000 10000000 "const a = []; while (true) a.push($L);"
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return [" + "1,".repeat(20000) + a.length + "]"));'
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'

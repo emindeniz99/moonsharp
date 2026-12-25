@@ -614,10 +614,29 @@ namespace JsEngine.Parsing
 								if (a is SpreadElement s0 ? IsArguments(s0.Argument) : IsArguments(a) && callee != null && !callee.Computed && (callee.Name == "apply" || callee.Name == "call"))
 									ArgumentsGoOut(-1);
 
-							if (name != null && (object)name.Name == n_eval && !name.Parenthesized)
+							if (name != null && (object)name.Name == n_eval)
 							{
 								for (Scope s = m_Scope; s != null; s = s.Parent)
 									s.HasEval = true;
+
+								if (!m_Strict)
+									m_Scope.Function.DeclaresByEval = true;
+
+								m_LastEvalAt = start;
+								call.Eval = new EvalPlace { At = start, InClassField = m_InClassField || m_InStaticBlock, NewTarget = m_AllowNewTarget, SuperProperty = m_AllowSuperProperty, Names = m_Names };
+								MarkOwner(UseThis | UseNewTarget | (m_AllowSuperProperty ? UseSuper : 0));
+								Scope owner = m_Scope.Function;
+
+								while (owner.Kind == ScopeKind.Arrow && owner.Parent != null)
+									owner = owner.Parent.Function;
+
+								owner.ArrowsUseThis = true;
+
+								if (owner.Kind == ScopeKind.Function)
+								{
+									owner.UsesArguments = true;
+									owner.ArgumentsGoOut++;
+								}
 							}
 
 							e = Finish(call, start);
@@ -730,7 +749,7 @@ namespace JsEngine.Parsing
 
 			if (use)
 			{
-				if (m_ClassDepth == 0)
+				if (m_ClassDepth == 0 && !IsPrivateAround(id.Name))
 					FailAt("Private field '#" + id.Name + "' must be declared in an enclosing class", start);
 
 				if (m_PrivateUseCount == m_PrivateUses.Length)
@@ -1330,6 +1349,12 @@ namespace JsEngine.Parsing
 			Outer outer = EnterFunction(isAsync, false, true);
 			int scopesBefore = m_ScopeCount;
 			Scope scope = OpenScope(ScopeKind.Arrow);
+
+			if (m_LastEvalAt >= start)
+			{
+				scope.HasEval = true;
+				scope.DeclaresByEval = !m_Strict;
+			}
 
 			for (int i = scopeMark; i < scopesBefore; i++)
 			{

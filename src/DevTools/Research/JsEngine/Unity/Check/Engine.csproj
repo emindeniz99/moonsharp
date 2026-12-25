@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>JsEngine</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Package)/Runtime/**/*.cs" />
+  </ItemGroup>
+</Project>

@@ -60,7 +60,9 @@ namespace JsEngine.Debugging
 					if (m_Count == m_Data.Length)
 						Array.Resize(ref m_Data, 2 * m_Count);
 
+					Works(false);
 					int read = stream.Read(m_Data, m_Count, m_Data.Length - m_Count);
+					Works(true);
 
 					if (read == 0)
 						return;
@@ -76,6 +78,7 @@ namespace JsEngine.Debugging
 				m_Output = null;
 				m_Data = new byte[4096];
 				Disconnected();
+				Works(false);
 			}
 		}
 
@@ -83,6 +86,7 @@ namespace JsEngine.Debugging
 
 		protected abstract void Request(string command, Fields arguments, Fields request);
 		protected abstract void Disconnected();
+		public abstract void Works(bool now); // something came, or it waits for the next message
 
 		bool TakeMessage(out string message)
 		{

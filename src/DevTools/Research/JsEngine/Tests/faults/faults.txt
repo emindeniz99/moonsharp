@@ -148,18 +148,23 @@ file ../JavaScriptRegExp/Engine/RegExpMatcher.cs
 
 == shape-flags: two shapes with the same name and other flags are one
 file Engine/Objects.cs
-- if (m_Next != null && m_Next.m_Key == key && m_Next.m_Flags == flags)
-+ if (m_Next != null && m_Next.m_Key == key)
+- if (m_Next.m_Key == key && m_Next.m_Flags == flags)
++ if (m_Next.m_Key == key)
 
 == shape-index: a name is not found in an object with more than 8 when its place in the index is taken
 file Engine/Objects.cs
 - if (slot < 0 || keys[slot] == name)
-- return slot;
+- return slot < Count ? slot : -1;
 + if (slot < 0 || keys[slot] == name)
-+ return slot;
++ return slot < Count ? slot : -1;
 +
 + if (at > name.Place + 2)
 + return -1;
+
+== shape-index-shared: a shape sees the names that a later one put into the index that both have
+file Engine/Objects.cs
+- return slot < Count ? slot : -1;
++ return slot;
 
 == shape-own-index: the index of a large object does not grow
 file Engine/Objects.cs
@@ -203,7 +208,7 @@ file Engine/Properties.cs
 
 == property-cycle: a prototype chain can be a circle
 file Engine/Properties.cs
-- for (JsObject p = proto; p != null; p = p.Shape.Proto)
+- for (JsObject p = proto; p != null; p = Above(p))
 - if (p == o)
 - return false;
 + if (proto == o)
@@ -325,7 +330,7 @@ file Engine/Compiler.cs
 
 == compiler-return-literal: return [a, b] inside for..of hands over before the iterator is closed
 file Engine/Compiler.cs
-- if (e.Kind == NodeKind.ArrayExpression && last.Op == Op.NewArray && last.A == value && m_ThisCell < 0 && !m_IsAsync && !m_IsGenerator && !m_Loops.Exists(l => l.IsFinally || l.Iterator >= 0))
+- if (e.Kind == NodeKind.ArrayExpression && last.Op == Op.NewArray && last.A == value && m_ThisCell < 0 && !m_IsAsync && !m_IsGenerator && !IsInTryOrOf())
 + if (e.Kind == NodeKind.ArrayExpression && last.Op == Op.NewArray && last.A == value && m_ThisCell < 0 && !m_IsAsync && !m_IsGenerator)
 
 == compiler-arguments-mapped: arguments does not follow a parameter that is assigned

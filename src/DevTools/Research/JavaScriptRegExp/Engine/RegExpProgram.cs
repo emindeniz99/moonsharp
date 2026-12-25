@@ -28,8 +28,12 @@ namespace JavaScriptRegExp
 		public string[] GroupNames { get; private set; }
 		public int[] GroupNumbers { get; private set; }
 
+		/// <summary>What it cost to compile it, about one for each number that was looked at.</summary>
+		public int Cost { get; private set; }
+
 		public RegExpProgram(string pattern, string flags)
 		{
+			JavaScriptRegExp.Cost.Start();
 			Source = pattern;
 			Flags = Parser.ParseFlags(flags);
 			Parser parser = new Parser(pattern, Flags);
@@ -46,8 +50,9 @@ namespace JavaScriptRegExp
 			Anchored = compiler.Anchored;
 			SkipsRun = compiler.SkipsRun;
 			GroupCount = parser.Groups;
-			GroupNames = parser.Names.ToArray();
-			GroupNumbers = parser.NameGroups.ToArray();
+			GroupNames = parser.Names != null ? parser.Names.ToArray() : new string[0];
+			GroupNumbers = parser.NameGroups != null ? parser.NameGroups.ToArray() : new int[0];
+			Cost = JavaScriptRegExp.Cost.Now;
 		}
 	}
 }

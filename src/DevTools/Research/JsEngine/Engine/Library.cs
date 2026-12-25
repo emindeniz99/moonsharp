@@ -97,6 +97,8 @@ namespace JsEngine
 
 			m_Names.Visit(meter);
 			meter.Count(m_Matcher.Bytes);
+			meter.Add(m_LastText);
+			meter.Add(m_LastInput.Object);
 
 			for (int k = 0; k < m_OpenBuilders.Count; k++)
 				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)

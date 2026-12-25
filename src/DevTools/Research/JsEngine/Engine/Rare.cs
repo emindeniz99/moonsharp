@@ -117,7 +117,8 @@ namespace JsEngine
 						return SetWithReceiver(from, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + KeyText(at, name) + "' of object"));
 					}
 				case Op.CheckResult:
-					return b.HasProperties || b.IsUndefined || FailType("Derived constructors may only return object or undefined");
+					m_Leaves = !b.HasProperties && !b.IsUndefined;
+					return !m_Leaves || FailType("Derived constructors may only return object or undefined");
 				case Op.GetGlobalOr:
 					{
 						Name name = function.Names[i.C];
@@ -471,10 +472,10 @@ namespace JsEngine
 				return DefineOwn(o, at, name, ref d, true, out done);
 			}
 
-			if (at >= 0)
+			if (at >= 0 && !(o.Kind == ObjectKind.View && at >= ((ElementView)o.Data).Length))
 				return SetElement(o, at, ref value);
 
-			if (o.Kind == ObjectKind.View && IsNumeral(name))
+			if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
 				return FailType("Invalid typed array index");
 
 			if (!CanDefine(o, name))
@@ -613,9 +614,39 @@ namespace JsEngine
 			return true;
 		}
 
+		// For for-in over a number or a text: what its prototypes have, which is nothing until a script gives them something.
+		bool KeysAbove(JsObject o, Rows<Value> items)
+		{
+			HashSet<string> seen = null;
+
+			for (; o != null; o = Above(o))
+			{
+				if (seen == null && ElementsOf(o) == null && HasNoKeys(o))
+					continue;
+
+				seen = seen ?? new HashSet<string>();
+
+				if (!Work(1) || !OwnKeys(o, items, seen))
+					return false;
+			}
+
+			return true;
+		}
+
+		static bool HasNoKeys(JsObject o)
+		{
+			for (int k = 0; k < o.Shape.Count; k++)
+				if ((o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+					return false;
+
+			return true;
+		}
+
 		bool KeysIn(int at)
 		{
 			var items = new Rows<Value>();
+			JsObject below = null;
+			HashSet<string> known = null;
 
 			if (Stack[at].IsText)
 			{
@@ -626,6 +657,14 @@ namespace JsEngine
 
 				for (int k = 0; k < length; k++)
 					items.Add(Value.Of(NumberText(k)));
+
+				if (!KeysAbove(StringProto, items))
+					return false;
+			}
+			else if (!Stack[at].HasProperties && !Stack[at].IsNullish)
+			{
+				if (!KeysAbove(StartOf(ref Stack[at], null, "read"), items))
+					return false;
 			}
 			else if (Stack[at].HasProperties && HasQuietProtos(ObjectOf(ref Stack[at])))
 			{
@@ -637,13 +676,25 @@ namespace JsEngine
 				var seen = new HashSet<string>();
 
 				for (JsObject o = ObjectOf(ref Stack[at]); o != null;)
-					if (!Work(1) || !OwnKeys(o, items, seen) || !PrototypeOf(o, out o))
+				{
+					if (!Work(1) || !OwnKeys(o, items, seen))
 						return false;
+
+					// A proxy among the prototypes is asked when the loop comes to it.
+					if (EndsAtProxy(o))
+					{
+						below = o;
+						known = seen;
+						break;
+					}
+
+					o = Above(o);
+				}
 			}
 
 			Charge(100 + 16 * items.Count);
 			Value from = Stack[at];
-			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes, Length = from.IsArray ? ((JsArray)from.Object).Size : 0 } });
+			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Below = below, Known = known, Deletes = m_Deletes, Length = from.IsArray ? ((JsArray)from.Object).Size : 0 } });
 			Stack[at + 1] = Value.Of(m_StepLibrary);
 			return true;
 		}
@@ -653,16 +704,31 @@ namespace JsEngine
 		// The names that for-in visits: one that is deleted before its turn does not come.
 		sealed class KeyIterator : LibraryIterator
 		{
+			public override Native Next { get { return s_NextKey; } }
+
 			public Value From;
 			public Rows<Value> Keys;
+			public JsObject Below; // null, or what the next prototype is still to be asked for
+			public HashSet<string> Known;
 			public int Deletes;
 			public double Length; // of an array: it can become shorter in other ways
 			int m_Next;
 
 			public override int Step(Runtime r, int to)
 			{
-				while (m_Next < Keys.Count)
+				while (true)
 				{
+					if (m_Next == Keys.Count)
+					{
+						if (Below == null)
+							return 0;
+
+						if (!r.Work(1) || !r.PrototypeOf(Below, out Below) || Below != null && !r.OwnKeys(Below, Keys, Known))
+							return -1;
+
+						continue;
+					}
+
 					r.Stack[to].Set(ref Keys.Items[m_Next++]);
 
 					int at;
@@ -691,13 +757,12 @@ namespace JsEngine
 					if (found)
 						return 1;
 				}
-
-				return 0;
 			}
 
 			public override void Visit(MemoryMeter meter)
 			{
 				meter.Count(100 + 16 * Keys.Items.Length);
+				meter.Add(Below);
 				meter.Add(From.Object);
 
 				for (int k = m_Next; k < Keys.Count; k++)

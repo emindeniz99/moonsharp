@@ -83,7 +83,17 @@ namespace JsEngine
 		static string SourceOf(JsFunction f)
 		{
 			FunctionCode code = f.Code;
-			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + (f.Native != null && f.Native.Target is BoundFunction ? "" : f.Name) + "() { [native code] }";
+			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + (f.Native != null && f.Native.Target is BoundFunction || !IsNameText(f.Name) ? "" : f.Name) + "() { [native code] }";
+		}
+
+		// Not that of the getter of RegExp["$&"].
+		static bool IsNameText(string name)
+		{
+			for (int k = 0; k < name.Length; k++)
+				if (!char.IsLetterOrDigit(name[k]) && name[k] != '_' && name[k] != '$' && !(k == 3 && name[k] == ' ') && name[0] != '[' && !(k >= 4 && name[4] == '['))
+					return false;
+
+			return true;
 		}
 
 		// The elements of an array or of something like one, into registers behind all that are in use: the arguments of a call.
@@ -309,7 +319,7 @@ namespace JsEngine
 
 			for (int k = 0; k < n; k++)
 			{
-				if ((text = ToText(ref Stack[at + 1 + k])) == null || !HoldText(text))
+				if ((text = ToText(ref Stack[at + 1 + k])) == null || !HoldText(text) || !RoomForText(2L * (parameters.Length + body.Length + text.Length) + 100))
 				{
 					m_HeldBytes = held;
 					return false;

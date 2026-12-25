@@ -1320,7 +1320,7 @@ namespace JsEngine
 			int n = Arguments(arguments);
 
 			if (template != null)
-				n++;
+				n += n < 0 ? -1 : 1;
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
 			int done = eval != null ? DirectEval(eval, f, special, to, n) : -1;
@@ -1684,6 +1684,9 @@ namespace JsEngine
 				m_Private = own2;
 			}
 
+			// The names are made in the order of the text, and those of fields before the class is there.
+			bool hasComputed = System.Array.Exists(c.Body, n => n is PropertyDefinition && ((PropertyDefinition)n).Computed);
+
 			foreach (Node n in c.Body)
 			{
 				var p = n as PropertyDefinition;
@@ -1696,7 +1699,7 @@ namespace JsEngine
 					key = p.AccessorName;
 					computed = p.AccessorKey;
 				}
-				else if (p != null && p.Computed || m != null && m.Computed && decorated != null)
+				else if (p != null && p.Computed || m != null && m.Computed && (decorated != null || hasComputed))
 				{
 					key = new Variable { Name = "a name of a member", Kind = VariableKind.Const, Captured = true };
 					computed = p != null ? p.Key : m.Key;

@@ -373,6 +373,9 @@ namespace JsEngine
 			if (!IsCompatible(ref d, there, ref old, open) || (d.Flags & Flags.Configurable) == 0 && (!there || (old.Flags & Flags.Configurable) != 0 || !d.IsAccessor && (d.Flags & Flags.Writable) == 0 && (old.Flags & Flags.Writable) != 0))
 				return Wrong("getOwnPropertyDescriptor", at, name, "trap returned a descriptor that does not fit the target");
 
+			if ((d.Has & Parts.Value) == 0)
+				d.Value = Value.Undefined;
+
 			d.Has = Parts.Enumerable | Parts.Configurable | (d.IsAccessor ? Parts.Getter | Parts.Setter : Parts.Value | Parts.Writable);
 			return found = true;
 		}

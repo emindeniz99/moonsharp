@@ -669,7 +669,7 @@ namespace JsEngine
 			{
 				ref Frame frame = ref m_Frames[m_FrameCount - 1];
 
-				if (!m_Stopped)
+				if (!m_Stopped && !m_Leaves)
 				{
 					foreach (Handler h in frame.Function.Code.Handlers)
 					{
@@ -682,12 +682,15 @@ namespace JsEngine
 					}
 				}
 
+				m_Leaves = false;
 				m_FrameCount--;
 
 				if (frame.FromHost)
 					return false;
 			}
 		}
+
+		bool m_Leaves; // the error is one of what a constructor gave back: no try in it catches that
 
 		// Run for a call that came from C#: the frame under it goes on afterwards.
 		bool RunInside()
@@ -1833,6 +1836,7 @@ namespace JsEngine
 								{
 									if (self.IsHole)
 									{
+										m_Leaves = true;
 										Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 										goto raise;
 									}

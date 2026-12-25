@@ -179,11 +179,13 @@ namespace JsEngine
 			{
 				string separator = ",", text;
 				double length = 0;
-				bool plain = r.IsPlainArray(at);
 				object self = r.Stack[at].Object;
 
-				if (!plain && (!r.ThisObject(at) || !r.LengthOf(at, out length)) || n > 0 && !r.Stack[at + 1].IsUndefined && (separator = r.ToText(ref r.Stack[at + 1])) == null)
+				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || n > 0 && !r.Stack[at + 1].IsUndefined && (separator = r.ToText(ref r.Stack[at + 1])) == null)
 					return false;
+
+				// Making a text of the separator can have changed the array.
+				bool plain = r.IsPlainArray(at) && ((JsArray)self).Length == length;
 
 				if (!plain && !r.RoomForText((long)Math.Min((length - 1) * separator.Length, long.MaxValue / 4)))
 					return false;
@@ -1123,7 +1125,7 @@ namespace JsEngine
 				string part = "";
 
 				// Making a text of another one can have put something under the hole.
-				if (item.IsUndefined && k < o.Length && o.Items[k].IsHole && o == self && HasProtoItems(o))
+				if (item.IsUndefined && k < o.Length && o.Items[k].IsHole && o == self && (o.Odd != null || HasProtoItems(o)))
 					ok = JoinHole(o, k, out item);
 
 				if (item.IsString)

@@ -510,7 +510,7 @@ namespace JsEngine
 				return false;
 
 			// The common case, without a descriptor.
-			if (place < 0 && !o.IsClosed && o.Kind == ObjectKind.Plain && o.Shape.Find(name) < 0)
+			if (place < 0 && !o.IsClosed && o.Kind == ObjectKind.Plain && o.Shape.Find(name) < 0 && !(m_HasProxy && ProxyOf(o) != null))
 			{
 				AddProperty(o, name, Flags.All, value);
 				return true;

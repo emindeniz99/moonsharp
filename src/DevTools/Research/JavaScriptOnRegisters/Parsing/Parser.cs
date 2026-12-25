@@ -1355,10 +1355,14 @@ namespace JsEngine.Parsing
 			}
 			else
 			{
+				bool isLet = IsName(n_let);
 				Expression e = ParseExpressionNoIn();
 
 				if (L.Kind == T.In || IsName(n_of))
 				{
+					if (isLet && L.Kind != T.In)
+						FailAt("The left-hand side of a for-of loop may not be 'let'", initAt);
+
 					init = CallAsTarget(e) ? e : ToAssignable(e, false);
 
 					if (init.Kind == NodeKind.AssignmentPattern || e.Parenthesized && init.Kind != NodeKind.Identifier && init.Kind != NodeKind.MemberExpression)

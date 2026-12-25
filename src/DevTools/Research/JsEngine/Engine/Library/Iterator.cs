@@ -8,14 +8,19 @@ namespace JsEngine
 	{
 		public abstract int Step(Runtime r, int to); // 1: a value in r.Stack[to], 0: the end, -1: an error
 		public abstract void Visit(MemoryMeter meter);
+		public abstract Native Next { get; } // what `next` of its prototype is in the library
 	}
 
 	enum IterationKind : byte { Values, Keys, Entries }
 
 	sealed partial class Runtime
 	{
+		static readonly Native s_NextItem = NextOf<ArrayIterator>(), s_NextCharacter = NextOf<TextIterator>(), s_NextKey = NextOf<KeyIterator>();
+
 		sealed class ArrayIterator : LibraryIterator
 		{
+			public override Native Next { get { return s_NextItem; } }
+
 			public Value Of; // undefined after the end
 			public IterationKind Kind;
 			public double At;
@@ -78,6 +83,8 @@ namespace JsEngine
 		// The characters of a text, by code points.
 		sealed class TextIterator : LibraryIterator
 		{
+			public override Native Next { get { return s_NextCharacter; } }
+
 			public string Text;
 			int m_At;
 
@@ -99,11 +106,11 @@ namespace JsEngine
 			}
 		}
 
-		readonly JsFunction m_StepLibrary = new JsFunction { Name = "next", Native = s_LibraryNext };
+		readonly JsFunction m_StepLibrary = new JsFunction { Name = "next", Native = s_NextKey };
 
-		static readonly Native s_LibraryNext = (r, at, n, to) =>
+		static Native NextOf<T>() where T : LibraryIterator { return (r, at, n, to) =>
 		{
-			LibraryIterator i;
+			T i;
 
 			if (!r.ThisData(at, "next of an iterator", out i))
 				return false;
@@ -114,7 +121,7 @@ namespace JsEngine
 				r.Stack[to].SetEmpty(Tag.Undefined);
 
 			return step >= 0 && r.IteratorResult(to, step == 0);
-		};
+		}; }
 
 		public JsObject IteratorProto, ArrayIteratorProto, TextIteratorProto, GeneratorProto, AsyncIteratorProto, AsyncGeneratorProto;
 		Shape ResultShape;
@@ -122,10 +129,10 @@ namespace JsEngine
 		JsFunction m_ArrayValues, m_ArrayNext, m_TextIterate;
 
 		// A prototype for the iterators of one kind of collection.
-		JsObject NewIteratorProto(string tag)
+		JsObject NewIteratorProto(string tag, Native next)
 		{
 			var proto = new PlainObject(NewRoot(IteratorProto)) { IsProto = true };
-			Method(proto, "next", 0, s_LibraryNext);
+			Method(proto, "next", 0, next);
 			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(tag));
 			return proto;
 		}
@@ -158,14 +165,14 @@ namespace JsEngine
 			AsyncIteratorProto = NewProto();
 			Method(AsyncIteratorProto, SymbolAsyncIterator, "[Symbol.asyncIterator]", 0, (r, at, n, to) => r.Return(to, r.Stack[at]));
 
-			ArrayIteratorProto = NewIteratorProto("Array Iterator");
+			ArrayIteratorProto = NewIteratorProto("Array Iterator", s_NextItem);
 			m_ArrayNext = (JsFunction)ArrayIteratorProto.Slot(ArrayIteratorProto.Shape.Find(NameNext)).Object;
 			m_ArrayValues = Method(ArrayProto, "values", 0, (r, at, n, to) => r.IterateArray(at, to, IterationKind.Values));
 			Define(ArrayProto, SymbolIterator, Flags.Writable | Flags.Configurable, Value.Of(m_ArrayValues));
 			Method(ArrayProto, "keys", 0, (r, at, n, to) => r.IterateArray(at, to, IterationKind.Keys));
 			Method(ArrayProto, "entries", 0, (r, at, n, to) => r.IterateArray(at, to, IterationKind.Entries));
 
-			TextIteratorProto = NewIteratorProto("String Iterator");
+			TextIteratorProto = NewIteratorProto("String Iterator", s_NextCharacter);
 			m_TextIterate = Method(StringProto, SymbolIterator, "[Symbol.iterator]", 0, (r, at, n, to) =>
 			{
 				string s;
@@ -341,9 +348,11 @@ namespace JsEngine
 			var next = (JsFunction)Stack[at + 1].Object;
 			object data = Stack[at].IsObject ? ((PlainObject)Stack[at].Object).Data : null;
 
-			if (ReferenceEquals(next.Native, s_LibraryNext) && data is LibraryIterator)
+			var known = data as LibraryIterator;
+
+			if (known != null && ReferenceEquals(next.Native, known.Next))
 			{
-				int step = ((LibraryIterator)data).Step(this, to);
+				int step = known.Step(this, to);
 
 				if (step == 0)
 					Stack[to].SetEmpty(Tag.Undefined);

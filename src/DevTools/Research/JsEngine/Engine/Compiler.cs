@@ -331,6 +331,13 @@ namespace JsEngine
 		bool m_Tangled; // defaults, patterns or a rest among the parameters
 		HashSet<Variable> m_Waiting; // the parameters, and the variables of a loop, that have no value yet where the code is
 
+		// Whether to look for the target runs code.
+		static bool FindsTarget(Node target)
+		{
+			Node to = target is AssignmentPattern ? ((AssignmentPattern)target).Left : target;
+			return to.Kind == NodeKind.MemberExpression;
+		}
+
 		static bool IsPlain(Expression e) { return e.Kind == NodeKind.NumericLiteral || e.Kind == NodeKind.StringLiteral || e.Kind == NodeKind.BooleanLiteral || e.Kind == NodeKind.NullLiteral || e.Kind == NodeKind.Identifier || e.Kind == NodeKind.MemberExpression && !((MemberExpression)e).Computed && (((MemberExpression)e).Object.Kind == NodeKind.ThisExpression || IsPlain(((MemberExpression)e).Object)); }
 
 		FunctionCode Body(FunctionNode f, string name)
@@ -1421,8 +1428,12 @@ namespace JsEngine
 								int key = text != null ? ~Constant(Value.Of(text)) : OperandBefore(p.Key, p.Value);
 
 								if (rest)
-								{
 									key = Load(keys + k, key);
+
+								// The key is a text before the target is looked for.
+								if (rest || text == null && p.Key.Kind != NodeKind.StringLiteral && p.Key.Kind != NodeKind.NumericLiteral && FindsTarget(p.Value))
+								{
+									key = rest ? key : Load(Temporary(), key);
 									Emit(Op.ToKey, key, 0, 0);
 								}
 
@@ -1478,7 +1489,7 @@ namespace JsEngine
 
 						int end = Here;
 						Emit(Op.IteratorClose, list, 0, 0);
-						CloseOnError(list, start, end, false);
+						CloseOnError(list, start, end, m_Loops.Count, false);
 
 						if (pattern != null)
 							pattern.After = Here;
@@ -2079,7 +2090,7 @@ namespace JsEngine
 
 				if (l.Iterator >= 0 && (l != exit.Loop || exit.Kind == ExitKind.Break))
 				{
-					int save = m_Next;
+					int save = m_Next, from = Here;
 
 					if (l.IsAsync)
 					{
@@ -2091,6 +2102,9 @@ namespace JsEngine
 						Emit(Op.IteratorClose, l.Iterator, 0, 0);
 
 					m_Next = save;
+					m_Closes.Add(from);
+					m_Closes.Add(Here);
+					m_Closes.Add(k);
 				}
 
 				if (l == exit.Loop)
@@ -2103,10 +2117,29 @@ namespace JsEngine
 			EmitReturn(value);
 		}
 
+		// Where break, continue and return close an iterator, from and to, and the number of its loop.
+		readonly Rows<int> m_Closes = new Rows<int>();
+
+		// A break out of a loop around a try leaves the try first: an error of the iterator that it closes is not one for the catch.
+		void Handle(int from, int to, int register, int loops)
+		{
+			for (int k = 0; k < m_Closes.Count; k += 3)
+				if (m_Closes.Items[k] >= from && m_Closes.Items[k + 1] <= to && m_Closes.Items[k + 2] < loops)
+				{
+					if (m_Closes.Items[k] > from)
+						m_Handlers.Add(new Handler { From = from, To = m_Closes.Items[k], Target = Here, Register = register });
+
+					from = m_Closes.Items[k + 1];
+				}
+
+			if (to > from)
+				m_Handlers.Add(new Handler { From = from, To = to, Target = Here, Register = register });
+		}
+
 		void Try(Action block, CatchClause handler, Action<int> finalizer)
 		{
 			// Those of a finally stay until its end. An error is in the second one.
-			int kind = Temporary(2), save = m_Next;
+			int kind = Temporary(2), save = m_Next, loops = m_Loops.Count;
 			Loop last = finalizer != null ? new Loop { IsFinally = true, Kind = kind, Entries = new Rows<int>(), Exits = new Rows<Exit>() } : null;
 
 			if (last != null)
@@ -2120,9 +2153,7 @@ namespace JsEngine
 			if (handler != null)
 			{
 				int over = Emit(Op.Jmp, 0, 0, 0);
-
-				if (to > from)
-					m_Handlers.Add(new Handler { From = from, To = to, Target = Here, Register = kind + 1 });
+				Handle(from, to, kind + 1, loops);
 
 				if (m_Notes != null)
 					m_Notes.Catch(Here);
@@ -2325,12 +2356,11 @@ namespace JsEngine
 		}
 
 		// After a loop over an iterator, or a pattern: what an error between start and end does.
-		void CloseOnError(int iterator, int start, int end, bool isAsync)
+		void CloseOnError(int iterator, int start, int end, int loops, bool isAsync)
 		{
 			int save = m_Next, over = Emit(Op.Jmp, 0, 0, 0), error = Temporary();
 
-			if (end > start)
-				m_Handlers.Add(new Handler { From = start, To = end, Target = Here, Register = error });
+			Handle(start, end, error, loops);
 
 			if (isAsync)
 			{
@@ -2453,7 +2483,7 @@ namespace JsEngine
 
 			if (!isIn)
 			{
-				CloseOnError(state, start, end, f.Await);
+				CloseOnError(state, start, end, m_Loops.Count - 1, f.Await);
 			}
 
 			if (wait >= 0)

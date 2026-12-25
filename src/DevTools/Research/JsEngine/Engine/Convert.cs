@@ -315,6 +315,10 @@ namespace JsEngine
 			if (!ToNumeric(ref v, out a))
 				return false;
 
+			// i++: what is one more next is this number, and not the object again.
+			if (n != 0)
+				v = a;
+
 			if (!a.IsNumber && op == Op.Neg)
 				return BigInts.Arithmetic(BigIntRules.Negative, ref a, ref a, to);
 

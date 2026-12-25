@@ -47,8 +47,8 @@ there. A program without MoonSharp, by what stands between the `throw` and the h
 | a filter that says no | lost | kept |
 | `ExceptionDispatchInfo`, then a filter that says no | kept | kept |
 
-MoonSharp has such filters wherever an exception leaves a script. A method that a script calls by reflection keeps its place, because that way captures the exception; a callback and
-generated bindings do not. `catch { Look(e); throw; }` in place of the filters, only in these players, would keep it: there a filter runs no earlier than a catch block.
+MoonSharp has such filters wherever an exception leaves a script. A method that a script calls by reflection keeps its place, because that way captures the exception; a callback does
+not, and neither should generated bindings, which were not tried [U]. `catch { Look(e); throw; }` in place of the filters, only in these players, would keep it: there a filter runs no earlier than a catch block.
 
 ## What was ours, and is fixed
 

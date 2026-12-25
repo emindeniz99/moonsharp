@@ -2,10 +2,10 @@ Fault: a weak entry goes with the userdata that Lua saw, not with the C# object
 Test: unit WeakTableTests.Weak_GoesByTheObjectBehindAUserdata
 
 diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-index e110cf1d..e77a76a5 100644
+index ce98e660..7ae0644a 100644
 --- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
 +++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-@@ -542,7 +542,7 @@ namespace MoonSharp.Interpreter
+@@ -673,7 +673,7 @@ namespace MoonSharp.Interpreter
  					return value;
  				case DataType.UserData:
  					UserData userData = (UserData)value;

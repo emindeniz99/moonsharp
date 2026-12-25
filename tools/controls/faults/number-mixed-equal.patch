@@ -1,0 +1,16 @@
+Fault: a float and the integers that round to it count as equal, so 2^53 + 1 <= 2^53 is true
+Test: unit Lua55NumberTests.Lua55_Comparisons
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
+index c80552ff..c025defb 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
+@@ -215,7 +215,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		internal static bool NumberLessEq(ref LuaValue l, ref LuaValue r)
+ 		{
+ 			if (l.Type == LuaValue.IntegerType)
+-				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : LuaInteger.LessEq(l.Integer, r.Number);
++				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : (double)l.Integer <= r.Number;
+ 
+ 			return r.Type == LuaValue.IntegerType ? LuaInteger.LessEq(l.Number, r.Integer) : l.Number <= r.Number;
+ 		}

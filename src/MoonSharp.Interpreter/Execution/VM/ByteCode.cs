@@ -519,6 +519,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_Sources[m_SourceOf[address]];
 		}
 
+		// A position by its number, which register code keeps for each of its instructions (RegisterProto.Sources).
+		internal int SourceIndexOf(int address)
+		{
+			return m_SourceOf[address];
+		}
+
+		internal SourceRef SourceAt(int index)
+		{
+			return m_Sources[index];
+		}
+
 		/// <summary>
 		/// What the code holds, for <see cref="MemoryMeter"/>. An access with a
 		/// constant key counts the cache that it gets when it runs.

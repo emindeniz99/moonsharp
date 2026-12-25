@@ -2,10 +2,10 @@ Fault: the key of a cleared field in another table holds the object
 Test: unit WeakTableTests.Weak_AClearedFieldOfAnotherTableHoldsNothing
 
 diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-index e110cf1d..c9c7d120 100644
+index ce98e660..190bb0ec 100644
 --- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
 +++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-@@ -551,7 +551,7 @@ namespace MoonSharp.Interpreter
+@@ -682,7 +682,7 @@ namespace MoonSharp.Interpreter
  		// The key of a field that is nil stays until the next new key, for next, and is weak in every table.
  		static bool IsWeakKey(ref Entry e, int mode, out object owner)
  		{

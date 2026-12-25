@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Unm,        // R(A) = -R(B)
 		Not,        // R(A) = not R(B)
 		Len,        // R(A) = #R(B)
-		Concat,     // R(A) = RK(B) .. RK(C)
+		Concat,     // R(A) = RK(B) .. RK(C); the next N are Concats too, each with the result of the one before as its R(C)
 		ToStr,      // R(A) = `{R(B)}`, a string or a number as it is
 		JoinStr,    // R(A) = the string of the C values from R(B) on
 
@@ -130,9 +130,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public RInstr[] Code;
 		// For each instruction, the address of the stack instruction that does the same.
 		public int[] Stack;
+		// For each instruction, its position in the source: a number for ByteCode.SourceAt.
+		public int[] Sources;
 		public LuaValue[] K;
 		// The caches of the names, null until an instruction runs, then shared with the stack instruction.
 		public FieldCache[] Caches;
+		// The key of each cache: what an error calls the field, the global or the method.
+		public string[] Keys;
 		public RStatement[] Statements;
 		public RScope[] Scopes;
 		public RNames[] Names;
@@ -157,7 +161,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				foreach (RNames n in Names)
 					names += 80 + 12 * n.Keys.Length;
 
-				return 256 + names + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + 8 * Caches.Length + 12 * Statements.Length + 16 * Scopes.Length;
+				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + 12 * Statements.Length + 16 * Scopes.Length;
 			}
 		}
 	}

@@ -7,7 +7,7 @@ rm -rf "$copy"; mkdir -p "$copy"
 (cd "$src" && tar --exclude=bin --exclude=obj -c MoonSharp.Interpreter ../LICENSE ../THIRD-PARTY-NOTICES.md 2>/dev/null) | tar -x -C "$copy"
 cp "$here/KnownNumbers.cs" "$copy/MoonSharp.Interpreter/"
 loop="$copy/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs"
-sed -i 's/^\(\t*\)ref RInstr ins = ref code\[pc++\];/&\n\1KnownNumbers.Count(p, m_RootChunk.SymbolLists, pc - 1, items, bp);/' "$loop"
+sed -i 's/^\(\t*\)ref RInstr ins = ref code\[pc++\];/&\n\1KnownNumbers.Count(p, m_RunningChunk.SymbolLists, pc - 1, items, bp);/' "$loop"
 [ "$(grep -c 'KnownNumbers.Count' "$loop")" = 1 ] || { echo "count.sh: the loop has changed" >&2; exit 1; }
 dotnet build "$copy/MoonSharp.Interpreter" -c Release -f netstandard2.0 -p:MinVerSkip=true -o "$WORK/known/dll" -nologo -v q -clp:ErrorsOnly
 dotnet build "$here" -c Release -p:MoonSharpDll="$WORK/known/dll/MoonSharp.Interpreter.dll" -p:BaseIntermediateOutputPath="$WORK/known/obj/" \

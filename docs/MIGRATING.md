@@ -86,7 +86,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (34)</summary>
+<details><summary><b>Limits, memory and threads</b> (36)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -122,6 +122,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
 - [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
+- [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
+- [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -138,7 +140,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`require` names the module that does not compile](#require-names-the-module-that-does-not-compile)
 
 </details>
-<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (33)</summary>
+<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (34)</summary>
 
 - [string.format: the C sprintf port is gone from LuaBase](#stringformat-the-c-sprintf-port-is-gone-from-luabase)
 - [Script.Call finishes a tail call returned by a C# function](#scriptcall-finishes-a-tail-call-returned-by-a-c-function)
@@ -173,6 +175,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`DecoratedMessage` is never null, and a foreign function is named](#decoratedmessage-is-never-null-and-a-foreign-function-is-named)
 - [A metatable of another script is refused](#a-metatable-of-another-script-is-refused)
 - [`Table`, `Closure`, `Coroutine` and `UserData` are sealed](#table-closure-coroutine-and-userdata-are-sealed)
+- [The continuation of a tail call can end in a tail call](#the-continuation-of-a-tail-call-can-end-in-a-tail-call)
 
 </details>
 <details><summary><b>Coroutines and tasks</b> (13)</summary>
@@ -284,7 +287,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (44)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (45)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -293,6 +296,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`json.serialize` escapes all control characters](#jsonserialize-escapes-all-control-characters)
 - [`json.serialize` writes mixed tables as objects](#jsonserialize-writes-mixed-tables-as-objects)
 - [`%` follows Lua 5.2 for negative divisors](#-follows-lua-52-for-negative-divisors)
+- [A script keeps patterns, and a chain of `..` makes one string](#a-script-keeps-patterns-and-a-chain-of--makes-one-string)
 - [Lua patterns follow Lua 5.2](#lua-patterns-follow-lua-52)
 - [`string.rep` keeps the separators of an empty string](#stringrep-keeps-the-separators-of-an-empty-string)
 - [`string.format` follows Lua 5.2 and C's printf](#stringformat-follows-lua-52-and-cs-printf)
@@ -357,7 +361,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Weak tables](#weak-tables)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (24)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (25)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -382,10 +386,11 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`pcall` of a library function names its library in a wrong argument](#pcall-of-a-library-function-names-its-library-in-a-wrong-argument)
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
+- [`debug.getinfo` does not count a function that ended in a tail call](#debuggetinfo-does-not-count-a-function-that-ended-in-a-tail-call)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (27)</summary>
+<details><summary><b>The language</b> (28)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -407,6 +412,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The value before a call that returns nothing](#the-value-before-a-call-that-returns-nothing)
 - [`{ [f()] = v }` uses the first value of `f()`](#-f--v--uses-the-first-value-of-f)
 - [Metamethods that cannot be called](#metamethods-that-cannot-be-called)
+- [A text is never bytecode unless the host says so](#a-text-is-never-bytecode-unless-the-host-says-so)
 - [A dynamic expression is a whole expression](#a-dynamic-expression-is-a-whole-expression)
 - [A comment that starts with `--=[` ends with its line](#a-comment-that-starts-with----ends-with-its-line)
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
@@ -1351,6 +1357,22 @@ can see the difference; the one error they can raise there, `table.insert`
 storing a value owned by another `Script`, has no `insert` frame in its stack. The fast path follows the
 function object, not its name: a script that assigns `math.floor = f` calls
 `f`, and a local copy of the library function keeps the fast path.
+
+Register code ([register-code.md](register-code.md)) runs `string.find`, `match`, a range of `byte`, a step of `gmatch` in a `for` and
+`tonumber(x)` in the same way. A pattern with a mistake takes the ordinary path, so its error has the text, the position and the call
+stack it had. When the interrupt handler stops a script in the middle of a long match, the call stack of the exception begins at the Lua
+function and has no `find` above it.
+
+## A script keeps patterns, and a chain of `..` makes one string
+
+**Before:** each call read the text of its pattern again; `a .. b .. c .. d` made three strings, the memory limit counted all three.
+
+**After:** a script keeps the last 32 patterns of up to 128 characters in a form that is faster to match, 0.5 to 1.5 KB each as a rule. The memory
+limit counts one when it is made, and a measurement (`Script.MeasureMemory`, or a limit that is close) lets go of all of them. A longer
+pattern is counted while a call uses it. Register code joins up to eight values of a chain at once and the limit counts one string; the
+number of instructions that the interrupt handler gets is the same as before. Results, metamethods and errors do not change.
+
+**Affected:** hosts that compare exact memory numbers, and nobody else.
 
 ## Fused instructions: dump format, instruction counts, debugger stops
 
@@ -2521,9 +2543,9 @@ Where an answer differs from Lua 5.2:
   `@`, not cut to 60 characters.
 - Option `L` is accepted and adds no `activelines`.
 - `nups` counts `_ENV` for every function, as `debug.getupvalue` does (its last upvalue, when the function uses no global).
-- A tail call keeps the caller's frame, so the caller is still a level and
-  `istailcall` is false. It is true once the VM replaced the frame (deep tail
-  recursion) and for a file that `dofile` runs.
+- A function that ended in a tail call is no level and the function it called says
+  `istailcall`, as in Lua ("`debug.getinfo` does not count a function that ended in a
+  tail call", below).
 - `currentline` is the line where the statement starts, also for a call inside a
   table constructor over several lines. With `ScriptOptions.UseLuaErrorLocations`
   it is Lua's line.
@@ -2771,6 +2793,7 @@ each `.lua` file. Delete the copy.
 This changes nothing for a script without a debugger. With one attached, through
 the debug server or a host's own `IDebugger`:
 
+- **Each message of the server has its number, `seq`,** as the protocol asks. It was left out.
 - **Stops follow statements.** A debugger with `HasLineBasedBreakpoints` stops
   when a line starts, as Lua's line hook does: once per execution of the line, and
   again when a loop on one line starts over. Before, a line with a call in it
@@ -3169,7 +3192,8 @@ and during the longest library loops. An operation on a long string or table cou
 could not be stopped at all.
 
 **After:** what an operation goes over counts too: 16 characters of a string that is copied or hashed, a token that
-`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, an
+`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, a
+value of a list of 64 or more that `{ ... }`, `{ f() }` or an indexer of C# (`object[...]`) takes, an
 element that `table.insert` or `table.remove` moves. An error counts as 1,000, and a frame in its stack trace as one. `collectgarbage()` always
 asks. A comparison of two strings counts by the shorter one, and `next` by the places of removed keys that it goes
 over. The hosts also stop writing a result when the time is over (error kind `interrupted`). The instruction count that the handler
@@ -3228,17 +3252,46 @@ stack of the VM, and an `IndexOutOfRangeException` reached the host.
 **Before:** a script could `load` what `string.dump` gave, also after it had changed the bytes. MoonSharp does not check
 the code of a dump, so such a script could end the process.
 
-**After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
+**After:** `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
 chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is limited by `Refused` only (see
-"`BinaryChunks.Refused` holds for the host too").
+"`BinaryChunks.Refused` holds for the host too"). The default is `FromScriptLoader` (see "A text is never bytecode
+unless the host says so").
 
 `ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
 `ScriptHost` takes a dump only with `allowBytecode`").
 
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
+
+## A text is never bytecode unless the host says so
+
+**Before:** `Options.BinaryChunks` was `Allowed` in a new `Script`: `load(string.dump(f))` gave the function back, and
+`DoString`, `LoadString` and `Script.RunString` ran a text that started with `MoonSharp_dump_b64::` as a dump. A host that
+never thought of bytecode ran a player's bytecode, which nothing checks, when it gave the player's text to `DoString` or
+its scripts a `load`.
+
+**After:** the default is `FromScriptLoader`. A dump loads from where the host keeps its files: `require`, `dofile` and
+`loadfile` of a script, and the host's `DoFile`, `LoadFile`, `DoStream`, `LoadStream` and `RequireModule`, as bytes or as
+the text `MoonSharp_dump_b64::...`. It does not load from a text:
+
+| Call | Before | After |
+|---|---|---|
+| `load(string.dump(f))`, `loadstring`, `loadsafe`, with a string or a reader function | the function | `nil, "attempt to load a binary chunk (mode is 't')"` |
+| `load(dump, name, 'b')` and `'bt'` | the function | `nil, "attempt to load a binary chunk (mode is '')"`, and `(mode is 't')` for `'bt'` |
+| `load('return 1', name, 'b')` | `nil, "attempt to load a text chunk (mode is 'b')"` | `nil, "attempt to load a text chunk (mode is '')"` |
+| `script.DoString(dumpAsText)`, `LoadString`, `Script.RunString`, their `Async` forms | runs the dump | `SyntaxErrorException`, "attempt to load a binary chunk (mode is 't')" |
+| `script.DoStream(new MemoryStream(dump))`, `DoFile`, `LoadFile`, `require` of a dump | runs | runs |
+| `string.dump(f)`, `script.Dump` | the dump | the dump |
+
+`script.Options.BinaryChunks = BinaryChunks.Allowed` brings the old behaviour back for one `Script`, and
+`Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed` for every `Script` that is made after that line.
+
+**Affected:** scripts that copy a function with `load(string.dump(f))` or keep dumps in strings, and hosts that give
+their own dump as text to `DoString` or `LoadString`: use `DoStream` or `LoadStream` for it, or set `Allowed` when every
+text is yours. Hosts that ship bytecode in files or assets change nothing. `ScriptHost` and the hosts on it set the
+option themselves, as before.
 
 ## `debug.setupvalue` and `debug.upvaluejoin` leave the functions of another `Script` alone
 
@@ -3267,7 +3320,7 @@ nil in the script is `DynValue.Nil`, or `DynValue.FromObject`, which gives nil f
 text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. A host that gave a player's text to
 `DoString` ran the player's bytecode, which nothing checks.
 
-**After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
+**After:** with `BinaryChunks.Allowed` the same. With `FromScriptLoader`, the default, or `Refused` such a text is
 refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
 compiled as before. Unless the value is `Refused`, `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as
 bytes or as text: they are the way for a dump the host made itself.
@@ -3727,10 +3780,11 @@ assembly `UnityEngine.CoreModule`.
 the other library tables, unless the project had its own `link.xml` for MoonSharp. The one in the package was never
 read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal, does not strip the package.
 
-**After:** editor code in the package gives its `link.xml`, and that of the VS Code debugger package, to every build.
+**After:** editor code in the package gives its `link.xml` to every build. The VS Code debugger package needs none: its messages are not
+read by reflection any more, so a server that is used works at every level, and one that is not used goes at Medium and High. At Minimal and
+Low its code stays in the player ([debugging.md](debugging.md#in-unity)).
 
-**Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
-is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.
+**Affected:** projects that build at Medium or High. The player grows by what was missing.
 
 ## Arrays, large whole numbers, events and private setters on IL2CPP
 
@@ -4846,6 +4900,10 @@ that register code does not have run as before ([register-code.md](register-code
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
+- An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. Register code knows the register that the operand is in; stack code
+  looks back over its instructions and gives up at a comparison or a jump in the other operand. `local t, x; t[1] = (x == nil)`:
+  "attempt to index local 't' (a nil value)" where stack code says "attempt to index a nil value". No message names another variable
+  than before.
 - An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
@@ -5454,7 +5512,7 @@ without its `end` gave "unexpected symbol near '<eof>'". A closing bracket named
 **After:** the texts of Lua 5.2.4 and 5.5.1, which are the same: "'then' expected near '='", "'do' expected", "<name> expected",
 "'=' or 'in' expected", "function arguments expected near '='", "syntax error near 'x'" for an expression that is no statement,
 "'end' expected (to close 'if' at line 1) near <eof>" for a block (the opening keyword is named when it is on another line, and the end
-of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. `SyntaxErrorException` and its
+of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. An error at `..` or `...` says so; it said "near '.'" and "near '..'". `SyntaxErrorException` and its
 `IsPrematureStreamTermination` are as before. A template library that passes the message of `load` on to its user (etlua does) now
 passes Lua's.
 
@@ -5468,10 +5526,25 @@ is the function that called `check`. Here the frame stays (below `ScriptOptions.
 
 **After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
 the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
-`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
-still list the frame ([docs/lua-differences.md](lua-differences.md)).
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there.
 
 **Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `debug.getinfo` does not count a function that ended in a tail call
+
+**Before:** after `local function log(m) return write(m) end`, `debug.getinfo(2, "Sl")` inside `write` was `log` at its `return`, and
+`debug.getinfo(1, "t").istailcall` was false. In Lua 5.2 and 5.5 `log` has no frame any more: level 2 is the function that called `log`.
+`debug.traceback()` listed `log` like any other function.
+
+**After:** the levels are Lua's, as `error` counts them (above): `log` is no level, `debug.getinfo(2, "Sl")` in `write` is the function
+that called `log`, with the line of that call, and `write` says `istailcall = true`. The level of `debug.traceback(msg, level)` counts
+the same way. The traceback itself still has the line of `log`, now with `(tail call)` behind it, where Lua writes
+`(...tail calls...)` and no line: the interpreter keeps that frame and Lua cannot, and `return spawn(x)` is often the line that the reader
+of an error looks for. The same with register code and on the stack engine, and across chunks.
+
+**Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
+now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
+`(tail call)` at the end of some lines.
 
 ## `require` names the module that does not compile
 
@@ -5591,6 +5664,36 @@ until its next new key.
 
 **Affected:** scripts with the word `__mode` in their code. Their `collectgarbage()` is a full collection that blocks, when there is an entry to decide about,
 where it was a request that does not block, and entries that they saw afterwards can be gone, as in Lua. Every other script keeps what it had.
+
+## Two threads that load into one `Script` at the same time are refused
+
+**Before:** a load was refused only while a call ran on another thread. Two loads at the same moment ran into each other: exceptions such as
+`ArgumentOutOfRangeException` and `NullReferenceException`, now and then. A call could also start while another thread loaded.
+
+**After:** the second one gets the `InvalidOperationException` "Cannot enter the same MoonSharp processor from two different threads", whether it
+calls or loads. That holds for `LoadString`, `LoadFile`, `LoadStream`, `LoadFunction`, their `Do...` forms and `CreateDynamicExpression`, in
+every build. A load on another thread while nothing else runs is allowed, as before.
+
+**Affected:** hosts that load on a background thread and use the same `Script` meanwhile. Wait for the load, or use a lock.
+`ScriptOptions.CheckThreadAccess = false` turns the check off, not the danger.
+
+## The continuation of a tail call can end in a tail call
+
+**Before:** when `TailCallData.Continuation` or `ErrorHandler` returned `DynValue.NewTailCallReq(...)`, the script got the request itself as a value, and
+using it raised "Unexpected LuaType TailCallRequest".
+
+**After:** the call is made, and its results are those of the continuation. It is a call from C#, so the function it calls cannot yield.
+
+**Affected:** C# functions that return such requests; nothing worked before that does not now.
+
+## `Table.CollectDeadKeys` needs no memory and gives some back
+
+**Before:** it counted its new array on top of the old one, so with a memory limit it could raise "not enough memory", as could a script that added and removed
+keys in a table that took more than half of the limit. On a table that was more than half full it doubled the array.
+
+**After:** the array is as large as the keys that are left need, and only an array that grows is counted.
+
+**Affected:** nobody who did not get the error.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

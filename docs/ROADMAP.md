@@ -158,6 +158,7 @@ As of 2026-12-24, 22:20 UTC. The branch has the documents.
 |---|---|
 | `feat/register-vm-dumps` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-bytecode` | The code of a dump is checked when it is loaded |
+| `feat/binary-chunks-from-loader` | `BinaryChunks.FromScriptLoader` as the default: `load` and `DoString` take source only |
 | `perf/load-speed` | A load of source makes 18% less garbage on Mono |
 | `perf/table-memory` | Lists of numbers in 8 bytes a value, smaller tables with fields; members of C# objects without a detour in register code |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
@@ -196,8 +197,9 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **`pairs` and `ipairs` of a table with a metatable** make 128 to 168 bytes a loop, as does a host function that returns the three values
   of a loop as a tuple.
 - **`rawget` and `rawset`** take 1.2% more instructions since they count their key for the time limit; most of it is not explained.
-- **`a .. b .. c`** joins two strings at a time, so a long chain copies its text again and again. Lua joins them in one step
-  ([algorithms](research/2026-12-24-algorithms.md)).
+- **`a .. b .. c`** is one string in register code, up to eight values at a time. Stack code (a dump, a debugger) still joins two at a time.
+- **The general call of a library function** costs about 1,000 instructions of NativeAOT code, which `string.format`, `gsub`, `upper` and
+  `table.concat` pay ([strings-registers](research/2026-12-24-strings-registers.md#what-is-left)).
 - **Inline caches**: a site that once met an `__index` function stops caching for good. Members of C# objects have no cache. Two to four
   entries for each site were measured and dropped ([note](research/2026-12-22-constants-and-method-caches.md)).
 - **Lua 5.5 against 5.2**: `string.format("%02d:%02d")` takes 1.14 of the instructions; `string.rep`, `table.unpack`, `assert` and
@@ -229,34 +231,24 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **A `Script` keeps about 120 bytes for each load**, the name of the chunk, for the errors that name it. The code goes with its last function
   ([MIGRATING](MIGRATING.md#a-chunk-goes-with-its-last-function)). Without a memory limit the names wait until they are twice what the last
   clean-up left, so 300 loads with names of 100,000 characters held up to 40 MB.
-- **A suspended coroutine keeps the last text that a C# function returned to it**: `pcall(load(getSource()))` and then a wait holds the source.
-- **A `TailCallData.Continuation` that itself returns a tail call request** leaves `pcall` with a C# exception. Only code of a host can make one.
 - **Small stacks on IL2CPP.** Only the count of 200 levels protects a thread there. 200 levels need up to 637 KB on x64 and 705 KB on ARM64
   ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack), before the register engine). Lower the count there, or tell hosts the size
   that a thread needs.
-- **Memory limit:** `Table.CollectDeadKeys()` can raise "not enough memory", because it counts the new array before the old one is gone.
-  `dynamic.prepare` counts about three times what it takes.
+- **Memory limit:** `dynamic.prepare` counts about three times what it takes.
 - **Time limit:** the time in a function of the host is seen only at the next check after it returns. The length of a table without an owner
   (`new Table(null)`) is searched without asking the interrupt handler: 3.9 s for a million keys and a script that wants it so. The VM and
   the library could pass their script to the search. A lookup through a chain of `__index` tables counts a long key once and hashes it in
   each table.
-- **Threads:** two threads that load into one `Script` at the same time are not refused. Reading `Table.Length` writes the length that it
+- **Threads:** reading `Table.Length` writes the length that it
   found, so two readers on an ARM64 processor could get a shorter one once; finding it when `ReadOnly` is set would end that.
   `Script.WarmUp` cannot reach the generic conversions of a game's own types
   ([left](research/2026-12-24-arm64-publication.md#what-is-left)).
-- **JSON hosts:** a script can still decide through `package.preload`, `package.searchers` and a global what a later `load` of the same
-  context gets. One context for one stranger, or a `load` that does not ask `package` ([not fixed](research/2026-12-24-host-attack.md)).
-- **Error texts:** at `a .. .. b` the lexer says `near '.'`, Lua `near '..'`. A cyclic `require` reports its stack overflow at the module or
-  inside `require`, Lua at the call. `debug.traceback` and `debug.getinfo` list a function that ended in a tail call, whose frame the VM
-  keeps.
 - **Libraries:** 28 from LuaRocks ran against real Lua ([libraries.md](libraries.md)). Not tried: those with C parts, and four without a
   source rock (lume, moses, luafun, tween). The run is not in CI, because it downloads from luarocks.org and lua.org.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
   `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
-- Stack code does not count the values that `{ ... }`, and `{ f() }` of a C# function, copy. With 50,000 of them a loop runs for 1 to 2
-  seconds between two checks of a time limit; register code stops it after 8 ms ([planted faults](research/2026-12-24-planted-faults.md#register-code)).
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
 
@@ -268,7 +260,7 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
 - **The debug library:** no hooks, no `getlocal` and `setlocal`; `getinfo` without the options `r` and `L`, without `extraargs`;
-  `istailcall` is false after an ordinary tail call; level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
+  level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
   no metatable.
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
@@ -322,8 +314,6 @@ answers most of this list.
 - `unity.yml`: a player at High stripping, which would show that the `link.xml` of the package arrives; Unity 6000.3; bindings made by
   Hardwire; Android and iOS players; the corpus through `ScriptHost`. Its IL2CPP legs will report [the known
   failures](research/2026-12-24-il2cpp-older-unity.md#result) as failed.
-- The debugger's `link.xml` keeps the debug server in every player of a project that has its package (75 KB of IL), also when no code uses
-  it. An entry for each message type that applies only when the type is used would end that.
 
 ## Open: hosts, browser and tools
 
@@ -360,8 +350,8 @@ For app or game logic that a server sends and every client runs. The owner wante
    the app, the language and the API. Left: the same for the other hosts, and for bytecode, once it is checked. Which signature algorithms
    Unity, the browser and Java all have is not looked up [U].
 4. **Finding faults on players' devices.** In place: errors that name the variable, tracebacks as in Lua. Left: the frames of a coroutine
-   that died of an error (`perf/chunk-code` keeps them), and a profiler that says the time of each Lua function and is cheap enough for a
-   development build.
+   that died of an error (`perf/chunk-code` keeps them); the profiler ([profiling.md](profiling.md)) on IL2CPP and on a phone, where neither its
+   cost nor its result is measured.
 5. **Memory against Lua-CSharp.** `coroutines` and `strings` of its own suite took 4 to 15 times its bytes in October 2026
    ([numbers](research/lua-csharp-own-bench.md)). Run that suite again before choosing what to cut.
 
@@ -409,7 +399,9 @@ For app or game logic that a server sends and every client runs. The owner wante
   The first four are new since MoonSharp 2.0.0 and are free to change only until the first release.
 - **What `new Script()` contains on .NET**: files and processes are in `Preset_Default`. A named safe preset beside it, or another default?
   Unity leaves them out already ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)).
-- **Bytecode from scripts:** `BinaryChunks` starts as `Allowed`. Should it start as `FromScriptLoader`, or stay once dumps are checked?
+- **Bytecode from scripts:** branch `feat/binary-chunks-from-loader` starts `BinaryChunks` as `FromScriptLoader`: a text is source, and
+  `load(string.dump(f))` returns nil unless the host sets `Allowed` ([MIGRATING](MIGRATING.md#a-text-is-never-bytecode-unless-the-host-says-so)).
+  Merge it, or keep `Allowed` as in Lua?
 - **Decisions on Lua 5.5 that were taken without the owner**, to confirm or change
   ([list](research/2026-12-24-lua-5.5.md#decisions-taken-without-the-owner)): 5.5 and not 5.4; no `|x| expr`; a `ulong` above
   `long.MaxValue` becomes a float; `ToObject()` of an integer gives a `long`; no `int64` module; after a stop by the host no `__close`
@@ -423,6 +415,9 @@ For app or game logic that a server sends and every client runs. The owner wante
   project, and should `UserData.Create` throw for a type that is not registered?
 - **Unity 7:** should the package dispose debug servers by itself when a play session starts or code unloads? Should `UserData` get a call
   that forgets the types of an assembly?
+- **The debug server in release players.** At the stripping levels Minimal (the default) and Low, Unity keeps the code of the debugger package, 75 KB
+  of IL, in every player ([debugging.md](debugging.md#in-unity)). `#if UNITY_EDITOR || DEVELOPMENT_BUILD` inside the package would take it out of every release build
+  without work for the developer. The price: a server in a release build, which works today, would need a define.
 - **What to delete:** the remote debugger, Hardwire, old folders ([review](research/2026-12-24-independent-review.md)).
 - **How Unity users get the package after a release.** From 6.7 on Unity blocks unsigned tarballs and registry packages by default, and a
   signature of ours would not help. A git URL and a folder in `Packages` are not in the list of what it checks

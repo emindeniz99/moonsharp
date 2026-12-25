@@ -170,6 +170,11 @@ upm_samples_json() {
       "displayName": "Scripts over many frames",
       "description": "Functions of a script that wait for seconds or for a condition and run side by side, without garbage in a frame; the ones of an object end when it is destroyed.",
       "path": "Samples~/Routines"
+    },
+    {
+      "displayName": "What does a function cost?",
+      "description": "Writes the ten most expensive functions of a script to the Console, every 300 frames: for the example, or for a script of your game.",
+      "path": "Samples~/ScriptCosts"
     }
   ]
 JSON

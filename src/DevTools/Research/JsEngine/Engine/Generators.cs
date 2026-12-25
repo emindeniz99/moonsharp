@@ -1,0 +1,498 @@
+using System;
+using System.Collections.Generic;
+
+namespace JsEngine
+{
+	enum GeneratorState : byte { Start, Suspended, Running, Done }
+
+	// How a function that waits goes on: with a value, with an error, or (generators) as if a return stood there.
+	enum ResumeMode { Next, Throw, Return }
+
+	// The frame of a generator or an async function while it waits: a copy of its registers and the place in its code.
+	sealed class Generator : IHeld
+	{
+		public JsFunction Function;
+		public Value[] Registers;
+		public int Pc;
+		public int Target; // the register that gets what it goes on with; after a yield the next one gets the ResumeMode
+		public bool Awaits; // it waits for a promise and not for next()
+		public GeneratorState State;
+		public JsObject Promise; // of an async function
+		public Queue<GeneratorRequest> Requests; // of an async generator
+
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(80);
+			meter.Add(Function);
+			meter.Add(Promise);
+
+			if (Registers != null)
+				meter.Add(Registers, Registers.Length);
+
+			if (Requests != null)
+				foreach (GeneratorRequest r in Requests)
+				{
+					meter.Count(48);
+					meter.Add(r.Value.Object);
+					meter.Add(r.Promise);
+				}
+		}
+	}
+
+	struct GeneratorRequest
+	{
+		public ResumeMode Mode;
+		public Value Value;
+		public JsObject Promise;
+	}
+
+	sealed partial class Runtime
+	{
+		Generator GeneratorIn(FunctionCode code, int bp) { return (Generator)Stack[bp + code.Generator].Object; }
+
+		// The instructions that leave a function which may go on later. What the caller gets is in m_Result.
+		bool Suspend(ref Instr i, FunctionCode code, int bp)
+		{
+			if (i.Op == Op.StartGenerator)
+			{
+				JsFunction f = m_Frames[m_FrameCount - 1].Function;
+				var made = new Generator { Function = f, Requests = code.IsAsync ? new Queue<GeneratorRequest>() : null };
+				PropertiesOf(f);
+				JsObject proto = ObjectOf(ref f.Slot(f.Shape.Find(NamePrototype)));
+				Charge(PlainObject.Bytes + 100);
+
+				if (proto == null)
+					proto = code.IsAsync ? AsyncGeneratorProto : GeneratorProto;
+
+				// A function makes all its generators with one shape.
+				Shape shape = f.Instance != null && f.Instance.Proto == proto ? f.Instance : f.Instance = NewRoot(proto);
+				Stack[bp + code.Generator].SetObject(Tag.Literal, made);
+				m_Result = Value.Of(new PlainObject(shape) { Data = made });
+				return Save(made, code, bp, 0);
+			}
+
+			Generator g = GeneratorIn(code, bp);
+
+			switch (i.Op)
+			{
+				case Op.Yield:
+					m_Result = Stack[bp + i.B];
+					g.Awaits = false;
+					break;
+				case Op.Await:
+					g.Awaits = true;
+
+					if (!Await(g, Stack[bp + i.B]))
+						return false;
+
+					m_Result = g.Promise != null ? Value.Of(g.Promise) : Value.Undefined;
+					break;
+				default: // AsyncReturn, AsyncFail
+					{
+						Value v = i.A >= 0 ? Stack[bp + i.A] : code.K[~i.A];
+						g.State = GeneratorState.Done;
+
+						if (i.Op == Op.AsyncFail)
+							RejectPromise(g.Promise, v);
+						else if (!ResolvePromise(g.Promise, v))
+							return false;
+
+						m_Result = Value.Of(g.Promise);
+						return true;
+					}
+			}
+
+			return Save(g, code, bp, i.A);
+		}
+
+		bool Save(Generator g, FunctionCode code, int bp, int target)
+		{
+			if (g.Registers == null)
+			{
+				if (!Room(24 + 16L * code.FrameSize))
+					return false;
+
+				g.Registers = new Value[code.FrameSize];
+			}
+
+			Array.Copy(Stack, bp, g.Registers, 0, code.FrameSize);
+			g.Pc = m_Frames[m_FrameCount - 1].Pc;
+			g.Target = target;
+
+			if (g.State == GeneratorState.Running)
+				g.State = GeneratorState.Suspended;
+
+			return true;
+		}
+
+		// Lets g run until it waits again or ends (done). Its value goes to Stack[to].
+		bool Resume(Generator g, ResumeMode mode, Value v, int to, out bool done)
+		{
+			done = false;
+
+			if (g.State == GeneratorState.Running)
+				return FailType("Generator is already running");
+
+			if (g.State == GeneratorState.Done || g.State == GeneratorState.Start && mode != ResumeMode.Next)
+			{
+				g.State = GeneratorState.Done;
+				g.Registers = null;
+				done = true;
+
+				if (mode != ResumeMode.Throw)
+					return Return(to, mode == ResumeMode.Return ? v : Value.Undefined);
+
+				Error = v;
+				return false;
+			}
+
+			if (m_NativeDepth >= MaxNativeDepth)
+				return Fail("RangeError", "Maximum call stack size exceeded");
+
+			int at = Top(), top = m_NativeTop;
+
+			if (!Enter(g.Function, at, 0, 0, true, false))
+				return false;
+
+			Array.Copy(g.Registers, 0, Stack, at, g.Registers.Length);
+			m_Frames[m_FrameCount - 1].Pc = g.Pc;
+
+			if (g.State != GeneratorState.Start && mode != ResumeMode.Throw)
+			{
+				Stack[at + g.Target].Set(ref v);
+
+				if (!g.Awaits)
+					Stack[at + g.Target + 1].SetNumber((int)mode);
+			}
+
+			g.State = GeneratorState.Running;
+			m_NativeDepth++;
+			m_NativeTop = 0;
+			bool ok;
+
+			if (mode == ResumeMode.Throw)
+			{
+				Error = v;
+				ok = Unwind() && Run();
+			}
+			else
+				ok = Run();
+
+			m_NativeDepth--;
+			m_NativeTop = top;
+
+			if (!ok || g.State == GeneratorState.Running || g.State == GeneratorState.Done)
+			{
+				g.State = GeneratorState.Done;
+				g.Registers = null;
+				done = true;
+			}
+
+			return ok && Return(to, m_Result);
+		}
+
+		// { value: Stack[to], done } into Stack[to].
+		bool IteratorResult(int to, bool done)
+		{
+			Charge(PlainObject.Bytes);
+			var o = new PlainObject(ResultShape);
+			o.Make(2);
+			o.At(0).Set(ref Stack[to]);
+			o.At(1).SetBoolean(done);
+			Stack[to].SetObject(Tag.Object, o);
+			return true;
+		}
+
+		static readonly Native s_GeneratorNext = (r, at, n, to) => r.GeneratorStep(at, n, to, ResumeMode.Next);
+
+		bool GeneratorStep(int at, int count, int to, ResumeMode mode)
+		{
+			Generator g;
+			bool done;
+
+			if (!ThisData(at, "a method of a generator", out g))
+				return false;
+
+			if (g.Requests != null)
+				return FailType("a method of a generator was called on an async one");
+
+			return Resume(g, mode, Argument(at, count, 0), to, out done) && IteratorResult(to, done);
+		}
+
+		// ---- async generators ----
+
+		bool AsyncGeneratorStep(int at, int count, int to, ResumeMode mode)
+		{
+			JsObject promise = NewPromise();
+			Generator g = Stack[at].IsObject ? ((PlainObject)Stack[at].Object).Data as Generator : null;
+			Value v = Argument(at, count, 0);
+
+			if (g == null || g.Requests == null)
+			{
+				FailType("a method of an async generator was called on something else");
+				RejectPromise(promise, Error);
+				return Return(to, Value.Of(promise));
+			}
+
+			Charge(48);
+			g.Requests.Enqueue(new GeneratorRequest { Mode = mode, Value = v, Promise = promise });
+			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count > 1 || Drain(g)) && Return(to, Value.Of(promise));
+		}
+
+		// Answers requests until there is none, or the generator awaits something.
+		bool Drain(Generator g)
+		{
+			while (g.Requests.Count > 0)
+			{
+				GeneratorRequest one = g.Requests.Peek();
+
+				if (one.Mode == ResumeMode.Return && (g.State == GeneratorState.Done || g.State == GeneratorState.Start))
+				{
+					// What return() gets is awaited first.
+					g.State = GeneratorState.Done;
+					g.Awaits = true;
+					return Await(g, one.Value);
+				}
+
+				if (!Go(g, one.Mode, one.Value))
+					return false;
+
+				if (g.Awaits)
+					return true;
+			}
+
+			return true;
+		}
+
+		// One step of an async generator, and the answer to its request if it did not stop at an await.
+		bool Go(Generator g, ResumeMode mode, Value v)
+		{
+			bool done, held;
+			int to, before;
+			held = Hold(1, out to, out before);
+
+			if (!held)
+				return false;
+
+			bool ok = Resume(g, mode, v, to, out done); // it asks g.Awaits what the instruction waits for
+			Value result = ok ? Stack[to] : Error;
+			m_NativeTop = before;
+
+			if (!ok && m_Stopped)
+				return false;
+
+			if (g.Awaits && !done)
+				return true;
+
+			g.Awaits = false;
+			Answer(g, ok, done, result);
+			return true;
+		}
+
+		void Answer(Generator g, bool ok, bool done, Value v)
+		{
+			JsObject promise = g.Requests.Dequeue().Promise;
+
+			if (ok)
+				FulfillPromise(promise, Value.Of(ResultOf(v, done)));
+			else
+				RejectPromise(promise, v);
+		}
+
+		PlainObject ResultOf(Value v, bool done)
+		{
+			Charge(PlainObject.Bytes);
+			var o = new PlainObject(ResultShape);
+			o.Make(2);
+			o.At(0).Set(ref v);
+			o.At(1).SetBoolean(done);
+			return o;
+		}
+
+		// What a function awaited is there.
+		bool GoOn(Generator g, bool ok, Value v)
+		{
+			if (g.Requests == null)
+			{
+				// An async function answers its promise itself; false can only be a limit.
+				bool done;
+				int to, before;
+
+				if (!Hold(1, out to, out before))
+					return false;
+
+				bool went = Resume(g, ok ? ResumeMode.Next : ResumeMode.Throw, v, to, out done);
+				m_NativeTop = before;
+				return went;
+			}
+
+			if (g.State == GeneratorState.Done)
+			{
+				g.Awaits = false;
+				Answer(g, ok, true, v);
+				return Drain(g);
+			}
+
+			return Go(g, ok ? ResumeMode.Next : ResumeMode.Throw, v) && (g.Awaits || Drain(g));
+		}
+
+		// ---- yield* ----
+
+		// One step of yield* over the iterator at `state`: the value and mode that came in are at `value` and after it. After it the value is what to yield,
+		// or with true at value + 2 the end.
+		bool Delegate(int state, int value)
+		{
+			var mode = (ResumeMode)(int)Stack[value + 1].Number;
+			Value received = Stack[value], self = Stack[state];
+			Stack[value + 2].SetBoolean(false);
+
+			if (mode == ResumeMode.Next && received.IsUndefined || Stack[state + 1].IsNumber && mode == ResumeMode.Next)
+			{
+				int step = StepIterator(state, value);
+
+				if (step == 0)
+				{
+					// The value of the end is what yield* gives; StepIterator leaves it there.
+					Stack[value + 2].SetBoolean(true);
+				}
+
+				return step >= 0;
+			}
+
+			if (mode != ResumeMode.Next)
+			{
+				int own, before;
+
+				if (!Hold(1, out own, out before))
+					return false;
+
+				bool ok = Stack[state + 1].IsNumber || Get(ref self, mode == ResumeMode.Throw ? NameThrow : NameReturn, own);
+				Value method = Stack[state + 1].IsNumber ? Value.Undefined : Stack[own];
+				m_NativeTop = before;
+
+				if (!ok)
+					return false;
+
+				if (method.IsNullish)
+				{
+					if (mode == ResumeMode.Return)
+					{
+						Stack[value + 2].SetBoolean(true);
+						return true;
+					}
+
+					return CloseIterator(state, false) && FailType("The iterator does not provide a 'throw' method");
+				}
+
+				if (!method.IsFunction)
+					return FailType(TextOf(method) + " is not a function");
+
+				if (!CallWith((JsFunction)method.Object, self, 1, received, value))
+					return false;
+			}
+			else if (!Stack[state + 1].IsFunction)
+				return FailType("The next of the iterator is not a function");
+			else if (!CallWith((JsFunction)Stack[state + 1].Object, self, 1, received, value))
+				return false;
+
+			if (!Stack[value].HasProperties)
+				return FailType("Iterator result " + TextOf(Stack[value]) + " is not an object");
+
+			Value result = Stack[value];
+
+			if (!Get(ref result, NameDone, value + 2))
+				return false;
+
+			Stack[value + 2].SetBoolean(Stack[value + 2].Truthy);
+
+			// The end of throw() is the end of yield*, that of return() is a return of this function too.
+			if (mode == ResumeMode.Throw)
+				Stack[value + 1].SetNumber((int)ResumeMode.Next);
+
+			return Get(ref result, NameValue, value);
+		}
+
+		// The same in an async generator, in two halves, with an await of Stack[value] between them. The iterator is one of OpenAsync.
+		// Stack[state + 3] = the end, also when a return() finds no method; then nothing has to be asked any more.
+		bool DelegateAsync(int state, int value)
+		{
+			var mode = (ResumeMode)(int)Stack[value + 1].Number;
+			Value received = Stack[value], self = Stack[state], next = Stack[state + 1];
+			Stack[state + 3].SetBoolean(false);
+
+			if (mode == ResumeMode.Next && next.IsNumber)
+			{
+				int step = StepIterator(state, value);
+				Stack[state + 3].SetBoolean(step == 0);
+				return step >= 0;
+			}
+
+			Value method = next;
+
+			if (mode != ResumeMode.Next)
+			{
+				int own, before;
+
+				if (!Hold(1, out own, out before))
+					return false;
+
+				bool ok = next.IsNumber || Get(ref self, mode == ResumeMode.Throw ? NameThrow : NameReturn, own);
+				method = Stack[own];
+				m_NativeTop = before;
+
+				if (!ok)
+					return false;
+
+				if (method.IsNullish)
+				{
+					Stack[state + 3].SetBoolean(true);
+
+					if (mode == ResumeMode.Return)
+						return true;
+
+					return (Stack[state + 2].IsTrue ? CloseIterator(state, false) : CallReturn(self)) && FailType("The iterator does not provide a 'throw' method");
+				}
+			}
+
+			if (!method.IsFunction)
+				return FailType(TextOf(method) + " is not a function");
+
+			if (!CallWith((JsFunction)method.Object, self, 1, received, value))
+				return false;
+
+			if (!Stack[state + 2].IsTrue)
+				return true;
+
+			// An iterator that is not async: its value is awaited, and whether it has ended is known now.
+			bool done;
+
+			if (!ReadResult(value, out done))
+				return false;
+
+			Stack[state + 3].SetBoolean(done);
+
+			if (mode == ResumeMode.Throw)
+				Stack[value + 1].SetNumber((int)ResumeMode.Next);
+
+			return true;
+		}
+
+		bool DelegatedAsync(int state, int value)
+		{
+			bool done;
+
+			if (Stack[state + 2].IsTrue || Stack[state + 3].IsTrue)
+				return true;
+
+			if (!ReadResult(value, out done))
+				return false;
+
+			Stack[state + 3].SetBoolean(done);
+
+			if ((ResumeMode)(int)Stack[value + 1].Number == ResumeMode.Throw)
+				Stack[value + 1].SetNumber((int)ResumeMode.Next);
+
+			return true;
+		}
+	}
+}

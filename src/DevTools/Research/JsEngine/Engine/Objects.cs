@@ -24,6 +24,7 @@ namespace JsEngine
 	{
 		public readonly string Text, Description;
 		public readonly bool IsPrivate; // #name
+		public readonly int Index; // "12": 12, else -1. Such a name is in a shape only for an element with flags: JsObject.HasOdd
 		public readonly int Hash;
 		public Name Next; // in the table of the runtime
 
@@ -32,6 +33,7 @@ namespace JsEngine
 		public Name(string text, string description, int hash, bool isPrivate = false)
 		{
 			IsPrivate = isPrivate;
+			Index = text != null ? Runtime.IndexOf(text) : -1;
 			Text = text;
 			Description = description;
 			Hash = hash;
@@ -43,6 +45,9 @@ namespace JsEngine
 	sealed class Names
 	{
 		readonly Name[] m_Recent = new Name[64];
+		// The last key that a script made, and its name: o[k] = o[k] + 1 asks twice.
+		string m_LastText;
+		Name m_LastName;
 		Name[] m_Buckets = new Name[256];
 		int m_Count;
 
@@ -55,12 +60,24 @@ namespace JsEngine
 			if (recent != null && ReferenceEquals(recent.Text, text))
 				return recent;
 
+			if (ReferenceEquals(m_LastText, text))
+				return m_LastName;
+
 			int hash = text.GetHashCode();
 
 			for (Name n = m_Buckets[hash & (m_Buckets.Length - 1)]; n != null; n = n.Next)
 				if (n.Hash == hash && string.Equals(n.Text, text))
 				{
-					recent = n;
+					if (ReferenceEquals(n.Text, text))
+						recent = n;
+					else
+					{
+						m_LastText = text;
+
+						if (!ReferenceEquals(m_LastName, n))
+							m_LastName = n;
+					}
+
 					return n;
 				}
 
@@ -157,12 +174,15 @@ namespace JsEngine
 			Root = from.Root;
 			Count = from.Count;
 			IsOwn = true;
-			m_Keys = new Name[2 * Count];
+			m_Keys = new Name[2 * Count + 4];
 			Array.Copy(from.Keys, m_Keys, Count);
-			m_AllFlags = new Flags[2 * Count];
+			m_AllFlags = new Flags[2 * Count + 4];
 			Array.Copy(from.m_AllFlags, m_AllFlags, Count);
 			MakeIndex();
 		}
+
+		// The same for one object, but another shape for everybody who remembers this one.
+		public Shape Copy() { return new Shape(this); }
 
 		public Shape With(Name key, Flags flags = Flags.All)
 		{
@@ -329,6 +349,8 @@ namespace JsEngine
 		// Another object has it as its prototype: what changes its names or their flags raises Runtime.Epoch.
 		public bool IsProto;
 		public bool IsClosed; // no new properties: Object.preventExtensions
+		// Some elements have flags or are accessors: they are in the shape under their number as a name, and a hole among the others.
+		public bool HasOdd;
 
 		protected static readonly Value[] None = new Value[0];
 
@@ -394,6 +416,10 @@ namespace JsEngine
 		// Holes among them are Tag.Hole.
 		public Value[] Items;
 		public int Length;
+		// Not every write may go straight to Items: some places are odd (HasOdd of the object whose elements these are), or ItemFlags is not All.
+		public bool Odd;
+		public bool FixedLength; // `length` is not writable
+		public Flags ItemFlags = Flags.All; // of all in Items: less after Object.seal and Object.freeze
 
 		public const int Bytes = 56 + 24;
 
@@ -424,7 +450,7 @@ namespace JsEngine
 
 		public const int Bytes = 112;
 
-		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
+		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
 	}

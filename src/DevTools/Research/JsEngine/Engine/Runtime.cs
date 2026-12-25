@@ -16,7 +16,8 @@ namespace JsEngine
 			public JsFunction Function;
 			public JsFunction NewTarget; // if Constructs
 			// Open: the end of the list that Spread left for the call after it. All that a function needs to go on is here and in its registers.
-			public int Pc, Base, Result, Open;
+			// Extra: how many arguments are under the frame, if RestOnStack.
+			public int Pc, Base, Result, Open, Extra;
 			public bool FromHost, Constructs;
 		}
 
@@ -194,6 +195,55 @@ namespace JsEngine
 			return Call(f, at, count, to);
 		}
 
+		// new f(..) from a library function: count arguments from Stack[at + 1] on.
+		public bool Construct(JsFunction f, int at, int count, int to)
+		{
+			if (!f.IsConstructor)
+				return FailType(f.Name + " is not a constructor");
+
+			if (m_NativeDepth >= MaxNativeDepth)
+				return Fail("RangeError", "Maximum call stack size exceeded");
+
+			int top = m_NativeTop;
+			bool ok;
+			m_NativeDepth++;
+
+			if (f.Native != null)
+			{
+				m_NativeTop = at + 1 + count;
+				NewTarget = f;
+				ok = f.Native(this, at, count, to);
+			}
+			else
+			{
+				Shape shape = f.Code.Kind == Parsing.FunctionKind.DerivedConstructor ? null : f.Instance ?? MakeInstance(f);
+
+				if (shape == null)
+					Stack[at].SetEmpty(Tag.Hole);
+				else
+				{
+					Charge(PlainObject.Bytes);
+					Stack[at].SetObject(Tag.Object, new PlainObject(shape));
+				}
+
+				m_NativeTop = 0;
+				ok = Enter(f, at, count, 0, true, true);
+
+				if (ok)
+				{
+					m_Frames[m_FrameCount - 1].NewTarget = f;
+					ok = Run();
+				}
+
+				if (ok)
+					Stack[to].Set(ref m_Result);
+			}
+
+			m_NativeDepth--;
+			m_NativeTop = top;
+			return ok;
+		}
+
 		// For C# code outside: an error that no try caught is a JsError.
 		public Value CallFunction(JsFunction f, Value self, params Value[] arguments)
 		{
@@ -247,7 +297,7 @@ namespace JsEngine
 		bool Enter(JsFunction f, int at, int count, int result, bool fromHost, bool constructs)
 		{
 			FunctionCode code = f.Code;
-			int end = at + Math.Max(code.FrameSize, count + 1);
+			int end = at + (code.FrameSize > count + 1 ? code.FrameSize : count + 1);
 
 			if (end + 1 > Stack.Length && !Grow(end + 1))
 				return false;
@@ -263,34 +313,11 @@ namespace JsEngine
 				Array.Resize(ref m_Frames, 2 * m_FrameCount);
 			}
 
-			JsArray arguments = null;
-
-			if (code.Arguments >= 0)
-			{
-				Charge(JsArray.Bytes + 16 * count);
-				arguments = new JsArray(ArrayShape, new Value[count], count);
-
-				for (int k = 0; k < count; k++)
-					arguments.Items[k].Set(ref Stack[at + 1 + k]);
-			}
-
 			for (int k = count; k < code.Parameters; k++)
 				Stack[at + 1 + k].SetEmpty(Tag.Undefined);
 
-			if (code.HasRest)
-			{
-				int rest = Math.Max(0, count - code.Parameters), first = at + 1 + code.Parameters;
-				Charge(JsArray.Bytes + 16 * rest);
-				var items = new Value[rest];
-
-				for (int k = 0; k < rest; k++)
-					items[k].Set(ref Stack[first + k]);
-
-				Stack[first].SetObject(Tag.Array, new JsArray(ArrayShape, items, rest));
-			}
-
-			if (arguments != null)
-				Stack[at + code.Arguments].SetObject(Tag.Array, arguments);
+			if (!code.IsPlain && !Prepare(code, ref at, count))
+				return false;
 
 			ref Frame frame = ref m_Frames[m_FrameCount++];
 
@@ -303,6 +330,76 @@ namespace JsEngine
 			frame.FromHost = fromHost;
 			frame.Constructs = constructs;
 			return true;
+		}
+
+		// What a function with `arguments` or a rest parameter needs before it runs.
+		bool Prepare(FunctionCode code, ref int at, int count)
+		{
+			int rest = Math.Max(0, count - code.Parameters);
+
+			if (code.RestOnStack)
+			{
+				ref Frame frame = ref m_Frames[m_FrameCount];
+				frame.Extra = rest;
+
+				if (rest == 0)
+					return true;
+
+				// The frame goes above all arguments: this and the parameters move there, and the others are under it.
+				int from = at, end = at + count + 1 + code.FrameSize;
+
+				if (end + 1 > Stack.Length && !Grow(end + 1))
+					return false;
+
+				at += count + 1;
+
+				for (int k = 0; k <= code.Parameters; k++)
+					Stack[at + k].Set(ref Stack[from + k]);
+
+				if (end > m_Used)
+					m_Used = end;
+
+				return true;
+			}
+
+			JsArray arguments = code.Arguments >= 0 ? ArrayOf(at + 1, count) : null;
+
+			if (code.HasRest)
+				Stack[at + 1 + code.Parameters].SetObject(Tag.Array, ArrayOf(at + 1 + code.Parameters, rest));
+
+			if (arguments != null)
+				Stack[at + code.Arguments].SetObject(Tag.Array, arguments);
+
+			return true;
+		}
+
+		JsArray ArrayOf(int first, int count)
+		{
+			Charge(JsArray.Bytes + 16 * count);
+			var items = new Value[count];
+
+			for (int k = 0; k < count; k++)
+				items[k].Set(ref Stack[first + k]);
+
+			return new JsArray(ArrayShape, items, count);
+		}
+
+		// The arguments under the frame into the registers from a on; their end, or -1.
+		int SpreadRest(int a)
+		{
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+			int count = frame.Extra, from = frame.Base - count, end = a + count;
+
+			if (end + 1 > Stack.Length && !Grow(end + 1))
+				return -1;
+
+			for (int k = 0; k < count; k++)
+				Stack[a + k].Set(ref Stack[from + k]);
+
+			if (end > m_Used)
+				m_Used = end;
+
+			return end;
 		}
 
 		// Error is set: finds the handler of the innermost try and makes its frame the top one. False: there is none before the frame that C# called.
@@ -406,7 +503,37 @@ namespace JsEngine
 							{
 								if (!ReadGlobal(ref c, function.Names[i.C], bp + i.A))
 									goto raise;
+
+								stack = Stack;
 							}
+						}
+						continue;
+					case Op.SetGlobal:
+						{
+							ref PropertyCache c = ref caches[i.B];
+							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+
+							if (Global.Shape == c.Shape && c.Slot >= 0)
+								Global.At(c.Slot).Set(ref value);
+							else
+							{
+								if (!WriteGlobal(ref c, function.Names[i.B], value, function.Strict))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.ToKey:
+						if (stack[bp + i.A].HasProperties)
+						{
+							Value key;
+
+							if (!ToPrimitive(ref stack[bp + i.A], true, out key))
+								goto raise;
+
+							stack = Stack;
+							stack[bp + i.A].Set(ref key);
 						}
 						continue;
 					case Op.GetUp:
@@ -423,7 +550,7 @@ namespace JsEngine
 						{
 							ref Value v = ref cells[i.A].Value;
 
-							if (v.IsHole)
+							if (v.IsHole && i.N == 0)
 								goto not_yet;
 
 							v.Set(ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]));
@@ -661,7 +788,7 @@ namespace JsEngine
 							{
 								int at = (int)key.Number;
 
-								if (at == key.Number && (uint)at < (uint)o.Length)
+								if (at == key.Number && (uint)at < (uint)o.Length && !o.Odd)
 								{
 									o.Items[at].Set(ref value);
 									continue;
@@ -1195,7 +1322,7 @@ namespace JsEngine
 								goto raise;
 							}
 
-							JsFunction f = (JsFunction)callee.Object, target = i.C != 0 ? m_Frames[m_FrameCount - 1].NewTarget : f;
+							JsFunction f = (JsFunction)callee.Object, target = i.C == 0 ? f : i.C < 0 ? m_Frames[m_FrameCount - 1].NewTarget : (JsFunction)stack[bp + i.C].Object;
 							m_Frames[m_FrameCount - 1].Pc = pc;
 
 							if (f.Native != null)
@@ -1244,7 +1371,17 @@ namespace JsEngine
 						goto enter;
 					case Op.Spread:
 						{
-							int end = SpreadItems(bp + i.A);
+							int end;
+
+							if (i.N != 0 && function.RestOnStack)
+								end = SpreadRest(bp + i.A);
+							else
+							{
+								if (i.N != 0)
+									stack[bp + i.A].Set(ref stack[bp + i.B]);
+
+								end = SpreadItems(bp + i.A);
+							}
 
 							if (end < 0)
 								goto raise;
@@ -1355,15 +1492,37 @@ namespace JsEngine
 						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((RegExpProgram)K[i.B].Object));
 						continue;
 					case Op.ForOfPrep:
-						if (!ToList(bp + i.A))
+						if (i.N != 0)
+						{
+							stack[bp + i.A + 1].SetNumber(0);
+							continue;
+						}
+
+						if (!OpenIterator(bp + i.A))
 							goto raise;
 
-						stack[bp + i.A + 1].SetNumber(0);
+						stack = Stack;
 						continue;
 					case Op.ForOf:
 						{
-							JsArray o = (JsArray)stack[bp + i.A].Object;
 							ref Value at = ref stack[bp + i.A + 1];
+
+							if (!at.IsNumber)
+							{
+								int step = StepIterator(bp + i.A, bp + i.B);
+
+								if (step < 0 || --m_Countdown <= 0 && !Interrupt())
+									goto raise;
+
+								stack = Stack;
+
+								if (step == 0)
+									pc = i.C;
+
+								continue;
+							}
+
+							JsArray o = (JsArray)stack[bp + i.A].Object;
 							int k = (int)at.Number;
 
 							if (k < o.Length)
@@ -1387,11 +1546,18 @@ namespace JsEngine
 						continue;
 
 					default:
-						if (!Rare(ref i, function, bp))
-							goto raise;
+						switch (Outside(ref i, function, bp, pc))
+						{
+							case Went.On:
+								stack = Stack;
+								continue;
+							case Went.Wrong:
+								goto raise;
+							case Went.Out:
+								return true;
+						}
 
-						stack = Stack;
-						continue;
+						goto enter;
 
 					not_yet:
 						{

@@ -60,6 +60,7 @@ namespace JsEngine
 			SetupError();
 			SetupArray();
 			SetupSymbol();
+			SetupIterator();
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
@@ -82,6 +83,11 @@ namespace JsEngine
 				meter.Add(m_Frames[k].Function);
 
 			m_Names.Visit(meter);
+			VisitJobs(meter);
+			VisitModules(meter);
+
+			foreach (ScriptVariable v in m_ScriptVariables.Values)
+				meter.Add(v.Cell);
 		}
 
 		// ---- for C# outside ----
@@ -90,7 +96,30 @@ namespace JsEngine
 
 		public Value Evaluate(string source, bool typeScript = false)
 		{
-			return CallFunction(new JsFunction { Code = Compiler.Compile(this, source, typeScript), Name = "" }, Value.Undefined);
+			return CallFunction(Compiler.CompileScript(this, source, typeScript, false), Value.Of(Global));
+		}
+
+		// The let, const and class at the top of all scripts, which are no properties of the global object.
+		readonly Dictionary<string, ScriptVariable> m_ScriptVariables = new Dictionary<string, ScriptVariable>();
+
+		// A script inside a running one, such as what eval(..) called through another name runs. Its value goes to Stack[to].
+		bool EvaluateInside(string source, int to)
+		{
+			JsFunction f;
+
+			if (!Room(20L * source.Length))
+				return false;
+
+			try
+			{
+				f = Compiler.CompileScript(this, source, false, true);
+			}
+			catch (JsError e)
+			{
+				return Fail("SyntaxError", e.Message);
+			}
+
+			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
 
 		// The text of a value, for C#; "[object]" if a script's toString fails.
@@ -233,6 +262,24 @@ namespace JsEngine
 				s = s.With(key);
 
 			return literal.Shape = s;
+		}
+
+		// The first argument of a tag: the same object each time that place in the source runs.
+		public Value TemplateObject(string[] cooked, string[] raw)
+		{
+			var a = new Value[cooked.Length];
+			var b = new Value[raw.Length];
+
+			for (int k = 0; k < a.Length; k++)
+			{
+				a[k] = cooked[k] == null ? Value.Undefined : Value.Of(cooked[k]);
+				b[k] = Value.Of(raw[k]);
+			}
+
+			JsArray made = MakeArray(a, a.Length), written = MakeArray(b, b.Length);
+			Define(made, NameOf("raw", true), Flags.None, Value.Of(written));
+			made.IsClosed = written.IsClosed = true;
+			return Value.Of(made);
 		}
 
 		JsArray MakeArray(Value[] items, int count)

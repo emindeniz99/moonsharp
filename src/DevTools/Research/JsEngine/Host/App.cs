@@ -40,7 +40,29 @@ static class App
 				if (args.Length > 3)
 					runtime.MemoryLimit = long.Parse(args[3]);
 
-				Console.WriteLine(runtime.TextOf(runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"))));
+				// A script can give its value later: a function `later` that is asked after the jobs.
+				runtime.UnhandledRejection = v => Console.WriteLine("unhandled: " + runtime.TextOf(v));
+				runtime.ModuleLoader = (specifier, referrer) =>
+				{
+					string path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(referrer.Length > 0 ? referrer : args[1])), specifier));
+					return File.Exists(path) ? new ModuleSource { Name = path, Text = File.ReadAllText(path), IsTypeScript = path.EndsWith("ts") } : null;
+				};
+
+				if (args[1].EndsWith(".mjs") || args[1].EndsWith(".mts"))
+				{
+					JsObject module = runtime.ImportModule(Path.GetFullPath(args[1]));
+					runtime.RunJobs();
+					Value value;
+
+					if (runtime.StateOf(module, out value) == PromiseState.Pending)
+						Console.WriteLine("it still waits");
+
+					return 0;
+				}
+
+				Value result = runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"));
+				runtime.RunJobs();
+				Console.WriteLine(runtime.TextOf(result.IsFunction ? runtime.CallFunction((JsFunction)result.Object, Value.Undefined) : result));
 				return 0;
 			}
 			catch (JsError e)
@@ -62,7 +84,7 @@ static class App
 				JsEngine.Parsing.Parser.Parse(source, new JsEngine.Parsing.ParserOptions(), out error);
 				double t = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
 				start = Stopwatch.GetTimestamp();
-				Compiler.Compile(runtime, source);
+				Compiler.CompileScript(runtime, source, false, true);
 				double all = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
 				if (r == 0) { firstParse = t; first = all; }
 				parse = Math.Min(parse, t);

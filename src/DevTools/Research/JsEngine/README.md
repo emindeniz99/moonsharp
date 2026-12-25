@@ -373,7 +373,7 @@ and `DataView` ask for the prototype of `new.target` after their arguments and n
 **`BigInt64Array`, `BigUint64Array`** and the four methods of `DataView` are there with `Library.BigInts` too. Their elements never go through a `double`: some processors change the bits of a NaN on the way. They add 15 KB of
 NativeAOT code (`buffers-big.js`, 170 lines as in Node). `Uint8Array` and the others take 0 to 4% longer in a loop that does nothing else, and the games the same time.
 
-**Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
+**Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it is a second name for `ArrayBuffer`. The module [Atomics](Modules/Atomics/README.md) has it for libraries that ask.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is a property, as in every other engine.
 
 ## Bits and bytes

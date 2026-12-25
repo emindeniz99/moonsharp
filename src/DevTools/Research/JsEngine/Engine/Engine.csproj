@@ -14,5 +14,6 @@
     <Compile Include="../Debugger/*.cs" LinkBase="Debugger" />
     <InternalsVisibleTo Include="app" />
     <InternalsVisibleTo Include="JsEngine.Temporal" />
+    <InternalsVisibleTo Include="JsEngine.Atomics" />
   </ItemGroup>
 </Project>

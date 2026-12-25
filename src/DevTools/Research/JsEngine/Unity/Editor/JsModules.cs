@@ -20,6 +20,7 @@ namespace JsEngine.Editor
 		internal static readonly Module[] All =
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Text = "Temporal, new dates and times. In C#: Libraries.Add(JsTemporal.Library)" },
+			new Module { Name = "Atomics", Symbol = "JSENGINE_ATOMICS", Text = "Atomics and SharedArrayBuffer, for libraries that ask for them. In C#: Libraries.Add(JsAtomics.Library)" },
 		};
 
 		[SettingsProvider]

@@ -239,9 +239,9 @@ namespace JsEngine
 		internal static int WholeOf(double d) { return ToInt32(d); }
 
 		// A nested class, so that nothing of it is in a Runtime without buffers.
-		sealed partial class BufferLibrary
+		internal sealed partial class BufferLibrary
 		{
-			const int Longest = 0x7FFFFFC7; // bytes in an array of .NET
+			internal const int Longest = 0x7FFFFFC7; // bytes in an array of .NET
 			const double MaxSafe = 9007199254740991;
 			static readonly string[] s_Names = { "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array" };
 
@@ -303,10 +303,10 @@ namespace JsEngine
 
 			// ---- arguments ----
 
-			static double Whole(double d) { return double.IsNaN(d) ? 0 : Math.Truncate(d) + 0.0; }
+			internal static double Whole(double d) { return double.IsNaN(d) ? 0 : Math.Truncate(d) + 0.0; }
 
 			// A number of bytes or elements, or where one starts.
-			static bool Index(Runtime r, Value v, string what, out double index)
+			internal static bool Index(Runtime r, Value v, string what, out double index)
 			{
 				index = 0;
 
@@ -318,7 +318,7 @@ namespace JsEngine
 			}
 
 			// A place from the start or, below 0, from the end; between 0 and length.
-			static bool Place(Runtime r, int at, int count, int k, int missing, int length, out int place)
+			internal static bool Place(Runtime r, int at, int count, int k, int missing, int length, out int place)
 			{
 				Value v = r.Argument(at, count, k);
 				double d;
@@ -335,7 +335,7 @@ namespace JsEngine
 				return true;
 			}
 
-			static T DataOf<T>(Value v) where T : class { return v.IsObject ? ((PlainObject)v.Object).Data as T : null; }
+			internal static T DataOf<T>(Value v) where T : class { return v.IsObject ? ((PlainObject)v.Object).Data as T : null; }
 
 			static bool This(Runtime r, int at, out TypedView view)
 			{
@@ -344,7 +344,7 @@ namespace JsEngine
 			}
 
 			// v as an element of such an array: a number, or a big integer.
-			static bool ToItem(Runtime r, TypedView view, Value v, out Value item)
+			internal static bool ToItem(Runtime r, TypedView view, Value v, out Value item)
 			{
 				item = v;
 
@@ -367,12 +367,12 @@ namespace JsEngine
 
 			static bool IsLike(Runtime r, TypedView a, TypedView b) { return a.Big == b.Big || r.FailType("Cannot mix BigInt and other types, use explicit conversions"); }
 
-			static bool IsThere(Runtime r, TypedView view) { return !view.IsOut || r.FailType("Cannot perform the operation on a detached or too short ArrayBuffer"); }
+			internal static bool IsThere(Runtime r, TypedView view) { return !view.IsOut || r.FailType("Cannot perform the operation on a detached or too short ArrayBuffer"); }
 
 			// ---- making ----
 
 			// Memory for the limits first: the size is the script's.
-			static bool Allocate(Runtime r, double length, out ByteBuffer buffer)
+			internal static bool Allocate(Runtime r, double length, out ByteBuffer buffer)
 			{
 				buffer = null;
 
@@ -510,7 +510,7 @@ namespace JsEngine
 				runtime.Define(m_BufferProto, runtime.SymbolToStringTag, Flags.Configurable, Value.Of("ArrayBuffer"));
 			}
 
-			static void Species(Runtime runtime, JsFunction f) { runtime.Getter(runtime.PropertiesOf(f), runtime.SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at])); }
+			internal static void Species(Runtime runtime, JsFunction f) { runtime.Getter(runtime.PropertiesOf(f), runtime.SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at])); }
 
 			void BufferGetter(Runtime runtime, string name, Func<ByteBuffer, Value> get)
 			{

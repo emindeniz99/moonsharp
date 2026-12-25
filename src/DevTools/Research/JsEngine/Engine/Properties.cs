@@ -337,7 +337,7 @@ namespace JsEngine
 
 		// For a constructor that calls scripts: the standard reads the prototype for the new object before that, and only a getter can tell.
 		// from: what NewTarget was at the start, when a script ran since then.
-		bool ReadPrototype(JsObject usual, JsFunction from = null)
+		internal bool ReadPrototype(JsObject usual, JsFunction from = null)
 		{
 			JsFunction target = from ?? NewTarget;
 

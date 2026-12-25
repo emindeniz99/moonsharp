@@ -219,7 +219,7 @@ namespace JsEngine
 			Method(Global, "clearInterval", 1, (r, at, n, to) => r.ClearTimer(at, n, to));
 		}
 
-		bool SetTimer(int at, int count, int to, bool repeats)
+		internal bool SetTimer(int at, int count, int to, bool repeats)
 		{
 			JsFunction f;
 			double delay = 0;

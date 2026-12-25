@@ -5,7 +5,7 @@ namespace JsEngine
 	// Uint8Array.fromBase64, fromHex, and toBase64, toHex, setFromBase64, setFromHex of its objects.
 	sealed partial class Runtime
 	{
-		sealed partial class BufferLibrary
+		internal sealed partial class BufferLibrary
 		{
 			const string Base64Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 			const string NoBase64 = "The string to be decoded is not correctly encoded";

@@ -419,7 +419,7 @@ namespace JsEngine
 		}
 
 		// this.constructor[Symbol.species], or the class of the library itself.
-		bool SpeciesOf(Value self, JsFunction library, out Value c)
+		internal bool SpeciesOf(Value self, JsFunction library, out Value c)
 		{
 			int own, before;
 			c = Value.Of(library);

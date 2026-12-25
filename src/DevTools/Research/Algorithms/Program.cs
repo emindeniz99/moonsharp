@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using MoonSharp.Interpreter;
@@ -144,6 +145,9 @@ static class Program
 
 	static int Main(string[] args)
 	{
+		PropertyInfo binary = typeof(ScriptOptions).GetProperty("BinaryChunks"); // these programs load what string.dump gives; an older interpreter has no such option
+		if (binary != null)
+			binary.SetValue(Script.DefaultOptions, Enum.Parse(binary.PropertyType, "Allowed"), null);
 		Script script = new Script(CoreModules.Preset_Complete);
 
 		script.Options.InterruptHandler = executed =>

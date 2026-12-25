@@ -77,6 +77,7 @@ unsafe static class Program
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		if (args.Length == 0)
 		{
 			foreach (string name in EndlessRecursions.Chunks.Keys) Console.WriteLine("case\t" + name);

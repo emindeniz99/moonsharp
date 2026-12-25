@@ -1623,6 +1623,19 @@ namespace MoonSharp.Interpreter
 			return false;
 		}
 
+		/// <summary>
+		/// For a library function that moves values of the list and stores <paramref name="last"/> after that. When that store ends
+		/// m_List, it ends here: it needs memory, and a refusal after the move would leave one value twice and another one lost.
+		/// </summary>
+		internal void LeaveListFor(ref LuaValue last)
+		{
+			if (m_List == null || last.Type == ListType)
+				return;
+
+			CheckWritable();
+			LeaveList();
+		}
+
 		void LeaveList()
 		{
 			long[] list = m_List;

@@ -1583,6 +1583,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Under a memory limit: gives the stacks room for a message handler or a __close, which an error for the lack of memory
+		/// can leave full. It is not counted, comes back with <see cref="EndRecovery"/>, and there is one at a time for the whole
+		/// Script, so a script cannot collect it. False when there is none to give.
+		/// </summary>
+		private bool BeginRecovery()
+		{
+			if (m_Script.MemoryLimit == 0 || m_Debug.Recovering)
+				return false;
+
+			m_Debug.Recovering = true;
+			m_ValueStack.BeginReserve(HANDLER_VALUE_RESERVE);
+			m_ExecutionStack.BeginReserve(HANDLER_FRAME_RESERVE);
+			return true;
+		}
+
+		private void EndRecovery()
+		{
+			m_ValueStack.EndReserve();
+			m_ExecutionStack.EndReserve();
+			m_Debug.Recovering = false;
+		}
+
+		/// <summary>
 		/// Calls a message handler with an error value and returns the error value it gives, its first result.
 		/// <paramref name="sourceRef"/> is where the error was raised, which is the location of the frame below
 		/// the handler unless that frame is a C# function's.
@@ -1597,6 +1620,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int valueLimit = m_ValueStack.Limit, frameLimit = m_ExecutionStack.Limit;
 			m_ValueStack.Limit = valueLimit + HANDLER_VALUE_RESERVE;
 			m_ExecutionStack.Limit = frameLimit + HANDLER_FRAME_RESERVE;
+			bool recovers = BeginRecovery();
 
 			try
 			{
@@ -1621,11 +1645,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
-				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
-				return DynValue.NewString("error in error handling");
+				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. One that needs more memory than there is
+				// leaves the error as it was, which says more.
+				return ex.Kind == ScriptErrorKind.Memory ? errorValue : DynValue.NewString("error in error handling");
 			}
 			finally
 			{
+				if (recovers)
+					EndRecovery();
+
 				// Those of a handler that this one runs inside, or the usual ones.
 				m_ValueStack.Limit = valueLimit;
 				m_ExecutionStack.Limit = frameLimit;

@@ -2,22 +2,15 @@ Fault: a float and the integers that round to it count as equal, so 2^53 + 1 <= 
 Test: unit Lua55NumberTests.Lua55_Comparisons
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
+index c80552ff..c025defb 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
-@@ -211,15 +211,15 @@ namespace MoonSharp.Interpreter.Execution.VM
- 
- 			return r.Type == LuaValue.IntegerType ? LuaInteger.Less(l.Number, r.Integer) : l.Number < r.Number;
- 		}
- 
+@@ -215,7 +215,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		internal static bool NumberLessEq(ref LuaValue l, ref LuaValue r)
  		{
  			if (l.Type == LuaValue.IntegerType)
 -				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : LuaInteger.LessEq(l.Integer, r.Number);
-+				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : l.Integer <= r.Number;
++				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : (double)l.Integer <= r.Number;
  
  			return r.Type == LuaValue.IntegerType ? LuaInteger.LessEq(l.Number, r.Integer) : l.Number <= r.Number;
  		}
- 
- 		/// <summary>
- 		/// A fused comparison or arithmetic instruction of a Lua 5.5 chunk whose operands are not two integers
- 		/// and not two floats: the address of the next instruction, or -1 with nothing changed when an operand

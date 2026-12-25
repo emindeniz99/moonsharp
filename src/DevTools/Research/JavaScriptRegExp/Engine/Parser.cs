@@ -31,6 +31,12 @@ namespace JavaScriptRegExp
 
 		struct Place { internal int Choice, Item; }
 
+		sealed class Property
+		{
+			internal CharSet Set;
+			internal Dictionary<string, CharSet[]> Strings;
+		}
+
 		readonly string m_Source, m_FlagText;
 		readonly bool m_Unicode, m_Sets;
 		bool m_IgnoreCase, m_Multiline, m_DotAll, m_HasNames;
@@ -38,6 +44,7 @@ namespace JavaScriptRegExp
 		readonly List<Place> m_Path = new List<Place>();
 		readonly List<Place[]> m_NamePaths = new List<Place[]>();
 		readonly List<BackReferenceNode> m_ByName = new List<BackReferenceNode>();
+		Dictionary<string, Property> m_Properties; // each \p{...} that was there, by its text and what changes the set
 
 		internal int Groups = 1;
 		internal readonly List<string> Names = new List<string>();
@@ -81,6 +88,7 @@ namespace JavaScriptRegExp
 			foreach (BackReferenceNode reference in m_ByName)
 			{
 				List<int> groups = new List<int>();
+				Cost.Add(Names.Count);
 				for (int i = 0; i < Names.Count; i++)
 					if (Names[i] == reference.Name)
 						groups.Add(NameGroups[i]);
@@ -348,6 +356,7 @@ namespace JavaScriptRegExp
 			if (name != null)
 			{
 				Place[] path = m_Path.ToArray();
+				Cost.Add(Names.Count);
 				for (int i = 0; i < Names.Count; i++)
 					if (Names[i] == name && !Apart(path, m_NamePaths[i]))
 						throw Error("Duplicate capture group name");
@@ -522,13 +531,9 @@ namespace JavaScriptRegExp
 					if (!m_Unicode)
 						return null;
 					m_At++;
-					set = Property(out strings);
-					if (c == 'P' && strings != null)
-						throw Error("Invalid property name");
-					// The flag v folds before the complement, u after it.
-					if (c == 'P')
-						return m_Sets ? Closed(set).Invert() : Closed(set.Invert());
-					return Closed(set);
+					Property known = Known(c == 'P');
+					strings = known.Strings;
+					return known.Set;
 				default:
 					return null;
 			}
@@ -536,14 +541,20 @@ namespace JavaScriptRegExp
 			return (c & 32) != 0 ? set : set.Invert();
 		}
 
-		CharSet Property(out Dictionary<string, CharSet[]> strings)
+		// After \p or \P. The set is the same object each time.
+		Property Known(bool inverted)
 		{
-			strings = null;
 			int close = Peek() == '{' ? m_Source.IndexOf('}', m_At) : -1;
 			if (close < 0)
 				throw Error("Invalid property name");
 			string text = m_Source.Substring(m_At + 1, close - m_At - 1);
 			m_At = close + 1;
+			Property known;
+			string key = (inverted ? "P" : "p") + (m_IgnoreCase ? "i" : "") + "{" + text;
+			if (m_Properties == null)
+				m_Properties = new Dictionary<string, Property>();
+			else if (m_Properties.TryGetValue(key, out known))
+				return known;
 			IUnicodeProperties properties = RegExpProgram.Properties;
 			if (properties == null)
 				throw Error("Unicode properties are not in this build");
@@ -552,13 +563,18 @@ namespace JavaScriptRegExp
 			List<int[]> sequences;
 			if (!properties.Find(equals < 0 ? text : text.Substring(0, equals), equals < 0 ? null : text.Substring(equals + 1), m_Sets, out set, out sequences))
 				throw Error("Invalid property name");
+			m_Properties[key] = known = new Property();
 			if (sequences != null)
 			{
-				strings = new Dictionary<string, CharSet[]>();
+				if (inverted)
+					throw Error("Invalid property name");
+				known.Strings = new Dictionary<string, CharSet[]>();
 				foreach (int[] sequence in sequences)
-					AddString(strings, sequence, sequence.Length);
+					AddString(known.Strings, sequence, sequence.Length);
 			}
-			return set;
+			// The flag v folds before the complement, u after it.
+			known.Set = !inverted ? Closed(set) : m_Sets ? Closed(set).Invert() : Closed(set.Invert());
+			return known;
 		}
 
 		Node Escape(out bool repeats)
@@ -668,13 +684,17 @@ namespace JavaScriptRegExp
 		{
 			bool negative = Take('^');
 			CharSet all = new CharSet();
+			IntList first = null, last = null; // the ranges that did not come in order
 			while (!Take(']'))
 			{
 				CharSet set, right = null;
 				int from = ClassAtom(out set), to = 0;
 				if (Peek() != '-' || Peek(1) == ']' || Peek(1) < 0)
 				{
-					all = set != null ? all.Union(set) : all.With(from, from);
+					if (set != null)
+						all = all.Union(set);
+					else
+						AddRange(all, from, from, ref first, ref last);
 					continue;
 				}
 				m_At++;
@@ -688,10 +708,28 @@ namespace JavaScriptRegExp
 				}
 				if (from > to)
 					throw Error("Range out of order in character class");
-				all = all.With(from, to);
+				AddRange(all, from, to, ref first, ref last);
 			}
+			if (first != null)
+				all = all.Union(CharSet.Ranges(first, last));
 			all = Closed(all);
 			return negative ? all.Invert() : all;
+		}
+
+		static void AddRange(CharSet all, int from, int to, ref IntList first, ref IntList last)
+		{
+			if (all.Edges.Count == 0 || from >= all.Edges.Items[all.Edges.Count - 1])
+			{
+				all.With(from, to);
+				return;
+			}
+			if (first == null)
+			{
+				first = new IntList();
+				last = new IntList();
+			}
+			first.Add(from);
+			last.Add(to);
 		}
 
 		int ClassAtom(out CharSet set)
@@ -719,6 +757,7 @@ namespace JavaScriptRegExp
 			all.MayHoldStrings = false;
 			int count = 0;
 			char how = '\0';
+			IntList first = null, last = null; // small sets that go to all.Chars at the end
 			while (true)
 			{
 				if (m_At >= m_Source.Length)
@@ -743,13 +782,13 @@ namespace JavaScriptRegExp
 						throw Error("Invalid set operation in character class");
 					how = 'u';
 					m_At++;
-					int last;
-					SetOperand(out last);
-					if (last < 0)
+					int to;
+					SetOperand(out to);
+					if (to < 0)
 						throw Error("Invalid character class");
-					if (single > last)
+					if (single > to)
 						throw Error("Range out of order in character class");
-					item.Chars = Closed(CharSet.Range(single, last));
+					item.Chars = Closed(CharSet.Range(single, to));
 				}
 				if (count == 1)
 				{
@@ -765,12 +804,29 @@ namespace JavaScriptRegExp
 					all.Chars = all.Chars.Without(item.Chars);
 				else
 				{
-					all.Chars = all.Chars.Union(item.Chars);
+					IntList edges = item.Chars.Edges;
+					if (edges.Count > 4)
+						all.Chars = all.Chars.Union(item.Chars);
+					else
+					{
+						if (first == null)
+						{
+							first = new IntList();
+							last = new IntList();
+						}
+						for (int i = 0; i < edges.Count; i += 2)
+						{
+							first.Add(edges.Items[i]);
+							last.Add(edges.Items[i + 1] - 1);
+						}
+					}
 					all.MayHoldStrings |= item.MayHoldStrings;
 				}
 				all.Strings = Combine(all.Strings, item.Strings, how);
 			}
 			m_Depth--;
+			if (first != null)
+				all.Chars = all.Chars.Union(CharSet.Ranges(first, last));
 			if (!negative)
 				return all;
 			if (all.MayHoldStrings)

@@ -208,6 +208,14 @@ stops "$M" 9000 10000000 'const a = []; while (true) a.push(Symbol("x".repeat(10
 stops "$M" 9000 10000000 'let i = 0; while (true) Symbol.for("x".repeat(100000) + i++);'
 stops "$M" 9000 10000000 'let i = 0; while (true) console.count("x".repeat(100000) + i++);'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return " + "1;".repeat(10000) + a.length));'
+# A pattern can ask for much work before it runs, and a long one between two steps.
+R='function f(p, flags) { while (true) try { new RegExp(p, flags).test("aaaa"); } catch (e) { if (!(e instanceof SyntaxError)) throw e; } }'
+stops "$T" 200 $all "$R"' let p = "["; for (let k = 55000; k > 300; k -= 2) p += String.fromCharCode(k); f((p + "]").repeat(8));'
+stops "$T" 200 $all "$R"' let p = ""; for (let k = 0; k < 40000; k++) p += "[" + String.fromCharCode(256 + k, 45, 258 + k) + "]"; f(p);'
+stops "$T" 200 $all "$R"' let p = ""; for (let k = 0; k < 20000; k++) p += "(?<a" + k + ">x)"; f(p + "\\k<a19999>".repeat(20000));'
+stops "$T" 200 $all "$R"' f("\\p{RGI_Emoji}".repeat(3000), "v");'
+stops "$T" 200 $all "$R"' f("\\p{L}".repeat(20000) + "[^\\P{Ll}]".repeat(5000), "iu");'
+stops "$T" 200 $all 'new RegExp("[a-c]".repeat(240000) + "d").test("a".repeat(1000000));'
 # A long literal is one instruction.
 L="$(python3 -c 'print("[" + "1,[2,{a:3}]," * 5000 + "]")')"
 stops "$T" 200 $all "while (true) $L;"

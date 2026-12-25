@@ -89,7 +89,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (40)</summary>
+<details><summary><b>Limits, memory and threads</b> (41)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -129,6 +129,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
 - [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
 - [A message handler that runs out of memory leaves the error as it was](#a-message-handler-that-runs-out-of-memory-leaves-the-error-as-it-was)
+- [A pattern counts towards the memory limit](#a-pattern-counts-towards-the-memory-limit)
 - [The limits see the time in C# functions](#the-limits-see-the-time-in-c-functions)
 - [A script can go on after a recursion that ran out of memory](#a-script-can-go-on-after-a-recursion-that-ran-out-of-memory)
 
@@ -5019,11 +5020,15 @@ float and `7 % 0` gave `nan`. `DynValue.ToPrintString(script)` writes each value
 
 ## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
 
-All three are about types without generated bindings, in a player.
+All are about a player, and all but the second about types without generated bindings.
 
 **A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
 player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
 as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**The stack trace of a C# exception that left a script**, IL2CPP players of Unity 2021.3 and 2022.3. **Before:** it began at `Script.Call`; the C# method
+that threw was missing, except when the script had called it by reflection. **After:** it is there, followed by "End of stack trace from previous location"
+and the callers. **Affected:** hosts that log C# errors, for the better, and hosts that compare such a trace as a text.
 
 **A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
 a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
@@ -5807,7 +5812,8 @@ keys in a table that took more than half of the limit. On a table that was more 
 lost: the handler of a recursion that had reached `Script.MemoryLimit` mostly had no room to run.
 
 **After:** under a memory limit a message handler and a `__close` have room for 256 values and 64 calls that the limit does not count, one at a
-time in a `Script`, until they return. When that is not enough, `xpcall` gives the error that the handler was called for.
+time in a `Script`, until they return. When that is not enough, `xpcall` gives "not enough memory", as Lua does: for a handler of such an error the
+error itself, with its place, else that of the handler.
 
 **Affected:** scripts and hosts that compare the message of such an error. A handler that fails in another way still gives "error in error handling".
 
@@ -5822,6 +5828,15 @@ name "... 130872 more" and no location, in `ScriptStack` one whose `Omitted` is 
 `Coroutine.GetStackTrace` still see every call.
 
 **Affected:** hosts that count the items of `CallStack` to know the depth, or that expect a `Location` or a function in each.
+
+## A pattern counts towards the memory limit
+
+**Before:** `string.find`, `match`, `gmatch` and `gsub` read the text of the pattern at every place they looked at. That took no memory.
+
+**After:** they take the pattern apart first, and a script keeps up to 32 patterns of at most 128 characters for the next call. That counts: 48 bytes for each item
+of a pattern and 280 for each set, such as `[a-z]`. With 2 MB left, `string.find('x', ('[a-z]'):rep(40000))` raises "not enough memory".
+
+**Affected:** scripts under `Script.MemoryLimit` that build patterns of tens of thousands of characters.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

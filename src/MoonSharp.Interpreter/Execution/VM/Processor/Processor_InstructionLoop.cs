@@ -1255,10 +1255,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ex = thrown;
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			// This il2cpp raises an exception anew where a filter says no, and its stack trace begins there, without the C#
+			// method that threw. A captured trace outlasts the filters of the callers. Here a filter runs no earlier than this block.
+			catch (Exception thrown)
+			{
+				bool captured = thrown.Data.Contains(InterpreterException.ScriptStackKey); // by an inner loop
+				ShowClrException(thrown, instructionPtr);
+
+				if (!captured)
+					ExceptionDispatchInfo.Capture(thrown).Throw();
+
+				throw;
+			}
+#else
 			catch (Exception thrown) when (ShowClrException(thrown, instructionPtr))
 			{
 				throw; // not reached: the filter only looks
 			}
+#endif
 
 			bool isNew = ex.CallStack == null; // not from a nested loop, which has shown it to the debugger
 			FillDebugData(ex, instructionPtr);
@@ -1362,7 +1377,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
 
 				if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-					ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, location));
+					ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, location, ex.Kind == ScriptErrorKind.Memory));
 
 				if (handlers != null && handlers.ErrorHandler != null)
 					return true;
@@ -1763,9 +1778,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Calls a message handler with an error value and returns the error value it gives, its first result.
 		/// <paramref name="sourceRef"/> is where the error was raised, which is the location of the frame below
-		/// the handler unless that frame is a C# function's.
+		/// the handler unless that frame is a C# function's. When the handler runs out of memory, <paramref name="keepsError"/>
+		/// says whether the result is <paramref name="errorValue"/>, or "not enough memory" as in Lua.
 		/// </summary>
-		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef)
+		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef, bool keepsError)
 		{
 			if (sourceRef == null || (m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null))
 				sourceRef = s_HostCallLocation;
@@ -1800,9 +1816,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
-				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. One that needs more memory than there is
-				// leaves the error as it was, which says more.
-				return ex.Kind == ScriptErrorKind.Memory ? errorValue : DynValue.NewString("error in error handling");
+				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. LUA_ERRMEM goes through as it is.
+				if (ex.Kind != ScriptErrorKind.Memory)
+					return DynValue.NewString("error in error handling");
+
+				return keepsError ? errorValue : ex.ErrorValue;
 			}
 			finally
 			{
@@ -3961,10 +3979,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, NO_CALL, tcd.ErrorHandlerBeforeUnwind,
 						false, returnsToPending);
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+				{
+					HasNoLuaPosition(ex);
+					throw;
+				}
+#else
 				catch (ScriptRuntimeException ex) when (HasNoLuaPosition(ex))
 				{
 					throw; // not reached: the filter only looks
 				}
+#endif
 				finally
 				{
 					LeaveNative();

@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["reached"] = false;
 
 			AssertInterrupted(s, "pcall(function() while true do end end) reached = true");
-			AssertInterrupted(s, "xpcall(function() while true do end end, function(m) return m end) reached = true");
+			AssertInterrupted(s, "xpcall(function() while true do end end, function(m) reached = true return m end) reached = true");
 			AssertInterrupted(s, "local co = coroutine.create(function() while true do end end) coroutine.resume(co) reached = true");
 			AssertInterrupted(s, "coroutine.wrap(function() while true do end end)() reached = true");
 

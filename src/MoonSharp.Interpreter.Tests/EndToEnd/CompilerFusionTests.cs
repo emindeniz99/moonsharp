@@ -873,7 +873,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Arithmetic_ErrorsReportTheirLine()
 		{
-			var ex = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local x = {}\nlocal y = 0\ny = x + 1", null, "arith.lua"));
+			var ex = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local x = {}\nlocal y = 0\ny = x + 1\nreturn y", null, "arith.lua"));
 			StringAssert.StartsWith("arith.lua:(3,", ex.DecoratedMessage);
 			StringAssert.Contains("attempt to perform arithmetic on local 'x' (a table value)", ex.Message);
 		}

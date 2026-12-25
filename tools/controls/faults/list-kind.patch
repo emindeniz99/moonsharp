@@ -1,0 +1,19 @@
+Fault: a float stored into a list of integers is read as an integer
+Test: unit TableStorageTests.ListOfNumbers_KeepsValuesKindsAndOrder
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -1460,11 +1460,11 @@ namespace MoonSharp.Interpreter
+ 
+ 		// Stores a value in m_List, where key is one of it or the next one, and value a number of its kind. Else false, and
+ 		// it is m_List no more, unless nothing is to be done.
+ 		bool SetInList(int key, ref LuaValue value)
+ 		{
+-			if (value.Type == ListType && key <= m_Prefix)
++			if (IsNumber(ref value) && key <= m_Prefix)
+ 			{
+ 				m_List[key - 1] = value.Integer;
+ 				return true;
+ 			}
+ 

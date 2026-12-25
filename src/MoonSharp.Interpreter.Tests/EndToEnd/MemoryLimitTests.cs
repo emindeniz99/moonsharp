@@ -60,6 +60,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// t[1] = nil moves the other elements into the hash part
 			AssertStopped("held = {} for i = 1, 1e7 do local t = {} for k = 1, 64 do t[k] = k end t[1] = nil t.x = 1 held[#held + 1] = t end");
 			AssertStopped("local t = {} held = t while true do t = { t } end");
+			// lists of numbers, which get their size from the constructor
+			AssertStopped("held = {} for i = 1, 1e7 do held[#held + 1] = { " + string.Join(", ", Enumerable.Range(1, 200)) + " } end");
 			AssertStopped("local t = ${} for i = 1, 1e7 do t[i] = i end");
 		}
 
@@ -1198,6 +1200,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// For a host, table.unpack makes an object for each float, five times what the list takes. It is refused before.
+		[Test]
+		public void MemoryLimit_UnpackForTheHostIsRefusedBeforeItMakesTheValues()
+		{
+			Func<long> allocated = AllocationBudgetTests.FindAllocatedBytesCounter();
+
+			if (allocated == null)
+			{
+				TestRunner.Skip();
+				Assert.Ignore("GC.GetAllocatedBytesForCurrentThread is not available on this runtime.");
+			}
+
+			Script s = Limited();
+			DynValue list = s.DoString("local t = {} for i = 1, 200000 do t[i] = i + 0.5 end return t");
+			DynValue unpack = s.DoString("return table.unpack");
+			long before = allocated();
+			Assert.Throws<ScriptRuntimeException>(() => s.Call(unpack, list));
+			Assert.Less(allocated() - before, MB);
+		}
+
 		// A refused growth leaves the stack full, and a handler needs a place on it.
 		[TestCase(false, false)]
 		[TestCase(false, true)]
@@ -1228,6 +1250,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				Assert.AreEqual(200, handled, call);
 			}
+		}
+
+		// The error came back as if the handler had been done with it.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_AHandlerThatRunsOutOfMemorySaysSo(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = registers;
+			DynValue run = s.DoString("local t = {} for i = 1, 1500 do t[i] = i end "
+				+ "local function handler(m) local a = { table.unpack(t) } return 'handled: ' .. tostring(m) end return function() return xpcall(error, handler, 'bottom') end");
+			int refused = 0;
+
+			for (int k = 0; k < 200; k++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 3000 + 1500 * k;
+				string message = s.Call(run).Tuple[1].String;
+				s.MemoryLimit = 0;
+
+				if (message != "handled: bottom")
+				{
+					StringAssert.EndsWith("not enough memory", message);
+					refused++;
+				}
+			}
+
+			// Both happened, each many times.
+			Assert.Greater(refused, 20);
+			Assert.Less(refused, 100);
+
+			// Also without a limit, when a function of the host runs out of it.
+			s.Globals["full"] = (Action)(() => { throw ScriptRuntimeException.NotEnoughMemory(); });
+			StringAssert.EndsWith("not enough memory", s.DoString("return select(2, xpcall(error, function() full() end, 'bottom'))").String);
 		}
 
 		[TestCase(false, false)]

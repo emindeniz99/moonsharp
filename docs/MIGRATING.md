@@ -309,7 +309,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (46)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (47)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -357,6 +357,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Text that is no bytes is an error in `string.unpack` and in a binary file](#text-that-is-no-bytes-is-an-error-in-stringunpack-and-in-a-binary-file)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
+- [On Mono a numeral is the nearest number](#on-mono-a-numeral-is-the-nearest-number)
 
 </details>
 <details><summary><b>Tables, pairs and sort</b> (22)</summary>
@@ -442,6 +443,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Metamethods that cannot be called](#metamethods-that-cannot-be-called)
 - [A text is never bytecode unless the host says so](#a-text-is-never-bytecode-unless-the-host-says-so)
 - [A dynamic expression is a whole expression](#a-dynamic-expression-is-a-whole-expression)
+- [LazyOptimized compiles a member when it is used often](#lazyoptimized-compiles-a-member-when-it-is-used-often)
 - [A comment that starts with `--=[` ends with its line](#a-comment-that-starts-with----ends-with-its-line)
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
@@ -3775,6 +3777,17 @@ not allow: such a read can fail or miss an entry.
 `ArgumentException` when a script read it. It is read by reflection in every mode now. Mono's reflection cannot call
 it and throws `NotSupportedException`.
 
+## LazyOptimized compiles a member when it is used often
+
+**Before:** `InteropAccessMode.LazyOptimized`, the default, compiled a method, property or field at its first use. On Mono, in the editor for
+example, the first script that used five members of a new type waited 55 ms.
+
+**After:** reflection serves the first 31 uses of each member, and the next one compiles it. The same script waits 8 ms. A use through reflection
+takes up to a few microseconds, and the results are the same.
+
+**Affected:** a program that measures the first uses, or that counts `PerformanceCounter.AdaptersCompilation`. `Preoptimized` compiles at the registration,
+as before. IL2CPP and NativeAOT compile nothing in any mode.
+
 ## Two table keys that convert to one dictionary key
 
 A table such as `{ [1] = 'a', [1.2] = 'b' }` for a `Dictionary<int, string>` threw a raw `ArgumentException` to the
@@ -6334,6 +6347,18 @@ Other symbols that no supported version of Unity and no build of the library set
 `UNITY_5`, `DEBUG_OVERLOAD_RESOLVER`, and those of old consoles and phones in the name that `GetPlatformName()` returns.
 
 **Affected:** builds of the sources that set one of them. Take it out.
+
+## On Mono a numeral is the nearest number
+
+**Before:** `tonumber`, a number in the source and `json.parse` read a numeral with a point or an exponent with the runtime's `double.Parse`.
+Mono's gives the double beside the nearest one for about one numeral in 2,800 of a sample with up to 12 digits: `110.12220224` was
+`110.12220224000001` with `%.17g`.
+
+**After:** a numeral of up to 15 digits whose power of ten is within 22 is one exact division or multiplication, so it is the
+nearest double on every runtime, as in Lua. Longer ones go to the runtime as before.
+
+**Affected:** a host on Mono (the Unity editor too) that compares such a number, or a checksum of it, with one computed before. On .NET
+nothing changes.
 
 ## A load makes register code alone, and a dump holds nothing else
 

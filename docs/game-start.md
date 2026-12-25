@@ -22,6 +22,9 @@ bytecode that your game has verified itself ([`LoadVerifiedDump`](script-updates
 Bytecode takes longer to load than at first because it holds the code of the register engine too, and each function of it is
 [checked](safe-scripts.md) before it runs. In return its scripts run in about two thirds of the time.
 
+Since that measurement the first `new Script`, the first script and its first step together take about three quarters of the time
+([measurements](research/2026-12-25-start-and-text.md)); the table does not have it yet.
+
 Two copies of one program differed by up to 2%. The numbers of "Now" come from [PageNumbers](../src/DevTools/Research/PageNumbers/README.md).
 
 How it was measured, and what the memory is made of: [research/2026-12-24-game-start.md](research/2026-12-24-game-start.md).

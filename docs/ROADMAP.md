@@ -131,6 +131,9 @@ the days, the risk, and the cheapest experiment that could stop it.
 script that asks for it, and is deleted when a phone has run this and the lead says so. The delete is prepared:
 [which lines and tests go, what a player saves and what a host sees](research/2026-12-25-one-engine.md).
 
+**Calls from C# into Lua** (`gsub` with a function, `table.sort`, events): 1,100 instructions to enter and leave, spread over a dozen methods
+([where they are](research/2026-12-25-start-and-text.md#left)). It belongs to a smaller call frame, after the branch above.
+
 1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
    from source. The load is 0.7 of the one from source as IL2CPP code (209 KB of source: 20.9 ms of 29.4, the best of 30) before the reader took the dump in
    blocks; on NativeAOT that made it 0.81 instead of 0.93 (164 KB: 6.9 ms of 8.5), and 3.6 ms with `Script.LoadVerifiedDump`, which checks nothing.

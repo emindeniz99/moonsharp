@@ -217,7 +217,7 @@ namespace MoonSharp.Interpreter.Tree
 				int refs = lcontext.Refs.Count;
 				int calls = lcontext.CallCount;
 				Expression.Expr(lcontext);
-				lcontext.Refs.RemoveRange(refs, lcontext.Refs.Count - refs);
+				lcontext.Refs.Truncate(refs);
 				lcontext.CallCount = calls;
 				CheckMatch(lcontext, open, TokenType.Brk_Close_Round, ")");
 				return;

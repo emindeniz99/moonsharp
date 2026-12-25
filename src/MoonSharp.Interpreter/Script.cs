@@ -15,6 +15,7 @@ using MoonSharp.Interpreter.IO;
 using MoonSharp.Interpreter.Loaders;
 using MoonSharp.Interpreter.Platforms;
 using MoonSharp.Interpreter.Tree.Expressions;
+using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Tree.Fast_Interface;
 
 namespace MoonSharp.Interpreter
@@ -38,7 +39,7 @@ namespace MoonSharp.Interpreter
 		public static readonly string LUA_VERSION = "5.5";
 
 		Processor m_MainProcessor = null;
-		List<SourceCode> m_Sources = new List<SourceCode>();
+		readonly GrowingArray<SourceCode> m_Sources = new GrowingArray<SourceCode>();
 		Table m_GlobalTable;
 		IDebugger m_Debugger;
 		// The texts that were held for one wait for LetGoOfTexts.
@@ -61,7 +62,7 @@ namespace MoonSharp.Interpreter
 		// What the syntax trees of the running loads hold, and the code they make: the interrupt handler can load inside a
 		// load.
 		long m_LoadBytes;
-		readonly List<ByteCode> m_Loading = new List<ByteCode>();
+		readonly GrowingArray<ByteCode> m_Loading = new GrowingArray<ByteCode>();
 		int m_SeenByMeter;
 		// With a memory limit: the tables json.parse is filling, which nothing refers to yet.
 		internal List<Table> Unfinished;
@@ -433,8 +434,9 @@ namespace MoonSharp.Interpreter
 			meter.Bytes = m_SourceBytes + m_LoadBytes + PatternBytes;
 
 			// Nothing refers to the code that a load makes.
-			foreach (ByteCode chunk in m_Loading)
+			for (int k = 0; k < m_Loading.Count; k++)
 			{
+				ByteCode chunk = m_Loading[k];
 				meter.Bytes += chunk.CountedBytes;
 
 				foreach (string s in chunk.LongStrings)
@@ -452,9 +454,9 @@ namespace MoonSharp.Interpreter
 					meter.Add(table);
 
 			if (m_Debugger != null)
-				foreach (SourceCode source in m_Sources)
-					if (source.HoldsText)
-						meter.Add(source.TextOrNull.Chunk);
+				for (int k = 0; k < m_Sources.Count; k++)
+					if (m_Sources[k].HoldsText)
+						meter.Add(m_Sources[k].TextOrNull.Chunk);
 
 			m_MainProcessor.Measure(meter);
 			return meter;
@@ -701,8 +703,8 @@ namespace MoonSharp.Interpreter
 
 			m_DebuggerLeft = false;
 
-			foreach (SourceCode source in m_Sources)
-				HoldText(source, false);
+			for (int k = 0; k < m_Sources.Count; k++)
+				HoldText(m_Sources[k], false);
 		}
 
 		/// <summary>
@@ -715,7 +717,7 @@ namespace MoonSharp.Interpreter
 
 			if (m_Sources[m_Sources.Count - 1] == source)
 			{
-				m_Sources.RemoveAt(m_Sources.Count - 1);
+				m_Sources.RemoveLast();
 				bytes += MemoryMeter.SourceBytes + MemoryMeter.StringBytes(source.Name.Length);
 			}
 
@@ -764,9 +766,9 @@ namespace MoonSharp.Interpreter
 		{
 			var chunks = new List<ByteCode>();
 
-			foreach (SourceCode source in m_Sources)
+			for (int k = 0; k < m_Sources.Count; k++)
 			{
-				SourceText text = source.TextOrNull;
+				SourceText text = m_Sources[k].TextOrNull;
 
 				if (text != null && text.Chunk != null)
 					chunks.Add(text.Chunk);
@@ -816,7 +818,7 @@ namespace MoonSharp.Interpreter
 			}
 			finally
 			{
-				m_Loading.RemoveAt(m_Loading.Count - 1);
+				m_Loading.RemoveLast();
 				CompiledNames.Use(namesBefore);
 
 				if (function == null)
@@ -1089,7 +1091,7 @@ namespace MoonSharp.Interpreter
 					}
 
 					// The places that can have a breakpoint. For source code, the compiler registers them.
-					List<SourceRef> places = source.Refs;
+					var places = new GrowingArray<SourceRef>();
 					SourceRef last = null;
 
 					if (chunk.Registers.Length > 0)
@@ -1103,6 +1105,8 @@ namespace MoonSharp.Interpreter
 						if (sref != null && sref != last)
 							places.Add(last = sref);
 					}
+
+					source.Refs = places.ToArray();
 
 					return function;
 				}, checkOnly);
@@ -1743,8 +1747,9 @@ namespace MoonSharp.Interpreter
 				// The breakpoints are in the texts, so they stay while the debugger does.
 				m_DebuggerLeft = false;
 
-				foreach (SourceCode src in m_Sources)
+				for (int k = 0; k < m_Sources.Count; k++)
 				{
+					SourceCode src = m_Sources[k];
 					HoldText(src, true);
 
 					if (!src.HoldsText)
@@ -2031,11 +2036,9 @@ namespace MoonSharp.Interpreter
 		{
 			subproduct = (subproduct != null) ? (subproduct + " ") : "";
 
-			StringBuilder sb = new StringBuilder();
-			sb.AppendLine(string.Format("MoonSharp {0}{1} [{2}]", subproduct, Script.VERSION, Script.GlobalOptions.Platform.GetPlatformName()));
-			sb.AppendLine("Copyright (C) 2014-2016 Marco Mastropaolo");
-			sb.AppendLine("http://www.moonsharp.org");
-			return sb.ToString();
+			// Joined, not formatted: every start of a game waits for this.
+			return string.Concat(new string[] { "MoonSharp ", subproduct, Script.VERSION, " [", Script.GlobalOptions.Platform.GetPlatformName(), "]", Environment.NewLine,
+				"Copyright (C) 2014-2016 Marco Mastropaolo", Environment.NewLine, "http://www.moonsharp.org", Environment.NewLine });
 		}
 
 		Script IScriptPrivateResource.OwnerScript

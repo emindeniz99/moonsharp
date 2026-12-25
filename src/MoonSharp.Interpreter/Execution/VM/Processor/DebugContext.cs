@@ -30,9 +30,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			// The chunks whose breakpoints have changed, until the script's thread sets their traps (Processor.ApplyTraps).
-			// Any thread adds one, under the lock of the list.
+			// Any thread adds one, under the lock of this object. Null until then: a game that starts has no debugger.
 			// Weak: a chunk can go before its turn comes.
-			public readonly List<WeakReference<ByteCode>> StaleTraps = new List<WeakReference<ByteCode>>();
+			public List<WeakReference<ByteCode>> StaleTraps;
 			// Written under that lock, and not volatile: each call from the host asks it, and il2cpp makes a full memory barrier of a
 			// volatile read, which was a fifth of the time of such a call. Seen late, it is seen at the next checkpoint.
 			public bool TrapsStale;
@@ -46,7 +46,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// How many SourceRefs have a breakpoint that Processor.SetBreakpoint has set.
 			public int Breakpoints;
-			public List<SourceRef> BreakPoints = new List<SourceRef>();
+			public List<SourceRef> BreakPoints;
 
 			// The loop decrements Countdown on every instruction and takes the slow path
 			// (ExecutionCheckpoint) when it reaches zero. Armed is what it was last set to, so

@@ -6,14 +6,15 @@ Processor:AddPendingClose 1
 Processor:BitsOf 1
 Processor:CheckNewGlobal 1
 Processor:CloseUpvalues 3
+Processor:CompareTexts 1
 Processor:ExecArithmetic 1
 Processor:ExecArithmetic55 3
 Processor:ExecClose 1
 Processor:ExecConcat 1
 Processor:ExecEq 1
 Processor:ExecLen 1
-Processor:ExecLess 2
-Processor:ExecLessEq 2
+Processor:ExecLess 1
+Processor:ExecLessEq 1
 Processor:ExecNeg 1
 Processor:ExecToStr 2
 Processor:ExecUnary55 1
@@ -65,7 +66,7 @@ Processor:RegisterTrap 1
 Processor:RegisterVarArg 2
 Processor:RegisterVarArgTable 1
 Processor:RegisterWork 3
-Processor:SavePc 36
+Processor:SavePc 34
 Processor:SelectVarArgs 1
 Processor:StackArithmetic 1
 Processor:StackArithmeticOfIntegers 1
@@ -79,6 +80,6 @@ Table:TryGetListValue 1
 Table:TrySetEntry 1
 Table:TrySetListValue 1
 Upvalue:get_Slot 2
-ValueStack:PushCopies 9
+ValueStack:PushCopies 7
 ValueStack:PushCopy 6
 ValueStack:Resize 1

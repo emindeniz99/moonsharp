@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			};
 
 
-			bc.LoopTracker.Loops.Push(L);
+			bc.LoopTracker.Loops.Add(L);
 
 			bc.PushSourceRef(m_Start);
 
@@ -67,7 +67,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jump, start);
 			
-			bc.LoopTracker.Loops.Pop();
+			bc.LoopTracker.Loops.RemoveLast();
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 

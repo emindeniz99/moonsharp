@@ -12,6 +12,18 @@ namespace MoonSharp.Interpreter.Interop.Converters
 	/// </summary>
 	internal static class CompiledAccess
 	{
+		// How often reflection serves a member before LazyOptimized compiles it. A game that loads uses many members once, and
+		// on Mono compiling takes as long as a thousand uses through reflection.
+		internal static int UsesBefore = 32; // the tests set it to 1
+
+		/// <summary>
+		/// Counts a use of a member that is not compiled yet, and says whether it is time. Threads can lose a count.
+		/// </summary>
+		internal static bool IsDue(ref int uses)
+		{
+			return uses >= UsesBefore || ++uses == UsesBefore;
+		}
+
 		/// <summary>
 		/// Whether every member uses reflection, whatever access mode a host asks for. An IL2CPP build has no code for expression
 		/// trees. It would never run it, but Unity's linker can keep all of a package, and with that 1.3 MB.

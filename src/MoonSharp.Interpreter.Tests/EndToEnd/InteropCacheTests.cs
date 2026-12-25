@@ -437,5 +437,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.PerformanceStats.Enabled = false;
 			}
 		}
+
+		public class UsedMembers
+		{
+			public int Field = 1;
+			public string Text { get; set; }
+			public int Add(int x) { return Field + x; }
+		}
+
+		// A game uses many members once while it loads: LazyOptimized compiles one that is used often, and gives the same
+		// results before and after.
+		[Test]
+		public void Interop_LazyOptimizedCompilesWhatIsUsedOften()
+		{
+			int before = TestRunner.SetUsesBeforeCompiling(32);
+
+			if (before == 0 || Script.GlobalOptions.Platform.IsRunningOnAOT())
+				Assert.Ignore("nothing is compiled here");
+
+			Script s = new Script();
+			s.PerformanceStats.Enabled = true;
+
+			try
+			{
+				UserData.RegisterType<UsedMembers>(InteropAccessMode.LazyOptimized);
+				s.Globals["o"] = new UsedMembers();
+				DynValue use = s.DoString("return function(i) o.Field = i o.Text = 't' .. i return o.Field .. o.Text .. o:Add(1) end");
+				Func<int> compiled = () => s.PerformanceStats.GetPerformanceCounterResult(PerformanceCounter.AdaptersCompilation).Instances;
+				int start = compiled(), early = 0;
+
+				for (int i = 1; i <= 100; i++)
+				{
+					Assert.AreEqual(i + "t" + i + (i + 1), s.Call(use, i).String);
+
+					if (i == 10)
+						early = compiled() - start;
+				}
+
+				Assert.AreEqual(0, early);
+				Assert.AreEqual(5, compiled() - start, "two getters, two setters and a method");
+			}
+			finally
+			{
+				s.PerformanceStats.Enabled = false;
+				UserData.UnregisterType<UsedMembers>();
+				TestRunner.SetUsesBeforeCompiling(before);
+			}
+		}
 	}
 }

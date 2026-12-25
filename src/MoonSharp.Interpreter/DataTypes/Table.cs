@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter
@@ -125,7 +126,7 @@ namespace MoonSharp.Interpreter
 		Entry[] m_Entries;
 		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
 		// for an array key.
-		List<int> m_Pending;
+		GrowingArray<int> m_Pending;
 		readonly Script m_Owner;
 		Table m_MetaTable;
 
@@ -811,9 +812,9 @@ namespace MoonSharp.Interpreter
 		internal void ReserveRemovals(int count)
 		{
 			if (m_Pending == null)
-				m_Pending = new List<int>();
+				m_Pending = new GrowingArray<int>();
 
-			m_Pending.Capacity = Math.Max(m_Pending.Capacity, m_Pending.Count + count);
+			m_Pending.Reserve(m_Pending.Count + count);
 		}
 
 		internal void FindWeakParts(WeakEntries weak)
@@ -1718,7 +1719,7 @@ namespace MoonSharp.Interpreter
 		void AddPending(int code)
 		{
 			if (m_Pending == null)
-				m_Pending = new List<int>();
+				m_Pending = new GrowingArray<int>();
 
 			m_Pending.Add(code);
 		}
@@ -1736,7 +1737,7 @@ namespace MoonSharp.Interpreter
 		// Forgets the keys that are still dead, so a later store of the same key goes to the end of the order.
 		void Purge()
 		{
-			List<int> pending = m_Pending;
+			GrowingArray<int> pending = m_Pending;
 			s_ScanSteps += pending.Count;
 
 			for (int n = 0; n < pending.Count; n++)

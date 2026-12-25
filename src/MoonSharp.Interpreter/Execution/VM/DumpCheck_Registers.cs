@@ -31,6 +31,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int RNum = 2;     // a number of a numeric for
 		const int RTbl = 3;     // the table of a constructor, which nothing has read
 		const int RHidden = 4;  // the iterator that ForEachPrep makes for a table
+		const int RPacked = 5;  // all the values of a call or '...' as one, which only the instruction it is for can take
 
 		const int OpenValues = 1, OpenLastArgs = 2;
 
@@ -243,7 +244,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ROp op = m_R[pc].Op;
 				int address = m_P.Stack[pc];
 
-				if (op > ROp.Open)
+				if (op > ROp.Pack)
 					throw RBad(pc, "an unknown instruction");
 
 				// Errors, tracebacks and what the loop reads for the instruction: its own function's stack code. The body of
@@ -541,7 +542,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (a == b)
 				return a;
 
-			return a == RUndef || b == RUndef || a == RHidden || b == RHidden ? RUndef : 0;
+			return a == RUndef || b == RUndef || a >= RHidden || b >= RHidden ? RUndef : 0;
 		}
 
 		// The way arrives at a jump target. False when what is known there stays as it was.
@@ -677,8 +678,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int kind = m_Marks[k] & 7;
 
-			if (kind == RUndef || (kind == RHidden && !hidden))
-				throw RBad(pc, kind == RUndef ? "a register without a value" : "takes the iterator of a loop", m_R[pc].Op);
+			if (kind == RUndef || kind == RPacked || (kind == RHidden && !hidden))
+				throw RBad(pc, kind == RUndef ? "a register without a value" : kind == RPacked ? "takes several values as one" : "takes the iterator of a loop", m_R[pc].Op);
 
 			// A table that an instruction has seen can have a metatable: a constructor writes past it.
 			if (kind == RTbl)
@@ -1317,7 +1318,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (i.C >= 0)
 					{
-						ReadMany(pc, i.B, i.C);
+						// { f(), x = g() }: the last of the last ones can be a Pack.
+						bool packed = i.N == 1 && i.C > 0 && KindOf(i.B + i.C - 1) == RPacked;
+
+						ReadMany(pc, i.B, packed ? i.C - 1 : i.C);
 						m_OpenAt = openAt;
 						m_OpenKind = openKind;
 					}
@@ -1351,6 +1355,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						Takes(pc, i.A + i.B, openAt, openKind);
 
 					Leaves(pc, i.A, OpenValues);
+					return true;
+				case ROp.Pack:
+					Takes(pc, i.B, openAt, openKind);
+
+					if (i.A < m_RLocals)
+						throw RBad(pc, "values where the locals are", op);
+
+					Write(pc, i.A, RPacked);
 					return true;
 				case ROp.LastArgs:
 					if (i.B != m_P.VarArgs)
@@ -1439,7 +1451,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				byte needs = m_Kind[shape];
 
 				if (kind == RUndef
-					|| (needs == Any && kind == RHidden)
+					|| (needs == Any && kind >= RHidden)
 					|| (needs == Num && kind != RNum)
 					|| (needs == Tbl && kind != RTbl)
 					|| needs == VarArgs || needs == LeFlag)

@@ -962,6 +962,69 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		static string TextOf(DynValue r)
+		{
+			return string.Join(", ", (r.Type == DataType.Tuple ? r.Tuple : new[] { r }).Select(v => v.ToPrintString()).ToArray());
+		}
+
+		// Runs each source, from the source and from its dump, and asks for its result; as register code nothing may stay stack code.
+		private static void AssertRuns(bool registers, string before, IEnumerable<string[]> cases)
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Options.RegisterVm = registers;
+			script.Options.BinaryChunks = BinaryChunks.Allowed;
+			script.DoString(before);
+
+			foreach (string[] c in cases)
+			{
+				DynValue f = null;
+				var fallbacks = Fallbacks(() => f = script.LoadString(c[0]));
+
+				if (registers)
+					Assert.AreEqual("", string.Join(", ", fallbacks.Keys.ToArray()), c[0]);
+
+				Assert.AreEqual(c[1], TextOf(script.Call(f)), c[0]);
+				script.Globals["f"] = f;
+				Assert.AreEqual(c[1], TextOf(script.DoString("return load(string.dump(f))()")), c[0] + ", from its dump");
+			}
+		}
+
+		// { f(), x = g() }: all the values of f have to wait while g runs, as one (ROp.Pack).
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_ACallBeforeANamedField(bool registers)
+		{
+			const string before = @"
+				function none() end
+				function one() return 1 end
+				function two() return 1, 2 end
+				function many() return table.unpack(list, 1, 100) end
+				list = {} for i = 1, 100 do list[i] = i end
+				log = ''
+				function note(x, ...) log = log .. x return ... end
+				function show(t) local keys = {} for k, v in pairs(t) do keys[#keys + 1] = tostring(k) .. '=' .. tostring(v) end return #t .. ' ' .. table.concat(keys, ' ') end";
+
+			AssertRuns(registers, before, new[]
+			{
+				new[] { "return show({ none(), x = one() })", "0 x=1" },
+				new[] { "return show({ one(), x = one() })", "1 x=1 1=1" },
+				new[] { "return show({ two(), x = two() })", "2 x=1 1=1 2=2" },
+				new[] { "local t = { many(), x = two() } return #t, t[1], t[50], t[100], t.x", "100, 1, 50, 100, 1" },
+				new[] { "return show({ 7, 8, two(), x = two() })", "4 x=1 1=7 2=8 3=1 4=2" },
+				new[] { "return show({ two(), two(), 9, two(), x = two() })", "5 x=1 1=1 2=1 3=9 4=1 5=2" },
+				new[] { "return show({ x = two(), two(), [one()] = 'no', y = two() })", "2 x=1 1=1 y=1 2=2" },
+				new[] { "return show({ two(), [2] = one(), [3] = two() })", "3 2=2 3=1 1=1" },
+				new[] { "return show({ 5, none(), x = one() })", "1 x=1 1=5" },
+				new[] { "local function f(...) return show({ ..., x = one() }) end return f(4, nil, 6) .. ' ' .. f() .. ' ' .. f(3)", "3 x=1 1=4 3=6 0 x=1 1 x=1 1=3" },
+				new[] { "return show({ ({ two(), x = one() })[2], two(), y = ({ two(), x = one() }).x })", "3 y=1 1=2 2=1 3=2" },
+				new[] { "log = '' local t = { note('a', 1), note('b', 1, 2), x = note('c', 3), [note('d', 'y')] = note('e', 4) } return log, show(t)", "abcde, 3 x=3 y=4 1=1 2=1 3=2" },
+				// The table goes to a local that the fields can see, and the call yields while the values wait.
+				new[] { "local t = { 5, 6 } t = { table.unpack(t), x = #t, y = t[1] } return show(t)", "2 x=2 y=5 1=5 2=6" },
+				new[] { "local co = coroutine.wrap(function() return show({ two(), x = coroutine.yield(1), y = coroutine.yield(2) }) end) co() co(8) return co(9)", "2 x=8 y=9 1=1 2=2" },
+			});
+		}
+
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
@@ -972,7 +1035,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				ifs.Append("if x then ");
 
 			var cases = new[] {
-				new[] { "call before a named field", "local function two() return 1, 2 end local t = { two(), x = two() } return t[1], t[2], t.x" },
 				new[] { "t[f()] among several targets", "local function one() return 1 end local t, a = {} a, t[one()] = 5, 6 return a, t[1]" },
 				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
 				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
@@ -1063,33 +1125,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_BothKindsOfCodeCallEachOther()
 		{
-			// even has no register code (docs/register-code.md), odd has. 200 calls deep, with something of each frame still
-			// to do after its call: arguments, results, varargs and locals of both have to survive what happens at the bottom.
-			const string src = @"
-				local even, odd
-				local function none() end
-				local steps = 0
-				local up = 0
+			// even is stack code: its chunk is loaded with the option off. odd is register code. 200 calls deep, with something of each
+			// frame still to do after its call: arguments, results, varargs and locals of both have to survive what happens at the bottom.
+			const string evenSource = @"
+				local odd
+				local steps, up = 0, 0
+				function link(f) odd = f end
+				function counts() return steps, up end
 				function even(n, bottom, ...)
-					if n < 0 then local _ = { none(), x = none() } end
 					local a, b = n * 2, ...
 					if n == 0 then return bottom(...) end
 					local function add() up = up + a end
 					local x, y, z = odd(n - 1, bottom, b, n, ...)
 					steps = steps + 1 add()
 					return x, (y or 0) + a, z, select('#', ...)
-				end
+				end";
+			const string src = @"
+				local even, odd = even
+				local steps, up = 0, 0
 				function odd(n, bottom, ...)
 					local a, b = n * 3, ...
 					if n == 0 then return bottom(...) end
+					local function add() up = up + a end
 					local t = { even(n - 1, bottom, b, ...) }
-					steps = steps + 1
+					steps = steps + 1 add()
 					if n % 7 == 0 then return (table.unpack(t)), t[2] + a, #t end
 					return t[1], (t[2] or 0) + a, ...
 				end
+				link(odd)
 				local function show(...)
 					local o = {} for i = 1, math.min(select('#', ...), 12) do o[i] = tostring((select(i, ...))) end
-					return select('#', ...) .. ':' .. table.concat(o, ',') .. ' steps ' .. steps .. ' up ' .. up
+					return select('#', ...) .. ':' .. table.concat(o, ',') .. ' steps ' .. steps .. ' up ' .. up .. ' of even ' .. table.concat({ counts() }, ' ')
 				end
 				function run(how, n)
 					if how == 'plain' then return show(even(n, function(...) return ... end, 'p', nil, 'q')) end
@@ -1140,6 +1206,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					s.Options.InterruptHandler = n => stop && n > 100000;
 					s.Globals["host"] = (Func<Closure, double, DynValue>)((f, x) => f.Call(x));
 					s.Globals["debugit"] = (Action)(() => s.AttachDebugger(new Leaver { Script = s, Stops = int.Parse(run[2]) }));
+					bool registers = s.Options.RegisterVm;
+					s.Options.RegisterVm = false;
+					s.DoString(evenSource);
+					s.Options.RegisterVm = registers;
 					s.DoString(src);
 
 					if (run[0] == "memory")

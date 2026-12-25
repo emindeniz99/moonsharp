@@ -549,6 +549,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.NewTable:
 				case ROp.NewObject:
 				case ROp.LastArgs:
+				case ROp.Pack:
 				case ROp.PowI:
 				case ROp.LenI:
 				case ROp.GetTableI:
@@ -851,6 +852,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// The open values from <paramref name="first"/> on as one value, which no other instruction takes than the one it is for:
+		/// the values that the code evaluates next need the registers after it.
+		/// </summary>
+		private void RegisterPack(int register, int first, int count, int top)
+		{
+			LuaValue values = RegisterKeys(first, count);
+
+			if (count >= 64)
+				RegisterWork(count >> 2);
+
+			m_ValueStack.Items[register].Set(ref values);
+			m_ValueStack.Count = top;
+		}
+
+		/// <summary>
 		/// The method of a string or a userdata, as FusedSelf finds it.
 		/// </summary>
 		private bool RegisterSelf(FieldCache cache, ref LuaValue self, ref LuaValue method)
@@ -975,7 +991,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (open || last)
+			if (last && !open && count > 0 && !items[first + count - 1].IsSingle)
+			{
+				// { f(), x = g() }: the last one is a Pack, all the values of f or none.
+				for (int k = first; k < first + count - 1; k++)
+					table.InitNextArrayKeys(items[k], false);
+
+				if (items[first + count - 1].Type != DataType.Void)
+					table.InitNextArrayKeys(items[first + count - 1], true);
+			}
+			else if (open || last)
 			{
 				table.InitLastArrayKeys(items, first, count);
 			}
@@ -2623,6 +2648,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					case ROp.Open:
 						open = ins.N == 0 ? ins.B : open + ins.B;
+						continue;
+
+					case ROp.Pack:
+						RegisterPack(bp + ins.A, bp + ins.B, open, bp + p.FrameSize);
 						continue;
 
 					case ROp.Call:

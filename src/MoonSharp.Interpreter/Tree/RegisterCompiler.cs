@@ -1986,7 +1986,14 @@ namespace MoonSharp.Interpreter.Tree
 					if (positional == values.Length - 1 && IsMulti(values[positional]))
 					{
 						if (k < named)
-							throw new Unsupported("call before a named field"); // { f(), x = g() }
+						{
+							// { f(), x = g() }: the fields that follow need registers, so all the values become one.
+							int packed = fieldsFirst ? Temporary() : from + positional;
+							int next = m_Next;
+							Emit(e.Address, ROp.Pack, packed, Multi(values[positional], -1, Open), 0);
+							m_Next = next;
+							continue;
+						}
 
 						count = -1;
 						break;

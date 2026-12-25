@@ -1,22 +1,129 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
+using JavaScriptRegExp;
 
 namespace JsEngine
 {
+	// Texts. localeCompare has the order of ICU's root for ASCII and
+	// goes by code units for the rest; toLocaleUpperCase and toLocaleLowerCase know no languages.
 	sealed partial class Runtime
 	{
+		StringBuilder m_Builder; // for the next function that builds a text
+		// Those in use, for the memory limit, with the depth of C# calls they belong to: what is as deep as a new one has ended.
+		readonly List<KeyValuePair<int, StringBuilder>> m_OpenBuilders = new List<KeyValuePair<int, StringBuilder>>();
+		CharSet m_Cased, m_CaseIgnorable;
+
 		void SetupString()
 		{
-			Constructor("String", 1, StringProto, (r, at, n, to) =>
+			JsFunction constructor = Constructor("String", 1, StringProto, (r, at, n, to) =>
 			{
 				string s = "";
 
 				if (r.NewTarget == null && r.Argument(at, n, 0).Is(Tag.Symbol))
 					return r.Return(to, Value.Of(r.Stack[at + 1].Object.ToString()));
 
-				return (n == 0 || r.ToText(ref r.Stack[at + 1], out s)) && r.Return(to, Value.Of(s));
-			}).Constructs = false;
-			Method(StringProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsText ? r.Return(to, r.Stack[at]) : r.FailType("String.prototype.toString was called on something else"));
-			Method(StringProto, "valueOf", 0, (r, at, n, to) => r.Stack[at].IsText ? r.Return(to, r.Stack[at]) : r.FailType("String.prototype.valueOf was called on something else"));
+				bool boxed = r.NewTarget != null;
+
+				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out s))
+					return false;
+
+				if (!boxed)
+					return r.Return(to, Value.Of(s));
+
+				PlainObject box = r.Box(Value.Of(s), r.StringProto);
+				return box != null && r.Return(to, Value.Of(box));
+			});
+			PropertiesOf(constructor);
+			Method(constructor, "fromCharCode", 1, (r, at, n, to) =>
+			{
+				if (n == 1 && r.Stack[at + 1].IsNumber)
+					return r.Return(to, Value.Of(r.Character(unchecked((char)ToInt32(r.Stack[at + 1].Number)))));
+
+				if (!r.RoomForText(n))
+					return false;
+
+				var text = new char[n];
+
+				for (int k = 0; k < n; k++)
+				{
+					double d;
+
+					if (!r.ToNumber(ref r.Stack[at + 1 + k], out d))
+						return false;
+
+					text[k] = unchecked((char)ToInt32(d));
+				}
+
+				return r.Return(to, Value.Of(new string(text)));
+			});
+			Method(constructor, "fromCodePoint", 1, (r, at, n, to) =>
+			{
+				if (!r.RoomForText(2 * n))
+					return false;
+
+				var text = new StringBuilder(n);
+
+				for (int k = 0; k < n; k++)
+				{
+					double d;
+
+					if (!r.ToNumber(ref r.Stack[at + 1 + k], out d))
+						return false;
+
+					if (!(d >= 0 && d <= 0x10FFFF && d == Math.Floor(d)))
+						return r.Fail("RangeError", "Invalid code point " + r.TextOf(r.Stack[at + 1 + k]));
+
+					AppendCodePoint(text, (int)d);
+				}
+
+				return r.Return(to, Value.Of(text.ToString()));
+			});
+			Method(constructor, "raw", 1, Raw);
+
+			Method(StringProto, "toString", 0, (r, at, n, to) => Unbox(r.Stack[at]).IsText ? r.Return(to, Unbox(r.Stack[at])) : r.FailType("String.prototype.toString requires that 'this' be a String"));
+			Method(StringProto, "valueOf", 0, (r, at, n, to) => Unbox(r.Stack[at]).IsText ? r.Return(to, Unbox(r.Stack[at])) : r.FailType("String.prototype.valueOf requires that 'this' be a String"));
+
+			// ---- characters ----
+
+			Method(StringProto, "charAt", 1, (r, at, n, to) =>
+			{
+				string s;
+				double k;
+				return r.ThisText(at, out s) && r.WholeArgument(at, n, 0, 0, out k) && r.Return(to, Value.Of(k >= 0 && k < s.Length ? r.Character(s[(int)k]) : ""));
+			});
+			Method(StringProto, "charCodeAt", 1, (r, at, n, to) =>
+			{
+				string s;
+				double k;
+				return r.ThisText(at, out s) && r.WholeArgument(at, n, 0, 0, out k) && r.Return(to, Value.Of(k >= 0 && k < s.Length ? s[(int)k] : double.NaN));
+			});
+			Method(StringProto, "codePointAt", 1, (r, at, n, to) =>
+			{
+				string s;
+				double k;
+
+				if (!r.ThisText(at, out s) || !r.WholeArgument(at, n, 0, 0, out k))
+					return false;
+
+				return r.Return(to, k >= 0 && k < s.Length ? Value.Of((double)CodePointAt(s, (int)k)) : Value.Undefined);
+			});
+			Method(StringProto, "at", 1, (r, at, n, to) =>
+			{
+				string s;
+				double k;
+
+				if (!r.ThisText(at, out s) || !r.WholeArgument(at, n, 0, 0, out k))
+					return false;
+
+				if (k < 0)
+					k += s.Length;
+
+				return r.Return(to, k >= 0 && k < s.Length ? Value.Of(r.Character(s[(int)k])) : Value.Undefined);
+			});
+
+			// ---- parts ----
+
 			Method(StringProto, "substring", 2, (r, at, n, to) =>
 			{
 				string s;
@@ -25,22 +132,860 @@ namespace JsEngine
 				if (!r.ThisText(at, out s) || !r.PlaceArgument(at, n, 0, 0, s.Length, false, out from) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, false, out end))
 					return false;
 
-				if (from > end)
-				{
-					int k = from;
-					from = end;
-					end = k;
-				}
-
-				r.Charge(24 + 2 * (end - from));
-				r.Stack[to].SetObject(Tag.String, end - from == 1 ? r.Character(s[from]) : s.Substring(from, end - from));
+				r.Stack[to].SetObject(Tag.String, r.Piece(s, Math.Min(from, end), Math.Max(from, end)));
 				return true;
 			});
-			Method(StringProto, "toUpperCase", 0, (r, at, n, to) =>
+			Method(StringProto, "slice", 2, (r, at, n, to) =>
 			{
 				string s;
-				return r.ThisText(at, out s) && r.RoomForText(s.Length) && r.Work(s.Length >> 4) && r.Return(to, Value.Of(s.ToUpperInvariant()));
+				int from, end;
+
+				if (!r.ThisText(at, out s) || !r.PlaceArgument(at, n, 0, 0, s.Length, true, out from) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, true, out end))
+					return false;
+
+				r.Stack[to].SetObject(Tag.String, r.Piece(s, from, end));
+				return true;
 			});
+			Method(StringProto, "substr", 2, (r, at, n, to) =>
+			{
+				string s;
+				int from;
+				double count;
+
+				if (!r.ThisText(at, out s) || !r.PlaceArgument(at, n, 0, 0, s.Length, true, out from) || !r.WholeArgument(at, n, 1, s.Length, out count))
+					return false;
+
+				return r.Return(to, Value.Of(r.Piece(s, from, from + (int)Math.Max(0, Math.Min(count, s.Length - from)))));
+			});
+			Method(StringProto, "concat", 1, (r, at, n, to) =>
+			{
+				string s, other;
+
+				if (!r.ThisText(at, out s))
+					return false;
+
+				StringBuilder all = r.TakeBuilder().Append(s);
+
+				for (int k = 0; k < n; k++)
+				{
+					if (!r.ToText(ref r.Stack[at + 1 + k], out other) || !r.AppendPart(all, other, 0, other.Length))
+						return false;
+				}
+
+				return r.ReturnBuilt(all, to);
+			});
+			Method(StringProto, "repeat", 1, (r, at, n, to) =>
+			{
+				string s;
+				double count;
+
+				if (!r.ThisText(at, out s) || !r.WholeArgument(at, n, 0, 0, out count))
+					return false;
+
+				if (count < 0 || double.IsInfinity(count))
+					return r.Fail("RangeError", "Invalid count value: " + r.TextOf(r.Argument(at, n, 0)));
+
+				if (s.Length == 0 || count == 0)
+					return r.Return(to, Value.Of(""));
+
+				if (s.Length * count > MaxText)
+					return r.Fail("RangeError", "Invalid string length");
+
+				int length = s.Length * (int)count;
+
+				if (!r.RoomForText(length) || !r.Work(length >> 4))
+					return false;
+
+				return r.Return(to, Value.Of(s.Length == 1 ? new string(s[0], length) : new StringBuilder(length).Insert(0, s, (int)count).ToString()));
+			});
+			Method(StringProto, "padStart", 1, (r, at, n, to) => r.Pad(at, n, to, true));
+			Method(StringProto, "padEnd", 1, (r, at, n, to) => r.Pad(at, n, to, false));
+			Method(StringProto, "trim", 0, (r, at, n, to) => r.Trim(at, to, true, true));
+			JsFunction trimStart = Method(StringProto, "trimStart", 0, (r, at, n, to) => r.Trim(at, to, true, false));
+			JsFunction trimEnd = Method(StringProto, "trimEnd", 0, (r, at, n, to) => r.Trim(at, to, false, true));
+			Define(StringProto, NameOf("trimLeft", true), Flags.Writable | Flags.Configurable, Value.Of(trimStart));
+			Define(StringProto, NameOf("trimRight", true), Flags.Writable | Flags.Configurable, Value.Of(trimEnd));
+
+			// ---- searches ----
+
+			Method(StringProto, "indexOf", 1, (r, at, n, to) =>
+			{
+				string s, wanted;
+				int from, found;
+				return r.ThisText(at, out s) && r.TextArgument(at, n, 0, out wanted) && r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) && r.Find(s, wanted, from, out found) && r.Return(to, Value.Of((double)found));
+			});
+			Method(StringProto, "includes", 1, (r, at, n, to) =>
+			{
+				string s, wanted;
+				int from, found;
+				return r.ThisText(at, out s) && r.PlainTextArgument(at, n, "includes", out wanted) && r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) && r.Find(s, wanted, from, out found) && r.Return(to, Value.Of(found >= 0));
+			});
+			Method(StringProto, "startsWith", 1, (r, at, n, to) =>
+			{
+				string s, wanted;
+				int from;
+
+				if (!r.ThisText(at, out s) || !r.PlainTextArgument(at, n, "startsWith", out wanted) || !r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) || !r.Work(wanted.Length >> 3))
+					return false;
+
+				return r.Return(to, Value.Of(IsAt(s, wanted, from)));
+			});
+			Method(StringProto, "endsWith", 1, (r, at, n, to) =>
+			{
+				string s, wanted;
+				int end;
+
+				if (!r.ThisText(at, out s) || !r.PlainTextArgument(at, n, "endsWith", out wanted) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, false, out end) || !r.Work(wanted.Length >> 3))
+					return false;
+
+				return r.Return(to, Value.Of(end >= wanted.Length && IsAt(s, wanted, end - wanted.Length)));
+			});
+			Method(StringProto, "lastIndexOf", 1, (r, at, n, to) =>
+			{
+				string s, wanted;
+				double last;
+
+				if (!r.ThisText(at, out s) || !r.TextArgument(at, n, 0, out wanted) || !r.NumberArgument(at, n, 1, out last))
+					return false;
+
+				int k = double.IsNaN(last) || last > s.Length - wanted.Length ? s.Length - wanted.Length : last > 0 ? (int)last : Math.Min(0, s.Length - wanted.Length);
+
+				while (k >= 0 && !IsAt(s, wanted, k))
+				{
+					k--;
+
+					if (!r.Work(1 + (wanted.Length >> 3)))
+						return false;
+				}
+
+				return r.Return(to, Value.Of(k < 0 ? -1.0 : k));
+			});
+
+			// ---- letters ----
+
+			Method(StringProto, "toUpperCase", 0, (r, at, n, to) => r.ChangeCase(at, to, true));
+			Method(StringProto, "toLowerCase", 0, (r, at, n, to) => r.ChangeCase(at, to, false));
+			Method(StringProto, "toLocaleUpperCase", 0, (r, at, n, to) => r.ChangeCase(at, to, true));
+			Method(StringProto, "toLocaleLowerCase", 0, (r, at, n, to) => r.ChangeCase(at, to, false));
+			Method(StringProto, "normalize", 0, Normalize);
+			Method(StringProto, "localeCompare", 1, (r, at, n, to) =>
+			{
+				string s, other;
+				return r.ThisText(at, out s) && r.TextArgument(at, n, 0, out other) && r.Work(Math.Min(s.Length, other.Length)) && r.Return(to, Value.Of((double)CompareTexts(s, other)));
+			});
+			Method(StringProto, "isWellFormed", 0, (r, at, n, to) =>
+			{
+				string s;
+				return r.ThisText(at, out s) && r.Work(s.Length >> 2) && r.Return(to, Value.Of(LoneSurrogate(s, 0) < 0));
+			});
+			Method(StringProto, "toWellFormed", 0, (r, at, n, to) =>
+			{
+				string s;
+
+				if (!r.ThisText(at, out s) || !r.Work(s.Length >> 2))
+					return false;
+
+				int k = LoneSurrogate(s, 0);
+
+				if (k < 0)
+					return r.Return(to, Value.Of(s));
+
+				if (!r.RoomForText(s.Length))
+					return false;
+
+				char[] text = s.ToCharArray();
+
+				for (; k >= 0; k = LoneSurrogate(s, k + 1))
+					text[k] = '\uFFFD';
+
+				return r.Return(to, Value.Of(new string(text)));
+			});
+
+			// ---- with patterns ----
+
+			Method(StringProto, "match", 1, (r, at, n, to) => r.WithPattern(at, n, to, "match", r.SymbolMatch, ""));
+			Method(StringProto, "matchAll", 1, (r, at, n, to) => r.WithPattern(at, n, to, "matchAll", r.SymbolMatchAll, "g"));
+			Method(StringProto, "search", 1, (r, at, n, to) => r.WithPattern(at, n, to, "search", r.SymbolSearch, ""));
+			Method(StringProto, "replace", 2, (r, at, n, to) => r.Replace(at, n, to, false));
+			Method(StringProto, "replaceAll", 2, (r, at, n, to) => r.Replace(at, n, to, true));
+			Method(StringProto, "split", 2, Split);
+
+			// ---- Annex B ----
+
+			string[] tags = { "anchor", "a", "name", "big", "big", "", "blink", "blink", "", "bold", "b", "", "fixed", "tt", "", "fontcolor", "font", "color", "fontsize", "font", "size", "italics", "i", "",
+				"link", "a", "href", "small", "small", "", "strike", "strike", "", "sub", "sub", "", "sup", "sup", "" };
+
+			for (int k = 0; k < tags.Length; k += 3)
+			{
+				string tag = tags[k + 1], attribute = tags[k + 2];
+				Method(StringProto, tags[k], attribute.Length > 0 ? 1 : 0, (r, at, n, to) =>
+				{
+					string s, value = "";
+
+					if (!r.ThisText(at, out s) || attribute.Length > 0 && !r.TextArgument(at, n, 0, out value) || !r.RoomForText(s.Length + 6L * value.Length + 40))
+						return false;
+
+					return r.Return(to, Value.Of("<" + tag + (attribute.Length > 0 ? " " + attribute + "=\"" + value.Replace("\"", "&quot;") + "\"" : "") + ">" + s + "</" + tag + ">"));
+				});
+			}
 		}
+
+		// ---- helpers ----
+
+		// ToIntegerOrInfinity of the k-th argument.
+		bool WholeArgument(int at, int count, int k, double missing, out double d)
+		{
+			d = missing;
+
+			if (k >= count || Stack[at + 1 + k].IsUndefined)
+				return true;
+
+			if (!ToNumber(ref Stack[at + 1 + k], out d))
+				return false;
+
+			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
+			return true;
+		}
+
+		// A text that must not be a regular expression.
+		bool PlainTextArgument(int at, int count, string method, out string s)
+		{
+			bool isPattern;
+			s = null;
+
+			if (!IsRegExp(Argument(at, count, 0), out isPattern))
+				return false;
+
+			return isPattern ? FailType("First argument to String.prototype." + method + " must not be a regular expression") : TextArgument(at, count, 0, out s);
+		}
+
+		StringBuilder TakeBuilder()
+		{
+			StringBuilder b = m_Builder ?? new StringBuilder();
+			m_Builder = null;
+			b.Length = 0;
+			CloseBuilders();
+			m_OpenBuilders.Add(new KeyValuePair<int, StringBuilder>(m_NativeDepth, b));
+			return b;
+		}
+
+		void CloseBuilders()
+		{
+			while (m_OpenBuilders.Count > 0 && m_OpenBuilders[m_OpenBuilders.Count - 1].Key >= m_NativeDepth)
+				m_OpenBuilders.RemoveAt(m_OpenBuilders.Count - 1);
+		}
+
+		bool ReturnBuilt(StringBuilder b, int to)
+		{
+			if (!RoomForText(b.Length))
+				return false;
+
+			string text = b.ToString();
+			CloseBuilders();
+
+			if (b.Capacity <= 4096)
+				m_Builder = b;
+
+			return Return(to, Value.Of(text));
+		}
+
+		bool AppendPart(StringBuilder b, string s, int from, int end)
+		{
+			int length = end - from;
+
+			if (length <= 0)
+				return true;
+
+			if ((long)b.Length + length > MaxText)
+				return Fail("RangeError", "Invalid string length");
+
+			b.Append(s, from, length);
+			return Room(2 * length) && Work(length >> 4);
+		}
+
+		static bool IsAt(string s, string wanted, int at)
+		{
+			return at + wanted.Length <= s.Length && (wanted.Length == 0 || s[at] == wanted[0] && string.CompareOrdinal(s, at, wanted, 0, wanted.Length) == 0);
+		}
+
+		// The first place of a text in another one from a place on, or -1. Each place where the first character fits is work: a script chooses both texts.
+		bool Find(string s, string wanted, int from, out int found)
+		{
+			found = from;
+
+			if (wanted.Length == 0)
+				return true;
+
+			int last = s.Length - wanted.Length, start = from;
+
+			while (true)
+			{
+				found = found <= last ? s.IndexOf(wanted[0], found, last + 1 - found) : -1;
+
+				if (found < 0 || wanted.Length == 1 || string.CompareOrdinal(s, found, wanted, 0, wanted.Length) == 0)
+					return Work((found < 0 ? s.Length : found) - start >> 4);
+
+				found++;
+
+				if (!Work(1 + (wanted.Length >> 4)))
+					return false;
+			}
+		}
+
+		static int CodePointAt(string s, int k)
+		{
+			return char.IsHighSurrogate(s[k]) && k + 1 < s.Length && char.IsLowSurrogate(s[k + 1]) ? char.ConvertToUtf32(s[k], s[k + 1]) : s[k];
+		}
+
+		static void AppendCodePoint(StringBuilder b, int c)
+		{
+			if (c > 0xFFFF)
+				b.Append((char)(0xD800 + (c - 0x10000 >> 10))).Append((char)(0xDC00 + (c & 0x3FF)));
+			else
+				b.Append((char)c);
+		}
+
+		static int LoneSurrogate(string s, int from)
+		{
+			for (int k = from; k < s.Length; k++)
+			{
+				if (!char.IsSurrogate(s[k]))
+					continue;
+
+				if (char.IsHighSurrogate(s[k]) && k + 1 < s.Length && char.IsLowSurrogate(s[k + 1]))
+					k++;
+				else if (!(char.IsLowSurrogate(s[k]) && k > 0 && char.IsHighSurrogate(s[k - 1])))
+					return k;
+			}
+
+			return -1;
+		}
+
+		bool Trim(int at, int to, bool start, bool end)
+		{
+			string s;
+
+			if (!ThisText(at, out s))
+				return false;
+
+			int from = 0, last = s.Length;
+
+			while (start && from < last && IsSpace(s[from])) from++;
+			while (end && last > from && IsSpace(s[last - 1])) last--;
+
+			return Work(s.Length - (last - from) >> 2) && Return(to, Value.Of(Piece(s, from, last)));
+		}
+
+		bool Pad(int at, int count, int to, bool start)
+		{
+			string s, filler = " ";
+			double wanted;
+
+			if (!ThisText(at, out s) || !WholeArgument(at, count, 0, 0, out wanted))
+				return false;
+
+			if (wanted <= s.Length)
+				return Return(to, Value.Of(s));
+
+			if (count > 1 && !Stack[at + 2].IsUndefined && !ToText(ref Stack[at + 2], out filler))
+				return false;
+
+			if (filler.Length == 0)
+				return Return(to, Value.Of(s));
+
+			if (wanted > MaxText)
+				return Fail("RangeError", "Invalid string length");
+
+			int length = (int)wanted, missing = length - s.Length;
+
+			if (!RoomForText(length) || !Work(length >> 3))
+				return false;
+
+			var text = new char[length];
+
+			for (int k = 0, first = start ? 0 : s.Length; k < missing; k++)
+				text[first + k] = filler[k % filler.Length];
+
+			s.CopyTo(0, text, start ? missing : 0, s.Length);
+			return Return(to, Value.Of(new string(text)));
+		}
+
+		static bool Raw(Runtime r, int at, int count, int to)
+		{
+			int c;
+			double length;
+			string part;
+
+			if (!r.Reserve(1, out c))
+				return false;
+
+			Value template = r.Argument(at, count, 0);
+
+			if (template.IsNullish)
+				return r.FailType("Cannot convert undefined or null to object");
+
+			if (!r.Get(ref template, r.NameOf("raw", true), c))
+				return false;
+
+			Value raw = r.Stack[c];
+
+			if (raw.IsNullish)
+				return r.FailType("Cannot convert undefined or null to object");
+
+			if (!r.Get(ref raw, r.NameLength, c) || !r.ToNumber(ref r.Stack[c], out length))
+				return false;
+
+			StringBuilder all = r.TakeBuilder();
+
+			for (int k = 0; k < length; k++)
+			{
+				Value key = Value.Of((double)k);
+
+				if (!r.ReadElement(ref raw, ref key, c) || !r.ToText(ref r.Stack[c], out part) || !r.AppendPart(all, part, 0, part.Length) || !r.Work(4))
+					return false;
+
+				if (k + 1 < length && k + 1 < count && (!r.ToText(ref r.Stack[at + 2 + k], out part) || !r.AppendPart(all, part, 0, part.Length)))
+					return false;
+			}
+
+			return r.ReturnBuilt(all, to);
+		}
+
+		// ---- upper and lower case, by our own tables: those of .NET differ from version to version ----
+
+		bool ChangeCase(int at, int to, bool upper)
+		{
+			string s;
+
+			if (!ThisText(at, out s))
+				return false;
+
+			int k = 0;
+
+			// Most texts are ASCII, and many do not change.
+			for (; k < s.Length; k++)
+				if (s[k] >= 128 || (upper ? s[k] >= 'a' && s[k] <= 'z' : s[k] >= 'A' && s[k] <= 'Z'))
+					break;
+
+			if (k == s.Length)
+				return Work(k >> 3) && Return(to, Value.Of(s));
+
+			if (!RoomForText(s.Length) || !Work(s.Length >> 2))
+				return false;
+
+			var text = new char[s.Length];
+
+			for (k = 0; k < s.Length && s[k] < 128; k++)
+				text[k] = (char)(upper ? s[k] >= 'a' && s[k] <= 'z' ? s[k] - 32 : s[k] : s[k] >= 'A' && s[k] <= 'Z' ? s[k] + 32 : s[k]);
+
+			if (k == s.Length)
+				return Return(to, Value.Of(new string(text)));
+
+			if (!RoomForText(3L * s.Length) || !Work(8 * (s.Length - k)))
+				return false;
+
+			StringBuilder all = TakeBuilder().Append(text, 0, k);
+
+			for (int size; k < s.Length; k += size)
+			{
+				int c = CodePointAt(s, k);
+				size = c > 0xFFFF ? 2 : 1;
+
+				if (!upper && c == 0x130)
+					all.Append("i\u0307");
+				else if (!upper && c == 0x3A3)
+				{
+					bool final;
+
+					if (!IsFinalSigma(s, k, out final))
+						return false;
+
+					all.Append(final ? '\u03C2' : '\u03C3');
+				}
+				else if (!upper || !AppendSeveral(all, c))
+					AppendCodePoint(all, CaseRules.Look(upper ? CaseMappings.Upper : CaseMappings.Lower, c));
+			}
+
+			return ReturnBuilt(all, to);
+		}
+
+		static bool AppendSeveral(StringBuilder all, int c)
+		{
+			string table = CaseMappings.Several;
+
+			if (c < table[0] || c > table[table.Length - 4])
+				return false;
+
+			int low = 0, high = table.Length / 4;
+
+			while (low < high)
+			{
+				int middle = low + high >> 1;
+
+				if (table[4 * middle] < c)
+					low = middle + 1;
+				else
+					high = middle;
+			}
+
+			if (table[4 * low] != c)
+				return false;
+
+			all.Append(table, 4 * low + 1, table[4 * low + 3] == ' ' ? 2 : 3);
+			return true;
+		}
+
+		// The last letter of a word: a letter with a case before it, and none after it, with marks and the like passed over.
+		bool IsFinalSigma(string s, int at, out bool final)
+		{
+			if (m_Cased == null)
+			{
+				List<int[]> none;
+				RegExpProgram.Properties.Find("Cased", null, false, out m_Cased, out none);
+				RegExpProgram.Properties.Find("Case_Ignorable", null, false, out m_CaseIgnorable, out none);
+			}
+
+			final = false;
+			int k = at - 1;
+
+			for (; k >= 0; k--)
+			{
+				int c = k > 0 && char.IsLowSurrogate(s[k]) && char.IsHighSurrogate(s[k - 1]) ? char.ConvertToUtf32(s[--k], s[k + 1]) : s[k];
+
+				if (m_CaseIgnorable.Contains(c))
+					continue;
+
+				final = m_Cased.Contains(c);
+				break;
+			}
+
+			int passed = at - k;
+
+			for (k = at + 1; final && k < s.Length; k++)
+			{
+				int c = CodePointAt(s, k);
+
+				if (c > 0xFFFF)
+					k++;
+
+				if (m_CaseIgnorable.Contains(c))
+					continue;
+
+				final = !m_Cased.Contains(c);
+				break;
+			}
+
+			return Work(8 * (passed + k - at));
+		}
+
+		static bool Normalize(Runtime r, int at, int count, int to)
+		{
+			string s, form = "NFC";
+
+			if (!r.ThisText(at, out s) || count > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out form))
+				return false;
+
+			NormalizationForm wanted = form == "NFD" ? NormalizationForm.FormD : form == "NFKC" ? NormalizationForm.FormKC : form == "NFKD" ? NormalizationForm.FormKD : NormalizationForm.FormC;
+
+			if (wanted == NormalizationForm.FormC && form != "NFC")
+				return r.Fail("RangeError", "The normalization form should be one of NFC, NFD, NFKC, NFKD.");
+
+			int k = 0;
+
+			while (k < s.Length && s[k] < 128) k++;
+
+			if (k == s.Length)
+				return r.Work(k >> 3) && r.Return(to, Value.Of(s));
+
+			if (!r.RoomForText(4L * s.Length) || !r.Work(8 * s.Length))
+				return false;
+
+			// .NET refuses half pairs, so each part between them goes alone.
+			StringBuilder all = r.TakeBuilder();
+
+			for (int from = 0; from <= s.Length; )
+			{
+				int lone = LoneSurrogate(s, from), end = lone < 0 ? s.Length : lone;
+				string part;
+
+				try { part = s.Substring(from, end - from).Normalize(wanted); }
+				catch (ArgumentException) { part = s.Substring(from, end - from); }
+
+				if (!r.AppendPart(all, part, 0, part.Length))
+					return false;
+
+				if (lone >= 0)
+					all.Append(s[lone]);
+
+				from = end + 1;
+			}
+
+			return r.ReturnBuilt(all, to);
+		}
+
+		// The order of ICU's root for ASCII: marks, digits, then the letters, a before A. What is left goes by code units after them.
+		const string TextOrder = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
+
+		static int CompareTexts(string a, string b)
+		{
+			int length = Math.Min(a.Length, b.Length), later = 0;
+
+			for (int k = 0; k < length; k++)
+			{
+				if (a[k] == b[k])
+					continue;
+
+				int x = Weight(a[k]), y = Weight(b[k]);
+
+				// Upper and lower case count only when the rest is equal.
+				if (x < 1000 && y < 1000 && (a[k] | 32) == (b[k] | 32) && char.IsLetter(a[k]))
+				{
+					if (later == 0)
+						later = x < y ? -1 : 1;
+
+					continue;
+				}
+
+				return x < y ? -1 : 1;
+			}
+
+			return a.Length != b.Length ? a.Length < b.Length ? -1 : 1 : later;
+		}
+
+		static int Weight(char c) { return c >= 128 ? 1000 + c : IsSpace(c) ? c == ' ' ? 9 : c - 9 : c < 32 || c == 127 ? -1 : 10 + TextOrder.IndexOf(c); }
+
+		// ---- with patterns ----
+
+		// The method of a symbol that the argument has, called with the text: true in done when there was one.
+		bool Dispatch(int at, int count, int to, Name symbol, int arguments, out bool done)
+		{
+			done = false;
+			int c;
+
+			if (count == 0 || !Stack[at + 1].HasProperties)
+				return true;
+
+			if (!Reserve(4, out c))
+				return false;
+
+			Value pattern = Stack[at + 1];
+
+			if (!Get(ref pattern, symbol, c + 3))
+				return false;
+
+			if (Stack[c + 3].IsNullish)
+				return true;
+
+			if (!Stack[c + 3].IsFunction)
+				return FailType(TextOf(Stack[c + 3]) + " is not a function");
+
+			var f = (JsFunction)Stack[c + 3].Object;
+			Stack[c].Set(ref pattern);
+			Stack[c + 1].Set(ref Stack[at]);
+
+			if (arguments > 1)
+				Stack[c + 2] = Argument(at, count, 1);
+
+			done = true;
+			return Call(f, c, arguments, c) && Return(to, Stack[c]);
+		}
+
+		// match, matchAll, search: with what is no pattern, make one.
+		bool WithPattern(int at, int count, int to, string name, Name symbol, string flags)
+		{
+			bool done;
+			string s, source = "";
+			Pattern p;
+
+			if (Stack[at].IsNullish)
+				return FailType("String.prototype." + name + " called on null or undefined");
+
+			if (flags.Length > 0 && !IsGlobal(at, count, name))
+				return false;
+
+			if (!Dispatch(at, count, to, symbol, 1, out done))
+				return false;
+
+			if (done)
+				return true;
+
+			if (!ToText(ref Stack[at], out s) || count > 0 && !Stack[at + 1].IsUndefined && !ToText(ref Stack[at + 1], out source) || !MakePattern(source, flags, out p))
+				return false;
+
+			JsObject o = MakeRegExp(p);
+			return symbol == SymbolMatch ? MatchFast(o, s, to) : symbol == SymbolSearch ? SearchFast(o, s, to) : MatchAll(o, s, to);
+		}
+
+		// matchAll and replaceAll want a pattern with g.
+		bool IsGlobal(int at, int count, string name)
+		{
+			bool isPattern;
+			string flags;
+			int c;
+			Value v = Argument(at, count, 0);
+
+			if (!IsRegExp(v, out isPattern))
+				return false;
+
+			if (!isPattern)
+				return true;
+
+			if (!Reserve(1, out c) || !Get(ref v, NameOf("flags", true), c))
+				return false;
+
+			if (Stack[c].IsNullish)
+				return FailType("String.prototype." + name + " called with an object without flags");
+
+			return ToText(ref Stack[c], out flags) && (flags.IndexOf('g') >= 0 || FailType("String.prototype." + name + " called with a non-global RegExp argument"));
+		}
+
+		bool Replace(int at, int count, int to, bool all)
+		{
+			bool done;
+			string s, wanted, template = null;
+			int found, last = 0, c = 0;
+
+			if (Stack[at].IsNullish)
+				return FailType("String.prototype." + (all ? "replaceAll" : "replace") + " called on null or undefined");
+
+			if (all && !IsGlobal(at, count, "replaceAll") || !Dispatch(at, count, to, SymbolReplace, 2, out done))
+				return false;
+
+			if (done)
+				return true;
+
+			JsFunction f = Argument(at, count, 1).IsFunction ? (JsFunction)Stack[at + 2].Object : null;
+
+			if (!ToText(ref Stack[at], out s) || !TextArgument(at, count, 0, out wanted) || f == null && !TextArgument(at, count, 1, out template) || !Find(s, wanted, 0, out found))
+				return false;
+
+			if (found < 0)
+				return Return(to, Value.Of(s));
+
+			if (f != null && !Reserve(4, out c))
+				return false;
+
+			StringBuilder b = TakeBuilder();
+
+			while (found >= 0)
+			{
+				if (!AppendPart(b, s, last, found))
+					return false;
+
+				last = found + wanted.Length;
+
+				if (f != null)
+				{
+					string text;
+					Stack[c].SetEmpty(Tag.Undefined);
+					Stack[c + 1].SetObject(Tag.String, wanted);
+					Stack[c + 2].SetNumber(found);
+					Stack[c + 3].SetObject(Tag.String, s);
+
+					if (!Call(f, c, 3, c) || !ToText(ref Stack[c], out text) || !AppendPart(b, text, 0, text.Length))
+						return false;
+				}
+				else if (!AppendTemplate(b, template, s, found, last, None, null, Value.Undefined, c))
+					return false;
+
+				if (!all || wanted.Length == 0 && last >= s.Length || !Work(4))
+					break;
+
+				if (!Find(s, wanted, wanted.Length == 0 ? last + 1 : last, out found))
+					return false;
+			}
+
+			return !m_Stopped && AppendPart(b, s, last, s.Length) && ReturnBuilt(b, to);
+		}
+
+		static bool Split(Runtime r, int at, int count, int to)
+		{
+			bool done;
+			string s, separator;
+			uint limit;
+
+			if (r.Stack[at].IsNullish)
+				return r.FailType("String.prototype.split called on null or undefined");
+
+			if (!r.Dispatch(at, count, to, r.SymbolSplit, 2, out done))
+				return false;
+
+			if (done)
+				return true;
+
+			if (!r.ToText(ref r.Stack[at], out s) || !r.LimitArgument(at, count, 1, out limit) || !r.TextArgument(at, count, 0, out separator))
+				return false;
+
+			JsArray parts;
+
+			if (!r.Collect(out parts))
+				return false;
+
+			if (limit == 0)
+				return r.Return(to, Value.Of(parts));
+
+			if (r.Argument(at, count, 0).IsUndefined)
+				return r.AddPart(parts, Value.Of(s)) && r.Return(to, Value.Of(parts));
+
+			if (separator.Length == 0)
+			{
+				int length = (int)Math.Min(limit, (uint)s.Length);
+
+				if (!r.Room(16L * length) || !r.Work(length))
+					return false;
+
+				var items = new Value[length];
+
+				for (int k = 0; k < length; k++)
+					items[k].SetObject(Tag.String, r.Character(s[k]));
+
+				return r.Return(to, Value.Of(r.MakeArray(items, length)));
+			}
+
+			for (int last = 0; ; )
+			{
+				int found;
+
+				if (!r.Find(s, separator, last, out found) || !r.AddPart(parts, Value.Of(r.Piece(s, last, found < 0 ? s.Length : found))))
+					return false;
+
+				if (found < 0 || parts.Length >= limit)
+					return r.Return(to, Value.Of(parts));
+
+				last = found + separator.Length;
+			}
+		}
+
+		bool LimitArgument(int at, int count, int k, out uint limit)
+		{
+			double d;
+			limit = uint.MaxValue;
+
+			if (Argument(at, count, k).IsUndefined)
+				return true;
+
+			if (!ToNumber(ref Stack[at + 1 + k], out d))
+				return false;
+
+			limit = unchecked((uint)ToInt32(d));
+			return true;
+		}
+
+		// An array for results, in a register where the memory limit sees it.
+		bool Collect(out JsArray parts)
+		{
+			int c;
+			parts = null;
+
+			if (!Reserve(1, out c))
+				return false;
+
+			Charge(JsArray.Bytes + 64);
+			parts = MakeArray(new Value[4], 0);
+			Stack[c].SetObject(Tag.Array, parts);
+			return true;
+		}
+
+		bool AddPart(JsArray parts, Value v) { return SetItem(parts, parts.Length, ref v) && Work(2); }
 	}
 }

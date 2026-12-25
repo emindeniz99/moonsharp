@@ -10,7 +10,7 @@ namespace JsEngine
 		readonly Name NameLength, NamePrototype, NameConstructor, NameToString, NameValueOf, NameMessage, NameName;
 		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, StringProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
 		public readonly PlainObject Global;
-		readonly Shape ObjectShape, FunctionShape, ArrayShape, RegExpShape, MatchShape;
+		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
 		readonly List<JsArray> m_Joining = new List<JsArray>();
 		readonly string[] m_Numbers = new string[1024];
@@ -38,8 +38,6 @@ namespace JsEngine
 			BooleanProto = NewProto();
 			RegExpProto = NewProto();
 			ArrayShape = new Shape(ArrayProto);
-			RegExpShape = new Shape(RegExpProto).With(NameOf("lastIndex", true), Flags.Writable);
-			MatchShape = ArrayShape.With(NameOf("index", true)).With(NameOf("input", true)).With(NameOf("groups", true));
 			Global = new PlainObject(ObjectShape);
 
 			SymbolIterator = NewSymbol("Symbol.iterator");
@@ -86,6 +84,11 @@ namespace JsEngine
 				meter.Add(m_Frames[k].Function);
 
 			m_Names.Visit(meter);
+			meter.Count(m_Matcher.Bytes);
+
+			for (int k = 0; k < m_OpenBuilders.Count; k++)
+				if (m_OpenBuilders[k].Key <= m_NativeDepth)
+					meter.Count(2L * m_OpenBuilders[k].Value.Capacity);
 			VisitJobs(meter);
 			VisitModules(meter);
 

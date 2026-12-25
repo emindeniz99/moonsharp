@@ -358,6 +358,13 @@ namespace JsEngine.Generated
 			return true;
 		}
 
+		public JsTask ReturnPromise()
+		{
+			JsObject promise = Runtime.NewPromise();
+			Runtime.Stack[m_To].SetObject(Tag.Object, promise);
+			return new JsTask(m_Class.Registry, promise);
+		}
+
 		// A frozen one belongs to C#: a change of the copy would be lost without a word.
 		public JsItems ReturnItems(int capacity, bool isFrozen) { return new JsItems(m_Class.Registry, capacity, isFrozen, ref Runtime.Stack[m_To]); }
 

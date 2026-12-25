@@ -125,6 +125,10 @@ namespace JsEngine
 			Runtime r = Used;
 			JsException first = null;
 			r.Advance(deltaSeconds);
+
+			if (m_Registry != null)
+				m_Registry.Settle();
+
 			Try(null, ref first);
 
 			for (TimerData timer; (timer = r.NextTimer()) != null;)

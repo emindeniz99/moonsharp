@@ -166,6 +166,35 @@ static class Program
 		Js("[bag.or(), bag.or(1), bag.or(null, 2), bag.or(undefined, 3)].join()", "41,2,42,43"); Js("[bag.ask(x => x, null), bag.ask(x => x + 1, 1), bag.ask(x => {}, 1)].join()", "null,2,null");
 		Error("bag.maybe = 'a'", "TypeError: Bag.maybe wants a whole number of 32 bits as argument 1, not a text"); Error("bag.ask(x => 'a', 1)", "TypeError: the function  did not return a whole number from -2147483648 to 2147483647 but a");
 
+		// ref and out
+		var loader = new Loader();
+		s_Engine.Global.Set("loader", s_Engine.Export(loader));
+		Js("const [found, size] = loader.tryGet('abc'); [found, size, loader.tryGet('').join('/')].join()", "true,3,false/0");
+		Js("const [whole, rest] = loader.split(2.5); [whole, rest.x, rest instanceof Vector3].join()", "2,0.5,true"); Js("loader.half(5)", "2.5"); Js("[loader.grow(1), loader.grow(1, 5)].join()", "2,6");
+		Js("JSON.stringify([loader.swap('a', null), loader.swap('b', 5)])", "[[7,\"a!\",1],[7,\"b!\",null]]"); Js("loader.pick('x').join()", "string, out,1");
+		Error("loader.grow('1')", "TypeError: Loader.grow wants a whole number of 32 bits as argument 1, not a text");
+
+		// Task
+		string all = "globalThis.seen = []; const see = (name, p) => p.then(v => seen.push(name + ' ' + JSON.stringify(v)), e => seen.push(name + ' ' + e.name + ': ' + e.message));";
+		s_Engine.Run(all + "see('load', loader.load('one')); see('fail', loader.load('')); see('slow', loader.slow()); see('done', loader.done()); see('places', loader.places()); see('cancelled', loader.cancelled());"
+			+ "see('any', loader.feel(true)); see('none', loader.feel(false)); see('spawn', loader.spawn().then(x => x.name));");
+		Js("seen.length", "0"); Js("loader.nothing()", "null"); Js("loader.done() instanceof Promise", "true");
+		string sorted = "seen.sort().join('; ')";
+
+		for (int k = 0; k < 400 && s_Engine.Run("seen.length").AsNumber() < 8; k++) { System.Threading.Thread.Sleep(5); s_Engine.Tick(); }
+
+		Js(sorted, "any 5; cancelled Error: A task was canceled.; done undefined; fail Error: no name; load \"level one\"; none null; places [{\"x\":1,\"y\":2,\"z\":3}]; spawn \"spawned\"");
+		var other_ = new System.Threading.Thread(() => loader.Later.SetResult(5)); other_.Start(); other_.Join(); System.Threading.Thread.Sleep(50);
+		Js("seen.length", "8"); s_Engine.Tick(); Js("seen.length + seen[8]", "9slow 5");
+		Js("(async () => { const p = await loader.places(); seen = p[0].z; })(); 0", "0"); s_Engine.Tick(); Js("seen", "3");
+		var told = new System.Collections.Generic.List<JsException>();
+		var telling = new Engine(new EngineOptions { UnhandledError = told.Add });
+		JsExports.AddTo(telling);
+		telling.Global.Set("loader", telling.Export(loader));
+		telling.Run("loader.load('')");
+		for (int k = 0; k < 400 && told.Count == 0; k++) { System.Threading.Thread.Sleep(5); telling.Tick(); }
+		Equal("nobody asks for a task that failed", told.Count + told[0].Message + told[0].InnerException.GetType().Name, "1Error: no nameArgumentException");
+
 		// wrong use is a TypeError
 		Error("e.add(1)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 2, not nothing");
 		Error("e.add('1', 2)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 1, not a text");

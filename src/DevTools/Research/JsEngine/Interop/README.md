@@ -62,6 +62,19 @@ new list for an array of a script; one wrong element is a `TypeError` that names
 
 `null` is `null` for `int?`, `Vector3?` and the others, for a list, a text and an object. `undefined` counts as an argument that is missing.
 
+## ref, out and Task
+
+```js
+const [found, hit] = map.tryGet('gold');   // bool TryGet(string name, out int value)
+const half = map.half(5);                  // void Half(int n, out float half): one value is not in an array
+const level = await map.load('one');       // Task<string> Load(string name, CancellationToken token = default)
+```
+
+- What a method gives, and then each `ref` and `out` in order, is an array. An `out` is no argument, a `ref` is one.
+- A `Task` is a promise, and so is all that `await` of C# takes: `ValueTask`, and Unity's `Awaitable` by its shape (not tried). It can end on any thread; the script hears of it in `engine.Tick()` and at no
+  other time. A task that fails rejects with an `Error`, whose exception is the `InnerException` if nobody catches it.
+- A parameter at the end with a type that scripts cannot have and a default is left out: scripts call `load('one')`.
+
 ## What MoonSharp taught
 
 - **Kept:** `AddTo` is called by the game and no module initializer does it; types of others are named at the assembly; the first Roslyn (3.8) that
@@ -108,8 +121,8 @@ DEFINES=UNITY_6000_0_OR_NEWER ARCH=x64 Bench/bench.sh UNITY_DATA_DIR OUT   # INC
 
 ## Left out
 
-`ref`, `out`, `params`, generic methods and types, indexers, `Dictionary`, arrays with two dimensions, lists of functions, `char`, `decimal`, `Task`, delegates as results, structs with other fields than
-numbers, a check that generator and engine have the same version. Each is a warning for a member of the game and one line of information for a type of another assembly.
+`params`, generic methods and types, indexers, `Dictionary`, arrays with two dimensions, lists of functions, `char`, `decimal`, a `Task` as an argument or a property or from a function of a
+script, delegates as results, delegate types with `ref`, structs with other fields than numbers, a check that generator and engine have the same version. Each is a warning for a member of the game and one line of information for a type of another assembly.
 
 ## Test
 

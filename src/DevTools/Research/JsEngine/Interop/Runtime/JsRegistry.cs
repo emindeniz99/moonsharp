@@ -75,6 +75,32 @@ namespace JsEngine.Generated
 
 		public JsStruct StructOf(Type type) { return m_Structs[type]; }
 
+		readonly List<JsTask> m_Ended = new List<JsTask>(); // its own lock: any thread puts one in
+
+		internal void Later(JsTask task)
+		{
+			lock (m_Ended)
+				m_Ended.Add(task);
+		}
+
+		// Settles the promises of the tasks that have ended.
+		internal void Settle()
+		{
+			JsTask[] ended;
+
+			lock (m_Ended)
+			{
+				if (m_Ended.Count == 0)
+					return;
+
+				ended = m_Ended.ToArray();
+				m_Ended.Clear();
+			}
+
+			foreach (JsTask task in ended)
+				task.Settle();
+		}
+
 		internal void SetObject(ref Value to, object value)
 		{
 			if (value == null)

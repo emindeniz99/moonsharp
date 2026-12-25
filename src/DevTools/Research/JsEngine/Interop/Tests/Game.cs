@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using JsEngine;
 
 [assembly: JsExport(typeof(Foreign.Vector3), typeof(Foreign.Loose), typeof(Action))]
@@ -111,6 +113,28 @@ namespace Game
 		public float Length(Vector3[] path) { float sum = 0; foreach (Vector3 v in path) sum += v.magnitude; return sum; }
 		public int Total(Func<List<int>, List<int>> f) { List<int> l = f(Numbers); int sum = 0; foreach (int n in l) sum += n; return sum; }
 		public string Ask(Func<int?, int?> f, int? x) { int? y = f(x); return y == null ? "null" : y.ToString(); }
+	}
+
+	[JsExport]
+	public class Loader
+	{
+		[JsHidden] public readonly TaskCompletionSource<int> Later = new TaskCompletionSource<int>();
+		public bool TryGet(string name, out int value) { value = name.Length; return value > 0; }
+		public void Split(float all, out int whole, out Vector3 rest) { whole = (int)all; rest = new Vector3(all - whole, 0, 0); }
+		public void Half(int n, out float half) { half = n / 2f; }
+		public void Grow(ref int n, int by = 1) { n += by; }
+		public int Swap(ref string a, ref int? b) { a += "!"; b = b == null ? 1 : (int?)null; return 7; }
+		public string Pick(int a) { return "int"; }
+		public string Pick(int a, out int[] b) { b = new[] { a, a }; return "int, out"; }
+		public string Pick(string a, out int b) { b = 1; return "string, out"; }
+		public async Task<string> Load(string name, CancellationToken token = default) { await Task.Yield(); if (name == "") throw new ArgumentException("no name"); return "level " + name; }
+		public Task<int> Slow() { return Later.Task; }
+		public Task Done() { return Task.CompletedTask; }
+		public Task<List<Vector3>> Places() { return Task.FromResult(new List<Vector3> { new Vector3(1, 2, 3) }); }
+		public async ValueTask<Mood?> Feel(bool any) { await Task.Delay(1); return any ? Mood.Angry : (Mood?)null; }
+		public Task<Enemy> Spawn() { return Task.FromResult(new Enemy("spawned")); }
+		public Task Nothing() { return null; }
+		public Task Cancelled() { return Task.FromCanceled(new CancellationToken(true)); }
 	}
 
 	[JsExport] public delegate Vector3[] Paths(Vector3[] path, int? count);

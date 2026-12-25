@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace JsEngine.Generator
 {
-	enum Kind { None, Number, Whole, Long, Boolean, Text, Enum, Struct, Class, Delegate, List, Nullable }
+	enum Kind { None, Number, Whole, Long, Boolean, Text, Enum, Struct, Class, Delegate, List, Nullable, Task }
 
 	// Which types a script can have, and how the generated code writes them.
 	sealed class Types
@@ -85,9 +85,9 @@ namespace JsEngine.Generator
 			{
 				Kind kind = KindOf(element ?? named.TypeArguments[0], out reason);
 
-				if (kind == Kind.Delegate)
+				if (kind == Kind.Delegate || kind == Kind.Task)
 				{
-					reason = "a list of functions is not there yet";
+					reason = "a list of functions or tasks is not there yet";
 					kind = Kind.None;
 				}
 
@@ -117,6 +117,18 @@ namespace JsEngine.Generator
 				return Kind.None;
 			}
 
+			ITypeSymbol result = AwaitedOf(t);
+
+			if (result != null)
+			{
+				Kind kind = result.SpecialType == SpecialType.System_Void ? Kind.Number : KindOf(result, out reason);
+
+				if (kind == Kind.Delegate || kind == Kind.Task)
+					reason = "a function or a task as the result of a task is not there yet";
+
+				return reason == null ? Kind.Task : Kind.None;
+			}
+
 			reason = t.ToDisplayString() + " is not exported to scripts";
 			return Kind.None;
 		}
@@ -141,6 +153,20 @@ namespace JsEngine.Generator
 				default:
 					return IsList(t) ? named.TypeArguments[0] : null;
 			}
+		}
+
+		// What await gives for a Task, a ValueTask, Unity's Awaitable ..: anything with GetAwaiter. Null for other types.
+		public static ITypeSymbol AwaitedOf(ITypeSymbol t)
+		{
+			IMethodSymbol get = t.GetMembers("GetAwaiter").OfType<IMethodSymbol>().FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public);
+
+			for (ITypeSymbol b = t.BaseType; get == null && b != null; b = b.BaseType)
+				get = b.GetMembers("GetAwaiter").OfType<IMethodSymbol>().FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public);
+
+			if (get == null || !get.ReturnType.GetMembers("IsCompleted").Any() || !get.ReturnType.GetMembers("OnCompleted").Any())
+				return null;
+
+			return get.ReturnType.GetMembers("GetResult").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length == 0)?.ReturnType;
 		}
 
 		public static bool IsList(ITypeSymbol t) { return t.Name == "List" && t.ContainingNamespace != null && t.ContainingNamespace.ToDisplayString() == "System.Collections.Generic"; }
@@ -170,8 +196,8 @@ namespace JsEngine.Generator
 
 					if (t.TypeKind == TypeKind.Delegate)
 						reason = d.ToDisplayString() + " has a delegate in its signature";
-					else
-						KindOf(t, out reason);
+					else if (KindOf(t, out reason) == Kind.Task)
+						reason = d.ToDisplayString() + " has a task in its signature";
 
 					if (reason != null)
 						break;

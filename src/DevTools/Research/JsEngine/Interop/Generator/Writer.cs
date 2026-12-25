@@ -380,7 +380,9 @@ namespace JsEngine.Generator
 		sealed class Overload
 		{
 			public IMethodSymbol Method;
-			public Kind[] Kinds;
+			public Kind[] Kinds; // of In
+			public List<IParameterSymbol> All; // that the call has: without those at the end that only their default is there for
+			public List<IParameterSymbol> In; // that a script gives: without out
 			public int Least;
 			public int Most { get { return Kinds.Length; } }
 		}
@@ -554,20 +556,32 @@ namespace JsEngine.Generator
 		Overload Plan(IMethodSymbol m)
 		{
 			string reason = null;
-			var kinds = new Kind[m.Parameters.Length];
+			List<IParameterSymbol> all = m.Parameters.ToList();
 
 			if (m.IsGenericMethod)
 				reason = "generic methods are not there yet";
-			else if (m.ReturnsByRef || m.ReturnsByRefReadonly || m.Parameters.Any(p => p.RefKind != RefKind.None && p.RefKind != RefKind.In))
-				reason = "ref and out are not there yet";
-			else if (m.Parameters.Any(p => p.IsParams))
+			else if (m.ReturnsByRef || m.ReturnsByRefReadonly)
+				reason = "a result by reference is not there yet";
+			else if (all.Any(p => p.IsParams))
 				reason = "params is not there yet";
 
-			for (int k = 0; k < kinds.Length && reason == null; k++)
-				kinds[k] = m_Types.KindOf(m.Parameters[k].Type, out reason);
+			// Such as CancellationToken token = default.
+			while (all.Count > 0 && all[all.Count - 1].IsOptional && m_Types.KindOf(all[all.Count - 1].Type, out _) == Kind.None)
+				all.RemoveAt(all.Count - 1);
+
+			for (int k = 0; k < all.Count && reason == null; k++)
+			{
+				Kind kind = m_Types.KindOf(all[k].Type, out reason);
+
+				if (kind == Kind.Task || kind == Kind.Delegate && IsResult(all[k]))
+					reason = "a task as an argument, or a function that C# gives to scripts, is not there yet";
+			}
 
 			if (reason == null && m.ReturnType.SpecialType != SpecialType.System_Void && m.MethodKind != MethodKind.Constructor && m_Types.KindOf(m.ReturnType, out reason) == Kind.Delegate)
 				reason = "a delegate as a result is not there yet";
+
+			if (reason == null && all.Any(IsResult) && m_Types.KindOf(m.ReturnType, out _) == Kind.Task)
+				reason = "a task beside ref or out is not there yet";
 
 			if (reason != null)
 			{
@@ -575,8 +589,11 @@ namespace JsEngine.Generator
 				return null;
 			}
 
-			return new Overload { Method = m, Kinds = kinds, Least = m.Parameters.TakeWhile(p => !p.IsOptional).Count() };
+			List<IParameterSymbol> given = all.Where(p => p.RefKind != RefKind.Out).ToList();
+			return new Overload { Method = m, All = all, In = given, Kinds = given.Select(p => m_Types.KindOf(p.Type, out _)).ToArray(), Least = given.TakeWhile(p => !p.IsOptional).Count() };
 		}
+
+		static bool IsResult(IParameterSymbol p) { return p.RefKind == RefKind.Out || p.RefKind == RefKind.Ref; }
 
 		void Method(List<IMethodSymbol> methods)
 		{
@@ -631,7 +648,7 @@ namespace JsEngine.Generator
 				return;
 			}
 
-			foreach (Overload o in overloads.OrderByDescending(o => o.Most).ThenBy(o => o.Method.Parameters.Sum(p => Rank(p.Type))))
+			foreach (Overload o in overloads.OrderByDescending(o => o.Most).ThenBy(o => o.In.Sum(p => Rank(p.Type))))
 			{
 				var tests = new List<string>();
 
@@ -640,7 +657,7 @@ namespace JsEngine.Generator
 
 				for (int k = 0; k < o.Most; k++)
 				{
-					string test = Test(o.Kinds[k], o.Method.Parameters[k].Type, k);
+					string test = Test(o.Kinds[k], o.In[k].Type, k);
 					tests.Add(k < o.Least ? test : "(c.IsMissing(" + k + ") || " + test + ")");
 				}
 
@@ -690,9 +707,15 @@ namespace JsEngine.Generator
 			IMethodSymbol m = o.Method;
 
 			for (int k = 0; k < o.Most; k++)
-				Read(m.Parameters[k].Type, k, k >= o.Least ? Types.Default(m.Parameters[k]) : null);
+				Read(o.In[k].Type, k, k >= o.Least ? Types.Default(o.In[k]) : null);
 
-			string arguments = string.Join(", ", Enumerable.Range(0, o.Most).Select(k => "a" + k));
+			// out o1, ref a0, a1
+			foreach (IParameterSymbol p in o.All.Where(p => p.RefKind == RefKind.Out))
+				Line(Types.Full(p.Type) + " o" + p.Ordinal + ";");
+
+			Func<IParameterSymbol, string> variable = p => p.RefKind == RefKind.Out ? "o" + p.Ordinal : "a" + o.In.IndexOf(p);
+			string arguments = string.Join(", ", o.All.Select(p => (p.RefKind == RefKind.Out ? "out " : p.RefKind == RefKind.Ref ? "ref " : "") + variable(p)));
+			var more = o.All.Where(IsResult).Select(p => new KeyValuePair<string, ITypeSymbol>(variable(p), p.Type)).ToList();
 
 			if (m.MethodKind == MethodKind.Constructor)
 				Return(m_Class, "new " + m_ClassName + "(" + arguments + ")", m, false, 1 << 20);
@@ -702,13 +725,16 @@ namespace JsEngine.Generator
 				Return(m.ReturnType, o.Most == 1 ? "-a0" : "a0" + sign + "a1", m, false, o.Most);
 			}
 			else
-				Return(m.ReturnType, Target(m) + ".@" + m.Name + "(" + arguments + ")", m, !m.IsReadOnly && !m_Class.IsReadOnly && !m.IsOverride, o.Most);
+				Return(m.ReturnType, Target(m) + ".@" + m.Name + "(" + arguments + ")", m, !m.IsReadOnly && !m_Class.IsReadOnly && !m.IsOverride, o.Most, more);
 		}
 
 		void Property(ISymbol m, ITypeSymbol type, bool reads, bool writes, bool getterChanges)
 		{
 			string reason, name = Types.NameOf(m);
 			Kind kind = m_Types.KindOf(type, out reason);
+
+			if (kind == Kind.Task)
+				reason = "a task as a property is not there yet; a method can give one";
 
 			if (kind == Kind.Delegate)
 				reads = false; // C# would give the script a function of its own
@@ -843,19 +869,38 @@ namespace JsEngine.Generator
 			}
 		}
 
-		void Return(ITypeSymbol t, string value, ISymbol m, bool changes, int into)
+		// more: what the call gave through ref and out.
+		void Return(ITypeSymbol t, string value, ISymbol m, bool changes, int into, List<KeyValuePair<string, ITypeSymbol>> more = null)
 		{
-			if (t.SpecialType == SpecialType.System_Void)
+			bool isVoid = t.SpecialType == SpecialType.System_Void;
+			Line((isVoid ? "" : "var r = ") + value + ";");
+			WriteBack(m, changes);
+
+			if (more == null || more.Count == 0)
 			{
-				Line(value + ";");
-				WriteBack(m, changes);
-				Line("return c.Return();");
+				if (isVoid)
+					Line("return c.Return();");
+				else
+					Give(t, "r", !(m is IMethodSymbol), into);
+
 				return;
 			}
 
-			Line("var r = " + value + ";");
-			WriteBack(m, changes);
-			Give(t, "r", !(m is IMethodSymbol), into);
+			if (!isVoid)
+				more.Insert(0, new KeyValuePair<string, ITypeSymbol>("r", t));
+
+			if (more.Count == 1)
+			{
+				Give(more[0].Value, more[0].Key, false, into);
+				return;
+			}
+
+			Line("JsItems all = c.ReturnItems(" + more.Count + ", false);");
+
+			foreach (KeyValuePair<string, ITypeSymbol> one in more)
+				Store(one.Value, one.Key, "all.Add", "", "_" + one.Key);
+
+			Line("return true;");
 		}
 
 		// c gives the variable to the script. isFrozen: a list that belongs to C#.
@@ -875,6 +920,29 @@ namespace JsEngine.Generator
 					}
 
 					Line("JsExports.WriteL" + ListNumber(t) + "(c.ReturnItems(JsExports.Count" + ListNumber(t) + "(" + r + "), " + (isFrozen ? "true" : "false") + "), " + r + ");");
+					Line("return true;");
+					break;
+				case Kind.Task:
+					ITypeSymbol result = Types.AwaitedOf(t);
+
+					if (!t.IsValueType)
+						Line("if ((object)" + r + " == null) return c.ReturnNull();");
+
+					Line("JsTask p = c.ReturnPromise();");
+					Line("var w = " + r + ".GetAwaiter();");
+					Line("var end = p.Begin(w.IsCompleted, () =>");
+					Line("{");
+
+					if (result.SpecialType == SpecialType.System_Void)
+						Line("w.GetResult();");
+					else
+					{
+						Line("var g = w.GetResult();");
+						Store(result, "g", "p.Set", "", "_g");
+					}
+
+					Line("});");
+					Line("if (end != null) w.OnCompleted(end);");
 					Line("return true;");
 					break;
 				case Kind.Number:

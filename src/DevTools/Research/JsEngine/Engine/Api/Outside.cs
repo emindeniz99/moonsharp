@@ -123,6 +123,15 @@ namespace JsEngine
 			return false;
 		}
 
+		// The same without a call that fails.
+		public Value ErrorOf(Exception e)
+		{
+			Value error = NewError(e.Message);
+			m_HostError = e;
+			m_HostErrorObject = error.Object;
+			return error;
+		}
+
 		// An error of a script that went through a function of C#.
 		public bool Rethrow(Value error, bool isLimit)
 		{

@@ -20,6 +20,13 @@ namespace JsEngine
 			return o == null ? JsValue.Null : new JsValue(this, Value.Of(Registry.ObjectOf(o)));
 		}
 
+		// The error that a promise is rejected with for an exception of C#.
+		internal Value ErrorFor(Exception e)
+		{
+			var ours = e as JsException;
+			return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? ours.Value.For(this) : Used.ErrorOf(e);
+		}
+
 		// Around a call that does not come through Outside.
 		internal int Enter()
 		{

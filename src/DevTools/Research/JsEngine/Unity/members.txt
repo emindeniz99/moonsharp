@@ -176,6 +176,7 @@ System.Collections.Generic.List`1::Void .ctor(System.Collections.Generic.IEnumer
 System.Collections.Generic.List`1::Void Add(!0)
 System.Collections.Generic.List`1::Void AddRange(System.Collections.Generic.IEnumerable`1<!0>)
 System.Collections.Generic.List`1::Void Clear()
+System.Collections.Generic.List`1::Void CopyTo(!0[], Int32)
 System.Collections.Generic.List`1::Void Insert(Int32, !0)
 System.Collections.Generic.List`1::Void RemoveAt(Int32)
 System.Collections.Generic.List`1::Void RemoveRange(Int32, Int32)

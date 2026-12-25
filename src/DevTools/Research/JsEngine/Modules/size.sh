@@ -10,6 +10,8 @@ for one in "$@"; do
   kind="${one%-*}"; lib="$out/lib-$one"; mkdir -p "$lib"
   if [ "$kind" = none ]; then cp "$out/dll/player/JsEngine.dll" "$lib/"; line='JsLibrary.TypedArrays'
   else cp "$out/dll/player/$kind"/*.dll "$lib/"; line="JsLibrary.TypedArrays, Js$kind.Library"; fi
+  # Its text is not in the number.
+  if [ "$kind" = Package ]; then line='JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsPackage.Global("Temporal", () => null)'; fi
   sed "s/LIBRARIES/$line/" "$here/Size.cs" > "$out/$one.cs"
   LIBRARY="$lib" "$here/../../UnityLocal/size.sh" "$data" "$out" "$one" arm64 "${one#*-}" "$out/$one.cs"
 done

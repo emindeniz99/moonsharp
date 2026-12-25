@@ -8,3 +8,6 @@ using System.Runtime.CompilerServices;
 #if JSENGINE_TEMPORAL
 [assembly: InternalsVisibleTo("JsEngine.Temporal")]
 #endif
+#if JSENGINE_PACKAGE
+[assembly: InternalsVisibleTo("JsEngine.Package")]
+#endif

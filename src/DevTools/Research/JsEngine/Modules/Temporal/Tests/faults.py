@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Do the tests of Temporal notice faults? Plants those of faults.txt, one at a time in a copy of the sources, and runs them.
+"""Do the tests of a module notice faults? Plants those of its Tests/faults.txt, one at a time in a copy of the sources, and runs them.
 
-    faults.py [WORD...]         those with one of these words in the name, or all
+    faults.py [WORD...]         those of Temporal with one of these words in the name, or all
+    faults.py Package [WORD...] those of the module Package, for which there is package-tests host alone
 
 A fault is noticed when `temporal-tests host` ends otherwise, or when random calls (random.js, hostile.js) or the zones (zones.js) give something else than without it.
 Run check.sh with a Node before: it judges the unbroken program. Ends with 1 when a fault is not noticed, is no longer in the sources or does not compile.
@@ -14,12 +15,14 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("check", HERE.parents[2] / "Tests/faults/check.py")
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
-check.HERE = HERE  # of faults.txt
-FOLDER, MODULE, JOBS = Path("/usr/share/zoneinfo"), "Modules/Temporal", 4
+IS_PACKAGE = sys.argv[1:2] == ["Package"]
+WORDS = sys.argv[2:] if IS_PACKAGE else sys.argv[1:]
+FOLDER, MODULE, PROGRAM, JOBS = Path("/usr/share/zoneinfo"), "Modules/Package" if IS_PACKAGE else "Modules/Temporal", "package-tests.dll" if IS_PACKAGE else "temporal-tests.dll", 4
+check.HERE = HERE.parents[2] / MODULE / "Tests"  # of faults.txt
 
 
 def main():
-    faults = [f for f in check.read_faults() if len(sys.argv) < 2 or any(w in f["name"] for w in sys.argv[1:])]
+    faults = [f for f in check.read_faults() if not WORDS or any(w in f["name"] for w in WORDS)]
     started, trees = time.time(), queue.Queue()
 
     with tempfile.TemporaryDirectory(prefix="temporal-faults-") as temporary:
@@ -30,7 +33,7 @@ def main():
                            ("zones", f"NAMES = {zones}.map((n, k) => [n, k + 1]), FROM = '1800', TO = 2100, COUNT = 0")]:
             scripts.append(folder / f"{len(scripts)}-{name}.js")
             scripts[-1].write_text(f"const {head};\n" + (HERE / (name + ".js")).read_text(encoding="utf-8"), encoding="utf-8")
-        steps = [("host", ["host"])] + [(s.stem + where, ["run", s, *more]) for s in scripts for where, more in ((" with files", [FOLDER]), ("", []))]
+        steps = [("host", ["host"])] + [(s.stem + where, ["run", s, *more]) for s in scripts if not IS_PACKAGE for where, more in ((" with files", [FOLDER]), ("", []))]
         ignore = shutil.ignore_patterns("bin", "obj", "out")
         for k in range(JOBS):
             tree = folder / f"tree{k}/src/DevTools/Research"
@@ -42,7 +45,7 @@ def main():
             """What is wrong with the build, or None, and what each step gives, as far as it is asked for."""
             wrong = check.build(tree, MODULE + "/Tests", "temporal")
             look = lambda name, got: got[1] if name == "host" else got
-            return wrong, None if wrong else ((name, look(name, check.run(["dotnet", tree / "temporal/temporal-tests.dll", *arguments], 60))) for name, arguments in steps)
+            return wrong, None if wrong else ((name, look(name, check.run(["dotnet", tree / "temporal" / PROGRAM, *arguments], 60))) for name, arguments in steps)
 
         with ThreadPoolExecutor(JOBS) as pool:
             clean = list(pool.map(results, list(trees.queue)))
@@ -53,7 +56,7 @@ def main():
         if any(got != expected[name] for name, got in results(trees.queue[0])[1]):
             sys.exit("without a fault two runs differ")
         if expected["host"] != 0:
-            sys.exit("without a fault temporal-tests host fails")
+            sys.exit("without a fault the program fails with host")
 
         def judge(fault):
             tree = trees.get()

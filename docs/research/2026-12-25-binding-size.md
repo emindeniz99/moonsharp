@@ -24,6 +24,16 @@ package is not in these numbers.
 A first measurement gave 1,455,836 for the first row. 77 KB of it were not the library's: the stand-in for UnityEngine reads files in
 `Resources.LoadAll`, which in Unity is a method of the engine. `size.sh` builds it without that body.
 
+**A real Android app**, measured the same day on a Mac by another session: Unity 6000.3.27f2, an empty project, ARM64 only, IL2CPP,
+release, incremental collector, one script and one bound type, at 242a5913. The download is bundletool's size for an arm64 phone. [S]
+
+| Added to the empty app | download | APK |
+|---|---:|---:|
+| High | 1,336,375 | 1,363,376 |
+| Medium | 1,210,286 | 1,232,740 |
+
+At High that is 0.6% from the ARM64 row above, so the way without a Mac and an engine is good enough to compare changes.
+
 ### Its parts
 
 Machine code on ARM64, Minimal, from the symbols of the two programs, by the folder of a class. [C] Add tables and metadata, and

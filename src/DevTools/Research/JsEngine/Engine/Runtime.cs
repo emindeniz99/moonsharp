@@ -1305,6 +1305,28 @@ namespace JsEngine
 							stack[bp + i.A].SetNumber(a);
 						}
 						continue;
+					case Op.Math:
+						{
+							ref Value x = ref stack[bp + i.A + 2];
+
+							if (!x.IsNumber || !IsMath(i.N))
+								continue;
+
+							if (i.N < (int)MathKind.Max)
+								stack[bp + i.B].SetNumber(KnownMath((MathKind)i.N, x.Number));
+							else
+							{
+								ref Value y = ref stack[bp + i.A + 3];
+
+								if (!y.IsNumber)
+									continue;
+
+								stack[bp + i.B].SetNumber(KnownMath((MathKind)i.N, x.Number, y.Number));
+							}
+
+							pc = i.C;
+						}
+						continue;
 					case Op.Concat:
 						m_Pc = pc;
 

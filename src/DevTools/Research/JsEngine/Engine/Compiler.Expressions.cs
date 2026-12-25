@@ -1173,6 +1173,22 @@ namespace JsEngine
 			var inner = callee as ChainExpression;
 			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
 
+			var math = m != null && inner == null && !m.Computed && !m.Optional && !optional && template == null ? m.Object as Identifier : null;
+			int kind = math != null && math.Name == "Math" && !math.Dynamic && Of(math) == null && !System.Array.Exists(arguments, a => a.Kind == NodeKind.SpreadElement) ? Runtime.KnownMath(m.Name, arguments.Length) : -1;
+
+			if (kind >= 0)
+			{
+				// The arguments come before the function is read, which only a script that changes Math in them could see.
+				int given = Arguments(arguments), over = Emit(Op.Math, f, to, 0, kind);
+				m_Position = math.Start;
+				Emit(Op.GetGlobal, f + 1, 0, Cache("Math"));
+				m_Position = m.NameStart;
+				Emit(Op.Self, f, f + 1, Cache(m_Runtime.NameOf(m.Name, true)));
+				Emit(Op.Call, f, to, 0, given);
+				Patch(over, Here);
+				return;
+			}
+
 			if (m != null)
 			{
 				int save = m_Next;

@@ -244,7 +244,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ROp op = m_R[pc].Op;
 				int address = m_P.Stack[pc];
 
-				if (op > ROp.Pack)
+				if (op >= ROp.Trap)
 					throw RBad(pc, "an unknown instruction");
 
 				// Errors, tracebacks and what the loop reads for the instruction: its own function's stack code. The body of
@@ -254,9 +254,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				switch (op)
 				{
+					case ROp.JmpX:
+						Target(pc, m_R[pc].Wide, n);
+						break;
 					case ROp.ForEach:
 						Target(pc, pc + 3, n);
-						Target(pc, m_R[pc].C, n);
+						Target(pc, pc + 1 + m_R[pc].C, n);
 						break;
 					case ROp.Jmp:
 					case ROp.JmpIf:
@@ -279,7 +282,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.ForPrepI:
 					case ROp.ForLoopI:
 					case ROp.IterTest:
-						Target(pc, m_R[pc].C, n);
+						Target(pc, pc + 1 + m_R[pc].C, n);
 						break;
 				}
 			}
@@ -903,6 +906,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			ref RInstr i = ref m_R[pc];
 			ROp op = i.Op;
+			int to = pc + 1 + i.C; // of a jump
 			int openAt = m_OpenAt, openKind = m_OpenKind;
 			m_OpenAt = m_OpenKind = 0;
 
@@ -929,11 +933,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 					Write(pc, i.A);
 					return true;
 				case ROp.LoadN:
-					Constant(pc, i.B, true);
+				case ROp.LoadKX:
+					{
+						int constant = op == ROp.LoadN ? i.B : i.Wide;
+						Constant(pc, constant, op == ROp.LoadN);
 
-					// The limit, the step or the first value of a for: a temporary. Anywhere else, and in a local, it is
-					// just a value.
-					Write(pc, i.A, i.A >= m_RLocals && i.A < m_ForNumbers.Length && m_ForNumbers[i.A] ? RNum : 0);
+						// The limit, the step or the first value of a for: a temporary. Anywhere else, and in a local, it is
+						// just a value.
+						Write(pc, i.A, m_P.K[constant].Type == DataType.Number && i.A >= m_RLocals && i.A < m_ForNumbers.Length && m_ForNumbers[i.A] ? RNum : 0);
+					}
 					return true;
 				case ROp.LoadNil:
 					Write(pc, i.A);
@@ -1103,17 +1111,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return true;
 
 				case ROp.Jmp:
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
+					return false;
+				case ROp.JmpX:
+					Jump(pc, i.Wide, pending);
 					return false;
 				case ROp.JmpIf:
 				case ROp.JmpIfNot:
 					Read(pc, i.A);
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					return true;
 				case ROp.TestSet:
 					Read(pc, i.B);
 					Register(pc, i.A);
-					Jump(pc, i.C, pending, i.A, 1);
+					Jump(pc, to, pending, i.A, 1);
 					return true;
 				case ROp.LtJf:
 				case ROp.LtJt:
@@ -1129,7 +1140,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.EqIJt:
 					ReadRK(pc, i.A);
 					ReadRK(pc, i.B);
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					return true;
 
 				case ROp.ForNum:
@@ -1146,7 +1157,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						Require(pc, i.A + k, RNum, "not the three numbers of a for");
 
 					Register(pc, i.B);
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					Write(pc, i.B);
 					return true;
 				case ROp.ForLoop:
@@ -1155,7 +1166,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						Require(pc, i.A + k, RNum, "not the three numbers of a for");
 
 					Register(pc, i.B);
-					Jump(pc, i.C, pending, i.B, 1);
+					Jump(pc, to, pending, i.B, 1);
 					return true;
 				case ROp.ForPrepI:
 					// ExecForPrep makes the three what ForLoopI changes where they are.
@@ -1165,7 +1176,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					for (int k = 0; k < 3; k++)
 						Write(pc, i.A + k, RNum);
 
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					Write(pc, i.B);
 					return true;
 
@@ -1208,7 +1219,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						RWork(pc, variables);
 						Jump(pc, pc + 3, pending, i.B, variables);
-						Jump(pc, i.C, pending);
+						Jump(pc, to, pending);
 						Write(pc, i.A + 3, hidden ? RHidden : 0);
 						Write(pc, i.A + 4);
 						Write(pc, i.A + 5);
@@ -1224,7 +1235,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.IterTest:
 					Read(pc, i.B);
 					Register(pc, i.A + 2);
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					Write(pc, i.A + 2);
 					return true;
 

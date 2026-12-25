@@ -649,7 +649,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string source = "local a = ... if a then a = 1 end return a";
 
 			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = f.Code.Count));
-			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = -1));
+			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = -2 - f.At("JmpIfNot")));
+
+			// The far ones have B and C as one number: of the instruction, or of the constant.
+			Action<RFunction, int> farJump = (f, target) => { RIns jump = f.The("Jmp"); jump.Op = RegisterBlock.Op("JmpX"); jump.B = (short)target; jump.C = target >> 16; };
+			const string both = "local a = ... if a then a = 1 else a = 2 end return a";
+			StringAssert.Contains("loaded", Changed(both, f => farJump(f, f.At("Jmp") + 1 + f.The("Jmp").C)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, f.Code.Count)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, -1)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, 1 << 16)));
+			StringAssert.Contains("loaded", Changed("local a = 'x' return a", f => f.The("LoadK").Op = RegisterBlock.Op("LoadKX")));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").B = f.K.Count; f.The("LoadK").Op = RegisterBlock.Op("LoadKX"); }));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").C = 1; f.The("LoadK").Op = RegisterBlock.Op("LoadKX"); }));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").B = f.The("LoadK").C = -1; f.The("LoadK").Op = RegisterBlock.Op("LoadKX"); }));
 			StringAssert.Contains("code that runs past its end", Changed("local a = ... if a then a = 1 end", f => f.The("Ret0").Op = RegisterBlock.Op("LoadNil")));
 			StringAssert.Contains("an unknown instruction", Changed(source, f => f.Code[0].Op = 250));
 			StringAssert.Contains("not an instruction of this format", Changed("local a = ... return a + 1", f => f.Code[f.Code.Count - 2].Op = RegisterBlock.Op("AddI")));
@@ -666,7 +678,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				int at = f.At("IterTest") + 1;
 				f.Code.Insert(at, f.The("IterCall").Copy());
 
-				// The statements behind it start where they did: the checker looks at them first.
+				// The jumps over it go where they did, and the statements behind it start there: the checker looks at them first.
+				f.The("ForEach").C++;
+				f.The("IterTest").C++;
+				f.The("Jmp").C--;
+
 				foreach (var statement in f.Statements)
 				{
 					if (statement.Pc >= at)
@@ -734,7 +750,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			const string source = "local a = ... do local x <close> = a a = 1 end return a";
 
-			StringAssert.Contains("a value waits that the stack code does not close", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterBlock.Op("Jmp"); f.Code[at].C = at + 1; }, LuaVersion.Lua55));
+			StringAssert.Contains("a value waits that the stack code does not close", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterBlock.Op("Jmp"); f.Code[at].C = 0; }, LuaVersion.Lua55));
 		}
 	}
 }

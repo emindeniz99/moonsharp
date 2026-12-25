@@ -1305,61 +1305,89 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
-		[Test]
-		public void RegisterVm_TheFunctionsThatStayStackCode()
+		// A jump, the number of a constant, of an access to a field and of an inner function have 16 bits in an instruction. What needs
+		// more has instructions of its own (JmpX, LoadKX), or does without a cache; such a function was stack code.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_AFunctionOfAnyLength(bool registers)
 		{
-			var cases = new[] {
-				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
+			const int m = 33000;
+			bool lua55 = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55;
+			string far = Repeat("x = x + 1 ", m);
+			Func<int, string, string> each = (count, text) => string.Join(" ", Enumerable.Range(1, count).Select(k => string.Format(text, k)).ToArray());
+
+			var cases = new List<string[]>
+			{
+				new[] { "local x = 0 " + far + "return x", m.ToString() },
+				new[] { "local x = 0 if x == 0 then " + far + "else x = -1 end if x == 5 then " + far + "elseif x == 6 then " + far + "else x = x * 2 end return x", (2 * m).ToString() },
+				new[] { "local x, c = 0, 0 while c < 3 do c = c + 1 " + far + "if c == 2 then break end " + far + "end return x, c", 3 * m + ", 2" },
+				new[] { "local x, c = 0, 0 repeat c = c + 1 " + far + "if c == 2 then goto on end " + far + "::on:: until c >= 3 return x, c", 5 * m + ", 3" },
+				new[] { "local x, c, f = 0, 0 repeat c = c + 1 local z = c f = function() return z end " + far + "until z >= 3 return x, c, f()", 3 * m + ", 3, 3" },
+				new[] { "local x = 0 for i = 1, 3 do " + far + "if i == 2 then goto continue end x = x * 2 " + far + "::continue:: end for i = 3, 1, -1.5 do " + far + "x = x + i end for i = 1, 0 do " + far
+					+ "end return x", 13 * m + 4 + ".5" },
+				new[] { "local x = 0 for k, v in pairs({ 1, 2, 3 }) do " + far + "if v == 2 then goto continue end x = x * 2 " + far + "::continue:: end "
+					+ "for k in coroutine.wrap(function() coroutine.yield(1) coroutine.yield(2) end) do " + far + "x = x + k if k == 1 then x = x + 5 else break end end return x", (13 * m + 8).ToString() },
+				new[] { "local x, c = 0, 0 ::top:: c = c + 1 " + far + "if c < 3 then goto top end goto done " + far + "::done:: return x, c", 3 * m + ", 3" },
+				// Conditions over more than a jump can say.
+				new[] { "local x = 0 local function f(...) return select('#', ...) end return x == 0 and f(" + each(m / 3, "x + {0} - x + {0},") + " 1) or f(" + each(m / 3, "x + {0} - x + {0},") + " 1)", (m / 3 + 1).ToString() },
+				// Constants: loaded, as operands on both sides, compared, joined, as keys.
+				new[] { "local s = 0 " + each(m, "s = s + {0}.25") + " s = 70000.125 - s + 80000.125 return s, 90000.125 * 2.5 - s, s < 91111.5 and s ~= 91112.5",
+					(150000.25 - (m * (m + 1.0) / 2 + m * 0.25)).ToString("0.0##") + ", " + (225000.3125 - 150000.25 + m * (m + 1.0) / 2 + m * 0.25).ToString("0.0###") + ", true" },
+				new[] { "local t = { " + each(20000, "'s{0}', {0}.5,") + " } t['last' .. #t] = 'end' return #t, t[1], t[39999] .. '-' .. t[40000] .. '-' .. t.last40000", "40000, s1, s20000-20000.5-end" },
+				new[] { "local t = {} " + each(m, "t[{0}.5] = 'v{0}'") + " t.x = t[1.5] t.y = t.x .. t[32999.5] return t[33000.5], t.x, t.y", "v33000, v1, v1v32999" },
+				// Accesses to fields, globals and methods.
+				new[] { "local s = 0 " + each(m, "g{0} = {0}") + " for k = 1, " + m + " do s = s + _G['g' .. k] _G['g' .. k] = nil end g1 = 7 g1 = g1 + 1 return s, g1, g2, math.floor(2.5), ('x'):rep(3)", m * (m + 1L) / 2 + ", 8, nil, 2, xxx" },
+				new[] { "local t, u, o = {}, { a = { b = {} } }, { n = 0 } function o:m(a) self.n = self.n + a return self end " + each(m, "t.f{0} = {0}") + " function u.a.b.f() return 7 end "
+					+ "function u.a:g() return self.b.f() end o:m(2):m(3) t.x = o.n t.y = (t.x or 0) + t.f33000 local r = { name = 'n', { id = 5 } } return t.f1, t.f33000, t.x, t.y, u.a:g(), o:m(1).n, r.name, r[1].id",
+					"1, 33000, 5, 33005, 7, 6, n, 5" },
+				new[] { "local r = { " + each(m / 2, "{{ id = {0}, name = 'n{0}' }},") + " } local s = 0 for _, v in ipairs(r) do s = s + v.id end return #r, s, r[1].name, r[#r].name", m / 2 + ", " + m / 2 * (m / 2 + 1L) / 2 + ", n1, n" + m / 2 },
+				// Inner functions.
+				new[] { "local t, up = {}, 3 " + each(m, "t[{0}] = function() return {0} + up end") + " return t[1](), t[32768](), t[32769](), t[33000]()", "4, 32771, 32772, 33003" },
+				// The line and the names of an error.
+				new[] { "local ok, e = pcall(function() local x, t = 0, {} " + far + "\nif x then " + far + "\nreturn t.a.b end end) return ok, (e:gsub('^.-[:(]3[^ ]* ', '3: '))",
+					lua55 ? "false, 3: attempt to index a nil value (field 'a')" : "false, 3: attempt to index field 'a' (a nil value)" },
+				new[] { "local ok, e = pcall(function() local t = {} " + each(m, "t.f{0} = {0}") + " return t.b.c end) return ok, (e:gsub('^.-[:(]1[^ ]* ', '1: '))",
+					lua55 ? "false, 1: attempt to index a nil value (field 'b')" : "false, 1: attempt to index field 'b' (a nil value)" },
+				new[] { "local ok, e = pcall(function() local t = {} " + each(m, "t.f{0} = {0}") + " return missing.c end) return ok, (e:gsub('^.-[:(]1[^ ]* ', '1: '))",
+					lua55 ? "false, 1: attempt to index a nil value (global 'missing')" : "false, 1: attempt to index global 'missing' (a nil value)" },
 			};
 
-			foreach (string[] c in cases)
+			if (lua55)
+				cases.Add(new[] { "local x, log = 0, '' do local a <close> = setmetatable({}, { __close = function() log = log .. 'a' end }) for i = 1, 2 do local b <close> = setmetatable({}, { __close = function() log = log .. 'b' .. i end }) "
+					+ far + "if i == 2 then break end end end return x, log", 2 * m + ", b1b2a" });
+
+			AssertRuns(registers, "", cases);
+		}
+
+		// Whoever adds a construct that has no register code makes this fail: the stack engine is to go.
+		[Test]
+		public void RegisterVm_NothingStaysStackCode()
+		{
+			// The programs of the test suite.
+			Assert.IsTrue(System.IO.Directory.Exists("TestMore"));
+			int files = 0;
+
+			var rest = Fallbacks(() =>
 			{
-				string[] results = new string[2];
-
-				for (int k = 0; k < 2; k++)
+				foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
 				{
-					Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-					s.Options.RegisterVm = k == 1;
-					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
+					Script s = new Script();
+					s.Options.RegisterVm = true;
+					files++;
 
-					if (k == 1)
-						Assert.AreEqual(c[0] + " 1", string.Join(", ", fallbacks.Select(f => f.Key + " " + f.Value).ToArray()));
-				}
-
-				Assert.AreEqual(results[0], results[1], c[0]);
-			}
-
-			// An environment of its own is no reason.
-			Script env = new Script();
-			Table globals = new Table(env);
-			globals["b"] = 1;
-			env.Options.RegisterVm = true;
-			var loaded = Fallbacks(() => Assert.AreEqual(3, env.Call(env.LoadFunction("function(a) return a + b end", globals), 2).Number));
-			Assert.AreEqual("", string.Join(", ", loaded.Keys.ToArray()));
-
-			// Nothing else in the programs of the test suite.
-			if (System.IO.Directory.Exists("TestMore"))
-			{
-				var rest = Fallbacks(() =>
-				{
-					foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
+					try
 					{
-						Script s = new Script();
-						s.Options.RegisterVm = true;
-
-						try
-						{
-							s.LoadString(System.IO.File.ReadAllText(file));
-						}
-						catch (SyntaxErrorException)
-						{
-						}
+						s.LoadString(System.IO.File.ReadAllText(file));
 					}
-				});
+					catch (SyntaxErrorException)
+					{
+					}
+				}
+			});
 
-				foreach (string reason in rest.Keys)
-					Assert.IsTrue(cases.Any(c => c[0] == reason), reason);
-			}
+			Assert.Greater(files, 20);
+			Assert.AreEqual("", string.Join(", ", rest.Keys.ToArray()));
 		}
 
 		// Detaches at its n-th stop.

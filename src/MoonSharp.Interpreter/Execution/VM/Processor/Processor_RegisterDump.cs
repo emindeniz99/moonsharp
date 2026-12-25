@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		// A change of ROp, of RInstr or of what is written here needs another one.
-		const byte REGISTER_CODE_VERSION = 4;
+		const byte REGISTER_CODE_VERSION = 5;
 
 		const int OPERAND_A = 1, OPERAND_B = 2, OPERAND_C = 4, OPERAND_N = 8;
 		// Which of these are not 0, -1 for VarArgs: a byte at the start of a function.
@@ -64,6 +64,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.LastArgs:
 				case ROp.Pack:
 					return OPERAND_A | OPERAND_B;
+				case ROp.JmpX:
+					return OPERAND_B | OPERAND_C;
 				case ROp.JmpIf:
 				case ROp.JmpIfNot:
 				case ROp.RetN:
@@ -366,10 +368,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					functions++;
 			}
 
-			if (functions > short.MaxValue)
-				throw InvalidRegisterCode();
-
-			// A Closure names its function by a number in B, in the order of the code, as the compiler counts them.
+			// A Closure names its function by a number, in the order of the code, as the compiler counts them.
 			p.Functions = functions == 0 ? null : new RFunction[functions];
 			functions = 0;
 
@@ -389,7 +388,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (made.OpCode != OpCode.Closure || (uint)made.Ref >= (uint)bytecode.SymbolLists.Length || (uint)made.NumVal >= (uint)bytecode.Count)
 								throw InvalidRegisterCode();
 
-							ins.B = (short)functions;
+							ins.Wide = functions;
 							p.Functions[functions++] = new RFunction() { Address = made.NumVal, Upvalues = bytecode.SymbolLists[made.Ref] };
 						}
 						continue;
@@ -435,7 +434,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			p.Scopes = new RScope[Count(br)];
 			p.VarArgs = (has & HAS_VARARGS) != 0 ? Within(br.ReadInt32(), p.Locals - 1) : -1;
 			p.IsChunk = (has & IS_CHUNK) != 0;
-			p.Caches = new FieldCache[(has & HAS_CACHES) != 0 ? Within(br.ReadInt32(), short.MaxValue) : 0];
+			p.Caches = new FieldCache[(has & HAS_CACHES) != 0 ? Within(br.ReadInt32(), short.MaxValue + 1) : 0];
 			p.K = new LuaValue[(has & HAS_CONSTANTS) != 0 ? Count(br) : 0];
 			p.Names = new RNames[(has & HAS_NAMES) != 0 ? Count(br) : 0];
 

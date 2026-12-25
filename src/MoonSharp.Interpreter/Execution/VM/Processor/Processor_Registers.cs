@@ -426,10 +426,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal static int LiveRegisters(RegisterProto p, int pc)
 		{
-			int statement = p.Statements.Length - 1;
+			// The last statement that starts there or before.
+			int statement = -1, high = p.Statements.Length;
 
-			while (statement >= 0 && p.Statements[statement].Pc > pc)
-				statement--;
+			while (high - statement > 1)
+			{
+				int middle = (statement + high) >> 1;
+
+				if (p.Statements[middle].Pc <= pc)
+					statement = middle;
+				else
+					high = middle;
+			}
 
 			int live = p.Locals + (statement < 0 ? 0 : p.Statements[statement].Temporaries);
 
@@ -531,6 +539,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return i.A + 6; // the copies for the IterCall
 				case ROp.Move:
 				case ROp.LoadK:
+				case ROp.LoadKX:
 				case ROp.LoadN:
 				case ROp.LoadNil:
 				case ROp.GetUpval:
@@ -1900,7 +1909,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
 								if (!(l.Integer < r.Integer))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1908,7 +1917,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if (!(l.Number < r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1916,7 +1925,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
 								if (!NumberLess(ref l, ref r))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1930,7 +1939,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
 								if ((l.Integer < r.Integer))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1938,7 +1947,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number < r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1946,7 +1955,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
 								if (NumberLess(ref l, ref r))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1960,7 +1969,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
 								if (!(l.Integer <= r.Integer))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1968,7 +1977,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if (!(l.Number <= r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1976,7 +1985,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
 								if (!NumberLessEq(ref l, ref r))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1990,7 +1999,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
 								if ((l.Integer <= r.Integer))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1998,7 +2007,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number <= r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -2006,7 +2015,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
 								if (NumberLessEq(ref l, ref r))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -2032,7 +2041,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (equal >= 0)
 							{
 								if (equal == ins.Op - ROp.EqIJf)
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -2112,7 +2121,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								if (start > to)
 								{
-									pc = ins.C;
+									pc += ins.C;
 									continue;
 								}
 
@@ -2140,7 +2149,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (runs != 0)
 								items[bp + ins.B].Set(ref items[a + 2]);
 							else
-								pc = ins.C;
+								pc += ins.C;
 						}
 						continue;
 					case ROp.ForLoopI:
@@ -2159,7 +2168,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 									long next = unchecked(counter.Integer + items[a + 1].Integer);
 									counter.Integer = next;
 									items[bp + ins.B].SetInteger(next);
-									pc = ins.C;
+									pc += ins.C;
 								}
 							}
 							else
@@ -2171,7 +2180,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								{
 									counter.Number = next;
 									items[bp + ins.B].SetNumber(next);
-									pc = ins.C;
+									pc += ins.C;
 								}
 							}
 						}
@@ -2301,21 +2310,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 
 					case ROp.Jmp:
-						pc = ins.C;
+						pc += ins.C;
 						continue;
 					case ROp.JmpIf:
 						if (items[bp + ins.A].CastToBool())
-							pc = ins.C;
+							pc += ins.C;
 						continue;
 					case ROp.JmpIfNot:
 						if (!items[bp + ins.A].CastToBool())
-							pc = ins.C;
+							pc += ins.C;
 						continue;
 					case ROp.TestSet:
 						if (items[bp + ins.B].CastToBool() == (ins.N != 0))
 						{
 							items[bp + ins.A].Set(ref items[bp + ins.B]);
-							pc = ins.C;
+							pc += ins.C;
 						}
 						continue;
 					case ROp.LtJf:
@@ -2326,7 +2335,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if (!(l.Number < r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -2344,7 +2353,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number < r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -2362,7 +2371,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if (!(l.Number <= r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -2380,7 +2389,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number <= r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -2414,7 +2423,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (equal >= 0)
 							{
 								if (equal == ins.Op - ROp.EqJf)
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -2566,7 +2575,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (items[a + 1].Number > 0 ? counter <= items[a].Number : counter >= items[a].Number)
 								items[bp + ins.B].SetNumber(counter);
 							else
-								pc = ins.C;
+								pc += ins.C;
 						}
 						continue;
 					case ROp.ForLoop:
@@ -2582,7 +2591,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (step > 0 ? next <= limit : next >= limit)
 							{
 								items[bp + ins.B].SetNumber(next);
-								pc = ins.C;
+								pc += ins.C;
 							}
 						}
 						continue;
@@ -2603,7 +2612,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 							else if (step == 0)
 							{
-								pc = ins.C;
+								pc += ins.C;
 							}
 							else
 							{
@@ -2615,14 +2624,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.IterTest:
 						if (items[bp + ins.B].Type == DataType.Nil)
-							pc = ins.C;
+							pc += ins.C;
 						else
 							items[bp + ins.A + 2].Set(ref items[bp + ins.B]);
 						continue;
 
 					case ROp.Closure:
 						SavePc(pc);
-						RegisterClosure(ref p.Functions[ins.B], bp, ins.A);
+						RegisterClosure(ref p.Functions[ins.Wide], bp, ins.A);
 						continue;
 					case ROp.Close:
 						if (m_OpenUpvalues != null)
@@ -2668,6 +2677,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					case ROp.Open:
 						open = ins.N == 0 ? ins.B : open + ins.B;
+						continue;
+
+					case ROp.LoadKX:
+						items[bp + ins.A].Set(ref K[ins.Wide]);
+						continue;
+					case ROp.JmpX:
+						pc = ins.Wide;
 						continue;
 
 					case ROp.Pack:
@@ -3280,14 +3296,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.LtIJf:
 				case ROp.LtIJt:
 					if (m_ValueStack.Peek().CastToBool() == (ins.Op == ROp.LtJt || ins.Op == ROp.LtIJt))
-						pc = ins.C;
+						pc += ins.C;
 					break;
 				case ROp.EqJf:
 				case ROp.EqJt:
 				case ROp.EqIJf:
 				case ROp.EqIJt:
 					if (m_ValueStack.Peek().CastToBool() == (ins.Op == ROp.EqJt || ins.Op == ROp.EqIJt))
-						pc = ins.C;
+						pc += ins.C;
 					break;
 				case ROp.LeJf:
 				case ROp.LeJt:
@@ -3295,7 +3311,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.LeIJt:
 					// ExecLessEq leaves true below the result of an __lt with the operands swapped.
 					if ((m_ValueStack.Peek().CastToBool() != m_ValueStack.Peek(1).CastToBool()) == (ins.Op == ROp.LeJt || ins.Op == ROp.LeIJt))
-						pc = ins.C;
+						pc += ins.C;
 					break;
 				case ROp.Call:
 				case ROp.IterCall:

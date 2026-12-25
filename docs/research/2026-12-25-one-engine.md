@@ -10,8 +10,7 @@ page says what "everything" still lacks, in what order to do it, and what can go
 
 ## Summary
 
-- **Nine shapes of a function** have no register code (`Unsupported` in `Tree/RegisterCompiler.cs`). Seven are small, a
-  half day to a day each [U]. Two are not: a function of more than 32,767 instructions, and nesting 100 deep.
+- **Every function has register code** since 2026-12-25: nine shapes had none (`Unsupported` in `Tree/RegisterCompiler.cs`).
 - **The debugger** needs stack code for nothing since `feat/debugger-no-way-out` [C].
 - **A dump** holds stack code and, beside it, register code; the load takes the names, positions, field keys and inner
   functions of the register code from the stack code of the same dump (`AddWhatStackCodeHas`,
@@ -22,9 +21,9 @@ page says what "everything" still lacks, in what order to do it, and what can go
 
 ## 1. The nine shapes
 
-`RegisterVm_TheFunctionsThatStayStackCode` (`MoonSharp.Interpreter.Tests/EndToEnd/RegisterVmTests.cs:903`) lists them
-and fails when a program of the test suite has another reason [C]. Its list of cases shrinking to nothing is the
-measure. For each: where the compiler gives up, why, and what moves it. Days are [U].
+All of them have register code now. `RegisterVm_TheFunctionsThatStayStackCode` listed them; it is
+`RegisterVm_NothingStaysStackCode` since the last one, and fails when a program of the test suite has a function without
+register code [C]. For each: where the compiler gives up, why, and what moves it. Days are [U].
 
 | Shape | Where it gives up | Why | What moves it | Days |
 |---|---|---|---|---|
@@ -37,22 +36,25 @@ measure. For each: where the compiler gives up, why, and what moves it. Days are
 | Parameters after `...`: `function(..., a)` | `:173` | The parameter's register is not its position | Lua refuses this source (`')' expected near ','`). **Done, and still accepted** in Lua 5.2: refusing it would stop scripts that run today, and [a test](2026-12-24-checked-bytecode.md) holds what it does. The parser says that this `...` is a parameter with one value, as it always was, and no list; its register is its position then (`RegisterVm_AParameterAfterVarArgs`) | done |
 | An environment of its own (`Script.LoadFunction` with a table) | `:157`, `LoadsEnv` | The local `_ENV` was defined in front of the parameters, so no argument was in the register of its position | **Done:** the parser defines it after the parameters, and register code reads it from the first upvalue at the entry, as stack code does (`RegisterVm_AFunctionWithItsOwnEnvironment`) | done |
 | Blocks or expressions nested about 100 deep | `:485`, `MaxDepth = 100` | The register compiler calls itself for each level, as the check of a dump does | **Done:** what the parser takes, 200 levels, has register code. Two things were deep without being nested: a chain (`a + b + c`, `a or b`, `a.b.c`, `f()()()`) is a tree as deep as it is long, and the compiler now goes down it 32 operands at a time; `a .. b .. c` and `a ^ b ^ c` are loops. 5,000 links take 70 KB of stack. Measured with 190 levels on .NET 10: 199 KB for blocks where the parser takes 148, 223 for `if` where it takes 178, and no more than the parser for calls, tables, functions and loops; on Mono never more. The limit is 450 calls, which only operators of rising priority in each other meet, 38 times `x or x and x == x .. x + x * -x ^ (`: a syntax error then, with the parser's words; Lua ends at 22 of them (`RegisterVm_ChainsOfAnyLength`, `RegisterVm_NestingAsDeepAsTheParserTakes`, `RegisterVm_OperatorsNestedTooDeepAreASyntaxError`, three lines in `EndlessRecursions.cs`) | done |
-| More than 32,767 instructions, constants, field sites or inner functions | `:198`, `:233` | `RInstr.A`, `B`, `C` are 16 bits: jump targets, indexes into `K`, cache sites | See below | 2 to 3 |
+| More than 32,767 instructions, constants, field sites or inner functions | `:198`, `:233` | `RInstr.A`, `B`, `C` are 16 bits: jump targets, indexes into `K`, cache sites | **Done,** see below (`RegisterVm_AFunctionOfAnyLength`) | done |
 
 Also `:169` and `:292`, more than 16,000 registers (8,000 until the chains were done): Lua stops at 200 locals and 255 registers; a function that needs
 8,000 is a generated one. Refuse it at compile with a message, as Lua does ("function or expression needs too many
 registers").
 
-**The long function** is the one that real games have: a data file that is one table of 15,000 entries. Its code is a
-straight line, so most of it needs only indexes that do not fit: a `LoadK` with a wide index (`B` and `C` together, 32
-bits), the same for a field name in `InitName` (today `N`, a byte, with the cache in `B`), and the caches (`Keys`,
-`Caches`). Jumps over more than 32,767 instructions need a second form with the target in `B` and `C`; a conditional
-jump that far becomes the opposite condition over a far `Jmp`. The check of a dump (`DumpCheck_Registers.cs`) has to
-know each new form. An alternative that needs no new instruction: Lua itself has no such limit only because its
-operands are wider; refusing is not an option for a data file.
+**The long function** is the one that real games have: a data file that is one table of 15,000 entries.
 
-Order: the eight small ones first, each with its case taken out of the test and a differential test against Lua 5.2 and
-5.5 where the shape is Lua; then nesting; then the long function.
+- **Jumps** say how many instructions they go on or back, where they named the target. So only a long way needs more than
+  16 bits, and not every jump at the end of a long function. When one does not fit, the function is compiled once more,
+  and each of its jumps is a short one over a `JmpX`, which has 32 bits for its target.
+- **Constants** after the first 32,768 are loaded into a register by `LoadKX`, also where an instruction could name them.
+- **Accesses to fields** after the first 32,768 have no cache. They are `GetTable` and `SetTable` with the name as the key.
+- **Inner functions** have a number of 32 bits.
+
+A function that fits has the instructions that it had. The nine games take 0.27% more instructions with the relative
+jumps (0.6% at most, `game_vectors`; NativeAOT, callgrind, `VmLoops/count.sh`, 2afa1012 against this change), and 0.6%
+fewer than before this branch. The other way, absolute jumps with a list of far targets, would have cost them nothing,
+and a second kind of target in the compiler, the check of a dump and the names in errors.
 
 ## 2. Everything else that needs stack code
 
@@ -129,8 +131,7 @@ Nothing public has to be removed for one engine.
 ## 6. Order
 
 1. This page.
-2. The eight small shapes, then nesting, then the long function: each a commit with its tests, the case out of
-   `RegisterVm_TheFunctionsThatStayStackCode`.
+2. The eight small shapes, then nesting, then the long function: each a commit with its tests. **Done.**
 3. `CheckHandOver` out of the check of a dump.
 4. Group A, what is left of it.
 5. Group D: the register compiler without the stack compiler. From here a load can leave the stack code out, behind a

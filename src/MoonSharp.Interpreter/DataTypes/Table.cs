@@ -176,21 +176,15 @@ namespace MoonSharp.Interpreter
 		// Cleared by every store or removal of a string key.
 		internal int MetaAbsent;
 
-		static int s_NextShapeId;
+		// Negative for a table that still has the entries its constructor gave it: then it is the shape of the constructor
+		// (ConstructorSites), and all its tables have it.
 
 		internal long StampedShape
 		{
 			get
 			{
 				if ((Shape >> 32) == 0)
-				{
-					uint id;
-
-					do id = (uint)System.Threading.Interlocked.Increment(ref s_NextShapeId);
-					while (id == 0);
-
-					Shape |= (long)id << 32;
-				}
+					Shape |= (long)ConstructorSites.NextId() << 32;
 
 				return Shape;
 			}
@@ -589,12 +583,22 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Stores the named fields of a constructor in this new table: <paramref name="keys"/>, which are different
 		/// strings, with their hashes, and the values from <paramref name="first"/> on. <paramref name="positional"/>
-		/// others follow.
+		/// others follow. <paramref name="site"/> is the number of the constructor.
 		/// </summary>
-		internal void InitFields(string[] keys, int[] hashes, LuaValue[] values, int first, int positional)
+		internal void InitFields(string[] keys, int[] hashes, LuaValue[] values, int first, int positional, int site)
 		{
-			// Exactly: an entry takes 48 bytes, and most of these tables get no other key.
+			// Exactly: an entry takes 48 bytes, and most of these tables get no other key. Where one did, there is room.
 			int capacity = Math.Max(keys.Length + (positional > 0 ? 1 : 0), 2);
+
+			if (ConstructorSites.Grows(site))
+			{
+				int needed = keys.Length + 1;
+				capacity = MinCapacity;
+
+				while (capacity < needed)
+					capacity *= 2;
+			}
+
 			ReserveArray(positional);
 			Charge((long)MemoryMeter.EntryBytes * capacity);
 			Allocate(capacity);
@@ -624,6 +628,10 @@ namespace MoonSharp.Interpreter
 			}
 
 			m_Count = count;
+
+			// With a nil among the values, or with others by position, the entries are not the same in each table.
+			if (count == keys.Length && positional == 0)
+				Shape = (long)site << 32;
 		}
 
 		/// <summary>
@@ -958,7 +966,7 @@ namespace MoonSharp.Interpreter
 		{
 			CheckWritable();
 			MetaAbsent = 0;
-			Shape++;
+			NewShape();
 			m_Array = null;
 			m_List = null;
 			m_Prefix = 0;
@@ -1454,10 +1462,15 @@ namespace MoonSharp.Interpreter
 			int log2 = 1;
 			while ((2 << log2) <= capacity) log2++;
 
-			Shape++;
+			NewShape();
 			m_Entries = new Entry[capacity];
 			m_Shift = (byte)(32 - log2);
 			m_Count = 0;
+		}
+
+		void NewShape()
+		{
+			Shape = Shape < 0 ? 0 : Shape + 1;
 		}
 
 		bool IsLive(ref Entry e)
@@ -1504,7 +1517,10 @@ namespace MoonSharp.Interpreter
 		// Appends a key to the order. Callers run AfterInsert once the value is stored.
 		void AddEntry(LuaValue key, int hash, ref LuaValue value)
 		{
-			Shape++;
+			if (Shape < 0)
+				ConstructorSites.HasGrown((int)(Shape >> 32));
+
+			NewShape();
 
 			if (m_Entries == null)
 			{
@@ -1653,6 +1669,10 @@ namespace MoonSharp.Interpreter
 
 			ClearKey(i);
 			m_Entries[i].Value = LuaValue.Nil;
+
+			// The other tables of the constructor still have the key. For a shape of one table a removed entry is a dead one.
+			if (Shape < 0)
+				Shape = 0;
 		}
 
 		void ClearKey(int i)

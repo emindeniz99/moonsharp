@@ -344,6 +344,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(entry > 40 && entry < 60, "bytes of an entry: " + entry);
 			Assert.AreEqual(two, bytes("{ a = 1 }"), 1);
 			Assert.AreEqual(two + 3 * entry, bytes("{ a = 1, b = 2, c = 3, d = 4, e = 5 }"), 1);
+
+			// The tables of a constructor get room for another key once one of them got one: 4 entries, not 2 and then 4.
+			Assert.AreEqual(two + 2 * entry, bytes("{ a = 1, b = 2 } t.c = 3"), 2);
 		}
 
 		[Test]

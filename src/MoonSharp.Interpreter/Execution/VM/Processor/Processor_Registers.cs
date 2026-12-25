@@ -913,7 +913,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (ins.N != 0)
 				table.EnterScript(m_Script); // a table without a script: this one may put integers into it
 
-			table.InitFields(names.Keys, names.Hashes, items, bp + ins.B, names.Positional);
+			if (names.Site == 0)
+				names.Site = ConstructorSites.NextId() | int.MinValue;
+
+			table.InitFields(names.Keys, names.Hashes, items, bp + ins.B, names.Positional, names.Site);
 			items[bp + ins.A].SetObject(DataType.Table, table);
 		}
 

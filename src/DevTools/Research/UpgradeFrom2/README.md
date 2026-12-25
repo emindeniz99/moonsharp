@@ -20,7 +20,7 @@ and because Mono is what a Unity game of 2016 ran on. `NEW` is defined for the b
 two members that do not compile (`MoonSharpVsCodeDebugServer.Current`, the third parameter of `IDebugger.Update`) and the
 line that sets Lua 5.2.
 
-The result of 2026-12-25, at `94247aa8`, Mono 6.8 on linux-x64, in the time zone of New York:
+The result of 2026-12-25, at `94247aa8` and the same at `a58f0e37`, Mono 6.8 on linux-x64, in the time zone of New York:
 
 | | Lines on 2.0.0 | Differ with Lua 5.2 set | Differ as Lua 5.5 |
 |---|---:|---:|---:|

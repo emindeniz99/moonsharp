@@ -134,7 +134,7 @@ unit suite as Lua 5.5 [S]. 40 were noticed, and 13 were not. 8 of those were hol
 
 | What could break unseen | Test |
 |---|---|
-| A time limit came late in a loop over `{ ... }`, or over `{ f() }` of a C# function, with many values | `Interrupt_RegisterCodeCountsTheValuesOfAConstructor` |
+| A time limit came late in a loop over `{ ... }`, or over `{ f() }` of a C# function, with many values | `Interrupt_CountsTheValuesThatAreNoArguments` |
 | The memory limit did not see the value stack grow in a recursion with many locals | `MemoryLimit_Stacks` |
 | A measurement of the memory dropped a local that the last instruction of its block still reads | `RegisterVm_AMeasurementInTheLastInstructionOfABlockKeepsItsLocals` |
 | A debugger that attached took the variable of an ended block from its closure | `RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock` |
@@ -146,4 +146,27 @@ of `pcall` are counted at their source too; the `...` of a call of a table is un
 closes are closed at the end of the loop around it or at the return, because no two locals of a function share a register.
 
 29 of the faults stand in `tools/controls`, `register-*.patch`, each noticed in Lua 5.5 and in 5.2. The search also found that the *stack*
-engine never counted the first row: such a loop over 50,000 values runs for 1 to 2 seconds between two checks [S].
+engine never counted the first row: such a loop over 50,000 values ran for 1 to 2 seconds between two checks [S].
+
+That was not only a matter of bytecode. One `{ f(), x = g() }` keeps a function on stack code, so with a time limit of 100 ms and no memory
+limit a script from source ran for 1.6 seconds over 50,000 values and for 5.2 over 200,000 [S]. 130 forms of code with a list of 50,000 values,
+on both engines and in both Lua versions, then showed three more places where nothing was counted: an indexer of C# with `object[...]` in stack
+code, `...` of a function with a named list, whose length the script sets, in stack code, and `math.max(...)` in register code. They are
+repaired; `Interrupt_CountsTheValuesThatAreNoArguments` runs one line of each kind on both engines.
+
+## The code of batch 26
+
+The same search in what came new with loops that start in place, mixed comparisons, the parser's arrays and scopes, and errors as data
+(`perf/mixed-numbers`, `perf/load-speed`, `feat/errors-as-data`): 34 faults, each against the whole unit suite as Lua 5.5 [S]. 26 were noticed,
+among them all 11 of the loops and the arithmetic. Of the other 8, six were holes and have a test now:
+
+| What could break unseen | Test |
+|---|---|
+| The load of an expression with an operand of more than 256 operators ended with a `NullReferenceException` | `Load_AnOperandIsALongChain` |
+| `global x` did not hide a local `x` in a block of more than 16 locals, and an earlier `local x` came back behind a later one | `Lua55_GlobalDeclarations` |
+| `ScriptStack` stayed empty when a host function read it before it threw the exception | `ErrorData_StackIsReadBeforeTheErrorLeavesItsFunction` |
+| A copy of a syntax error had no place in its `ScriptStack` | `ErrorData_ACopyKeepsIt` |
+| The library's own Lua code stood in the calls of an error in a module | `ErrorData_StackHasNoCodeOfTheLibrary` |
+
+Two make no difference that a script or a host was seen to notice: a parameter that a later one of its name hides has that name and not `a@0` in
+the list of locals, and an interrupt gets its place from the message's position already [S], in the eight kinds of loop that were tried.

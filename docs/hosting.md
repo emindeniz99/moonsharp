@@ -773,11 +773,10 @@ caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
 Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
-When they have `load`, also set `script.Options.BinaryChunks` to
-`BinaryChunks.FromScriptLoader` or `Refused` unless the scripts need dumps. The
-code of a dump is checked when it is loaded
-([safe-scripts.md](safe-scripts.md), "Dumps are checked"), but a script that
-cannot load one needs no check.
+When they have `load`, leave `script.Options.BinaryChunks` at its default,
+`BinaryChunks.FromScriptLoader`, or set `Refused`. The code of a dump is checked
+when it is loaded ([safe-scripts.md](safe-scripts.md), "Dumps are checked"), but
+a script that cannot load one needs no check.
 
 ## Memory limit
 

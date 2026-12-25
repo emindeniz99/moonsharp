@@ -64,11 +64,11 @@ every other option that you set in it.
   	var script = new Script(CoreModules.None);
   	var dump = new MemoryStream();
   	script.Dump(script.LoadString(source, null, name), dump);
-  	return "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray());   // what DoFile, DoString and require know
+  	return "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray());   // what DoFile and require know
   }
   ```
-- **A `Script` that refuses bytecode** (`Options.BinaryChunks`) refuses this too. `FromScriptLoader` takes it with `DoFile` and `require`, but not
-  with `DoString(asset.text)`.
+- **A `Script` that refuses bytecode** (`Options.BinaryChunks = BinaryChunks.Refused`) refuses this too. The default, `FromScriptLoader`,
+  takes it with `DoFile` and `require`, but not with `DoString(asset.text)`: a text is source.
 
 This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stub of the editor. Nobody has run it in an editor yet.
 

@@ -39,8 +39,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Processor m_Parent = null;
 		CoroutineState m_State;
 		bool m_CanYield = true;
-		// the capacity of the value stack that the memory limit has counted
-		int m_ChargedStack = INITIAL_VALUE_STACK_SIZE;
 		int m_SavedInstructionPtr = -1;
 		// Where next or a loop with pairs was last, in whichever table (Table.Next): the loop goes on there.
 		internal int NextPosition;
@@ -52,7 +50,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public Processor(Script script, Table globalContext)
 		{
-			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
+			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, script);
 			m_CoroutinesStack = new List<Processor>();
 
@@ -74,7 +72,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private Processor(Processor parentProcessor)
 		{
-			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit);
+			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
 			m_Debug = parentProcessor.m_Debug;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
@@ -230,6 +228,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void LeaveProcessor(NativeThread thread)
 		{
+			if (m_Debug.Profiler != null)
+				LeaveProfiler();
+
 			m_Debug.EntryDepth -= 1;
 			thread.Nesting--;
 
@@ -271,7 +272,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_ValueStack.Shrink(INITIAL_VALUE_STACK_SIZE);
 			m_ExecutionStack.Shrink(INITIAL_EXECUTION_STACK_SIZE);
-			m_ChargedStack = m_ValueStack.Items.Length;
 
 			// They grow with the depth of the calls too.
 			if (m_CallContexts != null && m_CallContexts.Length > INITIAL_VALUE_STACK_SIZE)
@@ -354,7 +354,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (m_Debug.ActiveDebugger != null)
 					m_Debug.Armed = m_Debug.Countdown = 0;
+
+				m_Debug.ArmProfiler();
 			}
+
+			if (m_Debug.Profiler != null)
+				m_Debug.Profiler.Enter(m_Debug.EntryDepth);
 
 			if (m_Parent != null)
 			{
@@ -598,7 +603,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			return m_State == CoroutineState.Dead ? m_Kept.Location : ReturnPoint(StackAddress(m_SavedInstructionPtr)).Source;
+			return m_State == CoroutineState.Dead ? m_Kept.Location : RegisterSource(m_SavedInstructionPtr) ?? ReturnPoint(StackAddress(m_SavedInstructionPtr)).Source;
 		}
 	}
 }

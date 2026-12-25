@@ -23,11 +23,11 @@ catch (ScriptInterruptedException) { Log("out of time"); }
 catch (InterpreterException e) { Log(e.DecoratedMessage); }
 ```
 
-When the scripts need `load`, add `CoreModules.LoadMethods` and set `script.Options.BinaryChunks = BinaryChunks.Refused`.
-Set it too when the text you give to `DoString` or `LoadString` comes from a player: a text from a player is source,
-never bytecode, and with the default `Allowed` a text that starts with `MoonSharp_dump_b64::` runs as a dump.
-`Refused` holds for your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule` too. If you ship bytecode, `FromScriptLoader` allows it there,
-and to `require`, `dofile` and `loadfile` of a script.
+When the scripts need `load`, add `CoreModules.LoadMethods`. A text is source, never bytecode: with the default,
+`BinaryChunks.FromScriptLoader`, `load` refuses a dump, and so do `DoString` and `LoadString` for a text that starts with
+`MoonSharp_dump_b64::`. Do not set `Allowed` where a text can come from a player.
+The default takes bytecode from your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule`, and from `require`, `dofile` and `loadfile`
+of a script: set `script.Options.BinaryChunks = BinaryChunks.Refused` when you ship none, or when a script can write where the loader reads.
 **Dumps are checked.** The code of a dump is checked when it is loaded, whoever loads it, before any of it runs: every
 local, upvalue, constant and jump exists in its function, the value stack has the same depth on every way to an
 instruction, and what the interpreter knows by a mark or a place (`...`, the call of a `for ... in`) is where the
@@ -41,7 +41,7 @@ messages and in the debugger, and nothing runs differently for them); and hold i
 compiles to, such as a jump into a loop, which runs as the instructions say. A dump of another version of MoonSharp
 is refused whole. The check is new, and two readings after its author's attacks still found faults that the attacks
 could not see (a check that took seconds, memory that was not counted, a `<close>` variable left unclosed; all
-repaired): keep `Refused` where scripts need no dumps.
+repaired): set `Refused` where scripts need no dumps.
 The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
 loader that knows only your scripts.
 
@@ -91,9 +91,9 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Replacing the global `print` | globals of its own for each chunk ([hosting.md](hosting.md#read-only-libraries)) | no error; other chunks keep theirs | `Hostile_OverwritingGlobals` |
 | `load` of a long text, or of a function that never ends | memory | error "not enough memory" | `Hostile_LongLoad` |
 | `load` of short texts in a loop | memory | error "not enough memory" when the script keeps the functions. Of the other chunks a `Script` keeps the name only, 130 bytes or so. When names fill the limit, every call fails from then on: make a new `Script`, or use an instruction limit, which stops the script earlier. | `Hostile_LongLoad` |
-| `load` of a changed dump | `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
+| `load` of a changed dump | the default, or `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
 | A dump in a file that you run with `DoFile` | `BinaryChunks.Refused` | error "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)" | `BinDump_HostCanRefuseTheDumpsOfScripts` |
-| A dump as the text for `DoString` | `BinaryChunks.Refused` or `FromScriptLoader` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |
+| A dump as the text for `DoString` | the default, or `BinaryChunks.Refused` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |
 | Metamethod that calls itself | nothing to set: 200 levels | error "C stack overflow" | `Hostile_MetamethodLoops` |
 | Table that is its own `__index` or `__newindex` | nothing to set | error "loop in gettable", "loop in settable" | `Hostile_MetamethodLoops` |
 | Metamethod that never returns | time | stopped | `Hostile_MetamethodLoops` |

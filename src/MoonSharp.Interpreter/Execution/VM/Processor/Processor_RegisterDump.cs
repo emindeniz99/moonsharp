@@ -327,7 +327,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// Before any of it runs: a file can hold anything (DumpCheck_Registers.cs).
 				if (check.CheckRegisterCode(meta, p))
+				{
+					AddWhatErrorsName(bytecode, p);
 					functions.Add(new KeyValuePair<int, RegisterProto>(meta, p));
+				}
 
 				if (stream.Position != end)
 					throw InvalidRegisterCode();
@@ -337,6 +340,49 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw InvalidRegisterCode();
 
 			return functions;
+		}
+
+		/// <summary>
+		/// The positions and the names of the fields: not in the block, because the stack instructions have them.
+		/// </summary>
+		private static void AddWhatErrorsName(ByteCode bytecode, RegisterProto p)
+		{
+			p.Sources = new int[p.Code.Length];
+			p.Keys = new string[p.Caches.Length];
+
+			for (int i = 0; i < p.Code.Length; i++)
+			{
+				ref RInstr ins = ref p.Code[i];
+				p.Sources[i] = bytecode.SourceIndexOf(p.Stack[i]);
+				int cache;
+
+				switch (ins.Op)
+				{
+					case ROp.GetField:
+					case ROp.GetTabUp:
+					case ROp.Self:
+						cache = ins.C;
+						break;
+					case ROp.SetField:
+					case ROp.SetTabUp:
+					case ROp.InitName:
+						cache = ins.B;
+						break;
+					default:
+						continue;
+				}
+
+				// The check does not look at code that nothing reaches.
+				if ((uint)cache >= (uint)p.Keys.Length)
+					continue;
+
+				int site = bytecode.Code[p.Stack[i]].Ref;
+
+				if (ins.Op == ROp.InitName)
+					p.Keys[cache] = (uint)ins.N < (uint)p.K.Length ? p.K[ins.N].Object as string : null;
+				else if (bytecode.Fields != null && (uint)site < (uint)bytecode.Fields.Length && bytecode.Fields[site].Key != null)
+					p.Keys[cache] = bytecode.Fields[site].Key.CastToString();
+			}
 		}
 
 		private static RegisterProto ReadRegisterFunction(BinaryReader br, ByteCode bytecode, int meta, int lastAddress)

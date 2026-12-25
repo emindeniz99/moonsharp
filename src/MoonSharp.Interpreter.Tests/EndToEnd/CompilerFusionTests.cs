@@ -776,7 +776,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Constructors_OfEverySizeListTheirFieldsInOrder()
 		{
-			DynValue r = new Script().DoString(ConstructorSizes);
+			DynValue r = new Script().AllowingDumps().DoString(ConstructorSizes);
 			Assert.Greater(r.Tuple[0].Number, 1000);
 			Assert.AreEqual("", r.Tuple[1].String);
 		}
@@ -962,7 +962,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Folding_MatchesTheVirtualMachine()
 		{
-			DynValue r = new Script().DoString(FoldingDifferential);
+			DynValue r = new Script().AllowingDumps().DoString(FoldingDifferential);
 			Assert.AreEqual("", r.Tuple[1].String);
 			Assert.AreEqual((14 * 3 + 14 * 14 * 6 * 3) * 2, r.Tuple[0].Number);
 		}

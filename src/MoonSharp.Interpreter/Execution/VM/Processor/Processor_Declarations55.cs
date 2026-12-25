@@ -37,6 +37,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (n == null || !n.IsInteger || n.Integer < 0 || n.Integer > TableModule.MaxUnpackResults)
 					throw new ScriptRuntimeException("vararg table has no proper 'n'");
 
+				// The script chooses n: a million values from an empty table are work too.
+				LibraryWork((int)n.Integer >> 2);
 				DynValue[] values = new DynValue[(int)n.Integer];
 
 				for (int k = 0; k < values.Length; k++)

@@ -34,15 +34,15 @@ namespace MoonSharp.VsCodeDebugger.SDK
 {
 	// ---- Types -------------------------------------------------------------------------
 
-	internal class Message
+	internal class Message : ProtocolObject
 	{
 		public int id { get; }
 		public string format { get; }
-		public object variables { get; }
-		public object showUser { get; }
-		public object sendTelemetry { get; }
+		public Table variables { get; }
+		public bool showUser { get; }
+		public bool sendTelemetry { get; }
 
-		public Message(int id, string format, object variables = null, bool user = true, bool telemetry = false)
+		public Message(int id, string format, Table variables = null, bool user = true, bool telemetry = false)
 		{
 			this.id = id;
 			this.format = format;
@@ -50,9 +50,14 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.showUser = user;
 			this.sendTelemetry = telemetry;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("id", id, "format", format, "variables", variables, "showUser", showUser, "sendTelemetry", sendTelemetry);
+		}
 	}
 
-	internal class StackFrame
+	internal class StackFrame : ProtocolObject
 	{
 		public const string HINT_NORMAL = "normal";
 		public const string HINT_LABEL = "label";
@@ -85,9 +90,15 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 			this.presentationHint = hint;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("id", id, "source", source, "line", line, "column", column, "name", name, "endLine", endLine, "endColumn", endColumn,
+				"presentationHint", presentationHint);
+		}
 	}
 
-	internal class Scope
+	internal class Scope : ProtocolObject
 	{
 		public string name { get; }
 		public int variablesReference { get; }
@@ -99,9 +110,14 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.variablesReference = variablesReference;
 			this.expensive = expensive;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("name", name, "variablesReference", variablesReference, "expensive", expensive);
+		}
 	}
 
-	internal class Variable
+	internal class Variable : ProtocolObject
 	{
 		public string name { get; }
 		public string value { get; }
@@ -115,9 +131,14 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.type = type;
 			this.variablesReference = variablesReference;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("name", name, "value", value, "type", type, "variablesReference", variablesReference);
+		}
 	}
 
-	internal class Thread
+	internal class Thread : ProtocolObject
 	{
 		public int id { get; }
 		public string name { get; }
@@ -134,9 +155,14 @@ namespace MoonSharp.VsCodeDebugger.SDK
 				this.name = name;
 			}
 		}
+
+		public override Table ToTable()
+		{
+			return Object("id", id, "name", name);
+		}
 	}
 
-	internal class Source
+	internal class Source : ProtocolObject
 	{
 		public const string HINT_NORMAL = "normal";
 		public const string HINT_EMPHASIZE = "emphasize";
@@ -154,9 +180,14 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.sourceReference = sourceReference;
 			this.presentationHint = hint;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("name", name, "path", path, "sourceReference", sourceReference, "presentationHint", presentationHint);
+		}
 	}
 
-	internal class Breakpoint
+	internal class Breakpoint : ProtocolObject
 	{
 		public int? id { get; }
 		public bool verified { get; }
@@ -185,6 +216,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.message = failureMessage;
 			this.reason = "failed";
 		}
+
+		public override Table ToTable()
+		{
+			return Object("id", id, "verified", verified, "line", line, "message", message, "reason", reason);
+		}
 	}
 
 	// ---- Events -------------------------------------------------------------------------
@@ -200,9 +236,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	internal class ContinuedEvent : Event
 	{
 		public ContinuedEvent(int threadId)
-			: base("continued", new {
-				threadId
-			})
+			: base("continued", Object("threadId", threadId))
 		{
 		}
 	}
@@ -210,13 +244,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	internal class StoppedEvent : Event
 	{
 		public StoppedEvent(int threadId, string reason, string description, string text = null)
-			: base("stopped", new
-			{
-				threadId,
-				reason,
-				description,
-				text
-			})
+			: base("stopped", Object("threadId", threadId, "reason", reason, "description", description, "text", text))
 		{
 		}
 	}
@@ -224,17 +252,15 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	internal class ExitedEvent : Event
 	{
 		public ExitedEvent(int exCode)
-			: base("exited", new { exitCode = exCode })
+			: base("exited", Object("exitCode", exCode))
 		{
 		}
 	}
 
 	internal class TerminatedEvent : Event
 	{
-		public TerminatedEvent(object restart = null)
-			: base("terminated", new {
-				restart
-			})
+		public TerminatedEvent(string restart = null)
+			: base("terminated", Object("restart", restart))
 		{
 		}
 	}
@@ -242,11 +268,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	internal class ThreadEvent : Event
 	{
 		public ThreadEvent(string reasn, int tid)
-			: base("thread", new
-			{
-				reason = reasn,
-				threadId = tid
-			})
+			: base("thread", Object("reason", reasn, "threadId", tid))
 		{
 		}
 	}
@@ -254,11 +276,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	internal class BreakpointEvent : Event
 	{
 		public BreakpointEvent(string reasn, Breakpoint bpt)
-			: base("breakpoint", new
-			{
-				reason = reasn,
-				breakpoint = bpt
-			})
+			: base("breakpoint", Object("reason", reasn, "breakpoint", bpt))
 		{
 		}
 	}
@@ -266,11 +284,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	internal class OutputEvent : Event
 	{
 		public OutputEvent(string cat, string outpt)
-			: base("output", new
-			{
-				category = cat,
-				output = outpt
-			})
+			: base("output", Object("category", cat, "output", outpt))
 		{
 		}
 	}
@@ -283,7 +297,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		public bool supportsFunctionBreakpoints { get; }
 		public bool supportsConditionalBreakpoints { get; }
 		public bool supportsEvaluateForHovers { get; }
-		public object[] exceptionBreakpointFilters { get; }
+		public Table[] exceptionBreakpointFilters { get; }
 		public bool supportsExceptionInfoRequest { get; }
 		public bool supportsDelayedStackTraceLoading { get; }
 		public bool supportsSourceRequest { get; }
@@ -291,7 +305,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		public bool supportsLogPoints { get; }
 		public bool supportsSetVariable { get; }
 
-		public Capabilities(bool supportsConfigurationDoneRequest, bool supportsFunctionBreakpoints, bool supportsConditionalBreakpoints, bool supportsEvaluateForHovers, object[] exceptionBreakpointFilters, bool supportsExceptionInfoRequest, bool supportsDelayedStackTraceLoading, bool supportsSourceRequest = false,
+		public Capabilities(bool supportsConfigurationDoneRequest, bool supportsFunctionBreakpoints, bool supportsConditionalBreakpoints, bool supportsEvaluateForHovers, Table[] exceptionBreakpointFilters, bool supportsExceptionInfoRequest, bool supportsDelayedStackTraceLoading, bool supportsSourceRequest = false,
 			bool supportsHitConditionalBreakpoints = false, bool supportsLogPoints = false, bool supportsSetVariable = false)
 		{
 			this.supportsConfigurationDoneRequest = supportsConfigurationDoneRequest;
@@ -306,6 +320,17 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.supportsLogPoints = supportsLogPoints;
 			this.supportsSetVariable = supportsSetVariable;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("supportsConfigurationDoneRequest", supportsConfigurationDoneRequest,
+				"supportsFunctionBreakpoints", supportsFunctionBreakpoints, "supportsConditionalBreakpoints", supportsConditionalBreakpoints,
+				"supportsEvaluateForHovers", supportsEvaluateForHovers, "exceptionBreakpointFilters", exceptionBreakpointFilters,
+				"supportsExceptionInfoRequest", supportsExceptionInfoRequest,
+				"supportsDelayedStackTraceLoading", supportsDelayedStackTraceLoading, "supportsSourceRequest", supportsSourceRequest,
+				"supportsHitConditionalBreakpoints", supportsHitConditionalBreakpoints, "supportsLogPoints", supportsLogPoints,
+				"supportsSetVariable", supportsSetVariable);
+		}
 	}
 
 	internal class ErrorResponseBody : ResponseBody
@@ -315,6 +340,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		public ErrorResponseBody(Message error)
 		{
 			this.error = error;
+		}
+
+		public override Table ToTable()
+		{
+			return Object("error", error);
 		}
 	}
 
@@ -328,6 +358,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			stackFrames = frames.ToArray<StackFrame>();
 			totalFrames = total;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("stackFrames", stackFrames, "totalFrames", totalFrames);
+		}
 	}
 
 	internal class ScopesResponseBody : ResponseBody
@@ -337,6 +372,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		public ScopesResponseBody(List<Scope> scps)
 		{
 			scopes = scps.ToArray<Scope>();
+		}
+
+		public override Table ToTable()
+		{
+			return Object("scopes", scopes);
 		}
 	}
 
@@ -348,6 +388,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		{
 			variables = vars.ToArray<Variable>();
 		}
+
+		public override Table ToTable()
+		{
+			return Object("variables", variables);
+		}
 	}
 
 	internal class ThreadsResponseBody : ResponseBody
@@ -357,6 +402,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		public ThreadsResponseBody(List<Thread> ths)
 		{
 			threads = ths.ToArray<Thread>();
+		}
+
+		public override Table ToTable()
+		{
+			return Object("threads", threads);
 		}
 	}
 
@@ -371,6 +421,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			result = value;
 			variablesReference = reff;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("result", result, "type", type, "variablesReference", variablesReference);
+		}
 	}
 
 	internal class ContinueResponseBody : ResponseBody
@@ -380,6 +435,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		public ContinueResponseBody(bool allThreadsContinued)
 		{
 			this.allThreadsContinued = allThreadsContinued;
+		}
+
+		public override Table ToTable()
+		{
+			return Object("allThreadsContinued", allThreadsContinued);
 		}
 	}
 
@@ -395,6 +455,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.type = type;
 			this.variablesReference = variablesReference;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("value", value, "type", type, "variablesReference", variablesReference);
+		}
 	}
 
 	internal class SourceResponseBody : ResponseBody
@@ -407,9 +472,14 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.content = content;
 			this.mimeType = mimeType;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("content", content, "mimeType", mimeType);
+		}
 	}
 
-	internal class ExceptionDetails
+	internal class ExceptionDetails : ProtocolObject
 	{
 		public string message { get; }
 		public string typeName { get; }
@@ -427,6 +497,12 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.stackTrace = stackTrace;
 			this.innerException = innerException;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("message", message, "typeName", typeName, "fullTypeName", fullTypeName, "evaluateName", evaluateName, "stackTrace", stackTrace,
+				"innerException", innerException);
+		}
 	}
 
 	internal class ExceptionInfoResponseBody : ResponseBody
@@ -443,6 +519,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			this.breakMode = breakMode;
 			this.details = details;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("exceptionId", exceptionId, "description", description, "breakMode", breakMode, "details", details);
+		}
 	}
 
 	internal class SetBreakpointsResponseBody : ResponseBody
@@ -455,6 +536,11 @@ namespace MoonSharp.VsCodeDebugger.SDK
 				breakpoints = new Breakpoint[0];
 			else
 				breakpoints = bpts.ToArray<Breakpoint>();
+		}
+
+		public override Table ToTable()
+		{
+			return Object("breakpoints", breakpoints);
 		}
 	}
 
@@ -508,7 +594,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			}
 		}
 
-		public void SendErrorResponse(Response response, int id, string format, object arguments = null, bool user = true, bool telemetry = false)
+		public void SendErrorResponse(Response response, int id, string format, Table arguments = null, bool user = true, bool telemetry = false)
 		{
 			var msg = new Message(id, format, arguments, user, telemetry);
 			var message = Utilities.ExpandVariables(msg.format, msg.variables);
@@ -550,7 +636,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 									_clientPathsAreURI = false;
 									break;
 								default:
-									SendErrorResponse(response, 1015, "initialize: bad value '{_format}' for pathFormat", new { _format = pathFormat });
+									SendErrorResponse(response, 1015, "initialize: bad value '{_format}' for pathFormat", ProtocolObject.Object("_format", pathFormat));
 									return;
 							}
 						}
@@ -639,13 +725,13 @@ namespace MoonSharp.VsCodeDebugger.SDK
 						break;
 
 					default:
-						SendErrorResponse(response, 1014, "unrecognized request: {_request}", new { _request = command });
+						SendErrorResponse(response, 1014, "unrecognized request: {_request}", ProtocolObject.Object("_request", command));
 						break;
 				}
 			}
 			catch (Exception e)
 			{
-				SendErrorResponse(response, 1104, "error while processing request '{_request}' (exception: {_exception})", new { _request = command, _exception = e.Message });
+				SendErrorResponse(response, 1104, "error while processing request '{_request}' (exception: {_exception})", ProtocolObject.Object("_request", command, "_exception", e.Message));
 			}
 
 			if (command == "disconnect")

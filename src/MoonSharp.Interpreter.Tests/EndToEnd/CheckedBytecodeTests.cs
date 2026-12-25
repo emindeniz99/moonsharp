@@ -326,7 +326,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// host's function beside it: "refused: <message>", or "ran" and what the dump got hold of.
 		static string InASandbox(byte[] dump, string then = "return f()")
 		{
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).AllowingDumps();
 			script.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(dump));
 
 			return script.DoString(@"
@@ -643,7 +643,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				MemoryStream dump = new MemoryStream();
 				compiler.Dump(compiler.LoadString(code, null, "Assets/a.lua"), dump, locations);
 
-				Script game = new Script(CoreModules.Preset_Complete, version);
+				Script game = new Script(CoreModules.Preset_Complete, version).AllowingDumps();
 				game.Options.LuauFeatures = luau;
 				game.Options.UseLuaErrorLocations = luaLines;
 				string text = "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray());
@@ -930,7 +930,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Checked_ADumpIsTheWholeStream()
 		{
 			byte[] dump = new Dump(Program).Write();
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).AllowingDumps();
 
 			// A string is one dump: bytes after it would be loaded without anybody having looked at them. A stream
 			// of the host can hold the next thing to read (BinDump_AWrongInstructionCountIsRefused).
@@ -1020,7 +1020,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Checked_ADumpWithItsOwnEnvironmentSeesNoGlobals()
 		{
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).AllowingDumps();
 			script.Globals["secret"] = "s3cret";
 
 			using (MemoryStream ms = new MemoryStream())

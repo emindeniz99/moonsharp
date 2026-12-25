@@ -1562,7 +1562,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						object value = field.GetValue(o);
 						text.Append(field.Name).Append('=');
 
-						if (field.Name == "Stack")
+						// A chunk numbers its positions as they come: what they are has to be the same.
+						if (field.Name == "Sources")
+						{
+							var sourceAt = chunk.GetType().GetMethod("SourceAt", any);
+							value = Array.ConvertAll((int[])value, k => sourceAt.Invoke(chunk, new object[] { k }) is SourceRef at
+								? at.FromLine + ":" + at.FromChar + "-" + at.ToLine + ":" + at.ToChar + (at.IsStepStop ? "s" : "") : "none");
+						}
+						else if (field.Name == "Stack")
 						{
 							first = ((int[])value)[0];
 							value = Array.ConvertAll((int[])value, address => address - first);
@@ -1734,26 +1741,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// A handler in a handler of a stack overflow got more values, and the frames of the first one. Register code has more room for
-		// values and meets the limit of frames: the inner handler had none left and the message was "error in error handling".
-		[Test]
-		public void RegisterVm_AHandlerInAHandlerOfAStackOverflow()
-		{
-			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-			foreach (bool registers in new[] { false, true })
-			{
-				Script s = new Script(CoreModules.Preset_Complete, version);
-				s.Options.RegisterVm = registers;
-				Assert.AreEqual("bottom bottom bottom", s.DoString(@"
-					local function inf(n) return 1 + inf(n) end
-					local function deep(k)
-						if k == 0 then return 'bottom' end
-						return (select(2, xpcall(inf, function() return deep(k - 1) end, 1)))
-					end
-					return deep(1) .. ' ' .. deep(2) .. ' ' .. deep(5)").String);
-			}
-		}
-
 		// The same when each function has code of its own load, and the load with the large frame came first: no frame of the
 		// Script may be larger than what the search takes for the largest.
 		[TestCase(false)]
@@ -1780,6 +1767,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.DoString("big(" + depth + ") measured()");
 				Assert.AreEqual(0, above, "after a measurement, at a depth of " + depth);
 				AssertNoObjects(s);
+			}
+		}
+
+		// A handler in a handler of a stack overflow got more values, and the frames of the first one. Register code has more room for
+		// values and meets the limit of frames: the inner handler had none left and the message was "error in error handling".
+		[Test]
+		public void RegisterVm_AHandlerInAHandlerOfAStackOverflow()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, version);
+				s.Options.RegisterVm = registers;
+				Assert.AreEqual("bottom bottom bottom", s.DoString(@"
+					local function inf(n) return 1 + inf(n) end
+					local function deep(k)
+						if k == 0 then return 'bottom' end
+						return (select(2, xpcall(inf, function() return deep(k - 1) end, 1)))
+					end
+					return deep(1) .. ' ' .. deep(2) .. ' ' .. deep(5)").String);
 			}
 		}
 
@@ -2026,6 +2033,87 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						local t = { c.Two, c.None, 1 }
 						return f(1, 2) .. ' | ' .. tostring(t[1]) .. ',' .. tostring(t[2]) .. ',' .. t[3] .. ' | ' .. tostring((pcall(function() return c.Missing.x end)))").String);
 				}
+		}
+
+		public class Unit
+		{
+			public int Id;
+			public string Name;
+			public Unit Target;
+			public Script Script;
+			public double Speed { get { return 2; } set { Id += (int)Script.Call(Script.Globals.Get("deep"), 30).Number; } }
+			public int ReadOnly { get { return 1; } }
+			public override bool Equals(object obj)
+			{
+				if (Id == 9)
+					throw new ScriptRuntimeException("no equality");
+
+				return obj is Unit && ((Unit)obj).Id == Id;
+			}
+			public override int GetHashCode() { return Id; }
+		}
+
+		// Says with an __eq of its own what is equal.
+		public class Tagged
+		{
+			public int Id;
+			[MoonSharpUserDataMetamethod("__eq")]
+			public static bool Same(Tagged a, Tagged b) { return a.Id == -b.Id; }
+			public override bool Equals(object obj) { throw new InvalidOperationException("not asked"); }
+			public override int GetHashCode() { return Id; }
+		}
+
+		// Objects are compared and their members read and written without a call set up for it.
+		[Test]
+		public void RegisterVm_ObjectsAsOnTheStackEngine()
+		{
+			string[,] cases =
+			{
+				{ "return a == b, a ~= b, a == c, a ~= c, a == a, a == 1, 1 == a, a == nil", "true\tfalse\tfalse\ttrue\ttrue\tfalse\tfalse\tfalse" },
+				{ "return t1 == t2, t1 ~= t2, t1 == t3, a == Unit, Unit == a, Unit == Unit", "true\tfalse\tfalse\tfalse\tfalse\ttrue" },
+				{ "a.Target = b if a.Target == b then a.Name = 'hit' end while a.Target ~= b do end return a.Name, a.Target.Id", "hit\t1" },
+				{ "a.Target = nil a.Name = nil return a.Target, a.Name, a.Target == nil, a.Name == b", "nil\tnil\ttrue\tfalse" },
+				{ "local function f(x) a.Speed = 3 return x + 1 end local r = f(1) return r, a.Id", "2\t31" },
+				{ "return bad == a", "c:(1,0-15): no equality" },
+				{ "return pcall(function() return bad == a end)", "false\tc:(1,24-39): no equality" },
+				{ "return a.Missing", "c:(1,0-16): cannot access field Missing of userdata<Unit>: it has no public member of that name" },
+				{ "a.Missing = 1", "c:(1,0-13): cannot access field Missing of userdata<Unit>: it has no public member of that name" },
+				{ "a.Id = 'x'", "c:(1,0-10): cannot convert a string to a clr type System.Int32" },
+				{ "a.ReadOnly = 1", "c:(1,0-14): userdata member ReadOnly cannot be assigned to." },
+			};
+
+			UserData.RegisterType<Unit>();
+			UserData.RegisterType<Tagged>();
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (bool registers in new[] { false, true })
+					for (int k = 0; k < cases.GetLength(0); k++)
+					{
+						string code = cases[k, 0];
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.RegisterVm = registers;
+						s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
+						s.Globals["a"] = new Unit { Id = 1, Script = s };
+						s.Globals["b"] = new Unit { Id = 1 };
+						s.Globals["c"] = new Unit { Id = 2 };
+						s.Globals["bad"] = new Unit { Id = 9 };
+						s.Globals["Unit"] = typeof(Unit);
+						s.Globals["t1"] = new Tagged { Id = 5 };
+						s.Globals["t2"] = new Tagged { Id = -5 };
+						s.Globals["t3"] = new Tagged { Id = 5 };
+						string got;
+
+						try
+						{
+							got = s.DoString(code, null, "c").ToPrintString(s);
+						}
+						catch (ScriptRuntimeException ex)
+						{
+							got = ex.DecoratedMessage.Replace(typeof(Unit).FullName, "Unit");
+						}
+
+						Assert.AreEqual(cases[k, 1], got, code + " " + version + (registers ? " registers" : " stack"));
+					}
 		}
 
 		[Test]

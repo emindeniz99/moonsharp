@@ -9,9 +9,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class ErrorPositionTests
 	{
-		static string Run(string code, bool luaLocations)
+		static string Run(string code, bool luaLocations, bool dumps = false)
 		{
 			var script = new Script(CoreModules.Preset_Complete);
+			if (dumps) script.AllowingDumps();
 			script.Options.UseLuaErrorLocations = luaLocations;
 			DynValue result = script.DoString(code, null, "c");
 			DynValue[] values = result.Type == DataType.Tuple ? result.Tuple : new[] { result };
@@ -335,7 +336,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void LuaLocations_DumpedCodeWithoutAName()
 		{
-			Assert.AreEqual("false | (load):1: x", Run("return pcall(load(string.dump(load(\"error('x')\"))))", true));
+			Assert.AreEqual("false | (load):1: x", Run("return pcall(load(string.dump(load(\"error('x')\"))))", true, true));
 		}
 
 		// A name the host gives is shown as it is.
@@ -452,6 +453,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local t = { 1, 2", "'}' expected near <eof>",
 				"f(", "unexpected symbol near <eof>",
 				"x = = 2", "unexpected symbol near '='",
+				"local ... = 1", "<name> expected near '...'",
+				"f(1 ...)", "')' expected near '...'",
+				"x = .. 1", "unexpected symbol near '..'",
 				"for i in x y end", "'do' expected near 'y'",
 				"repeat x = 1 untl x", "syntax error near 'x'",
 				"local function f() return 1", "'end' expected near <eof>",
@@ -659,6 +663,100 @@ return table.concat(lines, '\n')";
 				for (int i = 0; i < expected.Length; i++)
 					Assert.AreEqual(expected[i], System.Text.RegularExpressions.Regex.Replace(lines[i], @"c:(\d+):", m => "c:" + (int.Parse(m.Groups[1].Value) - 2) + ":"), version.ToString());
 			}
+		}
+
+		// The levels of error() across the two engines, with the answers of Lua 5.5.1 and 5.2.4 (the same). A function
+		// with a call of 130 arguments stays stack code (S), the others are register code (R) when that engine is on:
+		// each raises through a tail call of each, at levels 1 to 3, plainly and in a coroutine; then tail calls of
+		// C# functions, which keep their frame, and a tail call after a yield.
+		[EveryLuaVersion]
+		[Test]
+		public void Error_LevelsStepOverTailCallsBetweenRegisterAndStackCode()
+		{
+			LikeLua("RR1=c:3: x coRR1=c:18: c:3: x RR2=c:15: x coRR2=c:18: c:18: x RR3=x coRR3=c:18: x RS1=c:3: x coRS1=c:18: c:3: x RS2=c:15: x coRS2=c:18: c:18: x RS3=x coRS3=c:18: x"
+				+ " SR1=s:1: x coSR1=c:18: s:1: x SR2=c:15: x coSR2=c:18: c:18: x SR3=x coSR3=c:18: x SS1=s:1: x coSS1=c:18: s:1: x SS2=c:15: x coSS2=c:18: c:18: x SS3=x coSS3=c:18: x error=c:25: x pcall=c:26: x select=c:28: x yield=c:32: x", @"-- a function with a call of 130 arguments stays stack code; S = such a function, R = register code
+local many = 'if false then select(' .. ('1, '):rep(130) .. '1) end '
+local raiseR = function(m, l) error(m, l) end
+local raiseS = load('return function(m, l) ' .. many .. 'error(m, l) end', '=s')()
+local out = {}
+local function try(name, f) local ok, e = pcall(f) out[#out + 1] = name .. '=' .. tostring(e) end
+for _, r in ipairs({ { 'R', raiseR }, { 'S', raiseS } }) do
+  local raise = r[2]
+  local tailR = function(m, l) return raise(m, l) end
+  local tailS = load('local raise = ... return function(m, l) ' .. many .. 'return raise(m, l) end', '=s')(raise)
+  for _, t in ipairs({ { 'R', tailR }, { 'S', tailS } }) do
+    local tail = t[2]
+    for level = 1, 3 do
+      try(r[1] .. t[1] .. level, function()
+        tail('x', level)
+      end)
+      try('co' .. r[1] .. t[1] .. level, function()
+        return coroutine.wrap(function() tail('x', level) end)()
+      end)
+    end
+  end
+end
+-- into C# functions
+try('error', function() local function f() return error('x', 2) end
+  f() end)
+try('pcall', function() local function f() return pcall(error, 'x', 2) end
+  return select(2, f()) end)
+try('select', function() local function g() error('x', 2) end local function f() return select(1, g()) end
+  f() end)
+try('yield', function() local function g() error('x', 2) end
+  local co = coroutine.wrap(function() coroutine.yield() return g() end) co()
+  co() end)
+return table.concat(out, ' ')");
+		}
+
+		// A function that ended in 'return f()' has no frame in Lua. debug.getinfo does not count it, as in Lua 5.5.1
+		// and 5.2.4, and f says istailcall: the text before each '/' is theirs. debug.traceback starts at the same
+		// level and still lists such a function, marked '(tail call)', where Lua writes '(...tail calls...)': the
+		// lines with a 't' behind the '/'; without them the text is Lua's. After a plain call, through pcall, in a
+		// coroutine, from a metamethod, after five tail calls, without one, through a function of another chunk, and
+		// from level 2.
+		[EveryLuaVersion]
+		[Test]
+		public void GetInfoPassesOverAFunctionThatEndedInATailCall_TracebackMarksIt()
+		{
+			string got = Run(@"local function lvl(from)
+  local t = {}
+  for i = 1, 6 do
+    local d = debug.getinfo(i, 'Slt')
+    if not d or d.what == 'main' then break end
+    t[#t + 1] = d.what .. d.currentline .. (d.istailcall and 't' or '')
+  end
+  local tb = debug.traceback('', from or 1):gsub('\n[^\n]*in main chunk.*', ''):gsub('\n\t%[C%][^\n]*', '')
+  tb = tb:gsub('\n\t%(...tail calls...%)', ''):gsub('[^\n]*:(%d+): in [^\n(]*', '%1'):gsub('%(tail call%)', 't')
+  return table.concat(t, ' ') .. ' /' .. tb:gsub('%s+', ' '):gsub('stack traceback: ', '')
+end
+local function t1() return lvl() end
+local function t2()
+  return t1() end
+local function t3()
+  local r = t2() return r end
+local out = { t3() }
+out[#out + 1] = select(2, pcall(function() return lvl() end))
+out[#out + 1] = coroutine.wrap(function() local function inner() return lvl() end
+  local r = inner() coroutine.yield(r) end)()
+out[#out + 1] = setmetatable({}, { __index = function(t, k) return lvl() end }).x
+local function deep(n) if n == 0 then return lvl() end return deep(n - 1) end
+out[#out + 1] = deep(5)
+local function plain() local r = lvl() return r end
+out[#out + 1] = plain()
+-- a function of another chunk between them, and a traceback that starts at level 2
+local other = load('local f = ... return function(...)\n return f(...) end', '=o')(lvl)
+local function viaOther()
+  local r = other() return r end
+out[#out + 1] = viaOther()
+local function from2() local r = other(2) return r end
+out[#out + 1] = from2()
+return table.concat(out, ' | ')", true);
+
+			Assert.AreEqual("Lua4t Lua16 / 8 12t 14t 16 | Lua4t C-1 / 8 18t | Lua4t Lua20 / 8 19t 20 | Lua4t / 8 21t"
+				+ " | Lua4t / 8 22t 22t 22t 22t 22t 22t | Lua4 Lua24 / 8 24 | Lua4t Lua29 / 8 2t 29 | Lua4t Lua31 / 31", got);
+			Assert.AreEqual("Lua4t Lua16 / 8 16 | Lua4t C-1 / 8 | Lua4t Lua20 / 8 20 | Lua4t / 8 | Lua4t / 8 | Lua4 Lua24 / 8 24"
+				+ " | Lua4t Lua29 / 8 29 | Lua4t Lua31 / 31", System.Text.RegularExpressions.Regex.Replace(got, " [0-9]+t", ""));
 		}
 
 		// Lua writes the address of a table, a function, a coroutine and a file as "0x" and hexadecimal digits. Tests of

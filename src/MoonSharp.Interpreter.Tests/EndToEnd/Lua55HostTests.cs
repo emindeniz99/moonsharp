@@ -777,7 +777,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_DumpNamesItsLanguageVersion()
 		{
-			Script lua52 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script lua52 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).AllowingDumps();
 			Script lua55 = Lua55();
 			lua52.Options.RegisterVm = lua55.Options.RegisterVm = false; // with it a dump has one more flag
 

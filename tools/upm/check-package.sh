@@ -40,7 +40,9 @@ case "${name}" in
 esac
 
 [ "$(jq -r .unity package.json)" = "2021.3" ] || fail "package.json does not declare Unity 2021.3"
-grep -Fq "<assembly fullname=\"${assembly}\"" Runtime/link.xml || fail "Runtime/link.xml does not name ${assembly}"
+if [ "$assembly" = MoonSharp.Interpreter ]; then
+  grep -Fq "<assembly fullname=\"${assembly}\"" Runtime/link.xml || fail "Runtime/link.xml does not name ${assembly}"
+fi
 
 for file in LICENSE THIRD-PARTY-NOTICES.md CHANGELOG.md README.md; do
   [ -s "${file}" ] || fail "${file} is missing"

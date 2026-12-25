@@ -38,6 +38,8 @@ member that is still there after stripping. The same on 2021.3.45f2 and 6000.0.8
 - The debugger package: at Minimal and Low the debug server is in every player of a project that has the package. At
   Medium and High an unused server goes, but a used one loses the properties of its messages. With its `link.xml` it
   stays whole in both cases. `ignoreIfUnreferenced="1"` changes nothing.
+  Since 2026-12-25 it has no `link.xml`: the messages are written without reflection. A trimmed .NET 10 program that only names the server
+  has 5,120 bytes of it, 77,824 before. Not run again with Unity's linker.
 
 ## The test suite as IL2CPP code
 

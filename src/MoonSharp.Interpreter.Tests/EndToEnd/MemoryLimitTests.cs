@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static Script Limited(long limit = Limit)
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.Options.DebugPrint = text => { };
 			s.MemoryLimit = limit;
 			return s;
@@ -701,7 +701,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void MemoryLimit_FreedMemoryCanBeUsedAgain()
 		{
 			Script s = Limited();
-			s.DoString("function fill() held = {} for i = 1, 10000 do held[i] = { i } end end");
+			s.DoString("function fill() held = {} for i = 1, 10000 do held[i] = { i, 'a' } end end");
 
 			for (int i = 0; i < 20; i++)
 				s.DoString("fill() held = nil");
@@ -809,7 +809,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static double Growth(string code)
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("held = nil");
 			long before = s.MeasureMemory();
 			s.DoString(code);
@@ -825,8 +825,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MeasureMemory_CountsWhatTheScriptHolds()
 		{
-			// The sizes of 64-bit .NET: 24 bytes per value of an array, 2 per character, 104 for a table.
-			AssertAbout(262144 * 24, "held = {} for i = 1, 200000 do held[i] = i end");
+			// The sizes of 64-bit .NET: 24 bytes per value of an array, 8 in a list of numbers, 2 per character, 104 for a table.
+			AssertAbout(262144 * 8, "held = {} for i = 1, 200000 do held[i] = i end");
+			AssertAbout(262144 * 24, "held = {} for i = 1, 200000 do held[i] = i end held[7] = true");
 			AssertAbout(16384 * 24 + 10000 * 160, "held = {} for i = 1, 10000 do held[i] = ('a'):gmatch('a') end"); // with their delegates
 			AssertAbout(2000000, "held = ('x'):rep(1000000)");
 			AssertAbout(16384 * 24 + 10000 * 104, "held = {} for i = 1, 10000 do held[i] = {} end");
@@ -1029,6 +1030,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			int n = 0;
 			s.Globals["give"] = (Func<string>)(() => { string text = new string('y', 100000); given[n++] = new WeakReference(text); return text; });
 			s.DoString("for i = 1, 4 do local s = give() end for i = 1, 100 do local a, b, c, d = i, i, i, i end");
+		}
+
+		// The value stack doubles, and the new array was counted when it was there: a script held twice its limit. The handler of
+		// xpcall sees the stacks as they are at the error.
+		[TestCase(false, false)]
+		[TestCase(false, true)]
+		[TestCase(true, false)]
+		[TestCase(true, true)]
+		public void MemoryLimit_AStackIsCountedBeforeItGrows(bool lua55, bool registers)
+		{
+			foreach (string function in new[] {
+				"function(n) local a, b, c, d, e, f2, g, h = n, n, n, n, n, n, n, n return f(n + 1) + a end",
+				"function(n, ...) local a, b, c, d, e = n, n, n, n, n return f(n + 1, n, n, ...) + a end",
+				"setmetatable({}, { __call = function(self, n) local a, b, c, d, e = n, n, n, n, n return f(n + 1) + a end })",
+				"function(n) return f(n + 1, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n) + 1 end",
+				"function(n, ...) return n + f(n + 1, select('#', ...), ...) end",
+				"function(n) return math.max(n, table.unpack({ n, n, n, n, n, n, n, n, f(n + 1) })) end" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = registers;
+				int refused = 0;
+				long limit = 0;
+				s.Globals["handler"] = DynValue.NewCallback((c, a) =>
+				{
+					if (a[0].String.Contains("not enough memory"))
+					{
+						refused++;
+						Assert.LessOrEqual(s.MeasureMemory(), limit * 1.1, function);
+					}
+
+					return a[0];
+				});
+				DynValue run = s.DoString("local f f = " + function + " return function() xpcall(f, handler, 1) coroutine.wrap(function() xpcall(f, handler, 1) end)() end");
+
+				for (int k = 0; k < 24; k++)
+				{
+					long held = s.MeasureMemory();
+					s.MemoryLimit = limit = held + (long)(100000 * Math.Pow(1.15, k));
+					s.Call(run);
+					s.MemoryLimit = 0;
+				}
+
+				Assert.AreEqual(48, refused, function);
+			}
 		}
 	}
 }

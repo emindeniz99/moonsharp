@@ -11,7 +11,7 @@ namespace JsEngine
 
 		string m_File; // the name of the module, for import()
 
-		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript)
+		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript, Reloading reload = null)
 		{
 			ParseError error;
 			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, Module = true }, out error);
@@ -20,12 +20,22 @@ namespace JsEngine
 				throw Refused(error, module.Name);
 
 			RefuseForms(program, source, module.Name);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
+			c.m_Reload = reload ?? (runtime.HotReload ? new Reloading() : null);
 			c.External(s_Meta);
 			var links = new Dictionary<Variable, ModuleImport>();
 
 			foreach (Statement s in program.Body)
 				c.Declare(s, program.Scope, module, links);
+
+			if (c.m_Reload != null)
+			{
+				c.m_Reload.Program = program;
+
+				for (int k = 0; k < program.Scope.Count; k++)
+					if (program.Scope.Variables[k].Kind != VariableKind.Import && program.Scope.Variables[k].Holder == null)
+						c.CaptureOf(c.External(program.Scope.Variables[k]));
+			}
 
 			if (c.m_IsAsync)
 			{
@@ -52,7 +62,7 @@ namespace JsEngine
 			code.IsTop = true;
 			module.Code = code;
 
-			if (code.Debug != null)
+			if (code.Debug != null && reload == null)
 				runtime.Debugger.Loaded(code);
 
 			module.Cells = new ModuleImport[c.m_Captured.Count];
@@ -193,6 +203,18 @@ namespace JsEngine
 			return d.Kind == NodeKind.FunctionDeclaration ? ((FunctionNode)d).Id : d.Kind == NodeKind.ClassDeclaration ? ((ClassNode)d).Id : null;
 		}
 
+		public static string[] NamesIn(Node n)
+		{
+			var all = new List<Identifier>();
+
+			if (n is Statement)
+				all = Declared((Statement)n);
+			else
+				Names(n, all);
+
+			return all.ConvertAll(id => id.Name).ToArray();
+		}
+
 		static List<Identifier> Declared(Statement s)
 		{
 			var all = new List<Identifier>();
@@ -251,6 +273,15 @@ namespace JsEngine
 		}
 
 		void ModuleStatement(Statement s)
+		{
+			int kept = m_Reload != null && m_Reload.Skips.Contains(s.Start) ? Emit(Op.Jmp, 0, 0, 0) : -1;
+			RunStatement(s);
+
+			if (kept >= 0)
+				Patch(kept, Here);
+		}
+
+		void RunStatement(Statement s)
 		{
 			switch (s.Kind)
 			{

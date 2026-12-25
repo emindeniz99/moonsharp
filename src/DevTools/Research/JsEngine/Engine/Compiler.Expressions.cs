@@ -163,6 +163,9 @@ namespace JsEngine
 			if (register == 0)
 				return null;
 
+			if (m_Held.Count > 0 && register >= m_FirstHeld && register < m_FirstHeld + m_Held.Count)
+				return m_Held[register - m_FirstHeld];
+
 			for (int k = m_InRegisters.Count - 1; k >= 0; k--)
 				if (m_InRegisters[k].Slot == register)
 					return m_InRegisters[k];
@@ -341,7 +344,14 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.MemberExpression:
-					GetMember(MakeReference((MemberExpression)e, null), to);
+					{
+						Reference r = MakeReference((MemberExpression)e, null);
+						int from = Here - 1;
+						GetMember(r, to);
+
+						if (((MemberExpression)e).Object.Kind == NodeKind.MemberExpression)
+							MarkPassing(from, r.Object, 1);
+					}
 					break;
 				case NodeKind.CallExpression:
 					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to, null, ((CallExpression)e).Eval);
@@ -349,6 +359,10 @@ namespace JsEngine
 				case NodeKind.NewExpression:
 					{
 						int f = Temporary(2);
+
+						if (m_Reload != null && m_Parent == null)
+							m_Reload.News.Add(e.Start);
+
 						Expr(((CallExpression)e).Callee, f);
 						Emit(Op.New, f, to, 0, Arguments(((CallExpression)e).Arguments));
 					}
@@ -699,6 +713,14 @@ namespace JsEngine
 
 			if (bits >= 0)
 			{
+				Value by = right < 0 ? m_K.Items[~right] : default(Value);
+
+				if (left >= 0 && right < 0 && by.IsNumber && (bits == 0 ? (ushort)by.Number : (short)by.Number) == by.Number)
+				{
+					Emit(Op.BitsK, to, left, (short)(int)by.Number, bits);
+					return;
+				}
+
 				Emit(Op.Bits, to, left, right, bits);
 				return;
 			}
@@ -803,6 +825,20 @@ namespace JsEngine
 			m_Position = m.Computed ? After(m.Object) : m.Property != null ? m.Property.Start : m.NameStart;
 
 			return r;
+		}
+
+		// `a.b.c` and `const { x, y } = a.b`: if the instruction at `at` reads a property into this register, and all that comes after it are count more that read one out of it,
+		// nobody else ever sees the value. For Runtime.StructFor.
+		void MarkPassing(int at, int register, int count)
+		{
+			if (at < 0 || at + count != Here - 1 || m_Code.Items[at].Op != Op.GetField || m_Code.Items[at].A != register || m_Code.Items[at].N != 0 || VariableIn(register) != null)
+				return;
+
+			for (int k = at + 1; k <= at + count; k++)
+				if (m_Code.Items[k].Op != Op.GetField || m_Code.Items[k].B != register || m_Code.Items[k].A == register && k < at + count)
+					return;
+
+			m_Code.Items[at].N = 2;
 		}
 
 		void GetMember(Reference r, int to)
@@ -1146,6 +1182,8 @@ namespace JsEngine
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
 				{
+					// What is in no register yet goes where the call wants it.
+					m_Next = f + 1;
 					int o = Register(m.Object);
 					m_Position = m.Property != null ? m.Property.Start : m.NameStart;
 					Emit(Op.Self, f, o, Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
@@ -1412,9 +1450,9 @@ namespace JsEngine
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
 		// `accessor x = 1` is a field that only the class sees, with a getter and a setter for it: they take its place in the body. The computed names, by field; null without one.
-		static Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> Accessors(ClassNode c)
+		static Dictionary<PropertyDefinition, Tuple<Expression, Variable>> Accessors(ClassNode c)
 		{
-			Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> names = null;
+			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> names = null;
 			List<Node> body = null;
 
 			for (int k = 0; k < c.Body.Length; k++)
@@ -1445,8 +1483,8 @@ namespace JsEngine
 				{
 					var v = new Variable { Name = "a name of an accessor", Kind = VariableKind.Const, Captured = true };
 					key = new Identifier { Name = v.Name, Variable = v, Start = p.Start, End = p.End };
-					names = names ?? new Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>>();
-					names.Add(field, new KeyValuePair<Expression, Variable>(p.Key, v));
+					names = names ?? new Dictionary<PropertyDefinition, Tuple<Expression, Variable>>();
+					names.Add(field, new Tuple<Expression, Variable>(p.Key, v));
 				}
 
 				var value = new Variable { Name = "value", Kind = VariableKind.Parameter };
@@ -1491,6 +1529,13 @@ namespace JsEngine
 
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
 
+		// Of a class at the top of a module that gets another text: the one that its objects have already.
+		Name PrivateName(string ofClass, string text, int hash)
+		{
+			Name known;
+			return m_Reload != null && m_Parent == null && m_Reload.Privates.TryGetValue(ofClass + text, out known) ? known : new Name(null, text, hash, true);
+		}
+
 		void Class(ClassNode c, string name, int to)
 		{
 			RefuseDecorators(c.Decorators);
@@ -1498,7 +1543,7 @@ namespace JsEngine
 			foreach (Node member in c.Body)
 				RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
 
-			Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> accessors = Accessors(c);
+			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> accessors = Accessors(c);
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
 			int made = Temporary(2), heritage = -1;
@@ -1528,12 +1573,12 @@ namespace JsEngine
 
 					// A getter and a setter are one.
 					if (!m_Private.TryGetValue(text, out known) || privates != null && privates.ContainsKey(text) && privates[text] == known)
-						own.Add(m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true));
+						own.Add(m_Private[text] = PrivateName(name, "#" + text, text.GetHashCode()));
 
 					if (m != null && !m.Static)
 					{
 						if (brand == null)
-							own.Add(brand = new Name(null, "a private method", c.Start, true));
+							own.Add(brand = PrivateName(name, "a private method", c.Start));
 
 						m_Private[text].Brand = brand;
 					}
@@ -1551,15 +1596,15 @@ namespace JsEngine
 			foreach (Node n in c.Body)
 			{
 				var p = n as PropertyDefinition;
-				KeyValuePair<Expression, Variable> named;
+				Tuple<Expression, Variable> named;
 				Variable key;
 
 				if (p != null && accessors != null && accessors.TryGetValue(p, out named))
-					key = named.Value;
+					key = named.Item2;
 				else if (p != null && p.Computed)
 				{
 					key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
-					named = new KeyValuePair<Expression, Variable>(p.Key, key);
+					named = new Tuple<Expression, Variable>(p.Key, key);
 					(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
 				}
 				else
@@ -1567,7 +1612,7 @@ namespace JsEngine
 
 				key.Scope = m_Scope;
 				NewVariable(key);
-				int save = m_Next, value = Expr(named.Key, Temporary());
+				int save = m_Next, value = Expr(named.Item1, Temporary());
 				Emit(Op.ToKey, value, 0, 0);
 				WriteVariable(key, value, true);
 				m_Next = save;
@@ -1647,7 +1692,7 @@ namespace JsEngine
 			if (c.Scope != null && c.Scope.Count > 0)
 				WriteVariable(c.Scope.Variables[0], made, true);
 
-			int init = StaticFields(c);
+			int init = code.Init = StaticFields(c);
 
 			if (init >= 0)
 			{

@@ -26,10 +26,10 @@ namespace JsEngine
 				if (v.IsNullish || r.NewTarget != null && r.NewTarget != constructor)
 				{
 					r.Charge(PlainObject.Bytes);
-					return r.Return(to, Value.Of(new PlainObject(r.ObjectShape)));
+					return r.Return(to, new PlainObject(r.ObjectShape));
 				}
 
-				return r.ToObject(v, out x) && r.Return(to, Value.Of(x));
+				return r.ToObject(v, out x) && r.Return(to, x);
 			}));
 
 			// ---- keys and values ----
@@ -85,7 +85,7 @@ namespace JsEngine
 						return r.CloseIterator(c + 1, true);
 				}
 
-				return r.Return(to, Value.Of(made));
+				return r.Return(to, made);
 			});
 			Method(o, "groupBy", 2, (r, at, n, to) =>
 			{
@@ -96,7 +96,7 @@ namespace JsEngine
 				if (r.Argument(at, n, 0).IsNullish)
 					return r.FailType(r.TextOf(r.Argument(at, n, 0)) + " is not iterable");
 
-				if (!r.FunctionArgument(at, n, 1, out f) || !r.Reserve(7, out c))
+				if ((f = r.FunctionArgument(at, n, 1)) == null || !r.Reserve(7, out c))
 					return false;
 
 				r.Charge(PlainObject.Bytes + 100);
@@ -141,7 +141,7 @@ namespace JsEngine
 						return false;
 				}
 
-				return r.Return(to, Value.Of(made));
+				return r.Return(to, made);
 			});
 
 			// ---- the prototype ----
@@ -161,7 +161,7 @@ namespace JsEngine
 				r.Charge(PlainObject.Bytes + 100);
 				var made = new PlainObject(r.NewRoot(r.ObjectOf(ref proto)));
 				r.Stack[c] = Value.Of(made);
-				return (properties.IsUndefined || r.DefineProperties(made, properties)) && r.Return(to, Value.Of(made));
+				return (properties.IsUndefined || r.DefineProperties(made, properties)) && r.Return(to, made);
 			});
 			Method(o, "getPrototypeOf", 1, (r, at, n, to) =>
 			{
@@ -243,7 +243,7 @@ namespace JsEngine
 						return false;
 				}
 
-				return r.Work(8 * keys.Count) && r.Return(to, Value.Of(made));
+				return r.Work(8 * keys.Count) && r.Return(to, made);
 			});
 			Method(o, "hasOwn", 2, (r, at, n, to) =>
 			{
@@ -294,26 +294,26 @@ namespace JsEngine
 			{
 				Value v = r.Argument(at, n, 0);
 				bool open = false;
-				return (!v.HasProperties || r.IsExtensible(r.ObjectOf(ref v), out open)) && r.Return(to, Value.Of(open));
+				return (!v.HasProperties || r.IsExtensible(r.ObjectOf(ref v), out open)) && r.Return(to, open);
 			});
 			Method(o, "isSealed", 1, (r, at, n, to) =>
 			{
 				Value v = r.Argument(at, n, 0);
 				bool yes = false;
-				return r.m_HasProxy && ProxyOf(r.ObjectOf(ref v)) != null ? r.IsProxyRestricted(r.ObjectOf(ref v), false, out yes) && r.Return(to, Value.Of(yes))
-					: r.Return(to, Value.Of(!v.HasProperties || r.IsRestricted(r.ObjectOf(ref v), false)));
+				return r.m_HasProxy && ProxyOf(r.ObjectOf(ref v)) != null ? r.IsProxyRestricted(r.ObjectOf(ref v), false, out yes) && r.Return(to, yes)
+					: r.Return(to, !v.HasProperties || r.IsRestricted(r.ObjectOf(ref v), false));
 			});
 			Method(o, "isFrozen", 1, (r, at, n, to) =>
 			{
 				Value v = r.Argument(at, n, 0);
 				bool yes = false;
-				return r.m_HasProxy && ProxyOf(r.ObjectOf(ref v)) != null ? r.IsProxyRestricted(r.ObjectOf(ref v), true, out yes) && r.Return(to, Value.Of(yes))
-					: r.Return(to, Value.Of(!v.HasProperties || r.IsRestricted(r.ObjectOf(ref v), true)));
+				return r.m_HasProxy && ProxyOf(r.ObjectOf(ref v)) != null ? r.IsProxyRestricted(r.ObjectOf(ref v), true, out yes) && r.Return(to, yes)
+					: r.Return(to, !v.HasProperties || r.IsRestricted(r.ObjectOf(ref v), true));
 			});
 			Method(o, "is", 2, (r, at, n, to) =>
 			{
 				Value a = r.Argument(at, n, 0), b = r.Argument(at, n, 1);
-				return r.Return(to, Value.Of(a.IsNumber ? SameValue(ref a, ref b) : r.AreSame(ref a, ref b)));
+				return r.Return(to, a.IsNumber ? SameValue(ref a, ref b) : r.AreSame(ref a, ref b));
 			});
 
 			SetupObjectProto();
@@ -328,7 +328,7 @@ namespace JsEngine
 				int c;
 
 				if (v.IsNullish)
-					return r.Return(to, Value.Of(v.Is(Tag.Null) ? "[object Null]" : "[object Undefined]"));
+					return r.Return(to, v.Is(Tag.Null) ? "[object Null]" : "[object Undefined]");
 
 				string kind = v.IsArray ? "Array" : v.IsFunction ? "Function" : inner.IsText ? "String" : inner.IsNumber ? "Number" : inner.IsBoolean ? "Boolean" : "Object";
 
@@ -348,7 +348,7 @@ namespace JsEngine
 				if (!r.Reserve(1, out c) || !r.Get(ref v, r.SymbolToStringTag, c))
 					return false;
 
-				return r.Return(to, Value.Of("[object " + (r.Stack[c].IsText ? Rope.TextOf(r.Stack[c].Object) : kind) + "]"));
+				return r.Return(to, "[object " + (r.Stack[c].IsText ? Rope.TextOf(r.Stack[c].Object) : kind) + "]");
 			});
 			Method(ObjectProto, "toLocaleString", 0, (r, at, n, to) =>
 			{
@@ -363,7 +363,7 @@ namespace JsEngine
 			Method(ObjectProto, "valueOf", 0, (r, at, n, to) =>
 			{
 				JsObject x;
-				return r.ToObject(r.Stack[at], out x) && r.Return(to, Value.Of(x));
+				return r.ToObject(r.Stack[at], out x) && r.Return(to, x);
 			});
 			Method(ObjectProto, "hasOwnProperty", 1, (r, at, n, to) =>
 			{
@@ -375,7 +375,7 @@ namespace JsEngine
 				// The key is converted before this is looked at.
 				Descriptor d;
 				bool found;
-				return r.KeyOf(ref key, r.m_HasProxy, out place, out name) && r.ToObject(r.Stack[at], out x) && r.FindOwn(x, place, name, out d, out found) && r.Return(to, Value.Of(found));
+				return r.KeyOf(ref key, r.m_HasProxy, out place, out name) && r.ToObject(r.Stack[at], out x) && r.FindOwn(x, place, name, out d, out found) && r.Return(to, found);
 			});
 			Method(ObjectProto, "isPrototypeOf", 1, (r, at, n, to) =>
 			{
@@ -384,7 +384,7 @@ namespace JsEngine
 				bool found = false;
 
 				if (start == null)
-					return r.Return(to, Value.Of(false));
+					return r.Return(to, false);
 
 				if (!r.ToObject(r.Stack[at], out x))
 					return false;
@@ -394,7 +394,7 @@ namespace JsEngine
 				while (!found && r.Work(1) && r.PrototypeOf(p, out p) && p != null)
 					found = p == x;
 
-				return (p == null || found) && r.Return(to, Value.Of(found));
+				return (p == null || found) && r.Return(to, found);
 			});
 			Method(ObjectProto, "propertyIsEnumerable", 1, (r, at, n, to) =>
 			{
@@ -405,7 +405,7 @@ namespace JsEngine
 				Descriptor d;
 				bool found;
 				return r.KeyOf(ref key, r.m_HasProxy, out place, out name) && r.ToObject(r.Stack[at], out x) && r.FindOwn(x, place, name, out d, out found)
-					&& r.Return(to, Value.Of(found && (d.Flags & Flags.Enumerable) != 0));
+					&& r.Return(to, found && (d.Flags & Flags.Enumerable) != 0);
 			});
 			Getter(ObjectProto, "__proto__", (r, at, n, to) =>
 			{
@@ -491,7 +491,7 @@ namespace JsEngine
 			Name name;
 			Descriptor d;
 			bool found;
-			return KeyOf(ref key, m_HasProxy, out place, out name) && FindOwn(o, place, name, out d, out found) && Return(to, Value.Of(found));
+			return KeyOf(ref key, m_HasProxy, out place, out name) && FindOwn(o, place, name, out d, out found) && Return(to, found);
 		}
 
 		// CreateDataProperty: o[key] = value on the object itself, whatever its prototypes have.
@@ -516,6 +516,43 @@ namespace JsEngine
 		}
 
 		// Object.keys, values and entries.
+		// Entries of an object that has nothing but names with values: no script can run meanwhile.
+		bool RecordEntries(JsObject o, bool wantsKeys, bool wantsValues, int to)
+		{
+			int count = 0, each = wantsKeys && wantsValues ? JsArray.Bytes + 32 + 16 : 16;
+
+			for (int k = 0; k < o.Shape.Count; k++)
+				if (o.Shape.KeyOf(k).Text != null && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+					count++;
+
+			if (!Room(JsArray.Bytes + (long)each * count) || !Work(count))
+				return false;
+
+			var items = new Value[count];
+
+			for (int k = 0, at = 0; at < count; k++)
+			{
+				string text = o.Shape.KeyOf(k).Text;
+
+				if (text == null || (o.Shape.FlagsOf(k) & Flags.Enumerable) == 0)
+					continue;
+
+				if (!wantsValues)
+					items[at++].SetObject(Tag.String, text);
+				else if (!wantsKeys)
+					items[at++].Set(ref o.Slot(k));
+				else
+				{
+					var pair = new Value[2];
+					pair[0].SetObject(Tag.String, text);
+					pair[1].Set(ref o.Slot(k));
+					items[at++].SetObject(Tag.Array, MakeArray(pair, 2));
+				}
+			}
+
+			return Return(to, MakeArray(items, count));
+		}
+
 		bool Entries(Value v, bool wantsKeys, bool wantsValues, int to)
 		{
 			JsObject o;
@@ -527,6 +564,9 @@ namespace JsEngine
 
 			Stack[c] = Value.Of(o);
 
+			if (IsRecord(o))
+				return RecordEntries(o, wantsKeys, wantsValues, to);
+
 			// A proxy is asked for the descriptor of a key just before its value.
 			bool isProxy = wantsValues && m_HasProxy && ProxyOf(o) != null;
 
@@ -534,7 +574,7 @@ namespace JsEngine
 				return false;
 
 			if (!wantsValues)
-				return Return(to, Value.Of(MakeArray(keys.ToArray(), keys.Count)));
+				return Return(to, MakeArray(keys.ToArray(), keys.Count));
 
 			JsArray list = MakeArray(new Value[keys.Count], 0);
 			Value self = Stack[c];
@@ -590,14 +630,14 @@ namespace JsEngine
 					return false;
 			}
 
-			return Work(4 * keys.Count) && Return(to, Value.Of(list));
+			return Work(4 * keys.Count) && Return(to, list);
 		}
 
 		bool OwnKeyList(Value v, bool texts, bool symbols, int to)
 		{
 			JsObject o;
 			var keys = new Rows<Value>();
-			return ToObject(v, out o) && OwnKeysOf(o, keys, texts, symbols) && Room(JsArray.Bytes + 16L * keys.Count) && Return(to, Value.Of(MakeArray(keys.ToArray(), keys.Count)));
+			return ToObject(v, out o) && OwnKeysOf(o, keys, texts, symbols) && Room(JsArray.Bytes + 16L * keys.Count) && Return(to, MakeArray(keys.ToArray(), keys.Count));
 		}
 
 		// target[key] = from[key] for all own enumerable ones.

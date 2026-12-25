@@ -42,7 +42,7 @@ namespace JsEngine
 		}
 
 		// The tag of a Value is in the bits of a NaN, and a script can write any bits here: so every NaN that comes out is the plain one.
-		static double Plain(double d) { return double.IsNaN(d) ? double.NaN : d; }
+		public static double Plain(double d) { return double.IsNaN(d) ? double.NaN : d; }
 
 		static ushort Get16(byte[] bytes, int at, bool little)
 		{
@@ -151,21 +151,9 @@ namespace JsEngine
 
 	sealed class TypedView : ElementView
 	{
-		public readonly ElementType Type;
-		public readonly ByteBuffer Buffer;
-		public readonly int Offset, Shift;
-		public readonly int Count; // -1: as many as the buffer has room for
-
 		public const int Size = 48;
 
-		public TypedView(ElementType type, ByteBuffer buffer, int offset, int count)
-		{
-			Type = type;
-			Shift = Numbers.ShiftOf(type);
-			Buffer = buffer;
-			Offset = offset;
-			Count = count;
-		}
+		public TypedView(ElementType type, ByteBuffer buffer, int offset, int count) : base(type, buffer, offset, Numbers.ShiftOf(type), count) { }
 
 		// An own length that no longer fits is no length at all.
 		public override int Length
@@ -179,6 +167,7 @@ namespace JsEngine
 
 		public override bool IsOut { get { return Buffer.IsDetached || (Count < 0 ? Offset > Buffer.Bytes.Length : Count > Buffer.Bytes.Length - Offset >> Shift); } }
 		public override double Get(int at) { return Numbers.Get(Buffer.Bytes, Offset + (at << Shift), Type, true); }
+
 		public override void Set(int at, double value) { Numbers.Set(Buffer.Bytes, Offset + (at << Shift), Type, true, value); }
 
 		public override void Visit(MemoryMeter meter)
@@ -211,6 +200,32 @@ namespace JsEngine
 		{
 			if (m_Buffers == null)
 				m_Buffers = new BufferLibrary(this);
+		}
+
+		// A Uint8Array over bytes of C#. False: this runtime has no typed arrays.
+		public bool ViewBytes(ArraySegment<byte> bytes, out Value view)
+		{
+			view = m_Buffers == null ? Value.Undefined : m_Buffers.ViewBytes(this, bytes);
+			return m_Buffers != null;
+		}
+
+		// The bytes behind an ArrayBuffer, a typed array or a DataView.
+		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
+		{
+			object data = v.IsObject ? ((PlainObject)v.Object).Data : null;
+			var buffer = data as ByteBuffer;
+			var array = data as TypedView;
+			var part = data as DataView;
+			bytes = default(ArraySegment<byte>);
+
+			if (buffer != null && !buffer.IsDetached)
+				bytes = new ArraySegment<byte>(buffer.Bytes);
+			else if (array != null && !array.IsOut)
+				bytes = new ArraySegment<byte>(array.Buffer.Bytes, array.Offset, array.Length << array.Shift);
+			else if (part != null && !part.IsOut)
+				bytes = new ArraySegment<byte>(part.Buffer.Bytes, part.Offset, part.Length);
+
+			return bytes.Array != null;
 		}
 
 		internal static int WholeOf(double d) { return ToInt32(d); }
@@ -332,6 +347,12 @@ namespace JsEngine
 				return Value.Of(buffer.Object);
 			}
 
+			public Value ViewBytes(Runtime r, ArraySegment<byte> bytes)
+			{
+				r.Charge(ByteBuffer.Size + bytes.Array.Length);
+				return Wrap(r, new TypedView(ElementType.Uint8, new ByteBuffer { Bytes = bytes.Array }, bytes.Offset, bytes.Count));
+			}
+
 			Value Wrap(Runtime r, TypedView view)
 			{
 				r.Charge(PlainObject.Bytes + TypedView.Size);
@@ -404,7 +425,7 @@ namespace JsEngine
 				runtime.Method(runtime.PropertiesOf(m_BufferClass), "isView", 1, (r, at, n, to) =>
 				{
 					Value v = r.Argument(at, n, 0);
-					return r.Return(to, Value.Of(DataOf<TypedView>(v) != null || DataOf<DataView>(v) != null));
+					return r.Return(to, DataOf<TypedView>(v) != null || DataOf<DataView>(v) != null);
 				});
 				BufferGetter(runtime, "byteLength", b => Value.Of((double)b.Bytes.Length));
 				BufferGetter(runtime, "maxByteLength", b => Value.Of((double)(b.Most < 0 || b.IsDetached ? b.Bytes.Length : b.Most)));
@@ -631,7 +652,7 @@ namespace JsEngine
 
 					var items = new Value[list.Length];
 					Array.Copy(list.Items, items, items.Length);
-					return r.Return(own, Value.Of(r.MakeArray(items, items.Length)));
+					return r.Return(own, r.MakeArray(items, items.Length));
 				}
 
 				return LengthOf(r, own, out length);
@@ -961,7 +982,7 @@ namespace JsEngine
 				JsFunction f;
 				int own;
 
-				if (!This(r, at, out view) || !r.FunctionArgument(at, count, 0, out f) || !r.Reserve(6, out own))
+				if (!This(r, at, out view) || (f = r.FunctionArgument(at, count, 0)) == null || !r.Reserve(6, out own))
 					return false;
 
 				int length = view.Length, call = own + 2;
@@ -1002,12 +1023,12 @@ namespace JsEngine
 							break;
 						case Visit.Every:
 							if (!yes)
-								return r.Return(to, Value.Of(false));
+								return r.Return(to, false);
 
 							break;
 						case Visit.Some:
 							if (yes)
-								return r.Return(to, Value.Of(true));
+								return r.Return(to, true);
 
 							break;
 						case Visit.Find:
@@ -1019,7 +1040,7 @@ namespace JsEngine
 						case Visit.FindIndex:
 						case Visit.FindLastIndex:
 							if (yes)
-								return r.Return(to, Value.Of((double)k));
+								return r.Return(to, (double)k);
 
 							break;
 					}
@@ -1047,7 +1068,7 @@ namespace JsEngine
 				JsFunction f;
 				int own, step = 0;
 
-				if (!This(r, at, out view) || !r.FunctionArgument(at, count, 0, out f) || !r.Reserve(6, out own))
+				if (!This(r, at, out view) || (f = r.FunctionArgument(at, count, 0)) == null || !r.Reserve(6, out own))
 					return false;
 
 				int length = view.Length;
@@ -1130,7 +1151,7 @@ namespace JsEngine
 
 				// A length that became smaller meanwhile leaves undefined behind.
 				if (includes && wanted.IsUndefined && from < length && there < length)
-					return r.Return(to, Value.Of(true));
+					return r.Return(to, true);
 
 				if (wanted.IsNumber && from >= 0 && from < length)
 				{
@@ -1169,7 +1190,7 @@ namespace JsEngine
 
 				int length = view.Length;
 
-				if (!by.IsUndefined && !r.ToText(ref by, out separator) || !r.Reserve(2, out own) || !r.Room(24 + 8L * length) || !r.Work(length))
+				if (!by.IsUndefined && (separator = r.ToText(ref by)) == null || !r.Reserve(2, out own) || !r.Room(24 + 8L * length) || !r.Work(length))
 					return false;
 
 				var parts = new string[length];
@@ -1191,7 +1212,7 @@ namespace JsEngine
 							if (!r.Stack[own].IsFunction)
 								return r.FailType("toLocaleString is not a function");
 
-							if (!r.CallWith((JsFunction)r.Stack[own].Object, item, 0, default(Value), own) || !r.ToText(ref r.Stack[own], out parts[k]))
+							if (!r.CallWith((JsFunction)r.Stack[own].Object, item, 0, default(Value), own) || (parts[k] = r.ToText(ref r.Stack[own])) == null)
 								return false;
 						}
 						else
@@ -1471,7 +1492,7 @@ namespace JsEngine
 					return r.Fail("RangeError", "Invalid DataView length " + length);
 
 				r.Charge(PlainObject.Bytes + TypedView.Size);
-				return r.Return(to, Value.Of(new PlainObject(m_DataShape) { Data = new DataView { Buffer = buffer, Offset = (int)from, Count = (int)length } }));
+				return r.Return(to, new PlainObject(m_DataShape) { Data = new DataView { Buffer = buffer, Offset = (int)from, Count = (int)length } });
 			}
 
 			void SetupData(Runtime runtime)

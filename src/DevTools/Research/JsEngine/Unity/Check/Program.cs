@@ -25,6 +25,7 @@ static class SampleCheck
 			return asset.mainObject;
 		};
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
+		Copy(Path.Combine(args[0], "Editor", "Types"), "Packages/org.moonsharp.jsengine/Editor/Types");
 
 		// JavaScript, and a change while the game runs
 		Scene.Play();
@@ -48,8 +49,13 @@ static class SampleCheck
 		Frames(4);
 		string error = Lines().Split("; ").Last();
 		Is("an error with its place", error, "JsException: TypeError: Cannot read properties of null (reading 'x') (" + spinner + ":13:57) |  at Spinner.update () (at " + spinner + ":13)");
+		Frames(200);
+		Is("the same error in every frame", string.Join(" | ", Lines().Split("; ").Select(l => l.Split('(')[0])),
+			"Error: 10 times: TypeError: Cannot read properties of null  | Error: 100 times: TypeError: Cannot read properties of null  | Error: " + spinner + ": update");
 		Change(spinner, code);
-		Frames(3); Lines();
+		cube.Turned = 0;
+		Frames(4);
+		Is("a repaired script", (cube.Turned > 0) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
 		Is("Unity's Profiler", string.Join(" ", Unity.Profiling.ProfilerMarker.Seen.Distinct()) + " " + Unity.Profiling.ProfilerMarker.Open.Count, "Spinner 0");
 #else
 		Is("a player that is finished has no markers", Unity.Profiling.ProfilerMarker.Seen.Count.ToString(), "0");
@@ -64,6 +70,36 @@ static class SampleCheck
 		Is("the end of a script", Lines(), "end of Cube");
 		Is("the end", Lines() + JsGame.Behaviours.Count + (JsGame.Runner == null), "0True");
 
+#if UNITY_EDITOR
+		// The debugger, which stays when a file changes and goes with the game
+		Scene.Play();
+		var debugged = new GameObject("Debugged").AddComponent<JsBehaviour>();
+		typeof(JsBehaviour).GetField("debugger", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(debugged, true);
+		File.WriteAllText("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tthis.all = seconds;\n\t}\n}");
+		debugged.Script = (JsFile)Scene.Import("Assets/Stop.js");
+		int port = int.Parse(System.Text.RegularExpressions.Regex.Match(Lines(), "port ([0-9]+)").Groups[1].Value);
+
+		using (var editor = new CodeEditor(port, "Assets/Stop.js", 3))
+		{
+			Scene.Frame();
+			Is("a stop", string.Join(" ", editor.Stops), "update:3");
+			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('changed');\n\t}\n}");
+			Frames(3);
+			editor.Stops.Clear();
+			Scene.Frame();
+			Is("a stop in the changed file", string.Join(" ", editor.Stops) + " " + editor.Output.Contains("changed"), "update:3 True");
+			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('wrong);\n\t}\n}");
+			Frames(3);
+			editor.Stops.Clear();
+			Scene.Frame();
+			Is("a stop in the old one, since the new one has a mistake", string.Join(" ", editor.Stops), "update:3");
+			Scene.Stop();
+			Is("the port is closed", System.Threading.SpinWait.SpinUntil(() => editor.IsClosed, 5000), true);
+		}
+
+		Lines();
+#endif
+
 		// TypeScript, a module, a class of C#
 		Scene.Play();
 		new GameObject("Sample").AddComponent<ArenaSample>();
@@ -77,6 +113,20 @@ static class SampleCheck
 		Frames(20);
 		Is("Arena, the end", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + string.Join("; ", Lines().Split("; ").OrderBy(l => l)),
 			"0 " + string.Join("; ", new[] { 1, 2, 3 }.SelectMany(k => new[] { 0, 10, 20 }.Select(left => "Enemy " + k + " has " + left + " left"))));
+		Scene.Stop();
+
+		// New scripts, kept for the next start
+		Scene.Play();
+		var update = new GameObject("Sample").AddComponent<UpdateSample>();
+		Frames(1); Scene.Send(update, "GetNew"); Frames(2);
+		Is("new scripts", Lines() + File.Exists("scripts-1.0.bytes"), "Sample: hello from the scripts of the build; Sample: hello from new scriptsTrue");
+		Scene.Stop(); Scene.Play();
+		update = new GameObject("Sample").AddComponent<UpdateSample>(); Frames(2);
+		Is("the next start", Lines(), "Sample: hello from new scripts");
+		Scene.Send(update, "GetBroken"); Frames(3);
+		string broken = Lines();
+		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.EndsWith("the game's own start again; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
+		update.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
 		Scene.Stop();
 
 		// The importer
@@ -96,8 +146,11 @@ static class SampleCheck
 		Is(".js", string.Join(" ", AssetDatabase.Overridden), "Assets/b.js");
 
 #if UNITY_EDITOR
+		foreach (string wrong in new[] { "Assets/a.ts", "Assets/b.js", "Assets/d.ts", "Assets/Stop.js" }) File.Delete(wrong);
+		JsScripts all = JsEngine.Editor.ScriptExport.All("3");
+		Is("the scripts of the project", string.Join(" ", all.Files.Keys), "Assets/Arena/Resources/Brain.ts Assets/Arena/Resources/steering.ts Assets/End.js Assets/Spinner/Resources/Spinner.js Assets/Update/Resources/Greeter.js");
 		string types = JsEngine.Editor.ScriptTypes.Text();
-		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout(" })
+		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);
 #endif
 

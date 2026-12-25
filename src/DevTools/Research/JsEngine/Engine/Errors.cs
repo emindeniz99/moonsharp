@@ -713,7 +713,7 @@ namespace JsEngine
 				if (trace.Header == null)
 					trace.Header = r.HeaderOf((JsObject)r.Stack[at].Object);
 
-				return r.Work(100 * trace.Frames.Length) && r.Return(to, Value.Of(r.TraceText(trace.Header, trace.Frames)));
+				return r.Work(100 * trace.Frames.Length) && r.Return(to, r.TraceText(trace.Header, trace.Frames));
 			}, (r, at, n, to) =>
 			{
 				if (r.Stack[at].HasProperties)
@@ -721,7 +721,7 @@ namespace JsEngine
 
 				return r.Return(to, Value.Undefined);
 			});
-			Method(m_ErrorConstructor, "isError", 1, (r, at, n, to) => { Value v = r.Argument(at, n, 0); return r.Return(to, Value.Of(v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error)); });
+			Method(m_ErrorConstructor, "isError", 1, (r, at, n, to) => { Value v = r.Argument(at, n, 0); return r.Return(to, v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error); });
 			Method(m_ErrorConstructor, "captureStackTrace", 2, (r, at, n, to) =>
 			{
 				JsObject o = n > 0 ? r.ObjectOf(ref r.Stack[at + 1]) : null;
@@ -777,9 +777,9 @@ namespace JsEngine
 			m_Stopped = false;
 
 			// The error of a limit has no time and no memory left for a method.
-			if (isLimit)
-				text = HeaderOf((JsObject)error.Object);
-			else if (!ToText(ref error, out text))
+			text = isLimit ? HeaderOf((JsObject)error.Object) : ToText(ref error);
+
+			if (text == null)
 				text = "an error without a text";
 
 			if (trace != null)

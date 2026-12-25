@@ -18,7 +18,7 @@ namespace JsEngine
 				int own;
 
 				// Registers: what is read, then for the reviver the call.
-				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out s) || !r.Reserve(6, out own) || !r.ReadJson(s, own))
+				if (n > 0 && (s = r.ToText(ref r.Stack[at + 1])) == null || !r.Reserve(6, out own) || !r.ReadJson(s, own))
 					return false;
 
 				if (n > 1 && r.Stack[at + 2].IsFunction && !new JsonReviver(r, (JsFunction)r.Stack[at + 2].Object, own).Run())
@@ -61,7 +61,7 @@ namespace JsEngine
 			return Fail("SyntaxError", at >= s.Length ? "Unexpected end of JSON input" : "Unexpected token '" + s[at] + "' in JSON at position " + at);
 		}
 
-		static int SkipSpace(string s, int at)
+		static int SkipSpace(ReadOnlySpan<char> s, int at)
 		{
 			while (at < s.Length && (s[at] == ' ' || s[at] == '\n' || s[at] == '\r' || s[at] == '\t'))
 				at++;
@@ -70,8 +70,9 @@ namespace JsEngine
 		}
 
 		// The value of the text into Stack[root]. Each object is put into the one around it as soon as it opens, so the meter finds all of them from there.
-		bool ReadJson(string s, int root)
+		bool ReadJson(string json, int root)
 		{
+			ReadOnlySpan<char> s = json; // the indexer of a string is a call in IL2CPP code
 			var open = new JsObject[8];
 			int depth = 0, at = 0, place = -1, before = 0;
 			Name name = null;
@@ -91,9 +92,9 @@ namespace JsEngine
 
 				if (c == '"')
 				{
-					string text;
+					string text = ReadJsonText(json, ref at);
 
-					if (!ReadJsonText(s, ref at, out text))
+					if (text == null)
 						return false;
 
 					v = Value.Of(text);
@@ -112,7 +113,7 @@ namespace JsEngine
 				{
 					double d;
 
-					if (!ReadJsonNumber(s, ref at, out d))
+					if (!ReadJsonNumber(json, ref at, out d))
 						return false;
 
 					v = Value.Of(d);
@@ -129,7 +130,7 @@ namespace JsEngine
 					}
 
 					if (k == 0 || k < word.Length)
-						return JsonError(s, at);
+						return JsonError(json, at);
 
 					v = c == 'n' ? Value.Null : Value.Of(c == 't');
 				}
@@ -173,7 +174,7 @@ namespace JsEngine
 					}
 					else
 					{
-						if (opened.Kind != ObjectKind.Array && !ReadJsonKey(s, ref at, opened, out place, out name, out isNew))
+						if (opened.Kind != ObjectKind.Array && (name = ReadJsonKey(json, ref at, opened, out place, out isNew)) == null)
 							return false;
 
 						continue;
@@ -186,7 +187,7 @@ namespace JsEngine
 					at = SkipSpace(s, at);
 
 					if (depth == 0)
-						return at == s.Length || JsonError(s, at);
+						return at == s.Length || JsonError(json, at);
 
 					bool isArray = open[depth - 1].Kind == ObjectKind.Array;
 
@@ -194,14 +195,14 @@ namespace JsEngine
 					{
 						at++;
 
-						if (!isArray && !ReadJsonKey(s, ref at, open[depth - 1], out place, out name, out isNew))
+						if (!isArray && (name = ReadJsonKey(json, ref at, open[depth - 1], out place, out isNew)) == null)
 							return false;
 
 						break;
 					}
 
 					if (at >= s.Length || s[at] != (isArray ? ']' : '}'))
-						return JsonError(s, at);
+						return JsonError(json, at);
 
 					at++;
 					depth--;
@@ -209,20 +210,24 @@ namespace JsEngine
 			}
 		}
 
-		// "name": . Most objects have the names of the one before them, so the name that followed there is tried first and no text is made: isNew says that it is that one.
-		bool ReadJsonKey(string s, ref int at, JsObject o, out int place, out Name name, out bool isNew)
+		// "name": , or null for an error; for a place among the elements any name. Most objects have the names of the one before them, so the name that followed there is tried first and no text is made: isNew says that it is that one.
+		Name ReadJsonKey(string json, ref int at, JsObject o, out int place, out bool isNew)
 		{
+			ReadOnlySpan<char> s = json;
 			at = SkipSpace(s, at);
-			name = o.Shape.LastAdded;
+			Name name = o.Shape.LastAdded;
 			place = -1;
 			isNew = false;
 
 			if (at >= s.Length || s[at] != '"')
-				return JsonError(s, at);
+			{
+				JsonError(json, at);
+				return null;
+			}
 
 			if (name != null)
 			{
-				string guess = name.Text;
+				ReadOnlySpan<char> guess = name.Text;
 				int k = 0;
 
 				while (k < guess.Length && at + 1 + k < s.Length && s[at + 1 + k] == guess[k] && guess[k] != '"' && guess[k] != '\\' && guess[k] >= ' ')
@@ -236,28 +241,31 @@ namespace JsEngine
 
 			if (!isNew)
 			{
-				string text;
+				string text = ReadJsonText(json, ref at);
 
-				if (!ReadJsonText(s, ref at, out text))
-					return false;
+				if (text == null)
+					return null;
 
 				place = IndexOf(text);
-				name = place < 0 ? NameOf(text, true) : null;
+				name = place < 0 ? NameOf(text, true) : NameLength;
 			}
 
 			at = SkipSpace(s, at);
 
 			if (at >= s.Length || s[at] != ':')
-				return JsonError(s, at);
+			{
+				JsonError(json, at);
+				return null;
+			}
 
 			at++;
-			return true;
+			return name;
 		}
 
-		bool ReadJsonText(string s, ref int at, out string text)
+		string ReadJsonText(string json, ref int at)
 		{
+			ReadOnlySpan<char> s = json;
 			int start = ++at;
-			text = null;
 
 			while (at < s.Length && s[at] != '"' && s[at] != '\\' && s[at] >= ' ')
 				at++;
@@ -266,12 +274,11 @@ namespace JsEngine
 
 			if (at < s.Length && s[at] == '"')
 			{
-				if (!Room(24 + 2L * length))
-					return false;
+				if (length > LongestPiece && !Room(24 + 2L * length))
+					return null;
 
-				text = length == 1 ? Character(s[start]) : s.Substring(start, length);
 				at++;
-				return true;
+				return length > LongestPiece ? json.Substring(start, length) : Piece(json, start, start + length);
 			}
 
 			// With escapes: how long can it get?
@@ -281,22 +288,28 @@ namespace JsEngine
 				end += s[end] == '\\' ? 2 : 1;
 
 			if (!Room(48 + 4L * (end - start)))
-				return false;
+				return null;
 
 			var characters = new char[end - start + 1];
-			s.CopyTo(start, characters, 0, length);
+			json.CopyTo(start, characters, 0, length);
 
 			for (; at < s.Length && s[at] != '"'; at++)
 			{
 				char c = s[at];
 
 				if (c < ' ')
-					return JsonError(s, at);
+				{
+					JsonError(json, at);
+					return null;
+				}
 
 				if (c == '\\')
 				{
 					if (++at == s.Length)
-						return JsonError(s, at);
+					{
+						JsonError(json, at);
+						return null;
+					}
 
 					c = s[at];
 
@@ -309,7 +322,10 @@ namespace JsEngine
 							int digit = ++at < s.Length ? Numerals.DigitOf(s[at]) : 99;
 
 							if (digit > 15)
-								return JsonError(s, at);
+							{
+								JsonError(json, at);
+								return null;
+							}
 
 							code = 16 * code + digit;
 						}
@@ -321,7 +337,10 @@ namespace JsEngine
 						int k = "\"\\/bfnrt".IndexOf(c);
 
 						if (k < 0)
-							return JsonError(s, at);
+						{
+							JsonError(json, at);
+							return null;
+						}
 
 						c = "\"\\/\b\f\n\r\t"[k];
 					}
@@ -331,15 +350,18 @@ namespace JsEngine
 			}
 
 			if (at >= s.Length)
-				return JsonError(s, at);
+			{
+				JsonError(json, at);
+				return null;
+			}
 
 			at++;
-			text = new string(characters, 0, length);
-			return true;
+			return new string(characters, 0, length);
 		}
 
-		bool ReadJsonNumber(string s, ref int at, out double d)
+		bool ReadJsonNumber(string json, ref int at, out double d)
 		{
+			ReadOnlySpan<char> s = json;
 			int start = at, end;
 			d = 0;
 
@@ -352,7 +374,7 @@ namespace JsEngine
 				whole = at - first < 9 ? 10 * whole + (s[at] - '0') : 0;
 
 			if (at == first || at > first + 1 && s[first] == '0')
-				return JsonError(s, at == first ? at : first + 1);
+				return JsonError(json, at == first ? at : first + 1);
 
 			char c = at < s.Length ? s[at] : '\0';
 
@@ -362,7 +384,7 @@ namespace JsEngine
 				return true;
 			}
 
-			if (c == '.' && !SkipDigits(s, ref at))
+			if (c == '.' && !SkipDigits(json, ref at))
 				return false;
 
 			if (at < s.Length && (s[at] == 'e' || s[at] == 'E'))
@@ -370,24 +392,25 @@ namespace JsEngine
 				if (at + 1 < s.Length && (s[at + 1] == '+' || s[at + 1] == '-'))
 					at++;
 
-				if (!SkipDigits(s, ref at))
+				if (!SkipDigits(json, ref at))
 					return false;
 			}
 
 			CountOnly(at - start >> 2);
-			d = Numerals.Read(s, start, at, out end);
+			d = Numerals.Read(json, start, at, out end);
 			return true;
 		}
 
 		// One digit at least after the character at at.
-		bool SkipDigits(string s, ref int at)
+		bool SkipDigits(string json, ref int at)
 		{
+			ReadOnlySpan<char> s = json;
 			int first = ++at;
 
 			while (at < s.Length && (uint)(s[at] - '0') <= 9)
 				at++;
 
-			return at > first || JsonError(s, at);
+			return at > first || JsonError(json, at);
 		}
 
 		// An object that is walked through: Next of Count names or places.
@@ -645,7 +668,7 @@ namespace JsEngine
 					Value item = R.Stack[m_Call], inside = Unbox(item);
 					string text = null;
 
-					if ((inside.IsNumber || inside.IsText) && !R.ToText(ref item, out text))
+					if ((inside.IsNumber || inside.IsText) && (text = R.ToText(ref item)) == null)
 						return false;
 
 					if (text != null && seen.Add(text))
@@ -678,7 +701,7 @@ namespace JsEngine
 					if (!Step())
 						return false;
 
-				return R.RoomForText(m_Length) && R.Return(to, Value.Of(new string(m_Text, 0, m_Length)));
+				return R.RoomForText(m_Length) && R.Return(to, new string(m_Text, 0, m_Length));
 			}
 
 			// The next property or element of the innermost object, or its end.
@@ -697,7 +720,7 @@ namespace JsEngine
 					if (m_Open != null)
 						m_Open.Remove(level.Object.Object);
 
-					return (!level.HasItems || NewLine()) && Write(isArray ? "]" : "}");
+					return (!level.HasItems || NewLine()) && Write(isArray ? ']' : '}');
 				}
 
 				int k = level.Next++;
@@ -745,12 +768,12 @@ namespace JsEngine
 				if (nothing && !isArray)
 					return true;
 
-				if (level.HasItems && !Write(","))
+				if (level.HasItems && !Write(','))
 					return false;
 
 				level.HasItems = true;
 
-				if (!NewLine() || !isArray && (!Quote((string)key.Object) || !Write(m_Gap.Length > 0 ? ": " : ":")))
+				if (!NewLine() || !isArray && (!Quote((string)key.Object) || !Write(':') || m_Gap.Length > 0 && !Write(' ')))
 					return false;
 
 				return nothing ? Write("null") : WriteValue();
@@ -783,7 +806,7 @@ namespace JsEngine
 				if (!v.IsObject || !inside.IsNumber && !inside.IsText && !inside.IsBoolean && !inside.Is(Tag.BigInt))
 					return true;
 
-				if (inside.IsNumber ? !R.ToNumber(ref self, out d) : inside.IsText && !R.ToText(ref self, out s))
+				if (inside.IsNumber ? !R.ToNumber(ref self, out d) : inside.IsText && (s = R.ToText(ref self)) == null)
 					return false;
 
 				R.Stack[m_Value] = inside.IsNumber ? Value.Of(d) : inside.IsText ? Value.Of(s) : inside;
@@ -861,7 +884,7 @@ namespace JsEngine
 					level.Count = o.Shape.Count;
 				}
 
-				return Push(level) && Write(level.IsList ? "[" : "{");
+				return Push(level) && Write(level.IsList ? '[' : '{');
 			}
 
 			bool IsOpen(object o)
@@ -886,7 +909,7 @@ namespace JsEngine
 				if (m_Gap.Length == 0)
 					return true;
 
-				if (!Write("\n") || !R.Work(Depth))
+				if (!Write('\n') || !R.Work(Depth))
 					return false;
 
 				for (int k = 0; k < Depth; k++)
@@ -901,14 +924,22 @@ namespace JsEngine
 				if (!Grow(s.Length + 2L) || !R.Work(s.Length >> 2))
 					return false;
 
-				m_Text[m_Length++] = '"';
-				int from = 0;
+				// Nearly all of it goes as it is.
+				ReadOnlySpan<char> all = s;
+				char[] text = m_Text;
+				int end = m_Length, from = 0;
+				text[end++] = '"';
 
-				for (int k = 0; k < s.Length; k++)
+				for (; from < all.Length && IsSimple(all[from]); from++)
+					text[end++] = all[from];
+
+				m_Length = end;
+
+				for (int k = from; k < all.Length; k++)
 				{
-					char c = s[k];
+					char c = all[k];
 
-					if (c >= ' ' && c != '"' && c != '\\' && !char.IsSurrogate(c))
+					if (IsSimple(c))
 						continue;
 
 					if (char.IsHighSurrogate(c) && k + 1 < s.Length && char.IsLowSurrogate(s[k + 1]))
@@ -925,7 +956,18 @@ namespace JsEngine
 					from = k + 1;
 				}
 
-				return Write(s, from, s.Length - from) && Write("\"");
+				return (from == all.Length || Write(s, from, s.Length - from)) && Write('"');
+			}
+
+			static bool IsSimple(char c) { return c >= ' ' && c != '"' && c != '\\' && (c < 0xD800 || c > 0xDFFF); }
+
+			bool Write(char c)
+			{
+				if (!Grow(1))
+					return false;
+
+				m_Text[m_Length++] = c;
+				return true;
 			}
 
 			bool Write(string s) { return Write(s, 0, s.Length); }

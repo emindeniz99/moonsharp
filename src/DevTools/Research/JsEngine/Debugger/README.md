@@ -3,14 +3,14 @@
 `Engine/Debugger.cs` stops a script and looks at it; this folder has the server for an editor: the Debug Adapter Protocol over a socket on this machine only.
 
 ```csharp
-var runtime = new Runtime();
-using var server = new DebugServer(runtime, 41912); // before the scripts are compiled, and only in a development build: who can connect can run any code in the game
-server.WaitForClient(10000);                        // if the first lines matter
-runtime.Evaluate(text, true, "game/main.ts");       // the editor finds its file by the end of the path
+var engine = new Engine();
+engine.StartDebugger(4711);      // before the scripts are read, and only in a development build: who can connect can run any code in the game
+engine.WaitForDebugger(10000);   // if the first lines matter
+engine.Run(text, "game/main.ts"); // the editor finds its file by the end of the path
 ```
 
 Breakpoints with conditions and columns, steps over, into and out, pause, stops at uncaught or all errors, call stack, variables of the function, of the functions around it, of the scripts and the
-global object, expressions in a frame, new values for variables and properties. `Dispose` the server when the game ends: an IL2CPP program does not end while a thread waits for a socket.
+global object, expressions in a frame, new values for variables and properties. `Dispose` closes the port.
 
 ## The way of the Lua engine, and what it costs
 
@@ -38,7 +38,7 @@ global object, expressions in a frame, new values for variables and properties. 
 - **Several statements on a line** are usual. Steps go by statement, a breakpoint for a line is the first statement on it, or the one at a column.
 - **`debugger;`** is a stop that is always set, and nothing without a debugger.
 
-The debugger has to be there before the scripts are compiled (`new Debugger(runtime)`), because the names of variables and the starts of statements are only written down then. An editor can
+A game starts it with `engine.StartDebugger(port)`. The debugger has to be there before the scripts are compiled, because the names of variables and the starts of statements are only written down then. An editor can
 connect at any time after that.
 
 ## What it costs
@@ -59,8 +59,7 @@ A step into or a pause puts a trap on every statement of all files until the nex
 
 ## Known gaps
 
-- Tested with a client of its own, not with VS Code itself. An editor needs an extension that names a debugger of the type and connects it to the port.
-- Not in the public face yet: `DebugServer` is internal and takes a `Runtime`, not an `Engine` of `API.md`.
+- The extension for VS Code is a description without code: it does not ask for the port, which stands in `launch.json`.
 - One runtime for a server. No code from `new Function` or `eval`: it runs without stops.
 - A frame shows only those variables of the functions around it that its function uses, and one that a closure holds as a value has a copy in each closure.
 - A step out of an async function that has waited goes to the function that awaits it, if that one waits already; else the script runs on.
@@ -69,6 +68,8 @@ A step into or a pause puts a trap on every statement of all files until the nex
 
 ## Tests
 
-- `Tests/debugger.py PROGRAM...`: 108 checks over the socket, on .NET, NativeAOT and IL2CPP (Unity 6000.0, stripping High).
+- `Tests/vscode.sh VSCODE VSIX PROGRAM...`: VS Code itself, without a screen, with the extension that `Unity/vsix.sh OUT.vsix` builds: a configuration in `launch.json`, breakpoints in a `.js` and a `.ts`
+  file, the buttons for steps, a watch, a new value, the Debug Console. 15 checks, on Linux with 1.151.1 and with 1.60.0, the oldest that the extension names. About 10 seconds.
+- `Tests/debugger.py PROGRAM...`: 109 checks over the socket, on .NET, NativeAOT and IL2CPP (Unity 6000.0, stripping High).
 - `Tests/debugger-fuzz.py SECONDS SEED PROGRAM...`: random requests from clients that come and go, while a script runs that knows its right results.
 - `JS_DEBUG=step Tests/check.sh PROGRAM...`, also `over`, `out`, `look` and `on`: all files against Node with a debugger that stops at each statement.

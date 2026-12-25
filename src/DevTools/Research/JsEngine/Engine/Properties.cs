@@ -345,7 +345,10 @@ namespace JsEngine
 				return true;
 
 			Shape shape = MakeInstance(target, usual);
-			NewTarget = target;
+
+			if (!ReferenceEquals(NewTarget, target))
+				NewTarget = target;
+
 			return shape != null && HasPrototype(target, shape);
 		}
 
@@ -454,6 +457,36 @@ namespace JsEngine
 			c.Epoch = epoch;
 		}
 
+		// Each place in a script remembers one shape. The constructor of a class with heirs, and a loop over objects of several classes, meet more:
+		// this has the last answers of all places, by shape and name.
+		readonly SecondCache[] m_Seconds = new SecondCache[1 << 9];
+		int m_SecondTurn;
+
+		bool IsSecond(ref SecondCache second, ref PropertyCache c, Shape shape, Name name, CacheKind kind)
+		{
+			if (!ReferenceEquals(second.First.Shape, shape) || !ReferenceEquals(second.Name, name) || second.Kind != kind || second.First.Epoch != Epoch)
+				return false;
+
+			// The place may never see its old shape again.
+			if ((++m_SecondTurn & 15) == 0)
+				c = second.First;
+
+			return true;
+		}
+
+		ref SecondCache SecondOf(Shape shape, Name name, CacheKind kind) { return ref m_Seconds[(uint)((shape.Place + (int)kind) * 1640531527 ^ name.Hash) * 2654435761u >> 23]; }
+
+		void RememberSecond(ref PropertyCache c, Shape shape, Name name, CacheKind kind)
+		{
+			if (!ReferenceEquals(c.Shape, shape))
+				return;
+
+			ref SecondCache second = ref SecondOf(shape, name, kind);
+			second.First = c;
+			second.Name = name;
+			second.Kind = kind;
+		}
+
 		// The same for a getter or a setter of a prototype. Shape stays null, so that the loop does not take its slot for a value.
 		static void RememberAccessor(ref PropertyCache c, Shape shape, PlainObject holder, int slot, int epoch)
 		{
@@ -467,6 +500,31 @@ namespace JsEngine
 
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
+			if (v.IsObject)
+			{
+				var o = (PlainObject)v.Object;
+				ref SecondCache second = ref SecondOf(o.Shape, name, CacheKind.Read);
+
+				if (IsSecond(ref second, ref c, o.Shape, name, CacheKind.Read))
+				{
+					int slot = second.First.Slot;
+
+					if (slot < 0)
+						Stack[to].SetEmpty(Tag.Undefined);
+					else
+						Stack[to].Set(ref (second.First.Holder ?? o).At(slot));
+
+					return true;
+				}
+			}
+
+			// A method of a text: the loop looks at objects only.
+			if (v.IsString && StringProto.Shape == c.Shape && c.Holder == null && c.Epoch == Epoch && c.Slot >= 0)
+			{
+				Stack[to].Set(ref StringProto.At(c.Slot));
+				return true;
+			}
+
 			if (IsRemembered(ref v, ref c))
 				return CallGetter((Accessor)c.Holder.At(c.Slot).Object, v, to);
 
@@ -475,7 +533,7 @@ namespace JsEngine
 			if (start == null)
 				return false;
 
-			// The cache of a method of a text or a function: the loop looks at objects only.
+			// The same for a function.
 			if (start.Shape == c.Shape && c.Epoch == Epoch && c.Slot >= 0)
 			{
 				Stack[to].Set(ref (c.Holder != null ? ref c.Holder.At(c.Slot) : ref start.Slot(c.Slot)));
@@ -530,7 +588,10 @@ namespace JsEngine
 				}
 
 				if (o == start || !start.Shape.IsOwn && holder != null)
+				{
 					Remember(ref c, start.Shape, o == start ? null : holder, o == start ? start.Shape.Find(name) : slot, null, Epoch);
+					RememberSecond(ref c, start.Shape, name, CacheKind.Read);
+				}
 
 				if (holder != o)
 					slot = o.Shape.Find(name);
@@ -551,7 +612,10 @@ namespace JsEngine
 			}
 
 			if (!start.Shape.IsOwn)
+			{
 				Remember(ref c, start.Shape, null, -1, null, Epoch);
+				RememberSecond(ref c, start.Shape, name, CacheKind.Read);
+			}
 
 			Stack[to].SetEmpty(Tag.Undefined);
 			return true;
@@ -698,17 +762,19 @@ namespace JsEngine
 		// "12" is the same key as 12.
 		public static int IndexOf(string key)
 		{
-			if (key.Length == 0 || key.Length > 9 || key[0] < '0' || key[0] > '9' || (key[0] == '0' && key.Length > 1))
+			ReadOnlySpan<char> s = key;
+
+			if (s.Length == 0 || s.Length > 9 || s[0] < '0' || s[0] > '9' || s[0] == '0' && s.Length > 1)
 				return -1;
 
 			int n = 0;
 
-			foreach (char c in key)
+			for (int k = 0; k < s.Length; k++)
 			{
-				if (c < '0' || c > '9')
+				if (s[k] < '0' || s[k] > '9')
 					return -1;
 
-				n = 10 * n + (c - '0');
+				n = 10 * n + (s[k] - '0');
 			}
 
 			return n;
@@ -739,7 +805,7 @@ namespace JsEngine
 			if (key.HasProperties)
 				return ToPrimitive(ref key, true, out simple) && KeyOf(ref simple, add, out at, out name);
 
-			if (!ToText(ref key, out text))
+			if ((text = ToText(ref key)) == null)
 				return false;
 
 			at = IndexOf(text);
@@ -857,10 +923,23 @@ namespace JsEngine
 			if (!ToNumber(ref value, out d))
 				return false;
 
-			var view = (ElementView)o.Data;
+			((ElementView)o.Data).TrySet(at, d);
+			return true;
+		}
 
-			if ((uint)at < (uint)view.Length)
-				view.Set(at, d);
+		// o[key] of a typed array; false: it is none.
+		bool ReadView(PlainObject o, double key, int to)
+		{
+			if (o.Kind != ObjectKind.View)
+				return false;
+
+			int at = (int)key;
+			double d;
+
+			if (at == key && ((ElementView)o.Data).TryGet(at, out d))
+				Stack[to].SetNumber(d);
+			else
+				Stack[to].SetEmpty(Tag.Undefined);
 
 			return true;
 		}
@@ -870,18 +949,8 @@ namespace JsEngine
 			int at;
 			Name name;
 
-			if (key.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
-			{
-				var view = (ElementView)((PlainObject)v.Object).Data;
-				at = (int)key.Number;
-
-				if (at == key.Number && (uint)at < (uint)view.Length)
-					Stack[to].SetNumber(view.Get(at));
-				else
-					Stack[to].SetEmpty(Tag.Undefined);
-
+			if (key.IsNumber && v.IsObject && ReadView((PlainObject)v.Object, key.Number, to))
 				return true;
-			}
 
 			if (v.IsNullish)
 			{
@@ -891,7 +960,7 @@ namespace JsEngine
 				if (key.HasProperties)
 					return FailType("Cannot read properties of " + TextOf(v));
 
-				return ToText(ref key, out text) && StartOf(ref v, NameOf(text, true), "read") != null;
+				return (text = ToText(ref key)) != null && StartOf(ref v, NameOf(text, true), "read") != null;
 			}
 
 			// An object as a map: the same as below, without the ways that it does not need.
@@ -980,7 +1049,7 @@ namespace JsEngine
 				if (key.HasProperties)
 					return FailType("Cannot use 'in' operator to search for '" + ReceiverText(key) + "' in " + TextOf(v));
 
-				return ToText(ref key, out text) && ToText(ref v, out other) && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
+				return (text = ToText(ref key)) != null && (other = ToText(ref v)) != null && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
 			}
 
 			bool isArray = v.IsArray;
@@ -993,7 +1062,7 @@ namespace JsEngine
 			if (name != null && name.IsPrivate)
 			{
 				JsObject holder = PrivateHolder(o, name);
-				return Return(to, Value.Of(holder != null && holder.Shape.Find(name) >= 0));
+				return Return(to, holder != null && holder.Shape.Find(name) >= 0);
 			}
 
 			bool found = name == NameLength && ArrayAbove(o) != null;
@@ -1007,7 +1076,7 @@ namespace JsEngine
 			}
 
 			if (!found && EndsAtProxy(o))
-				return HasKey(o, at, name, out found) && Return(to, Value.Of(found));
+				return HasKey(o, at, name, out found) && Return(to, found);
 
 			for (; o != null && !found; o = Above(o))
 			{
@@ -1023,6 +1092,32 @@ namespace JsEngine
 
 		bool WriteField(ref Value v, ref PropertyCache c, Name name, ref Value value, bool defines = false)
 		{
+			CacheKind kind = defines ? CacheKind.Define : CacheKind.Write;
+
+			if (v.IsObject)
+			{
+				var p = (PlainObject)v.Object;
+				ref SecondCache second = ref SecondOf(p.Shape, name, kind);
+
+				if (IsSecond(ref second, ref c, p.Shape, name, kind))
+				{
+					int place = second.First.Slot;
+
+					if (second.First.Next == null)
+					{
+						p.At(place).Set(ref value);
+						return true;
+					}
+
+					if (place < p.Room && !p.IsProto && !p.IsClosed)
+					{
+						p.At(place).Set(ref value);
+						p.Shape = second.First.Next;
+						return true;
+					}
+				}
+			}
+
 			if (!defines && IsRemembered(ref v, ref c))
 			{
 				JsFunction setter = ((Accessor)c.Holder.At(c.Slot).Object).Setter;
@@ -1043,6 +1138,7 @@ namespace JsEngine
 			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength) && !(defines && name.IsPrivate))
 			{
 				Remember(ref c, before, null, slot, null, epoch);
+				RememberSecond(ref c, before, name, kind);
 				o.Slot(slot).Set(ref value);
 				return true;
 			}
@@ -1077,7 +1173,10 @@ namespace JsEngine
 
 			// A name was added, and nothing else happened: the next object of this shape can do the same.
 			if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
+			{
 				Remember(ref c, before, null, before.Count, o.Shape, epoch);
+				RememberSecond(ref c, before, name, kind);
+			}
 
 			return true;
 		}
@@ -1381,7 +1480,7 @@ namespace JsEngine
 			if (m_HasProxy && ProxyOf(o) != null)
 			{
 				bool done;
-				return DeleteKey(o, at, name, out done) && Return(to, Value.Of(done)) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
+				return DeleteKey(o, at, name, out done) && Return(to, done) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
 			}
 
 			if (self.IsText && (name == NameLength || at >= 0 && at < Rope.LengthOf(self.Object)))
@@ -1493,7 +1592,7 @@ namespace JsEngine
 			}
 
 			if (!v.HasProperties)
-				return Return(to, Value.Of(false));
+				return Return(to, false);
 
 			Value self = v;
 			int at = Top();

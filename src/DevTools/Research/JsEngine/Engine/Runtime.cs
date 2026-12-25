@@ -240,7 +240,45 @@ namespace JsEngine
 
 			int top = m_NativeTop;
 			bool ok;
+			FunctionCode code = f.Code;
 			m_NativeDepth++;
+
+			// The function for each item of an array, for one: Enter and RunInside without what it does not need.
+			if (code != null && code.IsPlain && !f.IsClass && m_FrameCount > 0 && m_FrameCount < m_Frames.Length)
+			{
+				int end = at + (code.FrameSize > count + 1 ? code.FrameSize : count + 1);
+
+				if (end + 1 <= Stack.Length)
+				{
+					if (end > m_Used)
+						m_Used = end;
+
+					for (int k = count; k < code.Parameters; k++)
+						Stack[at + 1 + k].SetEmpty(Tag.Undefined);
+
+					m_Frames[m_FrameCount - 1].Pc = m_Pc;
+					ref Frame frame = ref m_Frames[m_FrameCount++];
+
+					if (!ReferenceEquals(frame.Function, f))
+						frame.Function = f;
+
+					frame.Pc = 0;
+					frame.Base = at;
+					frame.Result = 0;
+					frame.FromHost = true;
+					frame.Constructs = false;
+					m_NativeTop = 0;
+					ok = Run();
+					m_Pc = m_Frames[m_FrameCount - 1].Pc;
+
+					if (ok)
+						Stack[to].Set(ref m_Result);
+
+					m_NativeDepth--;
+					m_NativeTop = top;
+					return ok;
+				}
+			}
 
 			if (at + 1 + count > m_Used)
 				m_Used = at + 1 + count;
@@ -363,7 +401,10 @@ namespace JsEngine
 		bool CallLibrary(JsFunction f, JsFunction target, int at, int count, int to)
 		{
 			m_NativeTop = at + 1 + count;
-			NewTarget = target;
+
+			if (!ReferenceEquals(NewTarget, target))
+				NewTarget = target;
+
 			bool ok = f.Native(this, at, count, to);
 			m_NativeTop = 0;
 			return ok;
@@ -867,13 +908,19 @@ namespace JsEngine
 							{
 								PlainObject o = (PlainObject)v.Object;
 
-								if (o.Shape == c.Shape && c.Holder != null && c.Epoch == Epoch)
+								if (o.Shape == c.Shape)
 								{
-									if (i.B != i.A + 1)
-										stack[bp + i.A + 1].Set(ref v);
+									// Math.floor is the object's own, a method is of the prototype.
+									PlainObject holder = c.Holder == null ? c.Slot >= 0 ? o : null : c.Epoch == Epoch ? c.Holder : null;
 
-									stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
-									continue;
+									if (holder != null)
+									{
+										if (i.B != i.A + 1)
+											stack[bp + i.A + 1].Set(ref v);
+
+										stack[bp + i.A].Set(ref holder.At(c.Slot));
+										continue;
+									}
 								}
 							}
 
@@ -964,6 +1011,9 @@ namespace JsEngine
 								}
 							}
 
+							if (key.IsNumber && v.IsObject && ReadView((PlainObject)v.Object, key.Number, bp + i.A))
+								continue;
+
 							if (key.IsNumber && v.IsString)
 							{
 								var text = (string)v.Object;
@@ -1002,6 +1052,12 @@ namespace JsEngine
 									o.Items[at].Set(ref value);
 									continue;
 								}
+							}
+							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+							{
+								int at = (int)key.Number;
+								((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number);
+								continue;
 							}
 
 							m_Pc = pc;
@@ -1244,6 +1300,42 @@ namespace JsEngine
 							stack[bp + i.A].SetNumber(i.N == 0 ? a & b : i.N == 1 ? a | b : i.N == 2 ? a ^ b : i.N == 3 ? a << b : i.N == 4 ? a >> b : (uint)a >> b);
 						}
 						continue;
+					case Op.BitsK:
+						{
+							ref Value l = ref stack[bp + i.B];
+
+							if (!l.IsNumber)
+							{
+								m_Pc = pc;
+
+								if (!BitsSlowly(ref i, bp))
+									goto raise;
+
+								stack = Stack;
+								continue;
+							}
+
+							double x = l.Number;
+							int a = (int)x, c = i.C;
+
+							if (a != x)
+								a = ToInt32(x);
+
+							switch (i.N)
+							{
+								case 0: a &= (ushort)i.C; break;
+								case 1: a |= c; break;
+								case 2: a ^= c; break;
+								case 3: a <<= c; break;
+								case 4: a >>= c; break;
+								default:
+									stack[bp + i.A].SetNumber((uint)a >> c);
+									continue;
+							}
+
+							stack[bp + i.A].SetNumber(a);
+						}
+						continue;
 					case Op.Concat:
 						m_Pc = pc;
 
@@ -1333,12 +1425,20 @@ namespace JsEngine
 					case Op.Jmp:
 						goto jump;
 					case Op.JmpT:
-						if (stack[bp + i.A].Truthy)
-							goto jump;
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (!v.IsJustFalse && (v.IsJustTrue || v.Truthy))
+								goto jump;
+						}
 						continue;
 					case Op.JmpF:
-						if (!stack[bp + i.A].Truthy)
-							goto jump;
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (v.IsJustFalse || !v.IsJustTrue && !v.Truthy)
+								goto jump;
+						}
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)
@@ -1670,7 +1770,7 @@ namespace JsEngine
 
 							if (frame.FromHost)
 							{
-								m_Result = v;
+								m_Result.Set(ref v);
 								return true;
 							}
 

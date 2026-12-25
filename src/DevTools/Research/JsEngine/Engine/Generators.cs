@@ -56,7 +56,7 @@ namespace JsEngine
 			if (i.Op == Op.StartGenerator)
 			{
 				JsFunction f = m_Frames[m_FrameCount - 1].Function;
-				var made = new Generator { Function = f, Requests = code.IsAsync ? new Rows<GeneratorRequest>() : null };
+				var made = new Generator { Function = f.ForLater(), Requests = code.IsAsync ? new Rows<GeneratorRequest>() : null };
 				PropertiesOf(f);
 				JsObject proto = ObjectOf(ref f.Slot(f.Shape.Find(NamePrototype)));
 				Charge(PlainObject.Bytes + 100);
@@ -231,12 +231,12 @@ namespace JsEngine
 			{
 				FailType("a method of an async generator was called on something else");
 				RejectPromise(promise, Error);
-				return Return(to, Value.Of(promise));
+				return Return(to, promise);
 			}
 
 			Charge(48);
 			g.Requests.Add(new GeneratorRequest { Mode = mode, Value = v, Promise = promise });
-			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count - g.Requests.First > 1 || Drain(g)) && Return(to, Value.Of(promise));
+			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count - g.Requests.First > 1 || Drain(g)) && Return(to, promise);
 		}
 
 		// Answers requests until there is none, or the generator awaits something.

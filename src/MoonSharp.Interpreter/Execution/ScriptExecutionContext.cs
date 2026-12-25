@@ -559,8 +559,14 @@ namespace MoonSharp.Interpreter
 		// C# function gets none, so that it runs at the last level too. What it calls is counted again.
 		internal DynValue CallClr(DynValue func, DynValue[] args)
 		{
-			DynValue ret = InvokeFromClr(func.Callback, args);
+			return Finish(InvokeFromClr(func.Callback, args));
+		}
 
+		/// <summary>
+		/// Carries out the tail call that a C# function asked for, when no frame of the VM can.
+		/// </summary>
+		internal DynValue Finish(DynValue ret)
+		{
 			if (ret.Type == DataType.YieldRequest)
 				throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();
 

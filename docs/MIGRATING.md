@@ -5659,7 +5659,8 @@ script without fused instructions and without register code: 6 to 12 times the t
 breakpoint. Now it does that only while there is something to look for: until the first statement after the debugger
 came, during a step, and while a pause is asked for. Otherwise the script runs as without a debugger, and
 `IsPauseRequested` is called when a call of the host begins and every 10,000 instructions. A breakpoint is a trap in
-the code of its function, which asks the debugger where a line of that function begins.
+the code of its function, which asks the debugger where a line of that function begins. Register code is not left for
+a debugger that looks: it asks where each of its statements starts.
 
 - An `IDebugger` that sets a flag of its own and answers it in `IsPauseRequested` still stops the script, but up to
   10,000 instructions later, or with the next call of the host. For a stop at the next statement it calls the new
@@ -5671,9 +5672,14 @@ the code of its function, which asks the debugger where a line of that function 
   writes as a field, and a `SourceRef` does not know its `Script`.
 - A breakpoint that another thread sets while a script runs is hit from the script's next call of the host on, or up
   to 10,000 instructions later; one that is set during a stop, at once.
-- A step out of a function, a step over its last line, and a step from a stop at an error go on at the next statement
-  of a caller that ran as register code. They ended in the rest of the line that made the call when the caller was
-  stack code from its start, as every function was while a breakpoint was set anywhere.
+- A step stops where a statement starts. So a step out of a function, a step over its last line, and a step from a
+  stop at an error go on at the next statement of the caller; they ended in the rest of the line that made the call.
+  A step no longer stops at `repeat`, at `else`, at the `end` of an `if` or of a `do` block, or a second time on the
+  line of a `for ... in` when its loop ends. It still stops at the `end` of a loop in each round, at `while` and
+  `for ... in` in each round, at an `elseif` and at the `end` of a function. A debugger that steps by `SourceRef`, not by line, gets
+  one stop for a statement, not one for each part of it. Functions that
+  [run as stack code](register-code.md#what-still-runs-as-stack-code) stop where they did.
+- A pause stops where the next statement starts, which can be one statement earlier than before.
 - A function with a breakpoint counts more instructions for `InterruptHandler` than without, as every function did.
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
 

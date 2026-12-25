@@ -92,12 +92,46 @@ Branch `feat/debugger-traps`, 2026-12-25, on batch 2026-12-25-c. The switch and 
   line hook does. Three tests of the Debug Adapter Protocol say so now.
 - [U] Not run: Unity, IL2CPP.
 
+## Step 2 as built
+
+Branch `feat/debugger-register-steps`, 2026-12-25, on step 1.
+
+- [C] **Register code listens where it is.** While a debugger looks the countdown is 0, and `RegisterCheckpoint` shows it each
+  statement that starts at the instruction (`AtStatement`, `ListenDebugger` with the statement's address in stack code). The
+  step rule is the one of stack code: frame depth, coroutine, "a new line". A frame is no longer moved to stack code for a
+  step, a pause, or a debugger that comes in the middle of a run; calls enter register code while one looks. No mark on the
+  frame was needed for step out and step over: the frames of both kinds are on one stack, and the rule counts them.
+- [C] **Where it stops** is where the compiler marks a statement (`RegisterCompiler.Mark`): each statement, the `end` of a loop
+  in each round, the `end` of a function, and new with this step an `elseif` and the round of a `for in`. Not: the rest of a
+  line after a call, `repeat`, `else`, the `end` of an `if` or `do`, the second stop on a `for in` line when its loop ends,
+  the parts of one statement that have a `SourceRef` of their own. Twelve tests had the old places: nine say the new ones,
+  `Debugger_ADumpHasThePlacesForBreakpointsOfItsSource` runs on stack code (a dump has no other),
+  `Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins` lists the lines that only stack code has, and
+  `RegisterVm_ADebuggerThatAttachesShowsTheLocals` asks that register code stops only where stack code does and shows the same.
+- [C] **Statements without code.** `x = x` and a label have no instruction: they start where the next statement does. All
+  that start at one instruction are shown in their order. A jump that lands there went past them, so the compiler gives
+  them an instruction of their own (a jump to the next one) when a jump is patched to land where one is marked (`Patch`,
+  `Label`; `Debugger_StepIn_AStatementWithoutCodeIsAPlaceOnlyWhereItRuns`). The views take the statement that the debugger
+  is shown, not the instruction, for the line and for the locals in scope (`m_Statement`, `IsDeclared`, `StackAddress`).
+- [C] **What still leaves register code:** a function with a breakpoint on a line where none of its statements is marked
+  (`RegisterProto.StackOnly`; step 1 took every line that begins elsewhere, now `while`, `for in` and `elseif` lines stay),
+  and every function while a debugger steps by instructions of stack code (`ByteCodeStepIn`, `-Over`, `-Out`; neither
+  server sends them). `RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock` now also steps by instructions from each of its
+  attach points, 1,000 programs: that found the round of a `for in` marked with the address of its call, where stack
+  code cannot go on; it has the address of the loop's start.
+- [C] **Cost.** `cost.py`, 5 rounds, "step over the call", ratio to no debug server (loop, calls, tables, geometric mean):
+  NativeAOT 28.97, 10.48, 2.93, 9.62 before and 7.48, 4.03, 1.29, 3.39 now; Mono 6.8 15.89, 10.67, 2.22, 7.22 and 6.06,
+  3.82, 1.53, 3.29. A script without a debugger, .NET 10, 81 rounds of 40 calls, three runs, against the commit before the
+  traps: `SumLoop` 0.995, 0.998, 0.997, `Fib20` 0.990, 1.013, 1.006; that commit against itself 1.004, 0.952, 0.951 and
+  1.008, 1.013, 1.048. Size +1,024 bytes.
+- [U] Not run: Unity, IL2CPP, `attached.sh`.
+
 ## Steps to a debugger without the stack engine
 
 1. **Traps for good** (3 to 4 days; done, see above). The same trap in stack code (the fused opcode, step 1 of the earlier note [S]), so that a
    breakpoint never makes the debugger look and the switch can go. Traps for code loaded after the breakpoint was set
    (`AddRegisterCode`), removal on detach. Conditions, hit counts and logpoints already run in `BreakpointFilter` at the stop.
-2. **Steps and pause in register code** (4 to 6 days). While a step or a pause is under way the countdown is 0 and
+2. **Steps and pause in register code** (4 to 6 days; done, see above). While a step or a pause is under way the countdown is 0 and
    `RegisterCheckpoint` calls a `ListenDebugger` for registers at each statement start instead of leaving: the step rule only needs
    the frame depth, the coroutine and "a new line", which `Statements` and `Stack` give. A flag per instruction ("starts a
    statement") replaces the search through `Statements`. Step out and step over need no instruction at all: a mark on the

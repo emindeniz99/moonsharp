@@ -149,9 +149,9 @@ namespace DocSamples
 				Output = "the text of level2",
 			},
 			// upgrading.md: what a game from MoonSharp 2.0.0 meets, as Lua 5.5, with Lua 5.2 set, and in C#.
-			["upgrading.md lua 1"] = new Context { Only = "5.5" },
-			["upgrading.md lua 2"] = new Context { Only = "5.2" },
-			["upgrading.md csharp 1"] = new Context { Only = "5.5", Output = "Int64 100 100" },
+			["upgrading.md lua 1"] = new Context { Only = "5.2" },
+			["upgrading.md lua 2"] = new Context { Only = "5.5" },
+			["upgrading.md csharp 1"] = new Context { Output = "67 100 99" },
 			// The game of first-game.md: its script alone with a tower and a field made of tables, then the whole game for
 			// 40 seconds of 60 frames, with a button of the shop pressed twice and a new version of the script.
 			["first-game.md lua 1"] = new Context

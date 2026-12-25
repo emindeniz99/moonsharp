@@ -5906,7 +5906,8 @@ the original changed in between. Found by running one host on both ([upgrading.m
 | a number outside the type wrapped: 300 for a `byte` gave 44, -1 for a `uint` 4294967295 | a script error, `cannot convert a number to a clr type System.Byte` |
 | strings compared by the rules of the device's culture: `"Z" < "a"` was false, and a sorted list was `_x a A b B` | by their characters, as Lua does in the C locale: true, and `A B _x a b` |
 
-**Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text.
+**Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text. [upgrading.md](upgrading.md#two-converters-and-the-random-numbers-of-200)
+has the converter that cuts a fraction off again, and the comparison of 2.0.0.
 ## A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does
 
 **Before:** a number that is not whole became text with the fewest digits that read back as the same number: `100 * 1.1` was

@@ -346,6 +346,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 ### Fixed
 
+- **The log of a game on Unity 2021.3 or 2022.3 names the C# method that threw**, when the exception went out through a script. The stack
+  trace began at `Script.Call` in an IL2CPP player.
 - Two threads that load into one `Script` at the same time, or a call during a load, are refused with a clear message; the loads failed now and then with .NET exceptions.
 - A table that takes more than half of the memory limit can add and remove keys, and `Table.CollectDeadKeys` never raises "not enough memory".
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to

@@ -1247,10 +1247,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ex = thrown;
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			// This il2cpp raises an exception anew where a filter says no, and its stack trace begins there, without the C#
+			// method that threw. A captured trace outlasts the filters of the callers. Here a filter runs no earlier than this block.
+			catch (Exception thrown)
+			{
+				bool captured = thrown.Data.Contains(InterpreterException.ScriptStackKey); // by an inner loop
+				ShowClrException(thrown, instructionPtr);
+
+				if (!captured)
+					ExceptionDispatchInfo.Capture(thrown).Throw();
+
+				throw;
+			}
+#else
 			catch (Exception thrown) when (ShowClrException(thrown, instructionPtr))
 			{
 				throw; // not reached: the filter only looks
 			}
+#endif
 
 			bool isNew = ex.CallStack == null; // not from a nested loop, which has shown it to the debugger
 			FillDebugData(ex, instructionPtr);
@@ -3775,10 +3790,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, NO_CALL, tcd.ErrorHandlerBeforeUnwind,
 						false, returnsToPending);
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+				{
+					HasNoLuaPosition(ex);
+					throw;
+				}
+#else
 				catch (ScriptRuntimeException ex) when (HasNoLuaPosition(ex))
 				{
 					throw; // not reached: the filter only looks
 				}
+#endif
 				finally
 				{
 					LeaveNative();

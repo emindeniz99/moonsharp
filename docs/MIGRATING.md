@@ -5001,11 +5001,15 @@ float and `7 % 0` gave `nan`. `DynValue.ToPrintString(script)` writes each value
 
 ## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
 
-All three are about types without generated bindings, in a player.
+All are about a player, and all but the second about types without generated bindings.
 
 **A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
 player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
 as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**The stack trace of a C# exception that left a script**, IL2CPP players of Unity 2021.3 and 2022.3. **Before:** it began at `Script.Call`; the C# method
+that threw was missing, except when the script had called it by reflection. **After:** it is there, followed by "End of stack trace from previous location"
+and the callers. **Affected:** hosts that log C# errors, for the better, and hosts that compare such a trace as a text.
 
 **A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
 a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.

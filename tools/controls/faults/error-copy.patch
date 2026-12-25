@@ -1,0 +1,18 @@
+Fault: a copy of an error loses the name of the variable
+Test: unit ErrorsAsDataTests.ErrorData_ACopyKeepsIt
+
+diff --git a/src/MoonSharp.Interpreter/Errors/InterpreterException.cs b/src/MoonSharp.Interpreter/Errors/InterpreterException.cs
+--- a/src/MoonSharp.Interpreter/Errors/InterpreterException.cs
++++ b/src/MoonSharp.Interpreter/Errors/InterpreterException.cs
+@@ -258,11 +258,10 @@ namespace MoonSharp.Interpreter
+ 		// What an exception made from this one keeps, besides the text.
+ 		internal void CopyDetails(InterpreterException from)
+ 		{
+ 			Kind = from.Kind;
+ 			VariableKind = from.VariableKind;
+-			VariableName = from.VariableName;
+ 			ChunkName = from.ChunkName;
+ 			Line = from.Line;
+ 			Column = from.Column;
+ 			EndLine = from.EndLine;
+ 			EndColumn = from.EndColumn;

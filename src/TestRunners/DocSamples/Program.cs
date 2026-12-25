@@ -117,7 +117,7 @@ namespace DocSamples
 
 		static string CheckCSharp(string code, Context context, string work)
 		{
-			var options = new CSharpParseOptions(LanguageVersion.CSharp9);
+			var options = new CSharpParseOptions(LanguageVersion.CSharp9, preprocessorSymbols: context.Symbol == null ? null : new[] { context.Symbol });
 
 			// A sample is statements, types or both, with or without usings. A program has them in one order.
 			var usings = new StringBuilder();

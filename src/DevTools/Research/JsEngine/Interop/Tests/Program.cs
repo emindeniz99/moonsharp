@@ -412,14 +412,14 @@ static class InteropTests
 		Equal("after it", log(0, 7), 7);
 		Equal("no other thread", OnThread(() => s_Engine.Run("add").To<Adder>()(1, 2), () => add(1, 2)), "InvalidOperationException: another thread is using this engine");
 		loud.Dispose();
-		Equal("after Dispose", Thrown(() => log(0, 7)).StartsWith("ObjectDisposedException"), true);
+		Equal("after Dispose", log(0, 7), 0);
 
 		// one type from two assemblies, and one name for two types
 		Engine parts = Make();
 		JsRegistry registry = JsRegistry.Of(parts);
 		registry.Add(new More("Enemy", typeof(Enemy)));
 		Equal("more members of a type", parts.Run("const e = new Enemy('x'); [e.more(), e.name, e instanceof Unit, Enemy.twice(4)].join()").AsString(), "more,x,true,8");
-		Equal("two types with one name", Thrown(() => registry.Add(new More("Enemy", typeof(Loose)))), "InvalidOperationException: two classes have the name Enemy for scripts: Game.Enemy of X and Foreign.Loose of X. [JsName(\"..\")] gives one of them another name".Replace(" X", " " + typeof(Enemy).Assembly.GetName().Name));
+		Equal("two types with one name", Thrown(() => registry.Add(new More("Enemy", typeof(Loose)))), "InvalidOperationException: two classes have the name Enemy for scripts: Game.Enemy of X and Foreign.Loose of X. [JsName(\"..\")] gives one of them another name".Replace("X", typeof(Enemy).Assembly.GetName().Name));
 
 		// TypeScript
 		s_Engine.Global.Set("ts", s_Engine.Export(new Enemy("typed")));
@@ -465,6 +465,17 @@ static class InteropTests
 		Allocates("10 method calls", () => calls(10), 0); Allocates("10 properties written and read", () => props(10), 0);
 		Allocates("C# calls with numbers", () => add(1, 2), 0); Allocates("C# calls with an object", () => hp(enemy), 0);
 		Allocates("a frozen list of 3 numbers", s_Engine.Run("() => { bag.numbers }").To<Action>(), 220); Allocates("a list of 3 numbers", s_Engine.Run("() => { bag.fresh(3) }").To<Action>(), 220);
+		s_Engine.Run("sum = n => { let s = 0; for (let i = 0; i < n; i++) { s += e.position.x * e.position.y - e.position.z; const { x, y, z } = e.position; s += x + y + z; } return s }; e.position = { x: 2, y: 3, z: 4 };");
+		Allocates("numbers out of a struct", s_Engine.Run("() => { sum(10) }").To<Action>(), 0);
+		Js("(() => { const a = e.position, b = e.position.x, c = e.position; let d; const f = (d = e.position).x; e.position = { x: 7, y: 8, z: 9 }; const g = e.position.y, h = e.position; "
+			+ "return [a.x, b, c.y, d.z, f, g, h.x, a === c, new Set([a, c, d, h]).size].join() })()", "2,2,3,4,2,8,7,false,4");
+		Js("(() => { const all = [1, 2, 3].map(x => { e.position = { x, y: 0, z: 0 }; return e.position; }); return all.map(p => p.x).join() + e.position.x + Reflect.get(e, 'position').x + e.position.length })()", "1,2,333undefined");
+		Js("(() => { e.position = { x: 1, y: 2, z: 3 }; let v, w; const { x, y } = e.position, { z } = v = e.position; { const { x } = w = e.position; } e.position = { x: 7, y: 8, z: 9 }; e.position.x; const { z: last } = e.position; "
+			+ "return [x, y, z, v.x, w.y, v === w, last].join() })()", "1,2,3,1,2,false,9");
+		Js("(() => { let kept; Object.defineProperty(Vector3.prototype, 'leak', { get() { kept = this; e.position = { x: 5, y: 5, z: 5 }; return e.position.x; }, configurable: true }); e.position = { x: 1, y: 2, z: 3 }; "
+			+ "const { leak, y } = e.position; e.position = { x: 1, y: 2, z: 3 }; const n = e.position.leak; e.position.y; return [leak, y, n, kept.x].join() })()", "5,2,5,1");
+		Js("(() => { e.position = { x: 1, y: 2, z: 3 }; const f = ({ x, y } = e.position) => x + y; let q; const s = ({ x: q } = e.position); e.position.z; e.position.x += 4; const [a, b] = [e.position.x, e?.position.y]; return [f(), q, s.x, a, b].join() })()", "3,1,1,1,2");
+		Js("(() => { const p = new Proxy(e, { get: (t, k) => t[k] }); const a = p.position; e.position = { x: 5, y: 0, z: 0 }; return [a.x, p.position.x, a.x].join() })()", "1,5,1");
 		var said = s_Engine.Run("say").To<Speaker>(); var on = s_Engine.Run("() => { e.each(1, listen) }; ").To<Action>();
 		s_Engine.Run("listen = n => { }; early = e.onDied(listen);");
 		Allocates("a text to a script and back", () => said("hi"), 100); Allocates("a script's function again as a delegate", on, 0);

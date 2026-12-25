@@ -1,13 +1,9 @@
-export interface Point { x: number; y: number; z: number }
-
-/** The next point on the way, and whether it is the last one. */
-export function towards(from: Point, to: Point, step: number): [Point, boolean] {
-    const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
-    const left = Math.hypot(x, y, z);
-
-    if (left <= step)
-        return [to, true];
-
-    const part = step / left;
-    return [{ x: from.x + x * part, y: from.y + y * part, z: from.z + z * part }, false];
+/** Moves p towards the goal, as far as step. True if it is there. */
+export function moveTowards(p: Vector3, goal: Vector3, step: number): boolean {
+    const x = goal.x - p.x, y = goal.y - p.y, z = goal.z - p.z;
+    const left = Math.hypot(x, y, z), part = left <= step ? 1 : step / left;
+    p.x += x * part;
+    p.y += y * part;
+    p.z += z * part;
+    return part === 1;
 }

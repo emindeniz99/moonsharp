@@ -1,19 +1,20 @@
 using System;
 using UnityEngine;
 
-[assembly: JsEngine.JsExport(typeof(Action), typeof(Action<float>))]
+[assembly: JsEngine.JsExport(typeof(Action), typeof(Action<float>), typeof(Action<bool>))]
 
 namespace JsEngine
 {
 	/// <summary>
 	/// Runs the class that a .js or .ts file exports as its default: one object of it for each component. A class that extends JsBehaviour is this component for the
 	/// script, with <c>this.transform</c> and the like; the constructor of any other class gets the component. <c>start()</c>, <c>update(seconds)</c>,
-	/// <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c> and <c>onDestroy()</c> are called if the class has them.
+	/// <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c>, <c>onDestroy()</c> and <c>onApplicationPause(paused)</c> are called if the class has them,
+	/// and with JsPhysics also <c>onCollisionEnter(collision)</c> and the like.
 	/// </summary>
 	[AddComponentMenu("Scripts/JavaScript")]
 	[JsExport
 #if UNITY_EDITOR || JS_EXPORT_TYPES
-	(TypeScript = "start?(): void;\nupdate?(seconds: number): void;\nfixedUpdate?(seconds: number): void;\nlateUpdate?(seconds: number): void;\nonEnable?(): void;\nonDisable?(): void;\nonDestroy?(): void;")
+	(TypeScript = "start?(): void;\nupdate?(seconds: number): void;\nfixedUpdate?(seconds: number): void;\nlateUpdate?(seconds: number): void;\nonEnable?(): void;\nonDisable?(): void;\nonDestroy?(): void;\nonApplicationPause?(paused: boolean): void;")
 #endif
 	]
 	public sealed partial class JsBehaviour : MonoBehaviour
@@ -24,9 +25,13 @@ namespace JsEngine
 		Action m_Enable, m_Disable, m_Destroy;
 		internal Action StartOnce;
 		internal Action<float> UpdateEach, FixedEach, LateEach;
+		internal Action<bool> Paused;
+		internal JsMessages Messages;
 		[NonSerialized] internal bool IsWaiting; // for the end of the file, which has an await at its top
 		[NonSerialized] internal bool IsOn, IsGone; // enabled, and destroyed: JsRunner does not ask Unity for each object in each frame
 		[NonSerialized] bool m_IsOpen;
+		const int MostFailures = 100;
+		int m_Failures, m_FailedIn; // frames with an error, one after the other, and the last one
 
 		/// <summary>Adds a component that runs this class of a script, without a file: <c>JsBehaviour.Create(o, JsGame.Engine.Run("Enemy"))</c>.</summary>
 		[JsHidden]
@@ -146,6 +151,8 @@ namespace JsEngine
 				m_Enable = m_Instance.To<Action>("onEnable");
 				m_Disable = m_Instance.To<Action>("onDisable");
 				m_Destroy = m_Instance.To<Action>("onDestroy");
+				Paused = m_Instance.To<Action<bool>>("onApplicationPause");
+				JsGame.FindMessages(this, m_Instance);
 			}
 			catch (Exception e)
 			{
@@ -176,24 +183,27 @@ namespace JsEngine
 			m_Module = m_Instance = m_Class = default(JsValue);
 			StartOnce = m_Enable = m_Disable = m_Destroy = null;
 			UpdateEach = FixedEach = LateEach = null;
+			Paused = null;
+
+			for (; !ReferenceEquals(Messages, null); Messages = Messages.Next)
+				Messages.Remove();
+
 			IsWaiting = false;
+			m_Failures = 0;
 		}
 
-		const int MostFailures = 100;
-		int m_Failures, m_FailedIn; // of the methods that come each frame, one frame after the other
-
-		// An error in a method that comes in each frame. True: it has failed so often that it is not to be called any more.
-		internal bool HasFailedOften()
+		// update and the like failed.
+		internal void Failed(JsException e, int frame)
 		{
-			m_Failures = Time.frameCount - m_FailedIn <= 1 ? m_Failures + 1 : 1;
-			m_FailedIn = Time.frameCount;
+			JsGame.Report(e, this);
+			m_Failures = frame - m_FailedIn <= 1 ? m_Failures + 1 : 1;
+			m_FailedIn = frame;
 
 			if (m_Failures < MostFailures)
-				return false;
+				return;
 
-			Debug.LogError((script != null ? script.Path : name) + ": the script of " + name + " failed " + MostFailures + " times in a row. The method is not called any more, until a script changes", this);
-			m_Failures = 0;
-			return true;
+			UpdateEach = FixedEach = LateEach = null;
+			Debug.LogError((script != null ? script.Path : "a script") + ": update() of " + name + " failed " + MostFailures + " times in a row and is not called any more, until a script changes", this);
 		}
 
 		// For what comes once.

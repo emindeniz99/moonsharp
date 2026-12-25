@@ -56,7 +56,7 @@ using UnityEngine;
 
 namespace JsEngine
 {
-	/// <summary>Vector3, Transform, GameObject, Time, Input, Debug and the like for scripts. JsGame gives them to its engine by itself.</summary>
+	/// <summary>Vector3, Transform, GameObject, Time, Input, Debug and the like for scripts.</summary>
 	public static class UnityTypes
 	{
 		/// <summary>Gives them to the scripts of an engine. Once for each engine, before its first script.</summary>

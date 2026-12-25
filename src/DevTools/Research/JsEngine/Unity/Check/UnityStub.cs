@@ -98,6 +98,7 @@ namespace UnityEngine
 	public class Object
 	{
 		internal bool IsDestroyed;
+		public HideFlags hideFlags { get; set; }
 		string m_Name = "";
 		public virtual string name { get { return Alive.m_Name; } set { Alive.m_Name = value; } }
 		public static implicit operator bool(Object o) { return o != null; }
@@ -239,6 +240,27 @@ namespace UnityEngine
 
 	public class MonoBehaviour : Behaviour { }
 
+	public class Collider : Component { public bool enabled { get; set; } public bool isTrigger { get; set; } }
+	public class Collider2D : Behaviour { public bool isTrigger { get; set; } }
+
+	public class Collision
+	{
+		public GameObject gameObject { get { return collider.gameObject; } }
+		public Transform transform { get { return collider.transform; } }
+		public Collider collider { get; set; }
+		public Vector3 relativeVelocity { get; set; }
+	}
+
+	public class Collision2D
+	{
+		public GameObject gameObject { get { return collider.gameObject; } }
+		public Transform transform { get { return collider.transform; } }
+		public Collider2D collider { get; set; }
+		public Vector2 relativeVelocity { get; set; }
+	}
+
+	public enum HideFlags { None, HideInHierarchy, HideInInspector }
+
 	public class TextAsset : Object { public string text { get { return ""; } } }
 
 	public class Mesh : Object
@@ -249,7 +271,7 @@ namespace UnityEngine
 	}
 
 	public class Shader : Object { }
-	public class Material : Object { public Material(Shader shader) { } }
+	public class Material : Object { public Material(Shader shader) { Scene.Shaders.Add(shader.name); } }
 	public class MeshFilter : Component { public Mesh mesh { get; set; } }
 	public class MeshRenderer : Component { public Material material { get; set; } }
 
@@ -305,7 +327,7 @@ namespace UnityEngine
 		public static int frameCount { get; set; }
 	}
 
-	public static class Application { public static bool isPlaying = true; }
+	public static class Application { public static string version = "1.0", persistentDataPath = "."; public static bool isPlaying = true; }
 
 	public enum LogType { Error, Assert, Warning, Log, Exception }
 	public enum LogOption { None, NoStacktrace }
@@ -314,9 +336,10 @@ namespace UnityEngine
 	{
 		public static readonly List<string> Lines = new List<string>();
 		public static void DrawLine(Vector3 start, Vector3 end, Color color, float duration) { Lines.Add("line " + end.x + " " + color.r); }
+		public static void LogWarning(object message, Object context) { LogWarning(message); }
 		public static void LogWarning(object message) { Lines.Add("Warning: " + message); }
-		public static void LogError(object message) { Lines.Add("Error: " + message); }
 		public static void LogError(object message, Object context) { LogError(message); }
+		public static void LogError(object message) { Lines.Add("Error: " + message); }
 		public static void Log(object message) { Lines.Add(message.ToString()); }
 		public static void LogFormat(LogType type, LogOption options, Object context, string format, params object[] args) { Lines.Add((type == LogType.Log ? "" : type + ": ") + string.Format(format, args)); }
 		// As the Console shows it: the message, and the first line of the stack.
@@ -325,6 +348,7 @@ namespace UnityEngine
 	}
 
 	public class SerializeField : Attribute { }
+	public class ContextMenu : Attribute { public ContextMenu(string itemName) { } }
 	public class TooltipAttribute : Attribute { public TooltipAttribute(string text) { } }
 	public class AddComponentMenu : Attribute { public AddComponentMenu(string name) { } }
 	public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int order) { } }
@@ -334,6 +358,7 @@ namespace UnityEngine
 	public static class Resources
 	{
 		public static T[] FindObjectsOfTypeAll<T>() { return Scene.Objects.SelectMany(o => o.Components).OfType<T>().ToArray(); }
+
 		public static T Load<T>(string path) where T : Object
 		{
 			string file = Directory.GetFiles("Assets", path + ".*", SearchOption.AllDirectories).Single();
@@ -375,7 +400,6 @@ namespace UnityEngine
 		public static void Frame()
 		{
 			Time.realtimeSinceStartup += Time.deltaTime;
-			Time.frameCount++;
 			Start();
 			Each(0);
 			Start();
@@ -481,7 +505,8 @@ namespace UnityEditor
 	public static class ProjectWindowUtil { public static void CreateAssetWithContent(string filename, string content) { } }
 	public class AssetPostprocessor { }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
-	public static class AssetDatabase { public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
+	public static class EditorUtility { public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
+	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
 namespace UnityEditor.AssetImporters

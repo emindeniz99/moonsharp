@@ -24,6 +24,11 @@ namespace JsEngine.Generated
 		readonly ConditionalWeakTable<object, PlainObject> m_Objects = new ConditionalWeakTable<object, PlainObject>();
 		readonly ConditionalWeakTable<JsFunction, JsFunctionHandle> m_Handles = new ConditionalWeakTable<JsFunction, JsFunctionHandle>();
 
+#if UNITY_EDITOR
+		// A script has read a property with a struct as a new object: Transform.position.
+		internal Action<string> Copied;
+#endif
+
 		sealed class Link
 		{
 			public JsRegistry Registry;
@@ -103,13 +108,9 @@ namespace JsEngine.Generated
 			m_Listeners.Add(new WeakReference<JsFunctionHandle>(handle));
 		}
 
-		internal bool IsOver { get; private set; }
-
 		// Events of C# go on without the scripts, and keep nothing of them.
 		internal void Dispose()
 		{
-			IsOver = true;
-
 			foreach (WeakReference<JsFunctionHandle> listener in m_Listeners)
 			{
 				JsFunctionHandle handle;
@@ -266,7 +267,7 @@ namespace JsEngine.Generated
 			PlainObject made = Runtime.MakeExported(c.Shape, o);
 			var link = exported == null ? null : exported.JsObject as Link;
 
-			if (exported != null && (link == null || link.Registry.IsOver)) // an engine that is gone needs it no more
+			if (exported != null && (link == null || link.Registry.Engine.IsDisposed)) // an engine that is gone needs it no more
 				exported.JsObject = new Link { Registry = this, Object = made };
 			else
 				m_Objects.Add(o, made); // of somebody else, or it belongs to another engine already

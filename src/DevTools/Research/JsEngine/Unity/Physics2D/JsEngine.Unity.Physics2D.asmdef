@@ -1,0 +1,25 @@
+{
+  "name": "JsEngine.Unity.Physics2D",
+  "rootNamespace": "JsEngine",
+  "references": [
+    "JsEngine",
+    "JsEngine.Unity"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "JSENGINE_MODULE"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.physics2d",
+      "expression": "1.0.0",
+      "define": "JSENGINE_MODULE"
+    }
+  ],
+  "noEngineReferences": false
+}

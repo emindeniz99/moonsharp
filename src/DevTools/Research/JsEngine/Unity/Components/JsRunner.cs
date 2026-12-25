@@ -17,6 +17,8 @@ namespace JsEngine
 		float m_NextLook;
 #endif
 
+		int m_Frame;
+
 		void Update()
 		{
 			// Unity compiled C# in play mode: the static fields are new, and there is a new object like this one.
@@ -26,17 +28,20 @@ namespace JsEngine
 				return;
 			}
 
+			m_Frame++;
+			JsGame.BeginFrame();
 			Begin();
 			CallAll(Phase.Update, Time.deltaTime);
 			JsGame.Tick();
+			JsGame.HadUpdate = true;
 #if UNITY_EDITOR
 			if (Time.realtimeSinceStartup < m_NextLook)
 				return;
 
 			m_NextLook = Time.realtimeSinceStartup + 0.5f;
 
-			if (JsGame.HaveFilesChanged())
-				JsGame.Restart();
+			if (JsGame.HaveFilesChanged() && JsGame.Restart(null) == null)
+				Debug.Log("JavaScript: started again with the changed files");
 #endif
 		}
 
@@ -47,12 +52,16 @@ namespace JsEngine
 
 			Begin();
 			CallAll(Phase.Fixed, Time.fixedDeltaTime);
+			JsGame.HadFixedUpdate = true;
 		}
 
 		void LateUpdate()
 		{
-			if (JsGame.Runner == this)
-				CallAll(Phase.Late, Time.deltaTime);
+			if (JsGame.Runner != this)
+				return;
+
+			CallAll(Phase.Late, Time.deltaTime);
+			JsGame.EndFrame();
 		}
 
 		// What comes before the first update of an object, and before its first fixedUpdate, whichever is first.
@@ -85,10 +94,13 @@ namespace JsEngine
 			starting.RemoveAll(b => b.StartOnce == null);
 		}
 
-		static void CallAll(Phase phase, float seconds)
+		void CallAll(Phase phase, float seconds)
 		{
 			List<JsBehaviour> all = JsGame.Behaviours;
 			int k = 0, count = all.Count;
+#if UNITY_EDITOR
+			JsGame.IsUpdating = true;
+#endif
 
 			// The try stands around the loop, so that it is not entered for each object.
 			while (k < count)
@@ -106,20 +118,30 @@ namespace JsEngine
 				}
 				catch (JsException e)
 				{
-					JsBehaviour b = all[k++];
-					JsGame.Report(e, b);
-
-					if (!b.HasFailedOften())
-						continue;
-
-					if (phase == Phase.Update)
-						b.UpdateEach = null;
-					else if (phase == Phase.Fixed)
-						b.FixedEach = null;
-					else
-						b.LateEach = null;
+					all[k++].Failed(e, m_Frame);
 				}
 			}
+#if UNITY_EDITOR
+			JsGame.IsUpdating = false;
+#endif
+		}
+
+		// A phone: true when the game goes to the background, false when it is back.
+		void OnApplicationPause(bool paused)
+		{
+			if (JsGame.Runner != this)
+				return;
+
+			foreach (JsBehaviour b in JsGame.Behaviours.ToArray())
+				if (b.IsOn && b.Paused != null)
+					try
+					{
+						b.Paused(paused);
+					}
+					catch (JsException e)
+					{
+						JsGame.Report(e, b);
+					}
 		}
 
 		// Before Unity destroys the objects of the scene, which it does in any order.

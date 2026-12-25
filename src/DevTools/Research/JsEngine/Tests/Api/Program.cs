@@ -66,7 +66,7 @@ static class Program
 
 	static string Surface()
 	{
-		return string.Concat(MoonSharp.ApiCheck.Surface.Read(typeof(Engine).Assembly.Location).Where(l => !l.StartsWith("JsEngine.Generated.")).Select(l => l.Replace("JsEngine.", "").Replace("[Obsolete] struct", "ref struct").Replace("JsValue result = null", "JsValue result = default") + "\n"));
+		return string.Concat(MoonSharp.ApiCheck.Surface.Read(typeof(Engine).Assembly.Location).Where(l => !l.Replace("JsEngine.", "").StartsWith("Generated.")).Select(l => l.Replace("JsEngine.", "").Replace("[Obsolete] struct", "ref struct").Replace("JsValue result = null", "JsValue result = default") + "\n"));
 	}
 
 	static void SurfaceIsOnPage(string page)

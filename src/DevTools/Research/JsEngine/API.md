@@ -1,6 +1,6 @@
 # The public face of the JavaScript engine
 
-What a game sees of the engine, whole. Everything else in `JsEngine.dll` is internal. What is public can never be taken back, so this is small on purpose: fifteen types, three of them attributes.
+What a game sees of the engine, whole. Everything else in `JsEngine.dll` is internal. What is public can never be taken back, so this is small on purpose.
 The names are working names. The code is in [Engine/Api](Engine/Api), and [Tests/Api](Tests/Api) checks this page: the samples below are compiled and run, and the list at the end is compared with
 the DLL.
 
@@ -227,26 +227,6 @@ Each can come later without a change to what is here; none can go once it is in.
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
 
-## Classes of the game
-
-A source generator writes the code that gives C# classes to scripts ([Interop](Interop/README.md)). A game writes (`Interop/Tests` tests it):
-
-```cs
-[JsExport] public delegate int Damage(Enemy target, int power);
-
-[JsExport] public partial class Enemy { .. }
-
-JsExports.AddTo(engine);                                 // everything that this assembly exports; generated
-engine.Global.Set("boss", engine.Export(boss));          // the object for a script
-var damage = engine.Run("damage").To<Damage>();          // a function of a script as a delegate: the fastest call, and no garbage
-var target = engine.Run("boss.target").To<Enemy>();      // and an object of C# back
-```
-
-- **One name for one thing.** The generator came with an engine class of its own, `JsScript`, and a second `JsException`. Both are gone: it is `Engine` here, whose only addition is
-  `Export`, and `JsValue` got `To<T>`. `Set(name, object)` went, because `Set` with a `JsValue` is there and an object that is not exported should fail where it is exported.
-- **After `Dispose`** a function of a script that an event of C# still has does nothing, so that a script that was loaded again does not answer twice. Any other delegate of it is an exception.
-- What only generated code calls is public for the compiler, and in `JsEngine.Generated`. This page does not promise it: it goes with the generator of the same version.
-
 ## Bytes and big integers
 
 ```cs
@@ -276,7 +256,9 @@ with `UNITY_DATA` also with Unity's own compilers and assemblies, which are neve
 - **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
 - **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
 - **`JsBehaviour`**, the component: one object of the file's default class for each. A class that extends it is the component for the script, by `Attach`. One loop calls them all.
-- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` gives to its engine: what games call often of Unity's types, and `getComponent`.
+- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often, and `getComponent`. `JsPhysics` and `JsPhysics2D` add collisions; they are assemblies of their own, so that a game without the line does not keep
+  Unity's physics.
+- **`JsScripts` and `JsGame.Start(scripts, done)`**: files with a version, a hash and a signature, in place of those of the build. When they fail in their first frame, those of the build start again.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
 - **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 

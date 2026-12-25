@@ -45,8 +45,8 @@ public partial class Purse : MonoBehaviour
 }
 ```
 
-Add `Purse` to the same object. In a script it is `const purse = this.getComponent(Purse); purse.pay(5);`: members begin with a small letter there. `[JsName("Wallet")]` at the class gives it another
-name for scripts, also for `getComponent`. The sample *Arena* does all this in TypeScript, with an event and a second file.
+Add `Purse` to the same object. In a script it is `const purse = this.getComponent(Purse); purse.pay(5);`: members begin with a small letter there. `[JsName("Wallet")]` at the class gives it another name for
+scripts, also for `getComponent`. The sample *Arena* does all this in TypeScript, with an event and a second file.
 
 **6. Let your code editor help.** *Assets > Create > JavaScript Types for Code Editors* writes `Assets/JsEngine.d.ts` and `Assets/tsconfig.json`. VS Code and others then know `Transform`, `Vector3` and your
 own classes in every script, and underline what is wrong. The file is written anew whenever Unity has compiled your C#.
@@ -54,12 +54,21 @@ own classes in every script, and underline what is wrong. The file is written an
 ## What a script can do
 
 - **The class** that a file exports as its default gets one object for each component. With `extends JsBehaviour` it is the component: `this.transform`, `this.gameObject`, `this.name`, `this.enabled`,
-  `this.getComponent(Purse)`, by the class or by its name as a text: null if the object has no such component, and an error if scripts do not know the class. A class that extends nothing gets the component in its constructor.
+  `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class. A class that extends nothing gets
+  the component in its constructor.
 - **`start()`, `update(seconds)`, `fixedUpdate(seconds)`, `lateUpdate(seconds)`, `onEnable()`, `onDisable()` and `onDestroy()`** are called if the class has them, after the C# of the same frame.
+- **`onApplicationPause(paused)`** is for phones: true when the game goes to the background, false when it is back.
+- **Collisions** need one line of C# before the first script runs, `JsGame.Add(JsPhysics.AddTo);`, or `JsPhysics2D`. Then a class can have `onCollisionEnter(collision)`, `onCollisionExit(collision)`,
+  `onTriggerEnter(other)` and `onTriggerExit(other)`, in 2D the same with `2D` at the end. As in C#, the object needs a collider, and a component that is switched off still gets collisions. `collision` has
+  `gameObject`, `transform`, `collider` and `relativeVelocity`; `other` is the collider. Unity uses one `collision` again and again: keep what you need of it, not the object. A script without such a method
+  costs nothing for them, and a game without the line has nothing of Unity's physics in it because of scripts.
+- **Other messages of Unity** a game adds itself, with a class that extends `JsMessages`, and `JsGame.AddMessages`: `Physics/JsPhysics.cs` of the package shows how. `onTriggerStay` is one of them.
 - **All scripts have** `GameObject`, `Transform`, `Component`, `Time`, `Input`, `Debug`, `Vector2`, `Vector3`, `Quaternion` and `Color` of Unity, with what games call often, and `UnityObject`, which is
-  `UnityEngine.Object`: `UnityObject.destroy(this.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), Only = new[] { "mass", "AddForce" })]` in a file of yours.
+  `UnityEngine.Object`: `UnityObject.destroy(this.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), Only = new[] { "mass", "AddForce" })]` in a file of yours, also
+  `Transform` for the rest of its members.
 - **A `Vector3` is a copy**, as in C#: change it and give it back, `const p = t.position; p.x += 1; t.position = p;`. `{x: 1, y: 2, z: 3}` does as well.
-  Each `t.position` is a new object, 112 bytes; `t.getPosition(p)` writes into `p`, which you keep, and makes no garbage.
+  Such a `p` is a new object of 112 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
+  when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
 - **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` need `JsGame.Options.Libraries.Add(JsLibrary.BigIntegers);` before
@@ -69,10 +78,10 @@ own classes in every script, and underline what is wrong. The file is written an
 ## When something is wrong
 
 - An error is in the Console with the file and the line, and with links to them. A mistake in the syntax is there as soon as the file is saved.
-- An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row the method of that object is not called any more, until a script
+- An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row `update` of that object is not called any more, until a script
   changes.
 - With a mistake in a file the old script goes on until it is repaired.
-- When a file changes in Play mode, **all scripts start again**: `onDisable()`, `onDestroy()`, a new object, `onEnable()`, `start()`. What was in their variables is gone; what is in C# stays.
+- When a file changes in Play mode, **all scripts start again**: `onDestroy()`, a new object, `start()`. What was in their variables is gone; what is in C# stays.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
 - An endless loop ends after two seconds with an error. `JsGame.Options` has the limits; set it before the first script starts.
@@ -87,6 +96,45 @@ own classes in every script, and underline what is wrong. The file is written an
 
 Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:
 `adb forward tcp:4711 tcp:4711`, with nothing else on port 4711 of your computer.
+
+## New scripts after the game is in the store
+
+A script is text, so a game can get new ones without a new build. The package takes them, checks them and starts them; how they come to the player is up to the game.
+
+```csharp
+// in the editor, or in a build script: all .js and .ts files below Assets, also as Assets > Write Scripts for Players
+byte[] bytes = ScriptExport.All("1.0.1").ToBytes(Sign);
+
+// in the game, with the bytes from your server
+JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
+{
+    if (error == null)
+        File.WriteAllBytes(kept, bytes); // they work: give them to JsGame.Start at the next start of the game, before the first script
+});
+```
+
+- **`JsScripts.Read`** finds a damaged download by its hash, and with a function of yours a wrong signature: an `InvalidDataException`.
+- **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, as when a file changes in the editor:
+  what was in their variables is gone, what is in C# stays.
+- **If a script fails in its first frame**, the constructor, `start()`, the first `update()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again, and `error` says why. What
+  the first frame has done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
+- **A file replaces the one with the same path** in the project. The set need not have all files, and can have new ones that others import. A new component, scene or C# class needs a new build.
+- **Keep the version of the build in the name of the file**, as the sample *Update* does. Else old scripts from your server hide newer ones of the next build.
+- **Sign them.** HTTPS protects the way, not the server. The private key stays with you, never in the game:
+
+```csharp
+static bool IsSigned(byte[] data, byte[] signature)
+{
+    using (RSA rsa = RSA.Create())
+    {
+        rsa.ImportParameters(new RSAParameters { Modulus = Convert.FromBase64String("..your public key.."), Exponent = new byte[] { 1, 0, 1 } });
+        return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+    }
+}
+```
+
+  An old set stays signed: compare `Version` if nobody shall be able to bring one back.
+- The stores have rules for code that comes later. Read them for your game.
 
 ## From C#
 

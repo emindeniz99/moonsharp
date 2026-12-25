@@ -181,6 +181,9 @@ namespace JsEngine
 			// A file was compiled, or some of its breakpoints found their places. On the thread of the script.
 			public Action<string> FileLoaded;
 			public volatile bool StopsAtAll, StopsAtUncaught;
+			// Another thread works on a request: the script waits for it, up to 20 ms at each Look. With IL2CPP a thread that finds the lock of the collector taken sleeps up to 17 ms, and
+			// each collection wakes it while the lock is still taken: a script that allocates without a pause kept the thread with the request from running for more than 20 seconds.
+			public volatile bool GivesWay;
 
 			public ScriptDebugger(Runtime runtime)
 			{
@@ -310,6 +313,9 @@ namespace JsEngine
 			{
 				if (m_IsBusy)
 					return;
+
+				for (int k = 0; k < 20 && GivesWay; k++)
+					System.Threading.Thread.Sleep(1);
 
 				if (isCall)
 				{

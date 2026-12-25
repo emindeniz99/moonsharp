@@ -2,7 +2,7 @@ using System;
 
 namespace JsEngine
 {
-	// What a Temporal object is. The place in the arrays of names and shapes too. Those up to Zoned have a calendar.
+	// What a Temporal object is: those of TemporalKind, and Duration. The place in the arrays of names and shapes too. Those up to Zoned have a calendar.
 	enum Kind { Date, DateTime, YearMonth, MonthDay, Zoned, Time, Instant, Duration }
 
 	// From the largest to the smallest. Auto and Unset are what an option can be besides.
@@ -12,7 +12,7 @@ namespace JsEngine
 	enum Rounding { Ceil, Floor, Expand, Trunc, HalfCeil, HalfFloor, HalfExpand, HalfTrunc, HalfEven }
 
 	// The object behind a Temporal object, whose Kind says what counts. It never changes.
-	sealed class Moment : IHeld
+	sealed class Moment : IHeld, ITemporalValue
 	{
 		public readonly Kind Kind;
 		public IsoDate Date; // of a year and month or a month and day the whole day that stands for it
@@ -26,6 +26,24 @@ namespace JsEngine
 		public Moment(Kind kind) { Kind = kind; }
 
 		public void Visit(MemoryMeter meter) { meter.Count(Bytes); }
+
+		// ---- for Intl ----
+
+		TemporalKind ITemporalValue.Kind { get { return (TemporalKind)Kind; } }
+
+		double ITemporalValue.Milliseconds
+		{
+			get
+			{
+				if (Kind == Kind.Zoned || Kind == Kind.Instant)
+					return (long)Epoch.DivideDown(1000000, out _).Low;
+
+				return (Kind == Kind.Time ? 0 : Date.Days * 86400000.0) + Time / 1000000;
+			}
+		}
+
+		string ITemporalValue.Calendar { get { return "iso8601"; } }
+		string ITemporalValue.ZoneId { get { return Zone?.Id; } }
 	}
 
 	// Temporal, by https://tc39.es/proposal-temporal/ : the operations here have the names of that text where they do the same.
@@ -36,7 +54,7 @@ namespace JsEngine
 
 		static readonly string[] s_Kinds = { "PlainDate", "PlainDateTime", "PlainYearMonth", "PlainMonthDay", "ZonedDateTime", "PlainTime", "Instant", "Duration" };
 
-		public TemporalLibrary(Runtime runtime, ZoneSource zones)
+		public TemporalLibrary(Runtime runtime, JsZones zones)
 		{
 			R = runtime;
 			m_Source = zones;

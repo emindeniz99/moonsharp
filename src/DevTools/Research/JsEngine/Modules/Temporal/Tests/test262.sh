@@ -26,8 +26,9 @@ others() { # FOLDER
   done
 }
 { grep -v -e '^feature Temporal' -e '^path ' "$runner/left-out/new-engine.txt"; others ""; } > "$out/left-out.txt"
-# The adapter of the runner with one line more. The zones are the files of the system, which are exact to the second; ZONES=system asks TimeZoneInfo.
-temporal='JsTemporal.With(name => System.IO.File.Exists("\/usr\/share\/zoneinfo\/" + name) ? System.IO.File.ReadAllBytes("\/usr\/share\/zoneinfo\/" + name) : null)'; [ "${ZONES:-}" != system ] || temporal=JsTemporal.Library
+# The adapter of the runner with one line more, and the zones of zones.txt; ZONES=system asks TimeZoneInfo.
+zones="$("$here/../../Zones/Tool/zones.sh")"
+if [ "${ZONES:-}" = system ]; then temporal='JsTemporal.With(JsZones.OfSystem)'; else temporal="JsTemporal.With(JsZones.Read(System.IO.File.ReadAllText(\"$(sed 's/\//\\\//g' <<< "$zones")\")))"; fi
 # TEXT=FILE.js: Temporal from this text instead, with ../../Package.
 if [ -n "${TEXT:-}" ]; then temporal="JsPackage.Global(\"Temporal\", () => System.IO.File.ReadAllText(\"$(realpath "$TEXT" | sed 's/\//\\\//g')\"))"; list=none; : > "$out/none.txt"; fi
 line='Library.BigInts.Install(m_Runtime);'; grep -qF "$line" "$runner/Bench/OwnEngine.cs"; sed "s/$line/& ${temporal}.Install(m_Runtime);/" "$runner/Bench/OwnEngine.cs" > "$out/OwnEngine.cs"

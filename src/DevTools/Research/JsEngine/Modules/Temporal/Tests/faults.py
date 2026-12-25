@@ -7,7 +7,7 @@
 A fault is noticed when `temporal-tests host` ends otherwise, or when random calls (random.js, hostile.js) or the zones (zones.js) give something else than without it.
 Run check.sh with a Node before: it judges the unbroken program. Ends with 1 when a fault is not noticed, is no longer in the sources or does not compile.
 """
-import importlib.util, queue, shutil, sys, tempfile, time
+import importlib.util, queue, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -17,7 +17,8 @@ check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 IS_PACKAGE = sys.argv[1:2] == ["Package"]
 WORDS = sys.argv[2:] if IS_PACKAGE else sys.argv[1:]
-FOLDER, MODULE, PROGRAM, JOBS = Path("/usr/share/zoneinfo"), "Modules/Package" if IS_PACKAGE else "Modules/Temporal", "package-tests.dll" if IS_PACKAGE else "temporal-tests.dll", 4
+MODULE, PROGRAM, JOBS = "Modules/Package" if IS_PACKAGE else "Modules/Temporal", "package-tests.dll" if IS_PACKAGE else "temporal-tests.dll", 4
+ZONES = subprocess.run([HERE.parents[1] / "Zones/Tool/zones.sh"], capture_output=True, text=True, check=True).stdout.strip()
 check.HERE = HERE.parents[2] / MODULE / "Tests"  # of faults.txt
 
 
@@ -33,7 +34,7 @@ def main():
                            ("zones", f"NAMES = {zones}.map((n, k) => [n, k + 1]), FROM = '1800', TO = 2100, COUNT = 0")]:
             scripts.append(folder / f"{len(scripts)}-{name}.js")
             scripts[-1].write_text(f"const {head};\n" + (HERE / (name + ".js")).read_text(encoding="utf-8"), encoding="utf-8")
-        steps = [("host", ["host"])] + [(s.stem + where, ["run", s, *more]) for s in scripts if not IS_PACKAGE for where, more in ((" with files", [FOLDER]), ("", []))]
+        steps = [("host", ["host"])] + [(s.stem + where, ["run", s, *more]) for s in scripts if not IS_PACKAGE for where, more in ((" with zones.txt", [ZONES]), ("", []))]
         ignore = shutil.ignore_patterns("bin", "obj", "out")
         for k in range(JOBS):
             tree = folder / f"tree{k}/src/DevTools/Research"

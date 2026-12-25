@@ -22,8 +22,11 @@ for kind in editor player; do
   for pack in Physics Physics2D; do csc "$o/JsEngine.Unity.$pack.dll" "$package/$pack" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"; done
   # A module in a folder of its own, with the engine as a project has it whose settings have the module's tick.
   for module in "$package"/Modules/*/; do
-    name="$(basename "$module")"; symbol="$(grep -o 'JSENGINE_[A-Z_]*' "$module/JsEngine.$name.asmdef")"; mkdir -p "$o/$name"
-    csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbol"; csc "$o/$name/JsEngine.$name.dll" "$module" "-define:$d;$symbol" "-r:$o/$name/JsEngine.dll"
+    name="$(basename "$module")"; asmdef="$module/JsEngine.$name.asmdef"; symbol="$(grep -o 'JSENGINE_[A-Z_]*' "$asmdef" | paste -sd ';')"; others=(); mkdir -p "$o/$name"
+    csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbol"
+    # A module that others use, such as Zones, refers to no engine and no module.
+    for other in $(sed -n '/"references"/,/]/s/.*"JsEngine\.\([A-Za-z]*\)".*/\1/p' "$asmdef"); do csc "$o/$name/JsEngine.$other.dll" "$package/Modules/$other" "-define:$d;$symbol"; others+=("-r:$o/$name/JsEngine.$other.dll"); done
+    csc "$o/$name/JsEngine.$name.dll" "$module" "-define:$d;$symbol" "-r:$o/$name/JsEngine.dll" ${others[@]+"${others[@]}"}
   done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"

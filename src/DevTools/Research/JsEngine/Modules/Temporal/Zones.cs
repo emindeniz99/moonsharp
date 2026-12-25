@@ -2,7 +2,7 @@ using System;
 
 namespace JsEngine
 {
-	// A time zone: UTC or an offset such as +05:30. SystemZone and DataZone are those with a name whose offset changes.
+	// A time zone: UTC or an offset such as +05:30. NamedZone is one whose offset changes.
 	class Zone
 	{
 		public readonly string Id;
@@ -16,10 +16,8 @@ namespace JsEngine
 			m_Offset = offset;
 		}
 
-		// The same for names that mean the same zone: GMT and Etc/UTC are UTC. The other names have no table here, so Asia/Calcutta is not the same as Asia/Kolkata.
-		public virtual string Primary { get { return HasName ? "UTC" : Id; } }
-
-		public virtual int Bytes { get { return 80; } }
+		// The same for names that mean the same zone.
+		public virtual string Primary { get { return Id; } }
 
 		// Of a zone with a name, UTC too: +00:00 is another one.
 		public bool HasName { get { return Id[0] != '+' && Id[0] != '-'; } }
@@ -32,9 +30,6 @@ namespace JsEngine
 			at = Wide.Zero;
 			return false;
 		}
-
-		// The second that a time is in.
-		protected static long SecondOf(Wide epoch) { return unchecked((long)epoch.DivideDown(NsPerSecond, out _).Low); }
 	}
 
 	enum Disambiguation { Compatible, Earlier, Later, Reject }

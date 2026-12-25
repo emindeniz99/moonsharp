@@ -429,11 +429,7 @@ test/intl402/Temporal/ZonedDateTime/prototype/dayOfYear/ all
 test/intl402/Temporal/ZonedDateTime/prototype/daysInMonth/ all
 test/intl402/Temporal/ZonedDateTime/prototype/daysInYear/ all
 test/intl402/Temporal/ZonedDateTime/prototype/equals/
- argument-object.js
- argument-valid.js
- canonical-iana-names.js
  canonicalize-calendar.js
- canonicalize-iana-identifiers-before-comparing.js
  different-calendar-not-equal.js
  infinity-throws-rangeerror.js
 test/intl402/Temporal/ZonedDateTime/prototype/era/ all
@@ -459,7 +455,6 @@ test/intl402/Temporal/ZonedDateTime/prototype/since/
  basic-roc.js
  calendar-mismatch.js
  canonicalize-calendar.js
- canonicalize-iana-identifiers-before-comparing.js
  chinese-calendar-dates.js
  dangi-calendar-dates.js
  era-boundary-ethiopic.js
@@ -619,7 +614,6 @@ test/intl402/Temporal/ZonedDateTime/prototype/until/
  basic-roc.js
  calendar-mismatch.js
  canonicalize-calendar.js
- canonicalize-iana-identifiers-before-comparing.js
  chinese-calendar-dates.js
  dangi-calendar-dates.js
  era-boundary-ethiopic.js

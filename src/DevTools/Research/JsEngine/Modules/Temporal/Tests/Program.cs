@@ -1,5 +1,5 @@
-// temporal-tests run FILE.js [FOLDER]: runs a script with Temporal and prints its last value, as the program in ../../../Host does without it. FOLDER: where the files of the time zones
-// are, such as /usr/share/zoneinfo; those of TimeZoneInfo without it. temporal-tests host: Host.cs.
+// temporal-tests run FILE.js [ZONES.txt]: runs a script with Temporal and prints its last value, as the program in ../../../Host does without it. ZONES.txt: that of
+// ../../Zones/Tool/zones.sh; the zones of TimeZoneInfo without it. temporal-tests host: Host.cs.
 using System;
 using System.IO;
 using JsEngine;
@@ -13,11 +13,11 @@ static class TemporalTests
 
 		if (args.Length < 2 || args[0] != "run")
 		{
-			Console.WriteLine("usage: temporal-tests run FILE.js [FOLDER], or temporal-tests host");
+			Console.WriteLine("usage: temporal-tests run FILE.js [ZONES.txt], or temporal-tests host");
 			return 64;
 		}
 
-		JsLibrary temporal = args.Length > 2 ? JsTemporal.With(name => File.Exists(Path.Combine(args[2], name)) ? File.ReadAllBytes(Path.Combine(args[2], name)) : null) : JsTemporal.Library;
+		JsLibrary temporal = JsTemporal.With(args.Length > 2 ? JsZones.Read(File.ReadAllText(args[2])) : JsZones.OfSystem);
 		using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, temporal }, Console = (level, text) => Console.WriteLine(text), TimeLimitMs = 120000 });
 
 		try

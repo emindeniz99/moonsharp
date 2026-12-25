@@ -83,6 +83,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - Integers between C# and Lua 5.5 scripts: `sbyte` to `long` arrive as integers and come back exactly, a number that the C# type does not
   hold is a script error that names the parameter, and `DynValue.NewNumber(int)` and `NewNumber(long)` make integers, which a Lua 5.2 script
   gets as the number it always had. `ScriptExecutionContext.Return(long)` and `CallbackArguments.TryGetInteger`.
+- Weak tables: `__mode` works. Entries whose key or value nothing else holds go when a script calls `collectgarbage()` or the game calls
+  `Script.CollectWeakTablesBlocking()`, best at a change of level ([docs/hosting.md](docs/hosting.md#weak-tables)). Tables without `__mode` cost nothing more.
 - Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
   and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
   `string?` of C# is `string?` in Lua.

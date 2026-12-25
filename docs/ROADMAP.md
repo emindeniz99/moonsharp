@@ -119,7 +119,6 @@ As of 2026-12-25, 02:20 UTC. The branch has the documents.
 |---|---|
 | `feat/register-dumps-2` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-register-code` | The code of a dump is checked when it is loaded, stack code and register code; `Script.LoadVerifiedDump` for bytes whose signature the host has checked |
-| `feat/weak-tables-registers` | `__mode` |
 | `perf/clr-calls-registers`, `perf/arguments-in-place` | Members of C# objects from the register loop: a property is read in 0.38 of the time on IL2CPP, a method called in 0.68 |
 | `perf/library-calls` | Methods of strings from the register loop: a text for a score in 0.54 of the time on IL2CPP |
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
@@ -182,6 +181,9 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - An array with a named field allocates when it is emptied and filled again: 61 KB in a cycle of 1,000 elements.
 - Integer keys that arrive from high to low, or in any order, stay in the hash part. Moving them would keep an entry of 56 bytes for the
   order.
+- **Weak tables** ([note](research/2026-12-24-weak-tables.md)): a script near its memory limit gets "not enough memory" although its weak tables could
+  let go; trying them once before the error would cost a full collection. A host with many Scripts that have weak tables pays one collection for each;
+  one call for several could share it.
 
 ## Open: correctness and safety
 

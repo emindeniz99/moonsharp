@@ -76,3 +76,4 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-next-engine-world.md](2026-12-24-next-engine-world.md) | What the fastest interpreters do today, ten ideas from them, and what no source could answer |
 | [2026-12-24-next-engine-safe-modern.md](2026-12-24-next-engine-safe-modern.md) | Twelve choices that cannot change after the first release without breaking games |
 | [2026-12-24-number-text.md](2026-12-24-number-text.md) | Numbers as text: `%.14g` in a Lua 5.2 script, digits from the exact value on every runtime (Mono wrote other digits for one number in a hundred), one string and no other garbage for `..`, `tostring` and `%f`, 20 million doubles compared with Lua 5.2.4 and 5.5.1 themselves, instructions on .NET 8, Mono and as NativeAOT code |
+| [2026-12-25-il2cpp-generics.md](2026-12-25-il2cpp-generics.md) | Which generic classes cost how much in an IL2CPP program, and how 2 MB of machine code went |

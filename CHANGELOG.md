@@ -160,6 +160,9 @@ positions of errors.
 
 ### Changed
 
+- An IL2CPP game is about 0.6 MB smaller to download (2 MB of machine code): the library no longer brings
+  `System.Linq.Expressions` into it, nor a copy of `List` and `Dictionary` for each of its own structs
+  ([measured](docs/research/2026-12-25-il2cpp-generics.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text

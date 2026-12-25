@@ -79,9 +79,10 @@ still do that its source could not: carry names and line numbers that are not th
 messages and in the debugger, and nothing runs differently for them); and hold instructions in an order that no source
 compiles to, such as a jump into a loop, which runs as the instructions say. A dump of another version of MoonSharp
 is refused whole. The register code in a dump, which the faster engine runs, has rules of its own at the same load, and a
-function that breaks one is refused with the dump. One refusal can meet a script of your own: `the function ... is too costly to
-check; send this script as source`. The check has a budget for each function, and a function with a table of several thousand values
-that holds conditions and calls can go over it (3 of 10,500 random programs did, none of 28 libraries). Ship that one script as source
+function that breaks one is refused with the dump. One refusal could meet a script of your own: `the function ... is too costly to
+check; send this script as source`. The check has a budget for each function. Three of 10,500 random programs went over it, each with a
+table of several thousand values and conditions and calls among them; the compiler was repaired for those, and no source is known to
+reach the budget now. If one does, ship that one script as source
 ([research/2026-12-24-checked-register-code.md](research/2026-12-24-checked-register-code.md)). Those rules were written
 and tested by one author, with 5.9 million changed dumps; the author of the engine read them, and nobody else has read the
 engine's instruction loop against them. The check is new, and two readings after its author's attacks still found faults that the attacks

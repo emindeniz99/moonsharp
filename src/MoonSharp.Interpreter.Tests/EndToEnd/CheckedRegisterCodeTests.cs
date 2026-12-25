@@ -326,6 +326,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The refusal itself, with changed code, since no source is known to reach it any more: one value of a call is
+		// written 3,000 registers up, which leaves 3,000 registers without a value, and the state at the next target of a
+		// jump is larger than the budget of a function of this length.
+		[Test]
+		public void CheckedRegisters_AFunctionTooCostlyToCheckIsRefused()
+		{
+			string refused = Changed("local f, a = ... return f(1, a and 2 or 3)", f =>
+			{
+				f.The("LoadN").A += 3000;
+				f.FrameSize += 3000;
+			});
+
+			StringAssert.StartsWith("bad binary format (register code: the function <chunk-root> at 0 is too costly to check (instruction ", refused);
+			StringAssert.EndsWith("); send this script as source)", refused);
+		}
+
 		/// <summary>
 		/// What a load says of the dump of <paramref name="source"/> after <paramref name="change"/> to the register code
 		/// of its <paramref name="function"/>-th function (0 is the chunk): "loaded", or the message of the refusal.

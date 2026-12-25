@@ -124,6 +124,7 @@ namespace DotNetCoreTestRunner
 			"CheckedRegisters_CodeOfTheCompilerKeepsTheRules",
 			"CheckedRegisters_AGenericForCallsItsIterator",
 			"CheckedRegisters_AJoinOfConcatsIsOneJoin",
+			"CheckedRegisters_AFunctionTooCostlyToCheckIsRefused",
 			"CheckedRegisters_ALocalIsReadInItsScope",
 			"CheckedRegisters_ARegisterHasAValueBeforeItIsRead",
 			"CheckedRegisters_ARegisterIsInTheFrame",

@@ -27,8 +27,10 @@ It needs clang, lld, ninja, CMake and ccache on Linux x64. Without `--xlua` that
   MoonSharp and Lua-CSharp ([why](../UnityLocal/README.md#comparing-two-builds)).
 - **A speed** is the best of the ten rounds for each link order, then the geometric mean of the four. **A start or a frame** is a median, because
   a first call happens once.
-- **Each section runs its first program twice.** The table says how far the two are apart; over 5% it says to measure again. The machine that
-  the first numbers came from changes its speed by up to a quarter within minutes.
+- **A ratio** is taken within each turn, where the machine has one speed, and then the median of the forty turns. So it is not quite the quotient
+  of two speeds in the table. The first machine changed its speed by up to a quarter within minutes: two runs of one program were 7% apart by
+  their best times and under 1% by this way.
+- **Each section runs its first program twice.** The table says how far the two are apart; over 3% it says to measure again.
 - `whole` is the collector that does its work at once, `inc` the incremental one with 3 ms, which is on in a new Unity project.
 
 ## Which cell is which row
@@ -43,6 +45,10 @@ It needs clang, lld, ninja, CMake and ccache on Linux x64. Without `--xlua` that
 | frame-garbage.md | the column "now", "With the rules" | *Frames*, `whole`: `normal`, `careful`, and `all` of the bytes |
 | unity-setup.md | nine small games, On against Off | *Engines in C#*: "Collector on over off", register |
 | README.md | "0.7 of the time" | *Engines in C#*: "register over stack" |
+
+**Two texts of choosing.md that its numbers no longer fit** (xLua-NG `28b44d43`): its bridge keeps short ASCII strings, up to 32 bytes in 512
+places for each `LuaEnv`, when the same text comes again (`LuaDLLBridge.cs`, `shortString`). `call_string` passes the same 11 letters each time, so
+it shows 0 bytes in place of 64; a string that is new or longer still costs one. "Each Lua string that reaches C# is a new C# string" is wrong too.
 
 **What it does not measure again:**
 

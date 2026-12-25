@@ -309,8 +309,8 @@ def engines():
     columns = {}
     for mode in ("inc", "whole"):
         for column, vm in (("register", 1), ("stack", 0)):
-            columns["%s-%s" % (column, mode)] = (out / "engines" / mode, "./app-%d", ["games", OPS, "game_,tostring_flt", 7, 0.5], {"REGISTER_VM": vm})
-        columns["luacs-" + mode] = (out / "luacs" / mode, "./app-%d", ["games", OPS, "game_,tostring_flt", 7, 0.5], {})
+            columns["%s-%s" % (column, mode)] = (out / "engines" / mode, "./app-%d", ["games", OPS, "game_,tostring_flt", 15, 1], {"REGISTER_VM": vm})
+        columns["luacs-" + mode] = (out / "luacs" / mode, "./app-%d", ["games", OPS, "game_,tostring_flt", 15, 1], {})
     turns("engines", columns)
     more = {k: (f, prog, ["games", RESEARCH / "Rivals/more.lua", "load_5kb_new", 7, 0.5], e) for k, (f, prog, args, e) in columns.items() if k.endswith("inc") and "stack" not in k}
     turns("load", more)
@@ -382,16 +382,26 @@ def number(x):
     return "-" if x is None else "%.0f" % x if x >= 1000 else "%.1f" % x if x >= 10 else "%.2f" % x
 
 
-def ratio(over, under, rows):
-    return statistics.geometric_mean([over[r] / under[r] for r in rows])
+def turn_times(name, column, field=1):
+    """{(round, order): {row: value}}"""
+    found = {}
+    for f in (raw / name).glob(column + ".*"):
+        lines_ = [x.removeprefix("LUA: ").split("\t") for x in f.read_text().splitlines() if "\t" in x]
+        found[f.name.rsplit(".", 1)[1]] = {x[0]: float(x[field]) for x in lines_ if len(x) > field and re.fullmatch(r"[\d.]+", x[field])}
+    return found
+
+
+def ratio(name, over, under, rows):
+    """The ratio of two columns within each turn, where the machine has one speed, over rows; then the median of the turns."""
+    x, y = turn_times(name, over), turn_times(name, under)
+    return statistics.median(statistics.geometric_mean([x[t][r] / y[t][r] for r in rows]) for t in x)
 
 
 def noise(name, first, rows=None):
-    a_, b = best(name, first), best(name, "again")
-    rows = rows or [r for r in a_ if r in b]
-    r = ratio(b, a_, rows)
-    put("`%s` a second time: %.3f of the first, worst row %.2f.%s" % (first, r, max((b[x] / a_[x] for x in rows), key=lambda v: abs(v - 1)),
-        "" if 0.95 < r < 1.05 else " **Over 5%: measure again.**"))
+    rows = rows or list(best(name, first))
+    r = ratio(name, "again", first, rows)
+    worst = max((ratio(name, "again", first, [x]) for x in rows), key=lambda v: abs(v - 1))
+    put("`%s` a second time: %.3f of the first, worst row %.2f.%s" % (first, r, worst, "" if 0.97 < r < 1.03 else " **Over 3%: measure again.**"))
     put()
 
 
@@ -415,13 +425,13 @@ def table_which():
     put()
     if xlua:
         for mode in ("whole", "inc"):
-            each = [times["ms-" + mode][r] / times["xlua-" + mode][r] for r in games]
-            put("- Nine games, `ms-%s` over `xlua-%s`: %.1f to %.1f, geometric mean %.2f" % (mode, mode, min(each), max(each), statistics.geometric_mean(each)))
+            each = [ratio("which", "ms-" + mode, "xlua-" + mode, [r]) for r in games]
+            put("- Nine games, `ms-%s` over `xlua-%s`: %.1f to %.1f, together %.2f" % (mode, mode, min(each), max(each), ratio("which", "ms-" + mode, "xlua-" + mode, games)))
         for c in ("luajit", "luajit-off"):
-            each = sorted(times["xlua-whole"][r] / times[c][r] for r in games if r != "game_vectors")
+            each = sorted(ratio("which", "xlua-whole", c, [r]) for r in games if r != "game_vectors")
             put("- `xlua-whole` over `%s`, without `game_vectors`: %.1f to %.1f" % (c, each[0], each[-1]))
-        put("- The nine games of xLua-NG, `inc` over `whole`: %.2f" % ratio(times["xlua-inc"], times["xlua-whole"], games))
-    put("- The nine games of MoonSharp, `inc` over `whole`: %.2f" % ratio(times["ms-inc"], times["ms-whole"], games))
+        put("- The nine games of xLua-NG, `inc` over `whole`: %.2f" % ratio("which", "xlua-inc", "xlua-whole", games))
+    put("- The nine games of MoonSharp, `inc` over `whole`: %.2f" % ratio("which", "ms-inc", "ms-whole", games))
     put()
     put("Bytes per call:")
     put()
@@ -440,12 +450,12 @@ def table_engines():
     put()
     for mode in ("inc", "whole"):
         put("- Nine games, `%s`: register over stack %.2f, Lua-CSharp 0.5.8 over register %.2f" % (
-            mode, ratio(times["register-" + mode], times["stack-" + mode], games), ratio(times["luacs-" + mode], times["register-" + mode], games)))
+            mode, ratio("engines", "register-" + mode, "stack-" + mode, games), ratio("engines", "luacs-" + mode, "register-" + mode, games)))
     put("- **Collector on over off** (unity-setup.md, first row): register %.2f, stack %.2f" % (
-        ratio(times["register-inc"], times["register-whole"], games), ratio(times["stack-inc"], times["stack-whole"], games)))
-    put("- `tostring_flt`, Lua-CSharp over MoonSharp: %.2f" % (times["luacs-inc"]["tostring_flt"] / times["register-inc"]["tostring_flt"]))
+        ratio("engines", "register-inc", "register-whole", games), ratio("engines", "stack-inc", "stack-whole", games)))
+    put("- `tostring_flt`, Lua-CSharp over MoonSharp: %.2f" % ratio("engines", "luacs-inc", "register-inc", ["tostring_flt"]))
     if runs("load", "luacs-inc"):
-        put("- A script of 5 KB loaded, Lua-CSharp over MoonSharp: %.2f" % ratio(best("load", "luacs-inc"), best("load", "register-inc"), ["load_5kb_new"]))
+        put("- A script of 5 KB loaded, Lua-CSharp over MoonSharp: %.2f" % ratio("load", "luacs-inc", "register-inc", ["load_5kb_new"]))
     put()
     noise("engines", "register-inc", games)
 
@@ -456,7 +466,7 @@ def table_dotnet():
     put()
     grid(list(times), times["register"], lambda c, r: number(times[c].get(r)))
     put()
-    put("- Register over stack %.2f, Lua-CSharp over register %.2f" % (ratio(times["register"], times["stack"], times["register"]), ratio(times["luacs"], times["register"], times["register"])))
+    put("- Register over stack %.2f, Lua-CSharp over register %.2f" % (ratio("dotnet", "register", "stack", times["register"]), ratio("dotnet", "luacs", "register", times["register"])))
     put()
     noise("dotnet", "register")
 

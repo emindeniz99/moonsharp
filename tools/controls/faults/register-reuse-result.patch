@@ -1,0 +1,17 @@
+Fault: register code: the register with the result of a call is given to the next value too
+Test: unit CallPathTests.CallPath_ResultsAsTheLastArguments REGISTER_VM=1
+Test: unit CallPathTests.CallPath_ResultsAsTheLastArguments REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+index 38f5bef4..d9bacad9 100644
+--- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+@@ -1894,7 +1894,7 @@ namespace MoonSharp.Interpreter.Tree
+ 				to = function;
+ 
+ 			Emit(e.Address, op, function, to, results, count);
+-			m_Next = to == function ? function + 1 : function;
++			m_Next = function;
+ 			return to;
+ 		}
+ 	}

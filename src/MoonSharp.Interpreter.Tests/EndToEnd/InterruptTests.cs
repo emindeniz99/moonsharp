@@ -679,6 +679,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A constructor copies the values of a '...' or of a C# function without a call that counts them. Stack code does not
+		// count them there.
+		[Test]
+		public void Interrupt_RegisterCodeCountsTheValuesOfAConstructor()
+		{
+			foreach (string constructor in new[] { "{ ... }", "{ ready() }" })
+			{
+				Script s = new Script();
+				bool armed = false;
+				var values = new DynValue[50000];
+
+				for (int i = 0; i < values.Length; i++)
+					values[i] = DynValue.NewNumber(i);
+
+				DynValue tuple = DynValue.NewTuple(values);
+				s.Options.RegisterVm = true;
+				s.Options.InterruptHandler = n => armed;
+				s.Globals["arm"] = (System.Action)(() => armed = true);
+				s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
+				DynValue run = s.DoString("return function(...) arm() while true do local t = " + constructor + " end end");
+
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), constructor);
+				Assert.Less(ex.Instructions, 5000, constructor);
+			}
+		}
+
 		// %b looks for its closing character up to the end of the text, and does so again from every character: one call
 		// over 20,000 characters is 200 million steps.
 		[Test]

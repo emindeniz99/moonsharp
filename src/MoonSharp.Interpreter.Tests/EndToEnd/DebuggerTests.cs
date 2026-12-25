@@ -387,6 +387,24 @@ return f(1)", 3);
 		}
 
 		[Test]
+		public void Debugger_ErrorsAreData()
+		{
+			var seen = new List<string>();
+			var debugger = new TestDebugger();
+			debugger.OnException = ex => seen.Add(ex.Kind + " " + ex.ChunkName + " " + ex.Line + ":" + ex.Column + "-" + ex.EndColumn + " " + ex.VariableKind + " " + ex.VariableName
+				+ " " + string.Join(",", ex.ScriptStack.Select(f => f.FunctionName ?? "main")));
+			Script script = ScriptWith(debugger);
+			script.Globals["boom"] = (Action)(() => { throw new NullReferenceException(); });
+
+			Assert.Throws<ScriptRuntimeException>(() => script.DoString("local t = {}\nlocal function f() t.a.b = 1 end\nf()", null, "main.lua"));
+			Assert.Throws<NullReferenceException>(() => script.DoString("\nboom()", null, "main.lua"));
+
+			Assert.AreEqual("Runtime main.lua 2:20-29 field a f,main", seen[0]);
+			StringAssert.StartsWith("Host main.lua 2:5-7   ", seen[1]);
+			Assert.AreEqual(2, seen.Count);
+		}
+
+		[Test]
 		public void Debugger_SeesAnExceptionOfACSharpFunctionAndTheHostGetsItAsBefore()
 		{
 			foreach (string code in new[]

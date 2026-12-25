@@ -1,8 +1,8 @@
 # What a call between a script and C# costs
 
-98 small loops over the kinds of call between Lua and C#. 85 are in `calls.lua`: static and instance methods with 0 to 4
+100 small loops over the kinds of call between Lua and C#. 85 are in `calls.lua`: static and instance methods with 0 to 4
 arguments, numbers, strings, structs, enums and userdata, overloads, constructors, properties, fields,
-operators, indexers, delegates, events, and C# that calls Lua functions. `Types.cs` holds the C# side. The 13 `host_`
+operators, indexers, delegates, events, and C# that calls Lua functions. `Types.cs` holds the C# side. The 15 `host_`
 loops are in `Program.cs`: C# calls a Lua function with no script running, as a game's `Update`, `OnHit` and `OnClick` do.
 
 Each loop runs with the members bound in one of four ways: `LazyOptimized` (the default), `Preoptimized`,

@@ -27,7 +27,7 @@ A call from C# takes about 19 instructions more on IL2CPP: 10 save and restore t
 `Closure.OwnerScript`, which reads the chunk now, was inlined again; the games were counted before that. The game that sorts with a function of its own (`inventory`) pays for that: 1.022 there. The game
 with several results per call is at 1.020 to 1.030. Not measured: time, and ARM.
 
-What one chunk keeps, in bytes on .NET 8 (`ChunkGrowth`) [S]:
+What one chunk keeps, in bytes on .NET 8 (`src/DevTools/Research/ChunkGrowth`, removed since; the last commit with it is `2a0cb1cb`) [S]:
 
 | Functions, characters of source | Before | Held | Dropped |
 |---|---:|---:|---:|

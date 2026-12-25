@@ -1,7 +1,7 @@
 # Contributing
 
 This is a fork of [MoonSharp](https://github.com/moonsharp-devs/moonsharp) that
-aims at a fast, fully managed Lua 5.2 engine for Unity, .NET, browsers and the JVM.
+aims at a fast, fully managed engine for Lua 5.5 and 5.2 in Unity, .NET, browsers and the JVM.
 [docs/ROADMAP.md](docs/ROADMAP.md) lists the decisions, the work in progress and
 what comes next. Keep MoonSharp's public API unless a change documents its
 migration, and keep upstream copyright notices and the [licence](LICENSE).
@@ -68,9 +68,8 @@ that names the model.
 
 Pull requests are welcome against `next`. Describe the problem, the change, how
 you tested it (runners, platforms, counts) and what you could not test. The
-hosting and LuaCATS workflows run on every pull request, the main CI workflow on
-pull requests to `master`, and Unity only on `master`, so run the tests locally
-first. Maintainers merge with a merge commit and never squash.
+CI, hosting and LuaCATS workflows run on every pull request that changes more than
+documents; Unity's is started by hand. Run the tests locally first. Maintainers merge with a merge commit and never squash.
 
 Upstream fixes that also apply to MoonSharp itself are reported upstream by the
 maintainer ([docs/upstream.md](docs/upstream.md)).

@@ -127,7 +127,7 @@ In this order:
      out of .NET and Mono. DLL about 500 bytes.
    - *Breaks:* nothing found.
    - Not clearing popped slots until the call from C# returns gave 3% more (1.40) and keeps objects alive longer: not proposed.
-2. **Tables with less to look at.** The buckets go into four bytes of an entry that are empty today, and a list that only has numbers is a `double[]`
+2. **Tables with less to look at** ([implemented](#implemented-smaller-tables)). The buckets go into four bytes of an entry that are empty today, and a list that only has numbers is a `double[]`
    until something else is stored.
    - *Gain:* a table with 4 fields 465 to 401 bytes, with 8 fields 720 to 640; a list of 100 numbers 4,224 to 1,493 bytes and 126 to 6 ms for 100,000 of them.
    - *Price:* none in time: with 3, 0.99 of the time on IL2CPP and Mono, the same number of instructions. About 200 lines in `Table`, and a second form of the array part that each new
@@ -178,6 +178,41 @@ Barriers per operation, counted in the generated C++ (`barriers.sh`) [S]:
 - The unit suite as IL2CPP code, in one order of the tests: 2,046 pass and 4 fail, the same 4 as before. With the incremental collector it was run in another order.
 - **Outside IL2CPP the code is nearly the same.** Instructions, 28 loops: Mono 0.999, .NET 8 1.011. Time, 21 loops: Mono 0.99; .NET 8 without tiers 0.98 and
   1.00 in two series, with them 1.02 in one (the old build against itself was only run without tiers: 1.00 twice). The DLL grows by 512 bytes.
+
+## Implemented: smaller tables
+
+[C] Branch `perf/table-memory`, against 495e5bba, 2026-12-24. The second proposal, with Lua 5.5's integers. A list has one kind for all its values, floats or integers, and keeps their
+eight bytes in a `long[]`. `LuaValue` has both numbers in the same bytes, so nothing is converted. Not a `double[]`: 32-bit Mono copies doubles through x87 registers, which can change the bits
+of an integer.
+
+Bytes a table, and one full collection with 16,384 of them, on .NET 8:
+
+| | Before | After | Collection, ms |
+|---|---:|---:|---:|
+| `{x=1, y=2}` | 392 | 352 | 1.7 to 1.5 |
+| eight fields | 632 | 576 | 2.3 to 2.2 |
+| `{1, 2, 3}` | 224 | 160 | 1.2 to 0.9 |
+| 100 numbers, appended | 3,200 | 1,152 | 10.4 to 2.0 |
+| 1,000 numbers, appended | 24,704 | 8,320 | 72.5 to 1.7 |
+| 100 strings, appended | 3,200 | 3,200 | 12.6 to 12.2 |
+
+Time against before, register engine, Lua 5.5. IL2CPP: Unity 6000.0, x64, incremental collector, least of 21 to 40 runs in each of four link orders. Mono and .NET 8: instructions.
+
+| | IL2CPP | Mono | .NET 8 |
+|---|---:|---:|---:|
+| 106 loops of VmLoops | 0.99 | 0.984 | 0.979 |
+| nine games | 0.98 | 1.00 | 1.00 |
+| `t[#t + 1] = i` | 0.58 | 0.79 | 0.44 |
+| `table.insert(t, i)` | 0.81 | 0.89 | 0.61 |
+| `ipairs`, 100 numbers | 0.90 | 1.02 | 0.92 |
+| `table.sort`, 100 numbers | 0.97 | 0.94 | 0.92 |
+| `table.concat`, 100 numbers | 1.02 | 1.03 | 1.08 |
+
+- **A value in pieces is slow to copy.** `sort` first took 1.29 of the time on IL2CPP, with only 7% more instructions on Mono. A list writes a number into a `LuaValue` in three stores, and a copy of the whole
+  reads it with a 16-byte load, which waits for them [S]. `sort` and `table.concat` take a number of a list by reference now (`TryGetListValue`): 1.08 to 0.97 and 1.09 to 1.02 of the time. Any other value they
+  read by assignment to a local: through a reference every string costs a write barrier (`table.concat` of strings 1.10 that way).
+- Random stores, losses and loops (`programs/tables`), 6,000 rounds a run and four runs, agree with a plain list in both versions and on both engines. Two planted faults, a number of the wrong kind stored and the
+  kind forgotten, showed at once.
 
 ## The other class checks
 

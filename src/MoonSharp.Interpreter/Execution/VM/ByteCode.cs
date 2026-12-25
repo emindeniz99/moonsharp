@@ -127,20 +127,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		public IDisposable EnterSource(SourceRef sref)
+		/// <summary>
+		/// The instructions emitted until the result is disposed of are those of <paramref name="sref"/>.
+		/// </summary>
+		public SourceGuard EnterSource(SourceRef sref)
 		{
-			return new SourceCodeStackGuard(sref, this);
+			PushSourceRef(sref);
+			return new SourceGuard(this);
 		}
 
-
-		private class SourceCodeStackGuard : IDisposable
+		// A struct: a load enters a source for every statement.
+		internal readonly struct SourceGuard : IDisposable
 		{
-			ByteCode m_Bc;
+			readonly ByteCode m_Bc;
 
-			public SourceCodeStackGuard(SourceRef sref, ByteCode bc)
+			public SourceGuard(ByteCode bc)
 			{
 				m_Bc = bc;
-				m_Bc.PushSourceRef(sref);
 			}
 
 			public void Dispose()
@@ -493,7 +496,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal string NameOf(ref CodeInstruction i)
 		{
-			return i.Ref >= 0 ? m_Names[i.Ref] : null;
+			if (i.Ref >= -1)
+				return i.Ref >= 0 ? m_Names[i.Ref] : null;
+
+			// A function without a name of its own (Emit_FunctionEntry).
+			return "<" + m_Sources[-2 - i.Ref].FormatLocation(Script, true) + ">";
 		}
 
 		/// <summary>
@@ -754,6 +761,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Emit(OpCode.Meta, numVal2: (int)metaType, reference: AddName(funcName), slot: value != null ? AddConstant(value) : -1);
 		}
 
+
+		/// <summary>
+		/// The entry of a function. One without a <paramref name="name"/> is called by where it starts,
+		/// "&lt;chunk:line&gt;": that text is made when an error, a debugger or a dump asks for it, not at each load.
+		/// </summary>
+		public int Emit_FunctionEntry(string name)
+		{
+			int meta = Emit_Meta(name, OpCodeMetadataType.FunctionEntrypoint);
+
+			if (name == null)
+				Code[meta].Ref = -2 - m_SourceOf[meta];
+
+			return meta;
+		}
 
 		public int Emit_BeginFn(RuntimeScopeFrame stackFrame)
 		{

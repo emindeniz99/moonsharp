@@ -1,9 +1,31 @@
-# Differences from Lua 5.2
+# Differences from real Lua
 
 What a script author has to know when a script moves between this interpreter and real Lua (or xLua, which runs
-real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. The full survey is in
+real Lua). A script here runs Lua 5.5, or Lua 5.2 if the host asks for it. The first table holds for both, and
+[Lua 5.5 mode](#lua-55-mode) has what is different on top of it.
+
+Each row of the first table was run on Lua 5.2.4 and on this interpreter on 2026-12-23. The full survey is in
 [research/lua52-conformance.md](research/lua52-conformance.md) and
 [research/2026-12-23-lua52-random-programs.md](research/2026-12-23-lua52-random-programs.md).
+
+## Strings are text in UTF-16, for good
+
+A string is a .NET `string`: text in UTF-16 units, not bytes. **This will not change in any version**, because every length and index that a
+script saves depends on it. `#` counts units: `#"é"` is 1 and `#"😀"` is 2, where Lua with a file in UTF-8 gives 2 and 4. `string.sub`,
+`string.reverse` and patterns work on units too, so they can cut an emoji in half. `("é"):upper()` is `É` in a Lua 5.2 script and stays `é` in
+Lua 5.5, which changes only ASCII letters, as Lua does. `utf8` (Lua 5.5) counts characters: `utf8.len("😀")` is 1, `utf8.codepoint("😀")` is
+128512, and its positions are units, the same as those of `string.sub`. `string.byte` gives the unit in a Lua 5.5 script, and
+`string.char` takes 0 to 65535, so `string.char(s:byte(1, -1))` is `s` for every text. In a Lua 5.2 script `string.byte` gives 63, the `?`, for a
+unit above 255, as MoonSharp always did: games have hashes made with it in their saved data. `string.unicode` gives the unit there.
+
+```lua
+print(#"é", #"😀", utf8.len("é"), utf8.len("😀"))            --> 1 2 1 1
+print(("é"):upper(), ("hello"):upper())                      --> é HELLO
+print(utf8.codepoint("😀"), (utf8.offset("a😀b", 3)))        --> 128512 4
+print(("é"):byte(), ("😀"):byte(), ("a😀b"):sub(1, 1))       --> 233 55357 a
+```
+
+Bytes from a file or the network are not text until C# decodes them (`Encoding.UTF8.GetString`).
 
 ## Same script, another result, no error
 
@@ -13,14 +35,19 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 | `out[#out + 1] = f()`, where `f` appends to `out` too | the index is computed before the call, so the value of `f` overwrites what `f` appended | the index is computed after the call, so both stay |
 | `{o.x, k = u.x}`, where `__index` can tell which is read first | as written | `u.x` first, then `o.x`: named fields come first, but function calls run as written |
 | `{[k] = 1, {f()}, ["n" .. k] = 2}`, where `k` is nil | "table index is nil", and `f` does not run: each field is stored before the next is read | `f` runs, and the error is the one of `"n" .. k`: with a call between the values, all are computed before they are stored |
-| `tostring(0.1 + 0.2)`, `tostring(1e15)` | `0.3`, `1e+15` (14 digits) | `0.30000000000000004`, `1000000000000000` (enough digits to read the number back) |
-| `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters |
-| `string.char(256)` | error, "value out of range" | the character U+0100 |
+| `tostring(1e15)`, `tostring(2^53)` | `1e+15`, `9.007199254741e+15` (14 digits) | `1000000000000000`, `9007199254740992`: a whole number has all its digits up to 2^53. Other numbers have Lua's 14 digits (`0.1 + 0.2` is `0.3`) |
+| `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters. A library that encodes bytes gives another result for text outside ASCII: one test of basexx and the test of base64 |
+| `string.char(256)` | error, "value out of range" | the character U+0100, in both versions, so that `string.char` takes what `string.byte` gives; above 65535 a Lua 5.5 script gets the error. One test of vstruct expects the error |
 | `("aaa"):gsub("a", "b", -1)` | `bbb`; Lua 5.1, 5.3 and later: `aaa` | `aaa` |
-| `pairs(t)` | any order | the order in which the keys were added |
+| `pairs(t)` | any order | the order in which the keys were added. The tests of middleclass, ftcsv, xml2lua, dkjson and luaunit print or compare in Lua's order |
 | In a `pairs` loop: `t[k] = nil` for the current key, then a value for a key that the loop cleared before | goes on (the manual calls a store into a cleared key undefined) | error "invalid key to 'next'": that store forgets every cleared key, the current one too. Clearing alone, and a new value for a key that still has one, are fine |
 | `loadstring == load` | `true` | `false` |
+| `select(2, pcall(assert, nil, "a\0b"))` | `a`: the message of `assert` ends at its first zero (Lua 5.3 and later keep it whole) | `a\0b`, the message as it was given |
+| `_VERSION` | `Lua 5.2` | `MoonSharp 3.0.0.0` in a Lua 5.2 script; `Lua 5.5` in a Lua 5.5 script. A library that asks `_VERSION < "Lua 5.3"` takes the wrong branch in a Lua 5.2 script: one test of luassert |
+| `for k in pairs(io)`, `rawget(io, "stdout")` | `stdin`, `stdout` and `stderr` are fields | they come through `__index`, so that a host can change the stream: `io.stdout` works, `pairs` does not list it. serpent finds the name of `io.stdin` by searching `io` and cannot write it |
+| `io.popen` | starts a program | not there. 18 tests of argparse start the script with it |
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |
+| `debug.traceback()` and `debug.getinfo(level)` in a function that was called with `return f()` | the caller has no frame any more: "(...tail calls...)", and the levels skip it | the caller is listed and counts as a level, and `istailcall` is false. The levels of `error(msg, 2)` skip it, as in Lua |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
 | `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | `t` keeps them until `collectgarbage()` or a call of the host ([weak tables](hosting.md#weak-tables)) |
 
@@ -59,30 +86,30 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | a surrogate without its pair | invalid unless `lax` | the same; the second char of a pair is what a continuation byte is in Lua |
 | `utf8.charpattern` | `[\0-\x7F\xC2-\xFD][\x80-\xBF]*` | `[^\uDC00-\uDFFF][\uDC00-\uDFFF]*`: one char, or a pair |
 | UTF-8 bytes that the script holds, one in each char (`"\xC3\xA9"`, a file read through `io`, `string.char(195, 169)`) | `utf8` decodes them | not decoded: two chars. The host hands over text: `script.Globals["name"] = Encoding.UTF8.GetString(bytes)` |
+| `string.unpack("B", "€")`, and a file of mode `"wb"` that gets `"€"` | the bytes of its UTF-8 | an error, "contains a character above 255": text is no bytes |
 | `string.pack("<i2", 1)` | two bytes | two chars: one byte in each char, so `#` and `string.byte` agree with Lua |
 | `"\u{20AC}"` | the three bytes of its UTF-8 | the one char U+20AC; a code above `10FFFF` is a syntax error |
 | `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |
 | `string.pack("!i16", 1)`, `"!"` without a number | the alignment of the platform's C compiler, 8 or 16 | 16 on every platform, as on Linux x64, macOS and Android ARM64 |
 | `("é"):upper()`, `%a`, `%l`, `%u`, `%s`, `%p`, `%c` with a char above 127 | what the C locale says, nothing in the "C" locale | only the letters and classes of ASCII, as in the "C" locale |
-| `for i = 0/0, 5 do`, `for i = 1.5, 0/0 do`: a NaN as the start or the limit of a loop over floats; `for i = 1, 0/0, -1 do` | the body runs once; the last one counts down without end | the body does not run |
+| `for i = 0/0, 5 do`, `for i = 1.0, 0/0 do`, `for i = 1, 0/0, -1 do`: a NaN as the start or the limit | 5.5.1 as released: the body runs once; the last one counts down without end | the body does not run, as in Lua's repository after the release |
 | `tostring(-(0/0))`, `string.format("%f", 0/0)` | `-nan` or `nan`, as the processor made it | `nan` on .NET, the sign as the runtime gives it elsewhere |
-| `-0.0 - 0`, as text | `-0.0` | `0.0` where the compiler folds the subtraction |
-| `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed |
-| `for i = 1, 0/0, -1 do`, `for i = 1.0, 0/0 do` | 5.5.1 as released: counts toward the smallest integer, runs once | the loop does not run when its limit, start or step is not a number, as in Lua's repository after the release |
+| `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed. binser (a template with a nil value) and serpent (a list with holes) count on Lua's |
 | `getmetatable("").__add` and the other arithmetic metamethods of strings | functions that convert the string; a script can replace them | not there: `"10" + 1` converts in the operator, and nothing can replace that |
 | `coroutine.status(co)` inside a `__close` that `coroutine.close(co)` runs | `running` | `normal`; `coroutine.resume(co)` is refused in both |
 | `local x: T<const> = v` with Luau's type annotations | no such syntax | `<const>` and `<close>` after a type are the attribute of the local |
 | `local m, extra = require("m")` | the module, and what the searcher gave besides the loader (`:preload:`, or the file) | the module alone, as in Lua 5.2, so that a host reads `return require("m")` as one value; the loader gets the extra value, and `package.searchpath` gives the file |
 | `pairs(nil)` | `pairs` returns and `next` fails | "table expected" at the call |
 | `table.concat("x")`, `table.unpack(1)`, `table.move` and the others of `table` on a value that is no table | a string has an `__index` and is read; a number fails later | "table expected" at the call |
-| `os.time`, `os.date` with a year before 1 or after 9999 | works | an error, "time result cannot be represented in this installation": the limit of .NET's `DateTime` |
-| `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings |
+| `os.time`, `os.date` with a year before 1 or after 9999 | works | an error, "time result cannot be represented in this installation" (`os.date`: "date result ..."): the limit of .NET's `DateTime` |
+| `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings and in every run |
+| `tostring({})`, `%p` of a table, a function, a coroutine or a C# object | an address | a number that the script counts: 1 for the first object that it shows. Two equal runs print the same |
 | `math.log(3, 2)`, the last digit | as the C library's `log2` gives it | can differ by one in the last place; powers of two are exact |
 | `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |
 | `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |
 | A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine, so a script that forgets `coroutine.close` still gives its things back; `coroutine.close` still returns `false` and the error |
-| `x - 0` where `x` is `-0.0` | `0.0` | `-0.0`, as IEEE 754 subtracts |
+| `x - 0` where `x` is `-0.0`; `-0.0 - 0` | 5.5.1 as released: `0.0`, because it adds the integer `-0` | `-0.0`, as IEEE 754 subtracts, and as in Lua's repository after the release |
 | The host's interrupt or a C# exception that is no script error passes a `<close>` variable | does not exist | The host has stopped the script, and no Lua code runs any more: a `__close` that is a Lua function is not called. One that is a C# function is called once with the exception's message; what it throws is dropped, a call into the script from it is refused, and the host gets its own exception |
 | Many `<close>` variables in nested calls whose handlers all raise an error | linear in the depth | each handler's error is unwound through the frames above it, so the time grows with the square of the depth; the instruction limit and the interrupt handler count all of it |
 | `for v in next, nil do end` | "bad argument #1 to 'for iterator'" | "bad argument #1 to 'next'" |
@@ -90,12 +117,11 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 
 ## Only here
 
-These work here and fail in real Lua 5.2, so leave them out of a script that has to run in both:
+These work here and fail in real Lua, so leave them out of a script that has to run in both:
 
-- `|x| x + 1`, a short form of `function(x) return x + 1 end`;
-- `\u{48}` in a string (Lua 5.3 and later have it);
+- `|x| x + 1`, a short form of `function(x) return x + 1 end`. Only a Lua 5.2 script has it; in Lua 5.5 it is a syntax error here too;
+- `\u{48}` in a string of a Lua 5.2 script (Lua 5.3 and later have it);
 - the `json` library and functions such as `string.contains`;
-- a comma after the last parameter, as in `function(a, ) end`;
 - `for v in t do` with a table, which goes over its values;
 - `\[`, `\]` and `\/` in a string;
 - a `__call` that is not a function but a table with a `__call` of its own;
@@ -165,14 +191,14 @@ Not supported:
 | `goto` as a name | A keyword of Lua 5.2. `x ::name::` is a label, so `x :: T` before another `::` needs parentheses |
 | Luau's library (`table.create`, `string.split`, `buffer`, `vector`, `task`) | Lua 5.2's library |
 
-`|x| x + 1`, which only this interpreter has, works with the option too; its parameters cannot have types.
+`|x| x + 1`, which only this interpreter has, works with the option too in a Lua 5.2 script; its parameters cannot have types.
 
 `a + f()` with a local `a` that `f` changes gives another result in Luau, with or without the option: this interpreter reads
 from left to right and Luau reads locals last. `x += f()` follows Luau.
 
 A dump of a script (`Script.Dump`, `string.dump`) that uses `//`, `{}` in a string or, with `GeneralizedIteration`, any
-`for ... in` loop has the format 0x160, or 0x15F
-without locations, which older versions refuse. The option is not needed to load it. LuaCATS
+`for ... in` loop has a format of its own, which older versions refuse: 0x160 for Lua 5.2 and 0x164 for Lua 5.5, or 0x15F and 0x163
+without locations. The option is not needed to load it. LuaCATS
 annotations are comments and can stand beside types, but lua-language-server, which checks them, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
 
 9,000 random programs with this syntax print the same here and in `luau`, from source, from a dump and with a debugger.

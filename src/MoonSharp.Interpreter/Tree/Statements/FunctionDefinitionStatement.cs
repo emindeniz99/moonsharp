@@ -115,17 +115,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				{
 					bc.Emit_Literal(DynValue.Nil);
 					bc.Emit_Store(m_FuncSymbol, 0, 0);
-					m_FuncDef.Compile(bc, () => SetFunction(bc, 2), m_FriendlyName);
 				}
-				else if (m_MethodName == null)
-				{
-					m_FuncDef.Compile(bc, () => SetFunction(bc, 1), m_FriendlyName);
-				}
-				else
-				{
-					m_FuncDef.Compile(bc, () => SetMethod(bc), m_FriendlyName);
-				}
+
+				m_FuncDef.Compile(bc, this, m_FriendlyName);
 			}
+		}
+
+		/// <summary>Stores the closure on the stack under the name, and returns the number of instructions.</summary>
+		internal int CompileStore(Execution.VM.ByteCode bc)
+		{
+			return m_Local ? SetFunction(bc, 2) : m_MethodName == null ? SetFunction(bc, 1) : SetMethod(bc);
 		}
 
 		// A '<' starts Luau's generic parameters, or is the error of the '(' that is missing.

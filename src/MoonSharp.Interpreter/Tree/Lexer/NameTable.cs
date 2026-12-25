@@ -70,11 +70,11 @@ namespace MoonSharp.Interpreter.Tree
 
 		/// <summary>
 		/// The string of the name at <paramref name="start"/> of <paramref name="code"/>, and its token type:
-		/// that of a reserved word, or <see cref="TokenType.Name"/>.
+		/// that of a reserved word, or <see cref="TokenType.Name"/>. <paramref name="hash"/> is what
+		/// <see cref="Hash"/> gives for the name; the lexer takes it while it reads the name.
 		/// </summary>
-		public string Get(string code, int start, int length, out TokenType type)
+		public string Get(string code, int start, int length, int hash, out TokenType type)
 		{
-			int hash = Hash(code, start, length);
 			Entry[] entries = m_Entries;
 
 			for (int i = m_Buckets[hash & (m_Buckets.Length - 1)] - 1; i >= 0; i = entries[i].Next)
@@ -83,10 +83,8 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (entries[i].Hash == hash && name.Length == length)
 				{
-					int k = 0;
-
-					while (k < length && name[k] == code[start + k])
-						k++;
+					// One call for the name, not two reads for each of its characters.
+					int k = string.CompareOrdinal(name, 0, code, start, length) == 0 ? length : 0;
 
 					if (k == length)
 					{

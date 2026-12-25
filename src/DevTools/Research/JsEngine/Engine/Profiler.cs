@@ -679,7 +679,8 @@ namespace JsEngine
 							before = ",";
 						}
 
-					b.Append(']');
+					if (before == ",") // else its samples took less than a step of the clock
+						b.Append(']');
 				}
 
 				b.Append("},");

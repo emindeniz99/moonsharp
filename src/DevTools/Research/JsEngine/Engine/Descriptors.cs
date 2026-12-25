@@ -135,7 +135,12 @@ namespace JsEngine
 				JsArray elements = ElementsOf(o);
 				Accessor pair = elements != null && elements.Odd != null ? elements.Odd.AccessorAt(at) : null;
 
-				if (pair == null && !FindItem(o, at, out d.Value))
+				if (pair != null && pair.Cell != null)
+				{
+					d.Value = pair.Cell.Value;
+					pair = null;
+				}
+				else if (pair == null && !FindItem(o, at, out d.Value))
 					return false;
 
 				Describe(ref d, elements.Odd != null ? elements.Odd.FlagsOf(at) : Flags.All, pair);
@@ -156,6 +161,16 @@ namespace JsEngine
 				return false;
 
 			Flags flags = o.Shape.FlagsOf(slot);
+			Cell cell;
+
+			// It has getters inside, which nobody sees.
+			if (o.Data is NamespaceCells && ((NamespaceCells)o.Data).Cells.TryGetValue(name, out cell))
+			{
+				d.Value = cell.Value.IsHole ? Value.Undefined : cell.Value;
+				Describe(ref d, Flags.Writable | Flags.Enumerable, null);
+				return true;
+			}
+
 			d.Value = o.Slot(slot);
 			Describe(ref d, flags & ~Flags.Accessor, (flags & Flags.Accessor) != 0 ? (Accessor)d.Value.Object : null);
 			return true;
@@ -221,11 +236,36 @@ namespace JsEngine
 			}
 
 			done = true;
+
+			if (o.Data is NamespaceCells)
+			{
+				// Its variables belong to the module: only what they are already can be said.
+				done = at < 0 && (d.Has & Parts.Value) == 0 | SameValue(ref d.Value, ref old.Value) && ((given & Parts.Writable) == 0 || ((d.Flags ^ old.Flags) & Flags.Writable) == 0);
+				return done || !mustDo || FailType("Cannot redefine property: " + KeyText(at, name));
+			}
+
 			bool isAccessor = d.IsAccessor || old.IsAccessor && (d.Has & (Parts.Value | Parts.Writable)) == 0;
 			Flags flags = old.Flags & ~(Flags)given | d.Flags & (Flags)given;
 
 			if (isAccessor != old.IsAccessor && exists)
 				flags &= isAccessor ? ~Flags.Writable : (given & Parts.Writable) != 0 ? Flags.All : ~Flags.Writable;
+
+			Accessor mapped = m_HasOdd && at >= 0 ? AccessorAt(o, at) : null;
+
+			// What ties an element of `arguments` to a parameter ends when it gets a getter or cannot be written any more.
+			if (mapped != null && mapped.Cell != null)
+			{
+				if (!isAccessor && (d.Has & Parts.Value) != 0)
+					mapped.Cell.Value = d.Value;
+
+				if (!isAccessor && (flags & Flags.Writable) != 0)
+				{
+					ElementsOf(o).Odd.Set(at, flags, mapped);
+					return true;
+				}
+
+				ElementsOf(o).Odd.Remove(at);
+			}
 
 			if (isAccessor)
 			{
@@ -290,7 +330,13 @@ namespace JsEngine
 
 			if (at < elements.Length)
 			{
-				elements.Items[at].Set(ref value);
+				Accessor pair = elements.Odd != null ? elements.Odd.AccessorAt(at) : null;
+
+				if (pair != null && pair.Cell != null)
+					pair.Cell.Value = value;
+				else
+					elements.Items[at].Set(ref value);
+
 				return true;
 			}
 

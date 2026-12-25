@@ -28,7 +28,7 @@ namespace JsEngine
 		{
 			if (f.Shape == null)
 			{
-				f.Shape = FunctionShape;
+				f.Shape = f.Code == null || !f.Code.IsGenerator && !f.Code.IsAsync ? FunctionShape : m_SpecialShapes[(f.Code.IsGenerator ? 1 : 0) + (f.Code.IsAsync ? 2 : 0)];
 
 				AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)(f.Code != null ? f.Code.Length : f.Length)));
 				AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name ?? ""));
@@ -271,48 +271,47 @@ namespace JsEngine
 			Define(o, name, flags | Flags.Accessor, Value.Of(Tag.Literal, pair));
 		}
 
-		// Null: an error.
-		Shape MakeInstance(JsFunction f)
+		// otherwise: the prototype when f names none that is an object. Null: a getter failed.
+		Shape MakeInstance(JsFunction f, JsObject otherwise = null)
 		{
-			JsObject properties = PropertiesOf(f);
-			int slot = properties.Shape.Find(NamePrototype), at;
+			JsObject properties = PropertiesOf(f), proto;
+			int slot = properties.Shape.Find(NamePrototype), own, before;
+			bool isPlain = slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) == 0;
 
-			if (m_HasProxy && ProxyOf(f) != null)
+			if (isPlain)
+				proto = ObjectOf(ref properties.Slot(slot));
+			else
 			{
 				Value self = Value.Of(f);
-				return Spare(1, out at) && Get(ref self, NamePrototype, at) ? NewRoot(ObjectOf(ref Stack[at]) ?? ObjectProto) : null;
-			}
 
-			// Something can have given a bound function a prototype with a getter, which is asked each time.
-			if (slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
-			{
-				if (!Spare(1, out at) || !CallGetter((Accessor)properties.Slot(slot).Object, Value.Of(f), at))
+				if (!Hold(1, out own, out before))
 					return null;
 
-				return NewRoot(ObjectOf(ref Stack[at]) ?? ObjectProto);
+				bool ok = Get(ref self, NamePrototype, own);
+				proto = ok ? ObjectOf(ref Stack[own]) : null;
+				m_NativeTop = before;
+
+				if (!ok)
+					return null;
 			}
 
-			JsObject proto = slot >= 0 ? ObjectOf(ref properties.Slot(slot)) : null;
-			return f.Instance = NewRoot(proto ?? ObjectProto);
+			if (proto == null && otherwise != null)
+				return RootOf(otherwise);
+
+			Shape shape = NewRoot(proto ?? ObjectProto);
+
+			if (isPlain)
+				f.Instance = shape;
+
+			return shape;
 		}
 
 		// What a class of the library made for a class of a script that extends it.
 		bool Adopt(int at, JsFunction target)
 		{
-			JsObject o = ObjectOf(ref Stack[at]), proto = target.Instance != null ? target.Instance.Proto : null;
-			Value self = Value.Of(target);
-			int own;
-
-			// A getter can give it, and what is no object leaves the prototype of the library.
-			if (proto == null)
-			{
-				if (!Spare(1, out own) || !Get(ref self, NamePrototype, own))
-					return false;
-
-				proto = ObjectOf(ref Stack[own]);
-			}
-
-			return proto == null || SetPrototype(o, proto);
+			JsObject o = ObjectOf(ref Stack[at]);
+			Shape shape = target.Instance ?? MakeInstance(target, o.Shape.Proto);
+			return shape != null && (shape.Proto == o.Shape.Proto || SetPrototype(o, shape.Proto));
 		}
 
 		// ---- reading ----
@@ -491,7 +490,11 @@ namespace JsEngine
 			if (pair.Getter != null)
 				return CallWith(pair.Getter, self, 0, default(Value), to);
 
-			Stack[to].SetEmpty(Tag.Undefined);
+			if (pair.Cell != null)
+				Stack[to].Set(ref pair.Cell.Value);
+			else
+				Stack[to].SetEmpty(Tag.Undefined);
+
 			return true;
 		}
 
@@ -558,7 +561,7 @@ namespace JsEngine
 			name = null;
 			at = -1;
 
-			if (key.IsNumber && (int)key.Number == key.Number && key.Number >= 0)
+			if (key.IsNumber && key.Number >= 0 && key.Number < 1e9 && (int)key.Number == key.Number)
 			{
 				at = (int)key.Number;
 				return true;
@@ -685,7 +688,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool ReadElement(ref Value v, ref Value key, int to)
+		public bool ReadElement(ref Value v, ref Value key, int to)
 		{
 			int at;
 			Name name;
@@ -1072,7 +1075,7 @@ namespace JsEngine
 
 			if (at >= o.Items.Length)
 			{
-				if (at > 1024 && at > 4L * o.Length)
+				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > 4L * o.Length)
 				{
 					if (isArray)
 						return Fail("RangeError", "arrays with holes as large as this are not there yet");
@@ -1103,7 +1106,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool WriteElement(ref Value v, ref Value key, ref Value value)
+		public bool WriteElement(ref Value v, ref Value key, ref Value value)
 		{
 			int at;
 			Name name;
@@ -1200,6 +1203,11 @@ namespace JsEngine
 				if (elements != null && at < elements.Length)
 					elements.Items[at].SetEmpty(Tag.Hole);
 			}
+			else if (o.Kind == ObjectKind.Array && name == NameLength)
+			{
+				Stack[to].SetBoolean(false);
+				return Refuse("Cannot delete property 'length' of [object Array]");
+			}
 			else if (name != null)
 			{
 				int slot = o.Shape.Find(name);
@@ -1216,6 +1224,7 @@ namespace JsEngine
 				}
 			}
 
+			m_Deletes++;
 			Stack[to].SetBoolean(true);
 			return true;
 		}

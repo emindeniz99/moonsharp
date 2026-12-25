@@ -12,6 +12,8 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
+		public DebugHook Debugger { get { return m_Debugger; } }
+
 		public bool FindScriptVariable(string name, out ScriptVariable v) { return m_ScriptVariables.TryGetValue(name, out v); }
 
 		// isGlobal: var or a function.

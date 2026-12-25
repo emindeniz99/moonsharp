@@ -21,7 +21,7 @@ namespace JsEngine
 				throw Refused(error, module.Name);
 
 			RefuseForms(program, source, module.Name);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
 			c.External(s_Meta);
 			var links = new Dictionary<Variable, ModuleImport>();
 
@@ -37,8 +37,7 @@ namespace JsEngine
 			int start = c.Here;
 			c.Prologue(program.Scope);
 
-			foreach (Statement s in program.Body)
-				c.ModuleStatement(s);
+			c.Statements(program.Body, c.ModuleStatement);
 
 			c.Emit(c.m_IsAsync ? Op.AsyncReturn : Op.Ret, ~c.Constant(Value.Undefined), 0, 0);
 
@@ -53,6 +52,10 @@ namespace JsEngine
 			SetSource(code, source, module.Name);
 			code.IsTop = true;
 			module.Code = code;
+
+			if (code.Debug != null)
+				runtime.Debugger.Loaded(code);
+
 			module.Cells = new ModuleImport[c.m_Captured.Count];
 
 			for (int k = 0; k < module.Cells.Length; k++)
@@ -81,6 +84,21 @@ namespace JsEngine
 
 		static string NameOf(Node n) { return n.Kind == NodeKind.StringLiteral ? ((StringLiteral)n).Value : ((Identifier)n).Name; }
 
+		static string TypeOf(ImportAttribute[] attributes, Module module)
+		{
+			string type = null;
+
+			foreach (ImportAttribute a in attributes ?? new ImportAttribute[0])
+			{
+				if (NameOf(a.Key) != "type")
+					throw new JsError(module.Name + ": SyntaxError: Import attribute '" + NameOf(a.Key) + "' is not supported");
+
+				type = a.Value.Value;
+			}
+
+			return type;
+		}
+
 		// What it imports and exports, before any of it is compiled.
 		void Declare(Statement s, Scope scope, Module module, Dictionary<Variable, ModuleImport> links)
 		{
@@ -93,20 +111,20 @@ namespace JsEngine
 						if (m_Types != null && ImportsTypesOnly(i, scope))
 							break;
 
-						int from = module.Request(i.Source.Value);
+						int from = module.Request(i.Source.Value, TypeOf(i.Attributes, module));
 
 						foreach (ModuleSpecifier one in i.Specifiers ?? new ModuleSpecifier[0])
 						{
 							Variable v = scope.FindHere(NameOf(one.Local));
 							External(v);
-							links[v] = new ModuleImport { From = from, Name = one.Kind == NodeKind.ImportNamespaceSpecifier ? null : one.Kind == NodeKind.ImportDefaultSpecifier ? "default" : NameOf(one.Imported ?? one.Local) };
+							links[v] = new ModuleImport { From = from, Name = one.Kind == NodeKind.ImportNamespaceSpecifier ? null : one.Kind == NodeKind.ImportDefaultSpecifier ? "default" : NameOf(one.Imported ?? one.Local), At = one.Start };
 						}
 					}
 					break;
 				case NodeKind.ExportNamedDeclaration:
 					{
 						var e = (ExportNamedDeclaration)s;
-						int from = e.Source != null ? module.Request(e.Source.Value) : -1;
+						int from = e.Source != null ? module.Request(e.Source.Value, TypeOf(e.Attributes, module)) : -1;
 
 						if (e.Declaration != null)
 							foreach (Identifier id in Declared(e.Declaration))
@@ -126,7 +144,7 @@ namespace JsEngine
 							ModuleImport link;
 
 							if (v == null)
-								throw new JsError(module.Name + ": SyntaxError: Export '" + local + "' is not defined in module");
+								Refuse("Export '" + local + "' is not defined in module", one.Start, m_Source, module.Name);
 
 							module.Exports[name] = links.TryGetValue(v, out link) ? link : OwnExport(External(v));
 						}
@@ -135,7 +153,7 @@ namespace JsEngine
 				case NodeKind.ExportAllDeclaration:
 					{
 						var e = (ExportAllDeclaration)s;
-						int from = module.Request(e.Source.Value);
+						int from = module.Request(e.Source.Value, TypeOf(e.Attributes, module));
 
 						if (e.Exported != null)
 							module.Exports[NameOf(e.Exported)] = new ModuleImport { From = from };
@@ -253,6 +271,7 @@ namespace JsEngine
 						}
 
 						int save = m_Next, value;
+						Note(s.Start);
 
 						if (d is FunctionNode)
 							Emit(Op.Closure, value = Temporary(), Function((FunctionNode)d, ((FunctionNode)d).Id != null ? ((FunctionNode)d).Id.Name : "default"), 0);

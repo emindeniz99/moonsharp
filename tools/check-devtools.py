@@ -96,6 +96,7 @@ def runs():
         ("tables", [*program("Research/Lua52/programs/tables"), "1", "300"], 0, ""),
         ("reloads", [*program("Research/Lua52/programs/reload"), "1", "30"], 0, ""),
         ("profile", [*program("Research/Profile/app"), "bench", "1", "function_call"], 0, "function_call"),
+        ("public types of the JavaScript engine", program("Research/JsEngine/Tests/Api"), 0, r"API_PASS: \d+ good, 0 bad"),
         ("JavaScript parser against Acornima", program("Research/JavaScriptParserCheck"), 0,
          r"different 0, both refuse \d+, only we refuse 0, only Acornima refuses 0"),
     ]

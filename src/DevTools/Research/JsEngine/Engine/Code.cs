@@ -66,6 +66,7 @@ namespace JsEngine
 		Yield,      // yield R(B); then R(A) = what next() got and R(A + 1) the ResumeMode
 		Await,      // R(A) = await R(B)
 		AsyncReturn, // the promise of this async function gets RK(A)
+		Trap,       // a debugger wants to see this statement; the instruction that belongs here is in an island: DebugInfo
 		AsyncFail,  // and the error R(A)
 
 		// What Runtime.Rare does, outside the loop.
@@ -92,6 +93,7 @@ namespace JsEngine
 		IteratorNext, // R(B) = the next value of the iterator R(A), or undefined
 		IteratorRest, // R(B) = an array of those that are left
 		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
+		MapArguments, // the elements of the arguments object R(A) are the cells in the C registers from R(B) on
 		StartAsync, // makes the promise of this async function
 		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
 		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
@@ -102,8 +104,10 @@ namespace JsEngine
 		AsyncClose, // R(B) = what to await when the loop is left
 		KeysIn,     // R(A) = the array of the names that for (x in R(A)) visits
 		AddList,    // ...R(B) at the end of the array R(A)
-		Import,     // R(A) = import(R(B)) in the module with the name K[C]
+		Import,     // R(A) = import(R(B), R(B + 1)) in the module with the name K[C]
 		Power,      // R(A) = R(B) ** R(C)
+		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
+		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally
 	}
 
 	struct Instr
@@ -151,8 +155,10 @@ namespace JsEngine
 		public Name[] Keys; // null for const [a, b] = f()
 		public int[] Registers; // -1 for const [, b]
 		public int After; // the instruction after those that take an object apart
-		public ObjectLiteral Last; // the literal that Places is for: where it has each key, or null if it lacks one
-		public int[] Places;
+		// The literals that came last, since f can return one here and one there, and where each has the keys: null if it lacks one.
+		public readonly ObjectLiteral[] Literals = new ObjectLiteral[4];
+		public readonly int[][] Places = new int[4][];
+		public int Next;
 	}
 
 	enum MemberKind : byte { Method, Getter, Setter }
@@ -197,6 +203,8 @@ namespace JsEngine
 		public bool IsAsync, IsGenerator;
 		public int Generator; // the register with the state of a generator or an async function, or -1
 		public int Arguments; // the register for `arguments`, or -1
+		public bool HasPlainArguments; // `arguments` is not tied to the parameters, and arguments.callee is an error
 		public int Length; // as a script sees it: the parameters before the first with a default
+		public DebugInfo Debug; // null if there was no debugger when it was compiled
 	}
 }

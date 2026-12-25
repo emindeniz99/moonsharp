@@ -30,6 +30,7 @@ namespace JsEngine
 		int m_Used; // how far registers were used, to let go of objects
 		int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
+		DebugHook m_Debugger;
 		Value m_Result;
 
 		// What was thrown, after something returned false.
@@ -86,9 +87,17 @@ namespace JsEngine
 		{
 			m_Countdown = Turn;
 
+			if (m_Debugger != null)
+				m_Debugger.Look(false);
+
 			if (m_MemoryLeft < 0)
 			{
-				m_MemoryLeft = m_MemoryLimit - new MemoryMeter().Measure(this);
+				long held;
+
+				if (!new MemoryMeter().Measure(this, m_Deadline, out held))
+					return Stop("Error", "the time limit is over");
+
+				m_MemoryLeft = m_MemoryLimit - held;
 
 				if (m_MemoryLeft < m_MemoryLimit / 16)
 					return Stop("RangeError", "out of memory");
@@ -216,8 +225,12 @@ namespace JsEngine
 
 			if (outermost)
 			{
+				m_Kept.Clear();
 				m_Stopped = false;
 				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+
+				if (m_Debugger != null)
+					m_Debugger.Look(true);
 			}
 
 			bool ok = at + arguments.Length + 2 <= Stack.Length || Grow(at + arguments.Length + 2);
@@ -270,7 +283,7 @@ namespace JsEngine
 			for (int k = count; k < code.Parameters; k++)
 				Stack[at + 1 + k].SetEmpty(Tag.Undefined);
 
-			if (!code.IsPlain && !Prepare(code, ref at, count))
+			if (!code.IsPlain && !Prepare(f, ref at, count))
 				return false;
 
 			if (fromHost && m_FrameCount > 0)
@@ -304,8 +317,9 @@ namespace JsEngine
 		}
 
 		// What a function with `arguments` or a rest parameter needs before it runs.
-		bool Prepare(FunctionCode code, ref int at, int count)
+		bool Prepare(JsFunction f, ref int at, int count)
 		{
+			FunctionCode code = f.Code;
 			int rest = Math.Max(0, count - code.Parameters);
 
 			if (code.RestOnStack)
@@ -333,15 +347,31 @@ namespace JsEngine
 				return true;
 			}
 
-			JsArray arguments = code.Arguments >= 0 ? ArrayOf(at + 1, count) : null;
+			JsObject arguments = code.Arguments >= 0 ? ArgumentsOf(f, at + 1, count) : null;
 
 			if (code.HasRest)
 				Stack[at + 1 + code.Parameters].SetObject(Tag.Array, ArrayOf(at + 1 + code.Parameters, rest));
 
 			if (arguments != null)
-				Stack[at + code.Arguments].SetObject(Tag.Array, arguments);
+				Stack[at + code.Arguments].SetObject(Tag.Object, arguments);
 
 			return true;
+		}
+
+		JsObject ArgumentsOf(JsFunction f, int first, int count)
+		{
+			Charge(PlainObject.Bytes);
+			bool isPlain = f.Code.HasPlainArguments;
+			var o = new PlainObject(isPlain ? m_PlainArgumentsShape : m_ArgumentsShape, ObjectKind.Arguments) { Data = ArrayOf(first, count) };
+			o.Slot(0).SetNumber(count);
+			o.Slot(1).Set(ref m_ArgumentsIterator);
+
+			if (isPlain)
+				o.Slot(2).Set(ref m_ArgumentsThrower);
+			else
+				o.Slot(2).SetObject(Tag.Function, f);
+
+			return o;
 		}
 
 		JsArray ArrayOf(int first, int count)
@@ -407,10 +437,9 @@ namespace JsEngine
 			if (pattern == null || pattern.Keys == null)
 				return false;
 
-			if (!ReferenceEquals(pattern.Last, literal))
-				Match(pattern, literal);
-
-			int[] places = pattern.Places;
+			ObjectLiteral[] known = pattern.Literals;
+			int[] places = ReferenceEquals(known[0], literal) ? pattern.Places[0] : ReferenceEquals(known[1], literal) ? pattern.Places[1] : ReferenceEquals(known[2], literal) ? pattern.Places[2]
+				: ReferenceEquals(known[3], literal) ? pattern.Places[3] : Match(pattern, literal);
 
 			if (places == null)
 				return false;
@@ -425,24 +454,31 @@ namespace JsEngine
 			return true;
 		}
 
-		static void Match(PatternCode pattern, ObjectLiteral literal)
+		static int[] Match(PatternCode pattern, ObjectLiteral literal)
 		{
 			var places = new int[pattern.Keys.Length];
 
 			for (int k = 0; k < places.Length; k++)
 			{
-				places[k] = Array.IndexOf(literal.Keys, pattern.Keys[k]);
+				int at = literal.Keys.Length - 1;
+
+				while (at >= 0 && !ReferenceEquals(literal.Keys[at], pattern.Keys[k]))
+					at--;
+
+				places[k] = at;
 
 				// It is not there, but the prototype can have it.
-				if (places[k] < 0)
+				if (at < 0)
 				{
 					places = null;
 					break;
 				}
 			}
 
-			pattern.Places = places;
-			pattern.Last = literal;
+			pattern.Places[pattern.Next] = places;
+			pattern.Literals[pattern.Next] = literal;
+			pattern.Next = (pattern.Next + 1) % pattern.Literals.Length;
+			return places;
 		}
 
 		// The arguments under the frame into the registers from a on; their end, or -1.
@@ -481,6 +517,9 @@ namespace JsEngine
 					if (trace.Frames.Length > 0)
 						trace.Frames[0].Pc = m_ThrownPc;
 				}
+
+				if (m_Debugger != null)
+					m_Debugger.Thrown();
 			}
 
 			while (true)
@@ -1179,13 +1218,13 @@ namespace JsEngine
 							if (!l.IsNumber || !r.IsNumber)
 								m_Pc = pc;
 
-							int less = l.IsNumber && r.IsNumber ? l.Number < r.Number ? 1 : 0 : Compare(ref l, ref r, false);
+							int less = l.IsNumber && r.IsNumber ? l.Number < r.Number ? 1 : 0 : Compare(ref l, ref r, false, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
 
 							stack = Stack;
-							stack[bp + i.A].SetBoolean((less != 0) != (i.N != 0));
+							stack[bp + i.A].SetBoolean((less != 0) != ((i.N & 1) != 0));
 						}
 						continue;
 					case Op.CmpLe:
@@ -1195,13 +1234,13 @@ namespace JsEngine
 							if (!l.IsNumber || !r.IsNumber)
 								m_Pc = pc;
 
-							int less = l.IsNumber && r.IsNumber ? l.Number <= r.Number ? 1 : 0 : Compare(ref l, ref r, true);
+							int less = l.IsNumber && r.IsNumber ? l.Number <= r.Number ? 1 : 0 : Compare(ref l, ref r, true, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
 
 							stack = Stack;
-							stack[bp + i.A].SetBoolean((less != 0) != (i.N != 0));
+							stack[bp + i.A].SetBoolean((less != 0) != ((i.N & 1) != 0));
 						}
 						continue;
 					case Op.CmpEq:
@@ -1248,7 +1287,7 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							int less = Compare(ref l, ref r, false);
+							int less = Compare(ref l, ref r, false, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
@@ -1273,7 +1312,7 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							int less = Compare(ref l, ref r, false);
+							int less = Compare(ref l, ref r, false, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
@@ -1298,7 +1337,7 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							int less = Compare(ref l, ref r, true);
+							int less = Compare(ref l, ref r, true, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
@@ -1323,7 +1362,7 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							int less = Compare(ref l, ref r, true);
+							int less = Compare(ref l, ref r, true, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
@@ -1384,7 +1423,7 @@ namespace JsEngine
 
 							stack = Stack;
 							stack[bp + i.A].SetNumber(x + 1);
-							int less = Compare(ref stack[bp + i.A], ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]), false);
+							int less = Compare(ref stack[bp + i.A], ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]), false, false);
 
 							if (less < 0)
 								goto raise;
@@ -1630,12 +1669,6 @@ namespace JsEngine
 						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((Pattern)K[i.B].Object));
 						continue;
 					case Op.ForOfPrep:
-						if (i.N != 0)
-						{
-							stack[bp + i.A + 1].SetNumber(0);
-							continue;
-						}
-
 						m_Pc = pc;
 
 						if (!OpenIterator(bp + i.A))
@@ -1650,6 +1683,7 @@ namespace JsEngine
 							if (!at.IsNumber)
 							{
 								m_Pc = pc;
+								Value last = stack[bp + i.B];
 								int step = StepIterator(bp + i.A, bp + i.B);
 
 								if (step < 0 || --m_Countdown <= 0 && !Interrupt())
@@ -1658,7 +1692,10 @@ namespace JsEngine
 								stack = Stack;
 
 								if (step == 0)
+								{
+									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
 									pc = i.C;
+								}
 
 								continue;
 							}

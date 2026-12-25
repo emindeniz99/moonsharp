@@ -40,6 +40,8 @@ namespace JsEngine
 			ArrayShape = new Shape(ArrayProto);
 			Global = new PlainObject(ObjectShape);
 
+			SymbolDispose = NewSymbol("Symbol.dispose");
+			SymbolAsyncDispose = NewSymbol("Symbol.asyncDispose");
 			SymbolIterator = NewSymbol("Symbol.iterator");
 			SymbolAsyncIterator = NewSymbol("Symbol.asyncIterator");
 			SymbolHasInstance = NewSymbol("Symbol.hasInstance");
@@ -62,7 +64,6 @@ namespace JsEngine
 			SetupArray();
 			SetupSymbol();
 			SetupIterator();
-			SetupIteratorHelpers();
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
@@ -71,7 +72,11 @@ namespace JsEngine
 			SetupJson();
 			SetupDate();
 			SetupCollections();
+			SetupIteratorHelpers();
+			SetupWeakRef();
+			SetupUri();
 			SetupPromise();
+			SetupDisposable();
 			SetupGlobal();
 			SetupTraces();
 			SetupConsole();
@@ -93,8 +98,11 @@ namespace JsEngine
 			for (int k = 0; k < m_OpenBuilders.Count; k++)
 				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)
 					meter.Count(2L * m_OpenBuilders.Items[k].Value.Capacity);
+
 			VisitJobs(meter);
+			VisitWeak(meter);
 			VisitModules(meter);
+			VisitTimers(meter);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);
@@ -127,7 +135,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return FailRefused(e);
 			}
 			catch (NotSupportedException e)
 			{
@@ -306,7 +314,8 @@ namespace JsEngine
 
 			JsArray made = MakeArray(a, a.Length), written = MakeArray(b, b.Length);
 			Define(made, NameOf("raw", true), Flags.None, Value.Of(written));
-			made.IsClosed = written.IsClosed = true;
+			Restrict(written, Flags.Enumerable);
+			Restrict(made, Flags.Enumerable);
 			return Value.Of(made);
 		}
 

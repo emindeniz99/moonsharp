@@ -304,7 +304,17 @@ namespace MoonSharp.Interpreter
 			ulong k = unchecked((ulong)key - 1);
 
 			if (arr == null)
-				return TryGetListValue(k, ref value);
+			{
+				long[] list = m_List;
+
+				if (list == null || k >= (ulong)m_Prefix)
+					return false;
+
+				value.StoreObject(null);
+				value.Integer = list[(int)k];
+				value.Type = ListType;
+				return true;
+			}
 
 			if (k >= (ulong)arr.Length)
 				return false;
@@ -315,19 +325,6 @@ namespace MoonSharp.Interpreter
 				return false;
 
 			value.Set(ref slot);
-			return true;
-		}
-
-		bool TryGetListValue(ulong index, ref LuaValue value)
-		{
-			long[] list = m_List;
-
-			if (list == null || index >= (ulong)m_Prefix)
-				return false;
-
-			value.StoreObject(null);
-			value.Integer = list[(int)index];
-			value.Type = ListType;
 			return true;
 		}
 

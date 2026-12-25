@@ -74,7 +74,6 @@ Table:CheckOwnership 2
 Table:FindBorder 2
 Table:SetString 1
 Table:TryGetArrayValue 1
-Table:TryGetListValue 1
 Table:TrySetEntry 1
 Table:TrySetListValue 1
 Upvalue:get_Slot 2

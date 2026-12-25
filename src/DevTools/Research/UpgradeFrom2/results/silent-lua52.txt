@@ -31,6 +31,16 @@ sort numbers | 3, 2, 1
 format numbers | '  3.1|42|7|00042|ff|FF|10'
 format %g %e | '0.1 1e+20 100000 1.234568e+04'
 format %d of a fraction | '3', '-3'
+fractions for whole numbers in the library | 'xx'
+fraction for math.random | 1
+fraction as a position | 'hel'
+fraction for select | 'a', 'b'
+fraction in table.concat | '1,2'
+fraction as a character | 'H'
+names that are gone, unpack | 1
+names that are gone, loadstring | 1
+names that are gone, math.pow | 8
+names that are gone, bit32 | 1
 format %x of a negative number | ERROR chunk_1:(1,0-24): bad argument #1 to 'format' (not a non-negative number in proper range)
 format %s | '1 true          a|b         |xy'
 format %s of a float | '5', '0.1'
@@ -177,6 +187,13 @@ rounding | 3, '0', '2', '2', '1.00', '0.2'
 C# fraction to an int field | 100, 2, 4
 C# fraction to an int argument | '4 5 d'
 C# number too large for a byte | ERROR chunk_1:(1,0-16): cannot convert a number to a clr type System.Byte
+C# number for a char | ERROR chunk_1:(1,0-16): cannot convert a number to a clr type System.Char
+C# text for a char | 'a'
+C# number for a char, ToObject | ERROR cannot convert a number to a clr type System.Char
+C# type that is not registered | ERROR cannot convert clr type System.Random: it is not registered, call UserData.RegisterType for it first
+C# result of a type that is not registered | ERROR chunk_1:(1,0-21): cannot convert clr type System.Random: it is not registered, call UserData.RegisterType for it first
+C# exception of an error object | (error object is a table value) / (error object is a table value)
+C# exception of an error object with __tostring | mine
 C# negative number to a uint | ERROR chunk_1:(1,0-18): cannot convert a number to a clr type System.UInt32
 C# overload for a fraction | 'float 1.5', 'int 2', 'int 5'
 C# overload for a number or a text | 'int 5', 'string 5', 'string x'

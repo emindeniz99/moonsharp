@@ -358,10 +358,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						ip = Internal_ExecCall(PushHostArguments(args), -1);
 					}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+					{
+						ex.NameTheFunction(name);
+						throw;
+					}
+#else
 					catch (ScriptRuntimeException ex) when (ex.NameTheFunction(name))
 					{
 						throw; // not reached: the filter only looks
 					}
+#endif
 
 					if (ip == YIELD_SPECIAL_TRAP)
 						retVal = m_ValueStack.Pop().ToScalar();

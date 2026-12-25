@@ -15,13 +15,14 @@ public enum Color { Red, Green, Blue }
 
 public class Item
 {
-    public int Count; public byte Small; public uint Unsigned; public float Ratio; public string Name = "sword"; public Color Color; public Point At = new Point(1, 2); public object Any;
+    public int Count; public byte Small; public uint Unsigned; public char Letter; public float Ratio; public string Name = "sword"; public Color Color; public Point At = new Point(1, 2); public object Any;
     public Point Where { get; set; }
     public string Over(int n) { return "int " + n; }
     public string Over(float n) { return "float " + n; }
     public string Pick(int n) { return "int " + n; }
     public string Pick(string s) { return "string " + s; }
     public string What(object o) { return o == null ? "null" : o.GetType().Name + " " + Convert.ToString(o, CultureInfo.InvariantCulture); }
+    public System.Random Unknown() { return new System.Random(1); }
     public string Default(int a, int b = 5, string s = "d") { return a + " " + b + " " + s; }
     public string Text(string s) { return s == null ? "null" : "'" + s + "'"; }
     public string Paint(Color c) { return c.ToString(); }
@@ -108,6 +109,13 @@ static class Program
         InLua("fraction to an int field", "item.Count = 99.9 local a = item.Count item.Count = 2.5 return a, item.Count, item.Count * 2");
         InLua("fraction to an int argument", "return item:Default(3.7)");
         InLua("number too large for a byte", "item.Small = 300 return item.Small");
+        InLua("number for a char", "item.Letter = 65 return item.Letter");
+        InLua("text for a char", "item.Letter = 'abc' return item.Letter");
+        Case("C# number for a char, ToObject", () => DynValue.NewNumber(65).ToObject<char>().ToString());
+        Case("C# type that is not registered", () => { Script s = New(); s.Globals["x"] = new System.Random(1); return "set"; });
+        InLua("result of a type that is not registered", "return item:Unknown()");
+        Case("C# exception of an error object", () => { try { New().DoString("error({ code = 1 })"); return "none"; } catch (ScriptRuntimeException e) { return e.Message + " / " + e.DecoratedMessage; } });
+        Case("C# exception of an error object with __tostring", () => { try { New().DoString("error(setmetatable({}, { __tostring = function() return 'mine' end }))"); return "none"; } catch (ScriptRuntimeException e) { return e.Message; } });
         InLua("negative number to a uint", "item.Unsigned = -1 return item.Unsigned");
         InLua("overload for a fraction", "return item:Over(1.5), item:Over(2), item:Over(10 / 2)");
         InLua("overload for a number or a text", "return item:Pick(5), item:Pick('5'), item:Pick('x')");

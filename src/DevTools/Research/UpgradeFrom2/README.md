@@ -8,7 +8,7 @@ compared. Run it again before a release; a line of the page that no longer holds
 |---|---|
 | `tutorials` | The 32 tutorials of `src/Tutorial`, one after the other, without the one that opens a browser and the one that never ends. `X1.cs` is the tutorial's file with `IDebugger.Update` as 2.0.0 has it |
 | `host` | A host of 400 lines: registered types, events, overloads, converters, a loader with `require`, coroutines, errors, JSON, bytecode (also a dump of 2.0.0 loaded here), a descriptor in the shape that Hardwire 2.0.0 wrote (`Wired.cs`), both debuggers, a module, proxies, `IUserDataType`, the options, an `IDebugger`, the REPL; and `game.lua`, 120 lines that try the language and the library, each in a `pcall` |
-| `silent` | 251 cases of one line, in Lua (`cases.lua`) and in C#. A number prints as its value and not as the script's text of it, so a line that differs is another result. `run.sh` lists those that differ without an error on either side: what a game does not notice by itself |
+| `silent` | 268 cases of one line, in Lua (`cases.lua`) and in C#. A number prints as its value and not as the script's text of it, so a line that differs is another result. `run.sh` lists those that differ without an error on either side: what a game does not notice by itself |
 | `calls` | 150 calls of the C# API as old code writes them (`calls.txt`), each compiled and run on both, with the compiler of the .NET SDK and those of Unity 2021.3 and 6000.0: a new overload can make an old call ambiguous or take it. `calls/calls.py`, a minute |
 | `results` | The outputs: `*-2.0.0.txt`, `*-lua52.txt` (this library with `LuaVersion.Lua52`), `*-lua55.txt` |
 
@@ -21,13 +21,15 @@ and because Mono is what a Unity game of 2016 ran on. `NEW` is defined for the b
 two members that do not compile (`MoonSharpVsCodeDebugServer.Current`, the third parameter of `IDebugger.Update`) and the
 line that sets Lua 5.2.
 
-The result of 2026-12-25, at `94247aa8` and the same at `a58f0e37`, Mono 6.8 on linux-x64, in the time zone of New York:
+The result of 2026-12-25, at `7b03d65b`, Mono 6.8 on linux-x64, in the time zone of New York:
 
 | | Lines on 2.0.0 | Differ with Lua 5.2 set | Differ as Lua 5.5 |
 |---|---:|---:|---:|
 | `host` | 233 | 72 | 102 |
 | `tutorials` | 86 | 2 | 7 |
-| `silent` | 251 | 87, of them 74 without an error on either side | 122, of them 102 |
+| `silent` | 268 | 94: 75 without an error on either side, 8 new errors | 137: 101 without an error, 25 new errors |
+
+The others give an error on both with another text, or work now. An error that a `pcall` of the case caught counts as one.
 
 On 2026-12-24 the host had 69 and 99. The three new ones are `io` in a plain `new Script()`, `os.time` in a time zone that is not UTC (the run had none before), and `near <eof>` without quotes.
 

@@ -891,7 +891,7 @@ namespace JsEngine
 							Value key;
 
 							// a[k] += 1: a comes before the text of k.
-							if (i.N == 1 && stack[bp + i.B].IsNullish)
+							if (i.N != 0 && stack[bp + i.B].IsNullish)
 							{
 								FailType("Cannot read properties of " + TextOf(stack[bp + i.B]));
 								goto raise;
@@ -899,7 +899,7 @@ namespace JsEngine
 
 							m_Pc = pc;
 
-							if (!ToPrimitive(ref stack[bp + i.A], i.N != 2, out key, i.N != 2 ? null : "default"))
+							if (!ToPrimitive(ref stack[bp + i.A], true, out key))
 								goto raise;
 
 							stack = Stack;
@@ -1496,7 +1496,7 @@ namespace JsEngine
 							{
 								m_Pc = pc;
 
-								if (!Unary(i.Op, i.N, bp + i.B, bp + i.A))
+								if (!Unary(i.Op, i.N, ref v, bp + i.A))
 									goto raise;
 
 								stack = Stack;

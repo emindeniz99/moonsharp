@@ -306,18 +306,21 @@ namespace JsEngine
 		// After AreSame or a search in a table, in a loop: whether a limit ends it.
 		bool CountedOut() { return m_Countdown <= 0 && !Interrupt(); }
 
-		// The instructions Neg and ToNumber, for what is no number. ToNumber with N = 1 is the value of x++, which can be a big integer; +x cannot. That one stays
-		// in the register that it comes from too, so that the step after it does not ask an object again.
-		bool Unary(Op op, int n, int from, int to)
+		// The instructions Neg and ToNumber, for what is no number. ToNumber with N = 1 is the value of x++, which can be a big integer; +x cannot. That one goes
+		// into the register R(B) that it comes from too, so that the step after it does not ask an object again.
+		bool Unary(Op op, int n, ref Value v, int to)
 		{
 			Value a;
 			double d;
 
-			if (!ToNumeric(ref Stack[from], out a))
+			if (!ToNumeric(ref v, out a))
 				return false;
 
 			if (n != 0)
-				Stack[from].Set(ref a);
+			{
+				ref Frame frame = ref m_Frames[m_FrameCount - 1];
+				Stack[frame.Base + frame.Function.Code.Code[m_Pc - 1].B].Set(ref a);
+			}
 
 			if (!a.IsNumber && op == Op.Neg)
 				return BigInts.Arithmetic(BigIntRules.Negative, ref a, ref a, to);

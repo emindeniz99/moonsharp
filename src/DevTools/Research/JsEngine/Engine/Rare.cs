@@ -385,6 +385,15 @@ namespace JsEngine
 					return FindName(b, function.Names[i.C], a);
 				case Op.GetHeld:
 					return GetHeld(b, function.Names[i.C], i.N != 0, a);
+				case Op.ToOperand:
+					{
+						Value simple;
+
+						if (!Stack[a].HasProperties)
+							return true;
+
+						return ToPrimitive(ref Stack[a], false, out simple, "default") && Return(a, simple);
+					}
 				case Op.SetHeld:
 					return SetHeld(Stack[a], function.Names[i.B], c);
 				case Op.HeldThis:

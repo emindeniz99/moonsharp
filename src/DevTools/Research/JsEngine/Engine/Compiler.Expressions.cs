@@ -655,10 +655,10 @@ namespace JsEngine
 				if (k < active && (asText || k > 0))
 				{
 					if (!asText && k == 1 && CanBeObject(parts[0]))
-						Emit(Op.ToKey, m_Next - 2, 0, 0, 2);
+						Emit(Op.ToOperand, m_Next - 2, 0, 0);
 
 					if (CanBeObject(parts[k]))
-						Emit(Op.ToKey, m_Next - 1, 0, 0, asText ? 0 : 2);
+						Emit(asText ? Op.ToKey : Op.ToOperand, m_Next - 1, 0, 0);
 				}
 
 				if (++count == 60)

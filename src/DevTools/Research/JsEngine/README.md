@@ -113,7 +113,7 @@ Of the draft of December 2026 all functions are there that work without a second
 
 test262, with the runner of `research/javascript-conformance`: its own.md (`own.md` on the branch `research/javascript-conformance`) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
 
-Known gaps: a place above 999,999,999, such as an id of 32 bits, is a name of an object and comes after the smaller ones, in the order in which it was added; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+Known gaps: a getter in the argument of `Math.floor(o.x)` that puts another function into `Math.floor` does it for this call too; a place above 999,999,999, such as an id of 32 bits, is a name of an object and comes after the smaller ones, in the order in which it was added; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; an array cannot have holes of more than a million places, which is a RangeError.
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the

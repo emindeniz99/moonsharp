@@ -11,7 +11,7 @@ Copy the three files of [types](types) to the folder with the scripts:
 |---|---|
 | `tsconfig.json` | the settings below. VS Code reads it by itself |
 | `engine.d.ts` | what the engine has besides the language's library: `console`, `queueMicrotask`, `Error.captureStackTrace`, `import.meta.url` |
-| `timers.d.ts` | `setTimeout` and its like. The engine has none: delete the file if your host does not define them |
+| `timers.d.ts` | `setTimeout` and its like. The engine has them; the host makes their time pass with `Engine.Tick` (`JsGame` in Unity does) |
 
 What your host defines goes into a file of your own beside them:
 
@@ -27,7 +27,7 @@ Then `npx -p typescript@5.9.3 tsc -p .` in that folder checks all scripts and wr
 | Setting | |
 |---|---|
 | `"target": "ES2022"` | the syntax that the engine knows. `using` works in both too |
-| `"lib": [..]` | the parts of the library that the engine has, one by one. `"ES2023"` alone brings `Intl`, `SharedArrayBuffer`, `Atomics` and `BigInt64Array` too, and leaving `lib` out brings the DOM |
+| `"lib": [..]` | the parts of the library that the engine has, one by one. `"ES2023"` alone brings `Intl`, `SharedArrayBuffer` and `Atomics` too, and leaving `lib` out brings the DOM |
 | `"types": []` | an installed `@types/node` stays out, so `process` and `require` are errors here too |
 | `"module": "ESNext"`, `"moduleResolution": "Bundler"`, `"allowImportingTsExtensions": true` | `import { Wolf } from "./enemy"`, `"./enemy.ts"` and `"./enemy.js"` all mean `enemy.ts`, and `"./items"` can be `items/index.ts` |
 | `"isolatedModules": true` | the engine reads each file alone, as Babel and esbuild do. A type that you export again needs `export type { Unit } from "./unit"` |
@@ -35,12 +35,12 @@ Then `npx -p typescript@5.9.3 tsc -p .` in that folder checks all scripts and wr
 
 `strict` is a matter of taste; the engine does not care.
 
-Big integers are there only if the host calls `Library.BigInts.Install(runtime)`; `1n` passes the check without it too. The typed arrays and `ArrayBuffer` are there only if the host calls `Library.Buffers.Install(runtime)`. If yours does not, delete `"ES2017.TypedArrays"`, `"ES2017.ArrayBuffer"`, `"ES2024.ArrayBuffer"` and `"ESNext.Float16"`;
+Big integers are there only if the host adds `JsLibrary.BigIntegers` to `EngineOptions.Libraries`; `1n` passes the check without it too. The typed arrays and `ArrayBuffer` are there only if it adds `JsLibrary.TypedArrays`. If yours does not, delete `"ES2017.TypedArrays"`, `"ES2017.ArrayBuffer"`, `"ES2024.ArrayBuffer"` and `"ESNext.Float16"`;
 `tsc` still knows the old names, since they are part of ES5.
 
 ## Where tsc says yes and the engine no
 
-- **Decorators**: the file is refused, with the place of the first one.
+- **The older decorators** (`experimentalDecorators`): those of the standard run, which TypeScript 5 has without a flag, on classes, methods, getters, setters, fields and `accessor`. A decorator on a parameter exists only in the older kind: the file is refused, with its place. `context.metadata` is there if the script sets `Symbol.metadata` first, as with tsc.
 - **`import x = require("x")` and `export =`**: refused, with what to write instead.
 - **Names of ES5 that the engine does not have**: `Intl`, and `RegExp.$1` and its like. ES5 is one file in TypeScript, so they cannot be
   left out one by one. `Tests/typescript-library.txt` has the whole list, and `Tests/typescript.sh` fails when it changes.

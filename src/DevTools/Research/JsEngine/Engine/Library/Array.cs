@@ -61,6 +61,7 @@ namespace JsEngine
 				r.Stack[to].SetNumber(o.Length);
 				return true;
 			});
+			m_Push = (JsFunction)ArrayProto.Slot(ArrayProto.Shape.Find(NameOf("push", true))).Object;
 			Method("pop", 0, LikePop, (r, at, n, to) =>
 			{
 				var o = (JsArray)r.Stack[at].Object;
@@ -820,10 +821,6 @@ namespace JsEngine
 
 			// The arguments can have taken items away, and so can the class of what it gives.
 			Value before = Value.Of((double)length);
-
-			if (o.Length != length && !r.SetLength(o, ref before))
-				return false;
-
 			int made;
 			return r.Reserve(1, out made) && r.OpenSpecies(at, count, made) && r.Part(o, from, count, out gone) && r.FillSpecies(made, gone, true, to)
 				&& (o.Length == length || r.SetLength(o, ref before)) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));

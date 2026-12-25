@@ -6,7 +6,7 @@ stops() { # what must be in the message, milliseconds, bytes, script
   printf '%s\n' "$4" > "$file"
   local start=$EPOCHREALTIME text; text=$( (ulimit -v unlimited; timeout 20 "${program[@]}" run "$file" "$2" "$3") 2>&1 | tail -1 | cut -c1-2000)
   local ms=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
-  if [[ $text =~ $1 && $ms -lt 3000 ]]; then echo "ok $ms ms: ${4:0:90}"; else echo "WRONG $ms ms: $4 -> ${text:0:200}"; bad=1; fi
+  if [[ $text =~ $1 && $ms -lt 3000 ]]; then echo "ok $ms ms: ${4:0:90}"; else echo "WRONG $ms ms: $4 -> ${text:0:200}"; bad=1; [ -z "${FIRST:-}" ] || exit 1; fi # FIRST=1: stop there
 }
 program=("$@"); all=100000000
 T="time limit"; M="out of memory"
@@ -119,6 +119,7 @@ stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 3000; i++) o["k" + i] = i
 stops "$T" 200 $all 'const o = { length: 3000000 }; while (true) (function () { }).apply(null, o);'
 stops "$T" 200 $all 'const a = []; a.length = 900000; while (true) Object.isFrozen(Object.seal(a));'
 stops "$M" 9000 10000000 'let f = function () { }; while (true) f = f.bind(f, 1, 2, 3);'
+stops "$M" 9000 10000000 'function next(f) { let held = f; const g = () => held; held = [f]; return g; } let f = null; while (true) f = next(f);'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(Object.getOwnPropertyDescriptors({ x: 1, y: 2 }));'
 stops "$M" 9000 10000000 'const a = []; let i = 0; while (true) Object.defineProperty(a, i++, { value: 1 });'
 stops "$M" 9000 10000000 'const s = new DisposableStack(); while (true) s.defer(() => 1);'
@@ -295,4 +296,25 @@ stops "$T" 200 $all 'const a = 1n << 80000000n, m = new Map([[a, 1]]); while (tr
 stops "$T" 200 $all 'const a = 1n << 80000000n; while (Object.is(a, (1n << 80000000n) + 0n)) { }'
 stops "$T" 200 $all 'const a = 1n << 80000000n, l = [1n << 80000000n, 1n << 80000000n]; while (l.includes(a)) { }'
 stops "300000" 9000 10000000 'let n = 0n, x = 1n; for (let i = 0; i < 300000; i++) { x = (x * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; n++; } n;'
-rm -f "$file"; exit $bad
+stops "$T" 200 $all 'const a = new BigInt64Array(100000); while (true) a.fill(5n).sort();'
+stops "$T" 200 $all 'const a = new BigUint64Array(1000); while (true) a.sort(() => 1);'
+stops "$M" 9000 10000000 'const a = new BigInt64Array(400000); a.fill(2n ** 60n); a.join();'
+stops "$M" 9000 10000000 'const a = new BigUint64Array(500000); a.fill(2n ** 60n); a.toSorted();'
+stops "$M" 9000 10000000 'const a = new BigUint64Array(400000); a.fill(2n ** 60n); a.filter(x => true);'
+stops "$M" 9000 10000000 'const a = new Uint8Array(1000000); a.filter(x => true);'
+stops "$M" 9000 10000000 'const a = new BigInt64Array(400000); a.fill(2n ** 60n); [...a];'
+stops "$T" 200 $all 'const a = new BigInt64Array(1000000); while (true) a.fill(-1n);'
+stops "$T" 200 $all 'const a = new BigInt64Array(1000000), b = new BigUint64Array(1000000); while (true) { b.set(a); a.indexOf(5n); }'
+stops "$T" 200 $all 'const a = new BigUint64Array(1000000); while (true) a.reverse().copyWithin(1, 0).slice();'
+stops "$T" 200 $all 'const a = new BigUint64Array(1000000); while (true) a.sort();'
+stops "$T" 200 $all 'const a = new BigInt64Array(1000); while (true) a.sort((x, y) => 1);'
+stops "$T" 200 $all 'const a = Array.from({ length: 100000 }, (_, k) => BigInt(k)); while (true) new BigInt64Array(a);'
+stops "$T" 200 $all 'const d = new DataView(new ArrayBuffer(8)); while (true) d.setBigInt64(0, d.getBigUint64(0) + 5n);'
+stops "$M" 9000 10000000 'const a = new BigInt64Array(100000).fill(-1n); const l = []; while (true) l.push(a.slice());'
+# TypeScript computes what it knows while it compiles, and a block of a namespace knows the names of the other ones.
+script="$file"; file="$file.ts"
+stops "$M" 9000 10000000 "$(python3 -c 'print("const a0 = \"xxxxxxxxxx\";" + "".join("const a%d = a%d + a%d;" % (k, k - 1, k - 1) for k in range(1, 40)))')"
+stops "$M" 9000 10000000 "$(python3 -c 'print("enum E { a0 = \"xxxxxxxxxx\"" + "".join(", a%d = \x60\x24{a%d}\x24{a%d}\x60" % (k, k - 1, k - 1) for k in range(1, 40)) + "}")')"
+stops "too many" 9000 $all "$(python3 -c 'print("".join("namespace N { export let a%d = 1 } " % k for k in range(3000)))')"
+stops "4950" 9000 $all "$(python3 -c 'print("".join("namespace N { export let a%d = %d } " % (k, k) for k in range(100)) + "let n = 0; for (const k in N) n += N[k]; n")')"
+rm -f "$file" "$script"; exit $bad

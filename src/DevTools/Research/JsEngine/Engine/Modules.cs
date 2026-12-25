@@ -20,19 +20,49 @@ namespace JsEngine
 	{
 		public string Name;
 		public FunctionCode Code;
-		public readonly List<string> Requests = new List<string>(); // as the source has them
-		public readonly List<string> Types = new List<string>(); // of each: with { type: "json" }, or null
+		public List<string> Requests = new List<string>(); // as the source has them
+		public List<string> Types = new List<string>(); // of each: with { type: "json" }, or null
 		public Module[] Imported;
 		public ModuleImport[] Cells;
-		public readonly List<ModuleImport> Checks = new List<ModuleImport>();
-		public readonly Dictionary<string, ModuleImport> Exports = new Dictionary<string, ModuleImport>();
-		public readonly List<int> Stars = new List<int>(); // export * from
-		public readonly Dictionary<string, Cell> Own = new Dictionary<string, Cell>();
+		public List<ModuleImport> Checks = new List<ModuleImport>();
+		public Dictionary<string, ModuleImport> Exports = new Dictionary<string, ModuleImport>();
+		public List<int> Stars = new List<int>(); // export * from
+		public Dictionary<string, Cell> Own = new Dictionary<string, Cell>();
 		public JsFunction Function;
 		public JsObject Namespace;
 		public ModuleState State;
 		public Value Error;
 		public JsObject Promise; // while it waits for an await at its top
+		public HashSet<string> Unfinished; // after a new text of it failed (Reload.cs): what has to run again
+		public Cell Meta;
+
+		public void Take(Module next)
+		{
+			Code = next.Code;
+			Requests = next.Requests;
+			Types = next.Types;
+			Imported = next.Imported;
+			Cells = next.Cells;
+			Checks = next.Checks;
+			Exports = next.Exports;
+			Stars = next.Stars;
+			Own = next.Own;
+		}
+
+		// A new text that fails leaves the module as it is, with the functions that work.
+		public void Fail(Value error)
+		{
+			State = Unfinished != null ? ModuleState.Done : ModuleState.Failed;
+			Error = error;
+			Promise = null;
+		}
+
+		public void Finish()
+		{
+			State = ModuleState.Done;
+			Unfinished = null;
+			Promise = null;
+		}
 
 		public int Request(string specifier, string type)
 		{
@@ -345,9 +375,14 @@ namespace JsEngine
 
 				if (c.IsMeta)
 				{
-					var meta = new PlainObject(NewRoot(null));
-					AddProperty(meta, NameOf("url", true), Flags.All, Value.Of(m.Name));
-					cells[k] = new Cell { Value = Value.Of(meta) };
+					if (m.Meta == null)
+					{
+						var meta = new PlainObject(NewRoot(null));
+						AddProperty(meta, NameOf("url", true), Flags.All, Value.Of(m.Name));
+						m.Meta = new Cell { Value = Value.Of(meta) };
+					}
+
+					cells[k] = m.Meta;
 				}
 				else if (!CellOf(m, c, out cells[k]))
 					return false;
@@ -508,15 +543,14 @@ namespace JsEngine
 
 					if (!ok)
 					{
-						one.State = ModuleState.Failed;
-						one.Error = Error;
+						one.Fail(Error);
 						return false;
 					}
 
 					if (one.Code.IsAsync)
 						one.Promise = (JsObject)result.Object;
 					else
-						one.State = ModuleState.Done;
+						one.Finish();
 				}
 
 				if (one.State != ModuleState.Running || one.Promise == null)
@@ -529,8 +563,7 @@ namespace JsEngine
 					{
 						Name = "", Data = promise, Native = (r, at, n, to) =>
 						{
-							one.State = ModuleState.Done;
-							one.Promise = null;
+							one.Finish();
 
 							if (!r.RunModules(order, next, m, promise))
 							{
@@ -547,9 +580,7 @@ namespace JsEngine
 					{
 						Name = "", Data = promise, Native = (r, at, n, to) =>
 						{
-							one.State = ModuleState.Failed;
-							one.Error = r.Argument(at, n, 0);
-							one.Promise = null;
+							one.Fail(r.Argument(at, n, 0));
 							r.RejectPromise(promise, one.Error);
 							return r.Return(to, Value.Undefined);
 						}

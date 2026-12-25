@@ -146,7 +146,7 @@ namespace JsEngine
 	// slot of a name that such an object has, but not that it lacks one.
 	sealed class Shape
 	{
-		public readonly JsObject Proto;
+		public JsObject Proto { get; private set; }
 		public readonly Shape Root; // without names
 		public int Count { get; private set; }
 		public readonly bool IsOwn;
@@ -194,6 +194,17 @@ namespace JsEngine
 			m_AllFlags = new Flags[2 * Count + 4];
 			Array.Copy(from.m_AllFlags, m_AllFlags, Count);
 			MakeIndex();
+		}
+
+		// The engine is gone: an object of C# that lives keeps its object of the scripts, but nothing behind it.
+		public void LetGo()
+		{
+			for (Shape s = this; s != null; s = s.m_Parent)
+			{
+				s.Proto = null;
+				s.m_Next = s.m_Other = null;
+				s.m_More = null;
+			}
 		}
 
 		// The same for one object, but another shape for everybody who remembers this one.
@@ -503,6 +514,9 @@ namespace JsEngine
 		public bool IsConstructor { get { return Code != null ? Code.IsConstructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
+
+		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
+		public JsFunction ForLater() { return Code.Living == null ? this : new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name }; }
 	}
 
 	// C# objects of the library that a script object has as its Data, or a library function as the target of its Native, and that hold memory of the script: the entries of a Map ..
@@ -519,9 +533,11 @@ namespace JsEngine
 		public readonly ByteBuffer Buffer;
 		public readonly int Offset, Shift;
 		public readonly int Count; // -1: as many as the buffer has room for
+		public readonly BigIntRules Big; // of BigInt64Array and BigUint64Array, else null: their elements are GetBits and SetBits, and never a double, which can lose bits of a NaN
 
-		protected ElementView(ElementType type, ByteBuffer buffer, int offset, int shift, int count)
+		protected ElementView(ElementType type, ByteBuffer buffer, int offset, int shift, int count, BigIntRules big)
 		{
+			Big = big;
 			Type = type;
 			Buffer = buffer;
 			Offset = offset;
@@ -529,7 +545,19 @@ namespace JsEngine
 			Count = count;
 		}
 
-		// What Length and Get do, without calls for the usual types. False: there is no such element.
+		// The element as a script sees it.
+		public Value Item(int at) { return Big != null ? Value.Of(Tag.BigInt, Big.FromBits(GetBits(at), Type == ElementType.BigInt64)) : Value.Of(Get(at)); }
+
+		// A number, or a big integer for those.
+		public void Put(int at, Value item)
+		{
+			if (Big != null)
+				SetBits(at, ((BigInt)item.Object).Bits);
+			else
+				Set(at, item.Number);
+		}
+
+		// What Length and Get do, without calls for the usual types. False: there is no such element, or it is a big integer.
 		public bool TryGet(int at, out double d)
 		{
 			byte[] bytes = Buffer.Bytes;
@@ -550,7 +578,7 @@ namespace JsEngine
 				case ElementType.Int32: d = BitConverter.ToInt32(bytes, place); return true;
 				case ElementType.Float32: d = BitConverter.ToSingle(bytes, place); break;
 				case ElementType.Float64: d = BitConverter.ToDouble(bytes, place); break;
-				default: d = Get(at); return true;
+				default: d = Big == null ? Get(at) : 0; return Big == null;
 			}
 
 			// The tag of a Value is in the bits of a NaN, and a script can write any bits.
@@ -560,25 +588,31 @@ namespace JsEngine
 			return true;
 		}
 
-		// Set, if there is such an element.
-		public void TrySet(int at, double value)
+		// Set, if there is such an element. False: it wants a big integer.
+		public bool TrySet(int at, double value)
 		{
 			byte[] bytes = Buffer.Bytes;
 			int there = bytes.Length - Offset >> Shift;
 
 			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
-				return;
+				return Big == null;
 
 			if (Type == ElementType.Uint8)
 				bytes[Offset + at] = unchecked((byte)Runtime.ToInt32(value));
+			else if (Big != null)
+				return false;
 			else
 				Set(at, value);
+
+			return true;
 		}
 
 		public abstract int Length { get; } // 0 when the buffer is gone or too short now
 		public abstract bool IsOut { get; } // that one: iterators end with an error
 		public abstract double Get(int at);
 		public abstract void Set(int at, double value);
+		public abstract long GetBits(int at);
+		public abstract void SetBits(int at, long bits);
 		public abstract void Visit(MemoryMeter meter);
 	}
 

@@ -37,6 +37,7 @@ namespace JsEngine
 		public Value Error;
 		// The error is a limit of the host: no try catches it.
 		bool m_Stopped;
+		string m_StoppedBy = "Error", m_StoppedWith = "the time limit is over";
 		bool m_IsNew; // nobody has noted yet where it happened
 
 		// Raised when an object that is a prototype gets or loses a name, a name's flags change there, or an object becomes a prototype or gets another one
@@ -125,6 +126,10 @@ namespace JsEngine
 		{
 			m_Countdown = Turn;
 
+			// A function of C# caught the error of a limit. The script ends all the same.
+			if (m_Stopped)
+				return Stop(m_StoppedBy, m_StoppedWith);
+
 			if (m_Debugger != null)
 				m_Debugger.Look(false);
 
@@ -151,6 +156,9 @@ namespace JsEngine
 		{
 			Fail(kind, message);
 			m_Stopped = true;
+			m_StoppedBy = kind;
+			m_StoppedWith = message;
+			m_Countdown = 0; // whoever goes on in spite of it is asked at once
 			return false;
 		}
 
@@ -201,6 +209,10 @@ namespace JsEngine
 			return frame.Base + frame.Function.Code.FrameSize + 1;
 		}
 
+		// 200 calls from C# into a script take 0.3 to 0.5 MB of optimized code, but more than 1 MB of what .NET runs first and of a debug build: so .NET is asked
+		// whether 128 KB are left. IL2CPP and Mono always say yes; IL2CPP has optimized code.
+		bool IsTooDeep { get { return m_NativeDepth >= MaxNativeDepth || m_NativeDepth >= 16 && !RuntimeHelpers.TryEnsureSufficientExecutionStack(); } }
+
 		// Calls f from C#: this and count arguments are at Stack[at], the result goes to Stack[to].
 		// Of so many arguments that the library has for a function, those that it can see: (item, index, array) => .. is rare, item => .. is not.
 		static int Seen(JsFunction f, int count)
@@ -210,7 +222,7 @@ namespace JsEngine
 
 		public bool Call(JsFunction f, int at, int count, int to)
 		{
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			int top = m_NativeTop;
@@ -521,6 +533,51 @@ namespace JsEngine
 			FunctionCode code = caller.Function.Code;
 			ref Instr next = ref code.Code[caller.Pc];
 			return next.Op == Op.Unpack && next.C == 0 ? code.Patterns[next.B] : null;
+		}
+
+		// A jump back when it is time to look at the limits, or one beyond instruction 32,767, which only code that another program wrote has. Not Instr.Target in the loop: a target that is read without a sign takes
+		// a register more there, and all games 5% more time as IL2CPP code.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int JumpBack(int target, int pc)
+		{
+			target &= 0xffff;
+			return m_Countdown <= 0 && !Interrupt() || target != (short)target && target < pc && --m_Countdown <= 0 && !Interrupt() ? -1 : target;
+		}
+
+		JsFunction m_Push, m_CharCodeAt; // for Op.KnownCall
+
+		// Out of the loop, as everything that not every script does all the time.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int KnownCall(ref Instr i, int bp)
+		{
+			ref Value method = ref Stack[bp + i.A], self = ref Stack[bp + i.A + 1], argument = ref Stack[bp + i.A + 2];
+
+			if (i.N == 0)
+			{
+				if (!self.IsArray || !ReferenceEquals(method.Object, m_Push))
+					return 0;
+
+				var o = (JsArray)self.Object;
+
+				if (o.Length >= o.Items.Length || o.IsClosed || o.Odd != null || m_HasOdd)
+					return 0;
+
+				o.Items[o.Length++].Set(ref argument);
+				Stack[bp + i.B].SetNumber(o.Length);
+				return 1;
+			}
+
+			if (!self.IsString || !argument.IsNumber || !ReferenceEquals(method.Object, m_CharCodeAt))
+				return 0;
+
+			var text = (string)self.Object;
+			int at = (int)argument.Number;
+
+			if (at != argument.Number || (uint)at >= (uint)text.Length)
+				return 0;
+
+			Stack[bp + i.B].SetNumber(text[at]);
+			return 1;
 		}
 
 		// const [a, b] = an array that is iterated as arrays are. False: its iterator has to say what it has.
@@ -1087,8 +1144,9 @@ namespace JsEngine
 							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
 							{
 								int at = (int)key.Number;
-								((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number);
-								continue;
+
+								if (((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number))
+									continue;
 							}
 
 							m_Pc = pc;
@@ -1367,6 +1425,9 @@ namespace JsEngine
 							stack[bp + i.A].SetNumber(a);
 						}
 						continue;
+					case Op.KnownCall:
+						pc += KnownCall(ref i, bp);
+						continue;
 					case Op.Concat:
 						m_Pc = pc;
 
@@ -1473,14 +1534,14 @@ namespace JsEngine
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)
-							pc = i.C;
+							goto jump;
 
 						continue;
 					case Op.OrJmp:
 						if (i.N < 2 ? stack[bp + i.B].Truthy == (i.N != 0) : !stack[bp + i.B].IsNullish)
 						{
 							stack[bp + i.A].Set(ref stack[bp + i.B]);
-							pc = i.C;
+							goto jump;
 						}
 						continue;
 					case Op.LtJf:
@@ -1917,7 +1978,7 @@ namespace JsEngine
 											goto raise;
 
 										stack = Stack;
-										pc = pair == 0 ? i.C : function.Patterns[next.B].After;
+										pc = pair == 0 ? i.Target : function.Patterns[next.B].After;
 										continue;
 									}
 								}
@@ -1933,7 +1994,7 @@ namespace JsEngine
 								if (step == 0)
 								{
 									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
-									pc = i.C;
+									goto jump;
 								}
 
 								continue;
@@ -1962,7 +2023,7 @@ namespace JsEngine
 							}
 							else
 							{
-								pc = i.C;
+								goto jump;
 							}
 						}
 						continue;
@@ -1992,8 +2053,15 @@ namespace JsEngine
 				}
 
 				jump:
-				if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
-					goto raise;
+				if (i.C < pc && (i.C < 0 || --m_Countdown <= 0))
+				{
+					pc = JumpBack(i.C, pc);
+
+					if (pc < 0)
+						goto raise;
+
+					continue;
+				}
 
 				pc = i.C;
 				continue;

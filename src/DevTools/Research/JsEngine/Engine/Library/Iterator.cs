@@ -402,7 +402,7 @@ namespace JsEngine
 			bool done;
 
 			if (ReferenceEquals(next.Native, s_GeneratorNext) && data is Generator && ((Generator)data).Requests == null)
-				return Resume((Generator)data, ResumeMode.Next, Value.Undefined, to, out done) ? done ? 0 : 1 : -1;
+				return Resume((Generator)data, ResumeMode.Next, Value.Undefined, to, out done) && (done || !((Generator)data).IsResult || ReadResult(to, out done, ofEnd)) ? done ? 0 : 1 : -1;
 
 			if (!CallWith(next, Stack[at], 0, default(Value), to))
 				return -1;

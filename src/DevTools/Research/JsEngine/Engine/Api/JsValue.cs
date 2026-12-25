@@ -20,7 +20,9 @@ namespace JsEngine
 		/// <summary>An object, an array too.</summary>
 		Object,
 		/// <summary>A function or a class.</summary>
-		Function
+		Function,
+		/// <summary>A big integer of <see cref="JsLibrary.BigIntegers"/>. C# exchanges one as a text: <c>String(id)</c> and <c>BigInt(text)</c> in the script.</summary>
+		BigInt
 	}
 
 	/// <summary>
@@ -38,7 +40,7 @@ namespace JsEngine
 		internal JsValue(Engine engine, Value value)
 		{
 			m_Value = value;
-			m_Owner = value.IsUndefined ? null : value.HasProperties ? engine : s_Nobody;
+			m_Owner = value.IsUndefined ? null : value.HasProperties || value.Is(Tag.BigInt) ? engine : s_Nobody;
 		}
 
 		/// <summary>null of JavaScript. A C# text that is null becomes it too.</summary>
@@ -74,6 +76,7 @@ namespace JsEngine
 					case Tag.Rope: return JsType.String;
 					case Tag.Symbol: return JsType.Symbol;
 					case Tag.Function: return JsType.Function;
+					case Tag.BigInt: return JsType.BigInt;
 					default: return JsType.Object;
 				}
 			}
@@ -93,6 +96,16 @@ namespace JsEngine
 
 		/// <summary>The truth value. Nothing is converted: an exception if this is something else.</summary>
 		public bool AsBoolean() { return Type == JsType.Boolean ? m_Value.IsTrue : throw Wrong("true or false"); }
+
+		/// <summary>
+		/// The bytes of an ArrayBuffer, a typed array or a DataView: the memory that the script has and no copy; <c>AsBytes().ToArray()</c> is one. An exception if this is something
+		/// else. Ask again after a script has changed the size of the buffer.
+		/// </summary>
+		public ArraySegment<byte> AsBytes()
+		{
+			ArraySegment<byte> bytes;
+			return m_Owner is Engine && Runtime.BytesOf(m_Value, out bytes) ? bytes : throw Wrong("an ArrayBuffer or a view on one");
+		}
 
 		/// <summary>The property with this name, undefined if there is none. A getter of the script runs.</summary>
 		public JsValue Get(string name) { return Owner.Read(m_Value, Value.Of(Known(name))); }

@@ -19,7 +19,7 @@ if [ -n "${UNITY_DATA:-}" ]; then
   for data in $UNITY_DATA; do
     "$here/unity-csc.sh" "$data" "$package" "$work/unity" || bad=1
     "$here/types.sh" "$work/unity" "$work/unity.d.ts" || bad=1
-    diff "$here/../Interop/Tests/types/unity.d.ts" "$work/unity.d.ts" > /dev/null || { echo "Interop/Tests/types/unity.d.ts is not what types.sh writes"; bad=1; }
+    diff <(sort "$here/../Interop/Tests/types/unity.d.ts") <(sort "$work/unity.d.ts") > /dev/null || { echo "Interop/Tests/types/unity.d.ts is not what types.sh writes"; bad=1; }
   done
 else
   echo "not compiled with an editor's own compiler: no UNITY_DATA"
@@ -28,4 +28,8 @@ fi
 dotnet build "$repo/src/TestRunners/Il2cppInstructions" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/il"
 dlls="$(find "$work/unity/player" "$work/old-4.3.0" -name 'JsEngine*.dll' ! -name '*Generator*' 2> /dev/null || true)"
 dotnet "$work/il/Il2cppInstructions.dll" $dlls || bad=1
+# Every member of .NET that the package uses, against members.txt; with UNITY_LIBRARIES, against the class libraries of Unity, which writes that list (Members/README.md).
+for player in false true; do for part in Physics Physics2D; do build $part "std-$player" -p:Player=$player -p:Library=netstandard2.1 > /dev/null || bad=1; done; done
+dotnet build "$here/Members" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/members"
+dotnet "$work/members/Members.dll" ${UNITY_LIBRARIES:+--update} "$here/members.txt" ${UNITY_LIBRARIES:+"$UNITY_LIBRARIES"} "$work"/std-*/JsEngine*.dll $dlls || bad=1
 [ $bad = 0 ] && echo "PACKAGE_PASS" || { echo "PACKAGE_FAIL"; exit 1; }

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using JsEngine.Generated;
 
 namespace JsEngine
 {
@@ -25,7 +27,7 @@ namespace JsEngine
 			m_UnhandledError = options.UnhandledError;
 			var r = new Runtime
 			{
-				TimeLimitMs = options.TimeLimitMs, Console = options.Console, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? ""
+				TimeLimitMs = options.TimeLimitMs, Console = options.Console, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? "", HotReload = options.HotReload
 			};
 
 			if (options.RandomSeed != null)
@@ -116,6 +118,43 @@ namespace JsEngine
 		}
 
 		/// <summary>
+		/// Gives a module that was imported the text that <see cref="EngineOptions.ModuleLoader"/> has for it now, while its objects live. Functions and
+		/// methods get their new code, wherever they are held, also by C#. What did not change at the top of the module does not run again, so its variables keep their
+		/// values. False: it is as before. An exception: nothing changed, unless code at its top threw it. It needs <see cref="EngineOptions.HotReload"/>.
+		/// </summary>
+		/// <param name="name">The name of the module, <see cref="JsSource.Name"/>.</param>
+		public bool Reload(string name)
+		{
+			if (name == null)
+				throw new ArgumentNullException(nameof(name));
+
+			Runtime r = Used;
+
+			if (!r.HotReload)
+				throw new InvalidOperationException("Reload needs EngineOptions.HotReload");
+
+			if (r.IsRunning)
+				throw new InvalidOperationException("A script is running: call Reload between two frames");
+
+			if (!r.HasModule(name))
+				return false;
+
+			Value promise = Outside(Doing.Reload, Value.Undefined, Value.Undefined, 0, name);
+
+			if (promise.IsUndefined)
+				return false;
+
+			JsValue result = new JsValue(this, promise);
+			r.SetHandled(promise, true);
+			RunJobs();
+
+			if (!ResultOf(promise, ref result))
+				r.SetHandled(promise, false);
+
+			return true;
+		}
+
+		/// <summary>
 		/// Once per frame: runs what promises have waiting, and the callbacks of setTimeout and setInterval whose time has come. Nothing of this happens
 		/// outside of it. An error in one of them goes to <see cref="EngineOptions.UnhandledError"/>; without that the first one is thrown when the rest is done.
 		/// After the time of <see cref="EngineOptions.TimeLimitMs"/> no other timer begins: they come in the next Tick, and this one takes twice that time at most.
@@ -128,11 +167,12 @@ namespace JsEngine
 			r.Advance(deltaSeconds);
 			long deadline = r.NewDeadline;
 
-			if (m_Registry != null)
-				m_Registry.Settle();
-
 			try
 			{
+				// One that ends after the limit waits for the next Tick, as a timer does.
+				for (JsTask task; m_Registry != null && m_Runtime != null && (deadline == long.MaxValue || Stopwatch.GetTimestamp() <= deadline) && (task = m_Registry.TakeEnded()) != null;)
+					SettleTask(task, ref first);
+
 				Try(null, ref first);
 
 				for (TimerData timer; m_Runtime != null && (timer = r.NextTimer(deadline)) != null;)
@@ -145,6 +185,19 @@ namespace JsEngine
 
 			if (first != null)
 				throw first;
+		}
+
+		// The result can be an object of a script whose `then` is a getter.
+		void SettleTask(JsTask task, ref JsException first)
+		{
+			try
+			{
+				Outside(Doing.Task, Value.Undefined, Value.Undefined, 0, task);
+			}
+			catch (JsException e)
+			{
+				Tell(e, ref first);
+			}
 		}
 
 		// Calls a timer and then what promises have waiting. Errors go to the host, or the first of them to `first`.
@@ -218,6 +271,20 @@ namespace JsEngine
 
 		/// <summary>An empty array: []. <see cref="JsValue.Set(int, JsValue)"/> fills it.</summary>
 		public JsValue NewArray() { return new JsValue(this, Used.EmptyArray()); }
+
+		/// <summary>
+		/// A Uint8Array over these bytes, such as a packet from the network: no copy, so scripts and C# see what the other writes. A byte[] can stand here, or a part of one:
+		/// <c>new ArraySegment&lt;byte&gt;(buffer, 0, length)</c>. Its <c>buffer</c> is the whole array. Needs <see cref="JsLibrary.TypedArrays"/>. <see cref="JsValue.AsBytes"/> is the way back.
+		/// </summary>
+		public JsValue NewBytes(ArraySegment<byte> bytes)
+		{
+			Value view;
+
+			if (bytes.Array == null)
+				throw new ArgumentNullException(nameof(bytes));
+
+			return Used.ViewBytes(bytes, out view) ? new JsValue(this, view) : throw new InvalidOperationException("the engine has no typed arrays: JsLibrary.TypedArrays in EngineOptions.Libraries");
+		}
 
 		/// <summary>A promise that C# settles later, for a function of C# that takes its time.</summary>
 		public JsPromise NewPromise() { return new JsPromise(this, Used.NewPromise()); }
@@ -306,7 +373,7 @@ namespace JsEngine
 			return state != PromiseState.Pending;
 		}
 
-		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach }
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach, Reload, Task }
 
 		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
 		// arguments they are in `more`.
@@ -342,6 +409,10 @@ namespace JsEngine
 						case Doing.Import:
 							ok = r.Import((string)more, null, "", at);
 							break;
+						case Doing.Reload:
+							ModuleSource source = r.ModuleLoader((string)more, "");
+							ok = source != null && source.Name == (string)more ? r.Reload(source, at) : r.Fail("Error", "Cannot find module '" + (string)more + "'");
+							break;
 						case Doing.Resolve:
 							ok = r.ResolvePromise((JsObject)o.Object, r.Stack[at + 1]);
 							break;
@@ -351,6 +422,9 @@ namespace JsEngine
 							break;
 						case Doing.Attach:
 							ok = m_Registry.Attach((JsFunction)o.Object, more, at);
+							break;
+						case Doing.Task:
+							ok = ((JsTask)more).Settle();
 							break;
 						case Doing.Invoke:
 							ok = r.CallMethod(o, key, at, count);

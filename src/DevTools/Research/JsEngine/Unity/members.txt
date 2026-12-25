@@ -1,0 +1,619 @@
+# What JsEngine*.dll use of .NET, each looked for in the class libraries of Unity. Unity/check.sh writes this file.
+System.Action
+System.Action::Void .ctor(Object, IntPtr)
+System.Action::Void Invoke()
+System.Action`1
+System.Action`1::Void .ctor(Object, IntPtr)
+System.Action`1::Void Invoke(!0)
+System.Action`2
+System.Action`2::Void .ctor(Object, IntPtr)
+System.Action`2::Void Invoke(!0, !1)
+System.Activator
+System.Activator::static !!0 CreateInstance`1()
+System.AppDomain
+System.AppDomain::System.Reflection.Assembly[] GetAssemblies()
+System.AppDomain::static System.AppDomain get_CurrentDomain()
+System.ArgumentException
+System.ArgumentException::Void .ctor(String)
+System.ArgumentException::Void .ctor(String, String)
+System.ArgumentNullException
+System.ArgumentNullException::Void .ctor()
+System.ArgumentNullException::Void .ctor(String)
+System.ArgumentOutOfRangeException
+System.ArgumentOutOfRangeException::Void .ctor(String)
+System.Array
+System.Array::Void CopyTo(System.Array, Int32)
+System.Array::static !!0 Find`1(!!0[], System.Predicate`1<!!0>)
+System.Array::static !!0[] Empty`1()
+System.Array::static !!1[] ConvertAll`2(!!0[], System.Converter`2<!!0, !!1>)
+System.Array::static Boolean Exists`1(!!0[], System.Predicate`1<!!0>)
+System.Array::static Int32 BinarySearch`1(!!0[], !!0)
+System.Array::static Int32 FindIndex`1(!!0[], System.Predicate`1<!!0>)
+System.Array::static Int32 IndexOf`1(!!0[], !!0)
+System.Array::static Void Clear(System.Array, Int32, Int32)
+System.Array::static Void Copy(System.Array, Int32, System.Array, Int32, Int32)
+System.Array::static Void Copy(System.Array, System.Array, Int32)
+System.Array::static Void Resize`1(!!0[]&, Int32)
+System.Array::static Void Reverse`1(!!0[], Int32, Int32)
+System.Array::static Void Sort`1(!!0[])
+System.Array::static Void Sort`1(!!0[], Int32, Int32)
+System.Array::static Void Sort`2(!!0[], !!1[], Int32, Int32)
+System.ArraySegment`1
+System.ArraySegment`1::!0[] ToArray()
+System.ArraySegment`1::!0[] get_Array()
+System.ArraySegment`1::Int32 get_Count()
+System.ArraySegment`1::Int32 get_Offset()
+System.ArraySegment`1::Void .ctor(!0[])
+System.ArraySegment`1::Void .ctor(!0[], Int32, Int32)
+System.AsyncCallback
+System.Attribute
+System.Attribute::Void .ctor()
+System.AttributeTargets
+System.AttributeUsageAttribute
+System.AttributeUsageAttribute::Void .ctor(System.AttributeTargets)
+System.BitConverter
+System.BitConverter::static Double Int64BitsToDouble(Int64)
+System.BitConverter::static Double ToDouble(Byte[], Int32)
+System.BitConverter::static Int32 SingleToInt32Bits(Single)
+System.BitConverter::static Int32 ToInt32(Byte[], Int32)
+System.BitConverter::static Int64 DoubleToInt64Bits(Double)
+System.BitConverter::static Single Int32BitsToSingle(Int32)
+System.BitConverter::static Single ToSingle(Byte[], Int32)
+System.Boolean
+System.Buffer
+System.Buffer::static Void BlockCopy(System.Array, Int32, System.Array, Int32, Int32)
+System.Buffers.Binary.BinaryPrimitives
+System.Buffers.Binary.BinaryPrimitives::static Int32 ReadInt32BigEndian(System.ReadOnlySpan`1<Byte>)
+System.Buffers.Binary.BinaryPrimitives::static Int32 ReadInt32LittleEndian(System.ReadOnlySpan`1<Byte>)
+System.Buffers.Binary.BinaryPrimitives::static Int64 ReadInt64BigEndian(System.ReadOnlySpan`1<Byte>)
+System.Buffers.Binary.BinaryPrimitives::static Int64 ReadInt64LittleEndian(System.ReadOnlySpan`1<Byte>)
+System.Buffers.Binary.BinaryPrimitives::static UInt16 ReadUInt16BigEndian(System.ReadOnlySpan`1<Byte>)
+System.Buffers.Binary.BinaryPrimitives::static UInt16 ReadUInt16LittleEndian(System.ReadOnlySpan`1<Byte>)
+System.Buffers.Binary.BinaryPrimitives::static Void WriteInt32BigEndian(System.Span`1<Byte>, Int32)
+System.Buffers.Binary.BinaryPrimitives::static Void WriteInt32LittleEndian(System.Span`1<Byte>, Int32)
+System.Buffers.Binary.BinaryPrimitives::static Void WriteInt64BigEndian(System.Span`1<Byte>, Int64)
+System.Buffers.Binary.BinaryPrimitives::static Void WriteInt64LittleEndian(System.Span`1<Byte>, Int64)
+System.Buffers.Binary.BinaryPrimitives::static Void WriteUInt16BigEndian(System.Span`1<Byte>, UInt16)
+System.Buffers.Binary.BinaryPrimitives::static Void WriteUInt16LittleEndian(System.Span`1<Byte>, UInt16)
+System.Byte
+System.Byte::String ToString(String)
+System.Char
+System.Char::String ToString()
+System.Char::static Boolean IsHighSurrogate(Char)
+System.Char::static Boolean IsLetter(Char)
+System.Char::static Boolean IsLowSurrogate(Char)
+System.Char::static Boolean IsSurrogate(Char)
+System.Char::static Boolean IsSurrogatePair(Char, Char)
+System.Char::static Boolean IsWhiteSpace(Char)
+System.Char::static Char ToLowerInvariant(Char)
+System.Char::static Char ToUpperInvariant(Char)
+System.Char::static Int32 ConvertToUtf32(Char, Char)
+System.Char::static String ConvertFromUtf32(Int32)
+System.Char::static System.Globalization.UnicodeCategory GetUnicodeCategory(Char)
+System.Collections.Generic.Dictionary`2
+System.Collections.Generic.Dictionary`2+Enumerator
+System.Collections.Generic.Dictionary`2+Enumerator::Boolean MoveNext()
+System.Collections.Generic.Dictionary`2+Enumerator::System.Collections.Generic.KeyValuePair`2<!0, !1> get_Current()
+System.Collections.Generic.Dictionary`2+KeyCollection
+System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator
+System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator::!0 get_Current()
+System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator::Boolean MoveNext()
+System.Collections.Generic.Dictionary`2+KeyCollection::System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.Dictionary`2+ValueCollection
+System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator
+System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator::!1 get_Current()
+System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator::Boolean MoveNext()
+System.Collections.Generic.Dictionary`2+ValueCollection::System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.Dictionary`2::!1 get_Item(!0)
+System.Collections.Generic.Dictionary`2::Boolean ContainsKey(!0)
+System.Collections.Generic.Dictionary`2::Boolean Remove(!0)
+System.Collections.Generic.Dictionary`2::Boolean TryGetValue(!0, !1&)
+System.Collections.Generic.Dictionary`2::Int32 get_Count()
+System.Collections.Generic.Dictionary`2::System.Collections.Generic.Dictionary`2+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.Dictionary`2::System.Collections.Generic.Dictionary`2+KeyCollection<!0, !1> get_Keys()
+System.Collections.Generic.Dictionary`2::System.Collections.Generic.Dictionary`2+ValueCollection<!0, !1> get_Values()
+System.Collections.Generic.Dictionary`2::Void .ctor()
+System.Collections.Generic.Dictionary`2::Void .ctor(Int32, System.Collections.Generic.IEqualityComparer`1<!0>)
+System.Collections.Generic.Dictionary`2::Void .ctor(System.Collections.Generic.IDictionary`2<!0, !1>)
+System.Collections.Generic.Dictionary`2::Void .ctor(System.Collections.Generic.IEqualityComparer`1<!0>)
+System.Collections.Generic.Dictionary`2::Void Add(!0, !1)
+System.Collections.Generic.Dictionary`2::Void Clear()
+System.Collections.Generic.Dictionary`2::Void set_Item(!0, !1)
+System.Collections.Generic.HashSet`1
+System.Collections.Generic.HashSet`1+Enumerator
+System.Collections.Generic.HashSet`1+Enumerator::!0 get_Current()
+System.Collections.Generic.HashSet`1+Enumerator::Boolean MoveNext()
+System.Collections.Generic.HashSet`1::Boolean Add(!0)
+System.Collections.Generic.HashSet`1::Boolean Contains(!0)
+System.Collections.Generic.HashSet`1::Boolean Remove(!0)
+System.Collections.Generic.HashSet`1::Boolean SetEquals(System.Collections.Generic.IEnumerable`1<!0>)
+System.Collections.Generic.HashSet`1::Int32 get_Count()
+System.Collections.Generic.HashSet`1::System.Collections.Generic.HashSet`1+Enumerator<!0> GetEnumerator()
+System.Collections.Generic.HashSet`1::Void .ctor()
+System.Collections.Generic.HashSet`1::Void .ctor(System.Collections.Generic.IEqualityComparer`1<!0>)
+System.Collections.Generic.HashSet`1::Void Clear()
+System.Collections.Generic.HashSet`1::Void UnionWith(System.Collections.Generic.IEnumerable`1<!0>)
+System.Collections.Generic.ICollection`1
+System.Collections.Generic.ICollection`1::Boolean Contains(!0)
+System.Collections.Generic.ICollection`1::Void Add(!0)
+System.Collections.Generic.IComparer`1
+System.Collections.Generic.IDictionary`2
+System.Collections.Generic.IEnumerable`1
+System.Collections.Generic.IEnumerable`1::System.Collections.Generic.IEnumerator`1<!0> GetEnumerator()
+System.Collections.Generic.IEnumerator`1
+System.Collections.Generic.IEnumerator`1::!0 get_Current()
+System.Collections.Generic.IEqualityComparer`1
+System.Collections.Generic.IEqualityComparer`1::Boolean Equals(!0, !0)
+System.Collections.Generic.IEqualityComparer`1::Int32 GetHashCode(!0)
+System.Collections.Generic.IList`1
+System.Collections.Generic.IReadOnlyDictionary`2
+System.Collections.Generic.IReadOnlyDictionary`2::Boolean TryGetValue(!0, !1&)
+System.Collections.Generic.KeyValuePair`2
+System.Collections.Generic.KeyValuePair`2::!0 get_Key()
+System.Collections.Generic.KeyValuePair`2::!1 get_Value()
+System.Collections.Generic.KeyValuePair`2::Void .ctor(!0, !1)
+System.Collections.Generic.List`1
+System.Collections.Generic.List`1+Enumerator
+System.Collections.Generic.List`1+Enumerator::!0 get_Current()
+System.Collections.Generic.List`1+Enumerator::Boolean MoveNext()
+System.Collections.Generic.List`1::!0 Find(System.Predicate`1<!0>)
+System.Collections.Generic.List`1::!0 FindLast(System.Predicate`1<!0>)
+System.Collections.Generic.List`1::!0 get_Item(Int32)
+System.Collections.Generic.List`1::!0[] ToArray()
+System.Collections.Generic.List`1::Boolean Contains(!0)
+System.Collections.Generic.List`1::Boolean Exists(System.Predicate`1<!0>)
+System.Collections.Generic.List`1::Boolean Remove(!0)
+System.Collections.Generic.List`1::Int32 IndexOf(!0)
+System.Collections.Generic.List`1::Int32 RemoveAll(System.Predicate`1<!0>)
+System.Collections.Generic.List`1::Int32 get_Count()
+System.Collections.Generic.List`1::System.Collections.Generic.List`1+Enumerator<!0> GetEnumerator()
+System.Collections.Generic.List`1::System.Collections.Generic.List`1<!!0> ConvertAll`1(System.Converter`2<!0, !!0>)
+System.Collections.Generic.List`1::System.Collections.Generic.List`1<!0> GetRange(Int32, Int32)
+System.Collections.Generic.List`1::Void .ctor()
+System.Collections.Generic.List`1::Void .ctor(System.Collections.Generic.IEnumerable`1<!0>)
+System.Collections.Generic.List`1::Void Add(!0)
+System.Collections.Generic.List`1::Void AddRange(System.Collections.Generic.IEnumerable`1<!0>)
+System.Collections.Generic.List`1::Void Clear()
+System.Collections.Generic.List`1::Void Insert(Int32, !0)
+System.Collections.Generic.List`1::Void RemoveAt(Int32)
+System.Collections.Generic.List`1::Void RemoveRange(Int32, Int32)
+System.Collections.Generic.List`1::Void Reverse()
+System.Collections.Generic.List`1::Void Reverse(Int32, Int32)
+System.Collections.Generic.List`1::Void Sort()
+System.Collections.Generic.List`1::Void Sort(System.Comparison`1<!0>)
+System.Collections.Generic.List`1::Void set_Item(Int32, !0)
+System.Collections.Generic.Queue`1
+System.Collections.Generic.Queue`1::!0 Dequeue()
+System.Collections.Generic.Queue`1::Int32 get_Count()
+System.Collections.Generic.Queue`1::Void .ctor()
+System.Collections.Generic.Queue`1::Void Clear()
+System.Collections.Generic.Queue`1::Void Enqueue(!0)
+System.Collections.Generic.SortedDictionary`2
+System.Collections.Generic.SortedDictionary`2+Enumerator
+System.Collections.Generic.SortedDictionary`2+Enumerator::Boolean MoveNext()
+System.Collections.Generic.SortedDictionary`2+Enumerator::System.Collections.Generic.KeyValuePair`2<!0, !1> get_Current()
+System.Collections.Generic.SortedDictionary`2::Int32 get_Count()
+System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.SortedDictionary`2::Void .ctor(System.Collections.Generic.IComparer`1<!0>)
+System.Collections.Generic.SortedDictionary`2::Void set_Item(!0, !1)
+System.Collections.Generic.Stack`1
+System.Collections.Generic.Stack`1::!0 Pop()
+System.Collections.Generic.Stack`1::Int32 get_Count()
+System.Collections.Generic.Stack`1::Void .ctor()
+System.Collections.Generic.Stack`1::Void Push(!0)
+System.Collections.IEnumerable
+System.Collections.IEnumerator
+System.Collections.IEnumerator::Boolean MoveNext()
+System.Comparison`1
+System.Comparison`1::Void .ctor(Object, IntPtr)
+System.Converter`2
+System.Converter`2::Void .ctor(Object, IntPtr)
+System.DateTime
+System.DateTime::Int64 get_Ticks()
+System.DateTime::System.DateTime AddMilliseconds(Double)
+System.DateTime::Void .ctor(Int32, Int32, Int32, Int32, Int32, Int32, System.DateTimeKind)
+System.DateTime::static Boolean op_Inequality(System.DateTime, System.DateTime)
+System.DateTime::static System.DateTime get_UtcNow()
+System.DateTime::static System.TimeSpan op_Subtraction(System.DateTime, System.DateTime)
+System.DateTimeKind
+System.Delegate
+System.Delegate::Object get_Target()
+System.Delegate::static System.Delegate Combine(System.Delegate, System.Delegate)
+System.Delegate::static System.Delegate CreateDelegate(System.Type, Object, System.Reflection.MethodInfo)
+System.Delegate::static System.Delegate CreateDelegate(System.Type, System.Reflection.MethodInfo)
+System.Delegate::static System.Delegate Remove(System.Delegate, System.Delegate)
+System.Diagnostics.DebuggableAttribute
+System.Diagnostics.DebuggableAttribute+DebuggingModes
+System.Diagnostics.DebuggableAttribute::Void .ctor(System.Diagnostics.DebuggableAttribute+DebuggingModes)
+System.Diagnostics.Stopwatch
+System.Diagnostics.Stopwatch::System.TimeSpan get_Elapsed()
+System.Diagnostics.Stopwatch::field Int64 Frequency
+System.Diagnostics.Stopwatch::static Int64 GetTimestamp()
+System.Diagnostics.Stopwatch::static System.Diagnostics.Stopwatch StartNew()
+System.Double
+System.Double::Int32 GetHashCode()
+System.Double::String ToString()
+System.Double::String ToString(String, System.IFormatProvider)
+System.Double::static Boolean IsInfinity(Double)
+System.Double::static Boolean IsNaN(Double)
+System.Double::static Boolean IsNegative(Double)
+System.Double::static Boolean TryParse(String, System.Globalization.NumberStyles, System.IFormatProvider, Double&)
+System.Double::static Double Parse(String, System.Globalization.NumberStyles, System.IFormatProvider)
+System.Enum
+System.Environment
+System.Environment::static Int32 get_CurrentManagedThreadId()
+System.Exception
+System.Exception::String get_Message()
+System.Exception::String get_StackTrace()
+System.Exception::System.Type GetType()
+System.Exception::Void .ctor(String)
+System.Exception::Void .ctor(String, System.Exception)
+System.FlagsAttribute
+System.FlagsAttribute::Void .ctor()
+System.FormatException
+System.FormatException::Void .ctor(String)
+System.Func`1
+System.Func`1::!0 Invoke()
+System.Func`1::Void .ctor(Object, IntPtr)
+System.Func`2
+System.Func`2::!1 Invoke(!0)
+System.Func`2::Void .ctor(Object, IntPtr)
+System.Func`3
+System.Func`3::!2 Invoke(!0, !1)
+System.Func`3::Void .ctor(Object, IntPtr)
+System.GC
+System.GC::static Int32 CollectionCount(Int32)
+System.Globalization.CharUnicodeInfo
+System.Globalization.CharUnicodeInfo::static System.Globalization.UnicodeCategory GetUnicodeCategory(String, Int32)
+System.Globalization.CultureInfo
+System.Globalization.CultureInfo::static System.Globalization.CultureInfo get_InvariantCulture()
+System.Globalization.NumberStyles
+System.Globalization.UnicodeCategory
+System.IAsyncResult
+System.IDisposable
+System.IDisposable::Void Dispose()
+System.IEquatable`1
+System.IFormatProvider
+System.IO.BinaryReader
+System.IO.BinaryReader::Byte[] ReadBytes(Int32)
+System.IO.BinaryReader::Int32 ReadInt32()
+System.IO.BinaryReader::String ReadString()
+System.IO.BinaryReader::Void .ctor(System.IO.Stream)
+System.IO.BinaryWriter
+System.IO.BinaryWriter::Void .ctor(System.IO.Stream)
+System.IO.BinaryWriter::Void Write(Byte[])
+System.IO.BinaryWriter::Void Write(Int32)
+System.IO.BinaryWriter::Void Write(String)
+System.IO.Directory
+System.IO.Directory::static String[] GetFiles(String, String, System.IO.SearchOption)
+System.IO.EndOfStreamException
+System.IO.File
+System.IO.File::static Boolean Exists(String)
+System.IO.File::static String ReadAllText(String)
+System.IO.File::static System.DateTime GetLastWriteTimeUtc(String)
+System.IO.IOException
+System.IO.InvalidDataException
+System.IO.InvalidDataException::Void .ctor(String)
+System.IO.MemoryStream
+System.IO.MemoryStream::Byte[] ToArray()
+System.IO.MemoryStream::Void .ctor()
+System.IO.MemoryStream::Void .ctor(Byte[])
+System.IO.Path
+System.IO.Path::static Boolean IsPathRooted(String)
+System.IO.Path::static String Combine(String, String)
+System.IO.Path::static String GetFileNameWithoutExtension(String)
+System.IO.SearchOption
+System.IO.Stream
+System.IO.Stream::Int32 Read(Byte[], Int32, Int32)
+System.IO.Stream::Void Dispose()
+System.IO.Stream::Void Flush()
+System.IO.Stream::Void Write(Byte[], Int32, Int32)
+System.Int32
+System.Int32::Int32 CompareTo(Int32)
+System.Int32::String ToString()
+System.Int32::String ToString(String)
+System.Int32::String ToString(System.IFormatProvider)
+System.Int32::static Boolean TryParse(String, System.Globalization.NumberStyles, System.IFormatProvider, Int32&)
+System.Int32::static Int32 Parse(String)
+System.Int32::static Int32 Parse(String, System.Globalization.NumberStyles, System.IFormatProvider)
+System.Int64
+System.Int64::String ToString()
+System.InvalidCastException
+System.InvalidCastException::Void .ctor(String)
+System.InvalidOperationException
+System.InvalidOperationException::Void .ctor(String)
+System.Linq.Enumerable
+System.Linq.Enumerable::static !!0 Single`1(System.Collections.Generic.IEnumerable`1<!!0>)
+System.Linq.Enumerable::static !!0[] ToArray`1(System.Collections.Generic.IEnumerable`1<!!0>)
+System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!0> OfType`1(System.Collections.IEnumerable)
+System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!0> Where`1(System.Collections.Generic.IEnumerable`1<!!0>, System.Func`2<!!0, Boolean>)
+System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!1> SelectMany`2(System.Collections.Generic.IEnumerable`1<!!0>, System.Func`2<!!0, System.Collections.Generic.IEnumerable`1<!!1>>)
+System.Math
+System.Math::static Double Abs(Double)
+System.Math::static Double Acos(Double)
+System.Math::static Double Acosh(Double)
+System.Math::static Double Asin(Double)
+System.Math::static Double Asinh(Double)
+System.Math::static Double Atan(Double)
+System.Math::static Double Atan2(Double, Double)
+System.Math::static Double Atanh(Double)
+System.Math::static Double Cbrt(Double)
+System.Math::static Double Ceiling(Double)
+System.Math::static Double Cos(Double)
+System.Math::static Double Cosh(Double)
+System.Math::static Double Exp(Double)
+System.Math::static Double Floor(Double)
+System.Math::static Double IEEERemainder(Double, Double)
+System.Math::static Double Log(Double)
+System.Math::static Double Log(Double, Double)
+System.Math::static Double Log10(Double)
+System.Math::static Double Max(Double, Double)
+System.Math::static Double Min(Double, Double)
+System.Math::static Double Pow(Double, Double)
+System.Math::static Double Round(Double)
+System.Math::static Double Sin(Double)
+System.Math::static Double Sinh(Double)
+System.Math::static Double Sqrt(Double)
+System.Math::static Double Tan(Double)
+System.Math::static Double Tanh(Double)
+System.Math::static Double Truncate(Double)
+System.Math::static Int32 Abs(Int32)
+System.Math::static Int32 Max(Int32, Int32)
+System.Math::static Int32 Min(Int32, Int32)
+System.Math::static Int64 Max(Int64, Int64)
+System.Math::static Int64 Min(Int64, Int64)
+System.Math::static UInt32 Min(UInt32, UInt32)
+System.Math::static UInt64 Min(UInt64, UInt64)
+System.MemoryExtensions
+System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String)
+System.MulticastDelegate
+System.Net.EndPoint
+System.Net.IPAddress
+System.Net.IPAddress::field System.Net.IPAddress Loopback
+System.Net.IPEndPoint
+System.Net.IPEndPoint::Int32 get_Port()
+System.Net.Sockets.NetworkStream
+System.Net.Sockets.NetworkStream::Void .ctor(System.Net.Sockets.Socket, Boolean)
+System.Net.Sockets.SelectMode
+System.Net.Sockets.Socket
+System.Net.Sockets.Socket::Boolean Poll(Int32, System.Net.Sockets.SelectMode)
+System.Net.Sockets.Socket::Void Close()
+System.Net.Sockets.Socket::Void Shutdown(System.Net.Sockets.SocketShutdown)
+System.Net.Sockets.Socket::Void set_NoDelay(Boolean)
+System.Net.Sockets.Socket::Void set_SendTimeout(Int32)
+System.Net.Sockets.SocketException
+System.Net.Sockets.SocketShutdown
+System.Net.Sockets.TcpListener
+System.Net.Sockets.TcpListener::System.Net.EndPoint get_LocalEndpoint()
+System.Net.Sockets.TcpListener::System.Net.Sockets.Socket AcceptSocket()
+System.Net.Sockets.TcpListener::System.Net.Sockets.Socket get_Server()
+System.Net.Sockets.TcpListener::Void .ctor(System.Net.IPAddress, Int32)
+System.Net.Sockets.TcpListener::Void Start()
+System.Net.Sockets.TcpListener::Void Stop()
+System.NotSupportedException
+System.NotSupportedException::Void .ctor(String)
+System.Nullable`1
+System.Nullable`1::!0 get_Value()
+System.Nullable`1::Boolean get_HasValue()
+System.Object
+System.Object::Int32 GetHashCode()
+System.Object::Object MemberwiseClone()
+System.Object::String ToString()
+System.Object::System.Type GetType()
+System.Object::Void .ctor()
+System.ObjectDisposedException
+System.ObjectDisposedException::Void .ctor(String)
+System.ObsoleteAttribute
+System.ObsoleteAttribute::Void .ctor(String, Boolean)
+System.OperationCanceledException
+System.OperationCanceledException::Void .ctor(String)
+System.OverflowException
+System.OverflowException::Void .ctor(String)
+System.ParamArrayAttribute
+System.ParamArrayAttribute::Void .ctor()
+System.Predicate`1
+System.Predicate`1::Void .ctor(Object, IntPtr)
+System.ReadOnlySpan`1
+System.ReadOnlySpan`1::!0& modreq(System.Runtime.InteropServices.InAttribute) get_Item(Int32)
+System.ReadOnlySpan`1::Int32 get_Length()
+System.ReadOnlySpan`1::Void .ctor(!0[], Int32, Int32)
+System.ReadOnlySpan`1::Void CopyTo(System.Span`1<!0>)
+System.Reflection.Assembly
+System.Reflection.Assembly::Boolean get_IsDynamic()
+System.Reflection.Assembly::System.Reflection.AssemblyName GetName()
+System.Reflection.Assembly::System.Type GetType(String)
+System.Reflection.Assembly::System.Type[] GetTypes()
+System.Reflection.Assembly::static Boolean op_Equality(System.Reflection.Assembly, System.Reflection.Assembly)
+System.Reflection.AssemblyCompanyAttribute
+System.Reflection.AssemblyCompanyAttribute::Void .ctor(String)
+System.Reflection.AssemblyConfigurationAttribute
+System.Reflection.AssemblyConfigurationAttribute::Void .ctor(String)
+System.Reflection.AssemblyFileVersionAttribute
+System.Reflection.AssemblyFileVersionAttribute::Void .ctor(String)
+System.Reflection.AssemblyInformationalVersionAttribute
+System.Reflection.AssemblyInformationalVersionAttribute::Void .ctor(String)
+System.Reflection.AssemblyName
+System.Reflection.AssemblyName::String get_Name()
+System.Reflection.AssemblyProductAttribute
+System.Reflection.AssemblyProductAttribute::Void .ctor(String)
+System.Reflection.AssemblyTitleAttribute
+System.Reflection.AssemblyTitleAttribute::Void .ctor(String)
+System.Reflection.Binder
+System.Reflection.BindingFlags
+System.Reflection.CustomAttributeExtensions
+System.Reflection.CustomAttributeExtensions::static !!0 GetCustomAttribute`1(System.Reflection.MemberInfo)
+System.Reflection.DefaultMemberAttribute
+System.Reflection.DefaultMemberAttribute::Void .ctor(String)
+System.Reflection.MemberInfo
+System.Reflection.MemberInfo::String get_Name()
+System.Reflection.MethodBase
+System.Reflection.MethodBase::Object Invoke(Object, Object[])
+System.Reflection.MethodInfo
+System.Reflection.MethodInfo::static Boolean op_Equality(System.Reflection.MethodInfo, System.Reflection.MethodInfo)
+System.Reflection.MethodInfo::static Boolean op_Inequality(System.Reflection.MethodInfo, System.Reflection.MethodInfo)
+System.Reflection.ParameterModifier
+System.Runtime.CompilerServices.CompilationRelaxationsAttribute
+System.Runtime.CompilerServices.CompilationRelaxationsAttribute::Void .ctor(Int32)
+System.Runtime.CompilerServices.CompilerGeneratedAttribute
+System.Runtime.CompilerServices.CompilerGeneratedAttribute::Void .ctor()
+System.Runtime.CompilerServices.ConditionalWeakTable`2
+System.Runtime.CompilerServices.ConditionalWeakTable`2::Boolean TryGetValue(!0, !1&)
+System.Runtime.CompilerServices.ConditionalWeakTable`2::Void .ctor()
+System.Runtime.CompilerServices.ConditionalWeakTable`2::Void Add(!0, !1)
+System.Runtime.CompilerServices.InternalsVisibleToAttribute
+System.Runtime.CompilerServices.InternalsVisibleToAttribute::Void .ctor(String)
+System.Runtime.CompilerServices.IsByRefLikeAttribute
+System.Runtime.CompilerServices.IsByRefLikeAttribute::Void .ctor()
+System.Runtime.CompilerServices.IsReadOnlyAttribute
+System.Runtime.CompilerServices.IsReadOnlyAttribute::Void .ctor()
+System.Runtime.CompilerServices.IsVolatile
+System.Runtime.CompilerServices.RuntimeCompatibilityAttribute
+System.Runtime.CompilerServices.RuntimeCompatibilityAttribute::Void .ctor()
+System.Runtime.CompilerServices.RuntimeHelpers
+System.Runtime.CompilerServices.RuntimeHelpers::static Int32 GetHashCode(Object)
+System.Runtime.CompilerServices.RuntimeHelpers::static Void InitializeArray(System.Array, System.RuntimeFieldHandle)
+System.Runtime.InteropServices.InAttribute
+System.Runtime.Versioning.TargetFrameworkAttribute
+System.Runtime.Versioning.TargetFrameworkAttribute::Void .ctor(String)
+System.RuntimeFieldHandle
+System.RuntimeTypeHandle
+System.Security.Cryptography.HashAlgorithm
+System.Security.Cryptography.HashAlgorithm::Byte[] ComputeHash(Byte[])
+System.Security.Cryptography.SHA256
+System.Security.Cryptography.SHA256::static System.Security.Cryptography.SHA256 Create()
+System.Single
+System.Single::String ToString()
+System.Span`1
+System.Span`1::!0& get_Item(Int32)
+System.Span`1::Int32 get_Length()
+System.Span`1::System.Span`1<!0> Slice(Int32)
+System.Span`1::System.Span`1<!0> Slice(Int32, Int32)
+System.Span`1::Void .ctor(!0[], Int32, Int32)
+System.Span`1::Void .ctor(Void*, Int32)
+System.Span`1::Void CopyTo(System.Span`1<!0>)
+System.Span`1::static System.ReadOnlySpan`1<!0> op_Implicit(System.Span`1<!0>)
+System.Span`1::static System.Span`1<!0> op_Implicit(!0[])
+System.String
+System.String::Boolean Contains(String)
+System.String::Boolean EndsWith(String)
+System.String::Boolean EndsWith(String, System.StringComparison)
+System.String::Boolean StartsWith(String)
+System.String::Boolean StartsWith(String, System.StringComparison)
+System.String::Char get_Chars(Int32)
+System.String::Char[] ToCharArray()
+System.String::Int32 IndexOf(Char)
+System.String::Int32 IndexOf(Char, Int32)
+System.String::Int32 IndexOf(Char, Int32, Int32)
+System.String::Int32 IndexOf(String, Int32, Int32, System.StringComparison)
+System.String::Int32 IndexOf(String, Int32, System.StringComparison)
+System.String::Int32 IndexOf(String, System.StringComparison)
+System.String::Int32 IndexOfAny(Char[])
+System.String::Int32 LastIndexOf(Char, Int32)
+System.String::Int32 LastIndexOf(String, Int32, System.StringComparison)
+System.String::Int32 LastIndexOfAny(Char[])
+System.String::Int32 get_Length()
+System.String::String Normalize(System.Text.NormalizationForm)
+System.String::String PadLeft(Int32)
+System.String::String PadRight(Int32)
+System.String::String Replace(Char, Char)
+System.String::String Replace(String, String)
+System.String::String Substring(Int32)
+System.String::String Substring(Int32, Int32)
+System.String::String ToLowerInvariant()
+System.String::String Trim()
+System.String::String[] Split(Char, System.StringSplitOptions)
+System.String::Void .ctor(Char, Int32)
+System.String::Void .ctor(Char[])
+System.String::Void .ctor(Char[], Int32, Int32)
+System.String::Void .ctor(System.ReadOnlySpan`1<Char>)
+System.String::Void CopyTo(Int32, Char[], Int32, Int32)
+System.String::static Boolean Equals(String, String)
+System.String::static Boolean IsNullOrEmpty(String)
+System.String::static Boolean IsNullOrWhiteSpace(String)
+System.String::static Boolean op_Equality(String, String)
+System.String::static Boolean op_Inequality(String, String)
+System.String::static Int32 CompareOrdinal(String, Int32, String, Int32, Int32)
+System.String::static Int32 CompareOrdinal(String, String)
+System.String::static String Concat(String, String)
+System.String::static String Concat(String, String, String)
+System.String::static String Concat(String, String, String, String)
+System.String::static String Concat(String[])
+System.String::static String Format(String, Object[])
+System.String::static String Join(String, String[])
+System.String::static String Join(String, System.Collections.Generic.IEnumerable`1<String>)
+System.String::static System.ReadOnlySpan`1<Char> op_Implicit(String)
+System.StringComparer
+System.StringComparer::static System.StringComparer get_Ordinal()
+System.StringComparison
+System.StringSplitOptions
+System.Text.Encoding
+System.Text.Encoding::Byte[] GetBytes(String)
+System.Text.Encoding::String GetString(Byte[], Int32, Int32)
+System.Text.Encoding::static System.Text.Encoding get_ASCII()
+System.Text.Encoding::static System.Text.Encoding get_UTF8()
+System.Text.NormalizationForm
+System.Text.StringBuilder
+System.Text.StringBuilder::Char get_Chars(Int32)
+System.Text.StringBuilder::Int32 get_Capacity()
+System.Text.StringBuilder::Int32 get_Length()
+System.Text.StringBuilder::System.Text.StringBuilder Append(Char)
+System.Text.StringBuilder::System.Text.StringBuilder Append(Char, Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Append(Char[], Int32, Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Append(Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Append(String)
+System.Text.StringBuilder::System.Text.StringBuilder Append(String, Int32, Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Insert(Int32, String, Int32)
+System.Text.StringBuilder::Void .ctor()
+System.Text.StringBuilder::Void .ctor(Int32)
+System.Text.StringBuilder::Void .ctor(String)
+System.Text.StringBuilder::Void .ctor(String, Int32, Int32, Int32)
+System.Text.StringBuilder::Void set_Length(Int32)
+System.ThreadStaticAttribute
+System.ThreadStaticAttribute::Void .ctor()
+System.Threading.Monitor
+System.Threading.Monitor::static Boolean Wait(Object)
+System.Threading.Monitor::static Boolean Wait(Object, Int32)
+System.Threading.Monitor::static Void Enter(Object, Boolean&)
+System.Threading.Monitor::static Void Exit(Object)
+System.Threading.Monitor::static Void PulseAll(Object)
+System.Threading.Thread
+System.Threading.Thread::Boolean Join(Int32)
+System.Threading.Thread::Void .ctor(System.Threading.ThreadStart)
+System.Threading.Thread::Void Start()
+System.Threading.Thread::Void set_IsBackground(Boolean)
+System.Threading.Thread::Void set_Name(String)
+System.Threading.Thread::static Void Sleep(Int32)
+System.Threading.ThreadStart
+System.Threading.ThreadStart::Void .ctor(Object, IntPtr)
+System.Threading.Volatile
+System.Threading.Volatile::static UInt64 Read(UInt64&)
+System.Threading.Volatile::static Void Write(UInt64&, UInt64)
+System.TimeSpan
+System.TimeSpan::Double get_TotalMilliseconds()
+System.Tuple`2
+System.Tuple`2::!0 get_Item1()
+System.Tuple`2::!1 get_Item2()
+System.Tuple`2::Void .ctor(!0, !1)
+System.Type
+System.Type::Boolean IsAssignableFrom(System.Type)
+System.Type::Boolean IsInstanceOfType(Object)
+System.Type::String get_AssemblyQualifiedName()
+System.Type::String get_FullName()
+System.Type::System.Reflection.Assembly get_Assembly()
+System.Type::System.Reflection.MethodInfo GetMethod(String)
+System.Type::System.Reflection.MethodInfo GetMethod(String, System.Reflection.BindingFlags)
+System.Type::System.Reflection.MethodInfo GetMethod(String, System.Reflection.BindingFlags, System.Reflection.Binder, System.Type[], System.Reflection.ParameterModifier[])
+System.Type::System.Reflection.MethodInfo[] GetMethods(System.Reflection.BindingFlags)
+System.Type::System.Type get_BaseType()
+System.Type::field System.Type[] EmptyTypes
+System.Type::static Boolean op_Equality(System.Type, System.Type)
+System.Type::static Boolean op_Inequality(System.Type, System.Type)
+System.Type::static System.Type GetTypeFromHandle(System.RuntimeTypeHandle)
+System.UInt32
+System.UInt64
+System.UInt64::String ToString()
+System.UInt64::String ToString(System.IFormatProvider)
+System.ValueType
+System.WeakReference`1
+System.WeakReference`1::Boolean TryGetTarget(!0&)
+System.WeakReference`1::Void .ctor(!0)

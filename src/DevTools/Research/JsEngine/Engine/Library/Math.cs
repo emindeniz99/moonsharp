@@ -98,12 +98,14 @@ namespace JsEngine
 		// Those that a game calls in each frame: with none, one and two arguments.
 		public static readonly string[] MathNames =
 		{
-			"random", "floor", "ceil", "round", "trunc", "abs", "sign", "sqrt", "sin", "cos", "tan", "atan", "exp", "log", "min", "max", "pow", "atan2", "imul", "hypot",
+			"random", "floor", "ceil", "round", "trunc", "abs", "sign", "sqrt", "sin", "cos", "tan", "atan", "exp", "log", "fround", "min", "max", "pow", "atan2", "imul", "hypot",
 		};
+
+		const int FirstOfTwo = 15; // min
 
 		readonly object[] m_MathFunctions = new object[MathNames.Length];
 
-		public static int MathArguments(int math) { return math == 0 ? 0 : math < 14 ? 1 : 2; }
+		public static int MathArguments(int math) { return math == 0 ? 0 : math < FirstOfTwo ? 1 : 2; }
 
 		// Op.MathCall: how many instructions behind it are done with, or 0. They are the call as any other, and find what this one looks at: where the script has
 		// Math, and where that has the function.
@@ -128,7 +130,7 @@ namespace JsEngine
 				return 0;
 
 			double x = 0, y = 0, d;
-			int count = i.N == 0 ? 0 : i.N < 14 ? 1 : 2;
+			int count = i.N == 0 ? 0 : i.N < FirstOfTwo ? 1 : 2;
 
 			if (count > 0)
 			{
@@ -166,11 +168,12 @@ namespace JsEngine
 				case 11: d = Math.Atan(x); break;
 				case 12: d = Math.Exp(x); break;
 				case 13: d = Math.Log(x); break;
-				case 14: d = x < y ? x : y < x ? y : x == y ? x == 0 && 1 / y < 0 ? y : x : double.NaN; break;
-				case 15: d = x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN; break;
-				case 16: d = Power(x, y); break;
-				case 17: d = Math.Atan2(x, y); break;
-				case 18: d = unchecked(ToInt32(x) * ToInt32(y)); break;
+				case 14: d = (float)x; break;
+				case 15: d = x < y ? x : y < x ? y : x == y ? x == 0 && 1 / y < 0 ? y : x : double.NaN; break;
+				case 16: d = x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN; break;
+				case 17: d = Power(x, y); break;
+				case 18: d = Math.Atan2(x, y); break;
+				case 19: d = unchecked(ToInt32(x) * ToInt32(y)); break;
 				default: d = Hypot(x, y); break;
 			}
 

@@ -53,9 +53,9 @@ own classes in every script, and underline what is wrong. The file is written an
 
 ## What a script can do
 
-- **The class** that a file exports as its default gets one object for each component. With `extends JsBehaviour` it is the component: `this.transform`, `this.gameObject`, `this.name`, `this.enabled`,
-  `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class. A class that extends nothing gets
-  the component in its constructor.
+- **`export default class Player extends JsBehaviour`** is the form of a script, as with `MonoBehaviour` in C#. Each component gets one object of the class, and the object is the component: `this.transform`, `this.gameObject`, `this.name`, `this.enabled`,
+  `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class.
+  A class that does not extend `JsBehaviour` is an error, which shows the line to write.
 - **`start()`, `update(seconds)`, `fixedUpdate(seconds)`, `lateUpdate(seconds)`, `onEnable()`, `onDisable()` and `onDestroy()`** are called if the class has them, after the C# of the same frame.
 - **`onApplicationPause(paused)`** is for phones: true when the game goes to the background, false when it is back.
 - **Collisions** need one line of C# before the first script runs, `JsGame.Add(JsPhysics.AddTo);`, or `JsPhysics2D`. Then a class can have `onCollisionEnter(collision)`, `onCollisionExit(collision)`,
@@ -71,6 +71,8 @@ own classes in every script, and underline what is wrong. The file is written an
   when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
+- **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` need `JsGame.Options.Libraries.Add(JsLibrary.BigIntegers);` before
+  the first script.
 - **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.
 
 ## When something is wrong
@@ -151,6 +153,18 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 **Android:** a new project builds with Mono for 32 bits. Choose in *Project Settings > Player > Android > Other Settings* the *Scripting Backend* **IL2CPP**, and under *Target Architectures* **ARM64**. Nothing else
 is needed: no `link.xml`, no plugin, no permission.
+
+## What it adds to a game
+
+C# of an Android game (ARM64, IL2CPP, `-Os`) in KB, against the same game without scripts. Download is with zip. The numbers were made with the C# of Unity's Linux player; `Unity/Size` in the repository measures it.
+
+| | code, stripping High | download | code, Minimal | download |
+|---|---:|---:|---:|---:|
+| the engine | 1,320 | 856 | 1,527 | 998 |
+| this package around it: components, Unity's types, new scripts | 265 | 170 | 203 | 121 |
+| `JsPhysics` and `JsPhysics2D` | 13 | 9 | 12 | 11 |
+
+Unity also keeps its native code for physics when C# of the game names a collision. That is why these two are assemblies of their own. How much that is was not measured.
 
 ## What was tried
 

@@ -27,6 +27,12 @@ namespace JsEngine
 		/// </summary>
 		public Func<string, string, JsSource> ModuleLoader { get; set; }
 
+		/// <summary>
+		/// For <see cref="Engine.Reload"/>: each module can get another text while its objects live. It costs time and memory for each function that a script
+		/// makes, so it is for the editor and not for players.
+		/// </summary>
+		public bool HotReload { get; set; }
+
 		/// <summary>The local time of Date: minutes east of Greenwich. 0 is UTC.</summary>
 		public int TimeZoneMinutes { get; set; }
 
@@ -49,6 +55,9 @@ namespace JsEngine
 
 		/// <summary>ArrayBuffer, DataView and the typed arrays such as Uint8Array.</summary>
 		public static JsLibrary TypedArrays { get { return new JsLibrary(Library.Buffers.Install); } }
+
+		/// <summary>Integers of any size: <c>BigInt</c>, and literals such as <c>10n</c>, which are a mistake in the syntax without it.</summary>
+		public static JsLibrary BigIntegers { get { return new JsLibrary(Library.BigInts.Install); } }
 	}
 
 	/// <summary>The text of a module, from <see cref="EngineOptions.ModuleLoader"/>.</summary>

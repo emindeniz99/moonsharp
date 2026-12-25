@@ -316,7 +316,7 @@ namespace JsEngine
 					Stack[a].SetObject(Tag.Function, MakeClosure(CodeFor(function.Functions[i.B], c.Object as Dictionary<Name, Name>), bp, self.Cells, self));
 					return true;
 				case Op.StartAsync:
-					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self, State = GeneratorState.Running, Promise = NewPromise() });
+					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self.ForLater(), State = GeneratorState.Running, Promise = NewPromise() });
 					return true;
 				case Op.Delegate:
 					return Delegate(a, bp + i.B);
@@ -409,7 +409,7 @@ namespace JsEngine
 				case Op.IsEval:
 					return Return(a, b.IsFunction && b.Object == m_Eval);
 				case Op.DirectEval:
-					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, bp + i.C, a);
+					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, i.N != 0, i.B, bp + i.C, a);
 				case Op.Site:
 					return true;
 				case Op.Steps:
@@ -449,7 +449,8 @@ namespace JsEngine
 			if (!KeyOf(ref key, true, out at, out name))
 				return false;
 
-			if (m_HasProxy && ProxyOf(o) != null)
+			// With an accessor at a place somewhere: one of a prototype must not get the value.
+			if (m_HasProxy && ProxyOf(o) != null || at >= 0 && m_HasOdd)
 			{
 				bool done;
 				var d = new Descriptor { Has = Parts.Value | (Parts)Flags.All, Flags = Flags.All, Value = value };

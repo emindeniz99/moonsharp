@@ -1,3 +1,21 @@
+== decorator-field.ts
+ReferenceError: saved is not defined (decorator-field.ts:4:4)
+ReferenceError|ReferenceError: saved is not defined|decorator-field.ts|4|4
+ReferenceError: saved is not defined
+    at decorator-field.ts:4:4
+--- Unity
+  at script () (at decorator-field.ts:4)
+ReferenceError: saved is not defined
+    at <a href="decorator-field.ts" line="4">decorator-field.ts:4</a>:4
+== decorator-parameter.ts
+SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields (decorator-parameter.ts:3:5)
+SyntaxError|SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields|decorator-parameter.ts|3|5
+SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields
+    at decorator-parameter.ts:3:5
+--- Unity
+  at script () (at decorator-parameter.ts:3)
+SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields
+    at <a href="decorator-parameter.ts" line="3">decorator-parameter.ts:3</a>:5
 == enemy.ts
 TypeError: Cannot read properties of undefined (reading 'at') (enemy.ts:8:57)
 TypeError|TypeError: Cannot read properties of undefined (reading 'at')|enemy.ts|8|57
@@ -52,6 +70,15 @@ SyntaxError: Invalid regular expression: /(a/g: Unterminated group
   at script () (at pattern.js:2)
 SyntaxError: Invalid regular expression: /(a/g: Unterminated group
     at <a href="pattern.js" line="2">pattern.js:2</a>:13
+== rest.js
+SyntaxError: Rest parameter must be last formal parameter (rest.js:2:30)
+SyntaxError|SyntaxError: Rest parameter must be last formal parameter|rest.js|2|30
+SyntaxError: Rest parameter must be last formal parameter
+    at rest.js:2:30
+--- Unity
+  at script () (at rest.js:2)
+SyntaxError: Rest parameter must be last formal parameter
+    at <a href="rest.js" line="2">rest.js:2</a>:30
 == syntax.js
 SyntaxError: Unexpected token '*' (syntax.js:2:12)
 SyntaxError|SyntaxError: Unexpected token '*'|syntax.js|2|12

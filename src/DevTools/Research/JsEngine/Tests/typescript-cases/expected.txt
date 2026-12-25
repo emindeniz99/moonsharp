@@ -95,7 +95,6 @@ conformance/esDecorators/esDecorators-decoratorExpression.2.ts	run	ends with Syn
 conformance/expressions/binaryOperators/additionOperator/additionOperatorWithAnyAndEveryType.ts	run	says r12 = "undefinedclass C {\n public a: string;\n static foo() { }\n}" and not r12 = "undefinedclass C {\n a;\n static foo() { }\n}"
 conformance/expressions/binaryOperators/additionOperator/additionOperatorWithInvalidOperands.ts	run	says r17 = "undefinedclass C {\n public a: string;\n static foo() { }\n}" and not r17 = "undefinedclass C {\n a;\n static foo() { }\n}"
 conformance/expressions/contextualTyping/generatedContextualTyping.ts	run	says x193 = Object{t=function t/0{}} and not x193 = Object{t=function /0{}}
-conformance/expressions/optionalChaining/delete/deleteChain.ts	run	ends with not there (delete of a chain with ?. is not there yet) and not ReferenceError (o1 is not defined)
 conformance/expressions/optionalChaining/privateIdentifierChain/privateIdentifierChain.1.ts	parse	privateIdentifierChain.1.ts: takes what is wrong: An optional chain cannot contain private identifiers.
 conformance/externalModules/moduleResolutionWithoutExtension5.ts	run	ends with ran and not SyntaxError (Unexpected token 'export')
 conformance/externalModules/topLevelAwait.2.ts	run	ends with ran and not ReferenceError (foo is not defined)

@@ -104,16 +104,18 @@ static class Program
 			Console.WriteLine("{0}: {1} instructions that il2cpp cannot convert, or that cost a player too much", Path.GetFileName(file), places.Count);
 			places.ForEach(place => Console.WriteLine("  " + place));
 
-			if (Path.GetFileName(file) == "MoonSharp.Interpreter.dll")
+			bool isJavaScript = Path.GetFileName(file) == "JsEngine.dll"; // src/DevTools/Research/JsEngine/Unity/check.sh
+
+			if (isJavaScript || Path.GetFileName(file) == "MoonSharp.Interpreter.dll")
 			{
 				string[] collections = Collections(file).Except(s_Accepted).ToArray();
 				found += collections.Length;
 				Console.WriteLine("{0}: {1} collections that il2cpp makes code of their own for", Path.GetFileName(file), collections.Length);
 
 				foreach (string collection in collections)
-					Console.WriteLine("  {0}: use GrowingArray, a class or int in place of the struct, or add it to s_Accepted with a reason", collection);
+					Console.WriteLine("  {0}: use GrowingArray (Rows in the JavaScript engine), a class or int in place of the struct, or add it to s_Accepted with a reason", collection);
 
-				if (Uses(file, "HashSet`1"))
+				if (!isJavaScript && Uses(file, "HashSet`1"))
 				{
 					found++;
 					Console.WriteLine("  HashSet: use KeySet, whose code a player has anyway. This one is 18 KB, compressed");

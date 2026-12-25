@@ -370,6 +370,7 @@ namespace JsEngine
 				Emit(Op.StartAsync, 0, 0, 0);
 
 			int start = Here;
+			CountLong(f);
 
 			// With defaults and patterns a parameter can be read by a function that was made before it has its value, if a default can call one. This decides
 			// whether it is in a cell, so it comes before the registers are given out.
@@ -1463,7 +1464,7 @@ namespace JsEngine
 
 		void Try(TryStatement t)
 		{
-			Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Statement(t.Finalizer) : (Action<int>)null);
+			Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Finally(t.Finalizer) : (Action<int>)null);
 		}
 
 		// A return from here has more to do than to go.
@@ -1667,6 +1668,7 @@ namespace JsEngine
 						Condition(w.Test, false, loop.Breaks);
 						m_Next = save;
 						int body = Here;
+						CountLong(w);
 						Statement(w.Body);
 						Patch(loop.Continues, Here);
 						Note(w.Test.Start);
@@ -1681,6 +1683,7 @@ namespace JsEngine
 						Loop loop = Open(true, false);
 						var yes = new Rows<int>();
 						int body = Here;
+						CountLong(w);
 						Statement(w.Body);
 						Patch(loop.Continues, Here);
 						Note(w.Test.Start);
@@ -1970,14 +1973,7 @@ namespace JsEngine
 			Emit(Op.LoadK, kind, Constant(EnteredByError), 0);
 			Patch(first, Here);
 			Patch(last.Entries, Here);
-			int completion = m_Completion;
-
-			// The value of a script is not that of a finally, unless it ends there.
-			if (completion >= 0)
-				m_Completion = Move(Temporary(), completion);
-
 			finalizer(kind);
-			m_Completion = completion;
 			int next = Emit(Op.EqJf, kind, ~Constant(EnteredByError), 0);
 			Emit(Op.Throw, kind + 1, 0, 0, 1);
 			Patch(next, Here);
@@ -2024,6 +2020,22 @@ namespace JsEngine
 			Close(loop);
 		}
 
+		// The value of a program is that of the try, unless the finally leaves it with another one.
+		void Finally(Statement n)
+		{
+			int save = m_Next, kept = m_Completion >= 0 ? Temporary() : -1;
+
+			if (kept >= 0)
+				Move(kept, m_Completion);
+
+			Statement(n);
+
+			if (kept >= 0)
+				Move(m_Completion, kept);
+
+			m_Next = save;
+		}
+
 		void For(ForStatement f)
 		{
 			var step = f.Update as UnaryExpression;
@@ -2062,6 +2074,7 @@ namespace JsEngine
 
 			m_Next = save;
 			int body = Here;
+			CountLong(f);
 			Statement(f.Body);
 			Patch(loop.Continues, Here);
 			Note((f.Update ?? f.Test ?? (Node)f).Start);
@@ -2097,6 +2110,16 @@ namespace JsEngine
 			}
 
 			Close(loop);
+		}
+
+		// The limits are looked at after some thousand jumps back and calls, whatever is between two of them. So thousands of instructions there count too: by the
+		// length of the source, which is known before them. What is shorter has no instruction for it.
+		void CountLong(Node n)
+		{
+			int steps = n.End - n.Start >> 7;
+
+			if (steps >= 16)
+				Emit(Op.Steps, Math.Min(steps, short.MaxValue), 0, 0);
 		}
 
 		void NextCells(Scope scope)
@@ -2201,6 +2224,8 @@ namespace JsEngine
 			}
 			else
 				loop.Breaks.Add(Emit(Op.ForOf, state, to, 0));
+
+			CountLong(f);
 
 			int start = Here;
 

@@ -29,4 +29,5 @@ log("with delete", () => { const o = { a: 1 }; with (o) { delete a; } return o; 
 log("with break", () => { let n = 0; for (;;) { with ({ n: 5 }) { if (n) break; } n++; } return n; }); log("with and eval", () => { const o = { a: 1 }; with (o) { eval("a = 2; var b = 3; var a = 4"); } return [o, b, typeof a]; }); log("with closures", () => { const fs = []; for (const i of [1, 2]) with ({ i2: i * 2 }) fs.push(() => i + i2); return fs.map(f => f()); });
 var top0 = 1; let topL = 2; eval("var topV = 3; function topF() { return topL; }"); log("at the top", () => [top0, topL, topV, topF(), delete globalThis.topV, typeof topV]); eval("top0 = 5; topL = 6"); log("at the top, written", () => [top0, topL, eval("top0 + topL")]);
 log("a let there twice", () => { eval("let own1 = 1"); return typeof own1; }); try { eval("var topL"); out.push("no error"); } catch (e) { out.push(e.name); }
+log("strict too late", () => ["'use strict'; '\\1'", "'\\1'; 'use strict'", "'use strict'; '\\", "'use strict"].map(s => { try { return eval(s); } catch (e) { return e.name; } }));
 out.join("\n");

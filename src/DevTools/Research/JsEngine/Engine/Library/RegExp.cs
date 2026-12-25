@@ -42,6 +42,7 @@ namespace JsEngine
 	{
 		// A step of the matcher is as much as so many instructions; it counts that many steps before it asks.
 		const int StepWork = 4, StepTurn = 1024;
+		int m_StepTurn; // fewer for a pattern so long that one step can run through thousands of instructions
 
 		readonly RegExpMatcher m_Matcher = new RegExpMatcher();
 		static readonly string[] None = new string[0];
@@ -354,12 +355,14 @@ namespace JsEngine
 			try
 			{
 				p = new Pattern(source, flags);
-				return true;
 			}
 			catch (RegExpSyntaxException e)
 			{
 				return Fail("SyntaxError", e.Message == "Invalid regular expression flags" ? "Invalid flags supplied to RegExp constructor '" + flags + "'" : e.Message);
 			}
+
+			// Classes like \p{L} in it are many numbers.
+			return Room(4L * (p.Program.Code.Length + p.Program.Data.Length)) && Work(p.Program.Cost >> 2);
 		}
 
 		// What a literal with this pattern would have between its slashes.
@@ -444,7 +447,7 @@ namespace JsEngine
 
 		bool IRegExpHost.Continue(ref long steps)
 		{
-			steps += StepTurn;
+			steps += m_StepTurn;
 			return Work(StepWork * StepTurn);
 		}
 
@@ -454,7 +457,7 @@ namespace JsEngine
 		bool Match(RegExpProgram program, string s, int from, out bool found)
 		{
 			RegExpMatcher matcher = m_Matcher;
-			matcher.Steps = StepTurn;
+			matcher.Steps = m_StepTurn = Math.Max(1, StepTurn / (1 + (program.Code.Length >> 12)));
 			RegExpResult result = matcher.Execute(program, s, from);
 			found = result == RegExpResult.Match;
 
@@ -464,7 +467,7 @@ namespace JsEngine
 			if (result == RegExpResult.OutOfMemory)
 				return !m_Stopped && Fail("RangeError", "a regular expression goes back too often");
 
-			int work = 1 + StepWork * (int)(StepTurn - matcher.Steps);
+			int work = 1 + StepWork * (StepTurn / m_StepTurn) * (int)(m_StepTurn - matcher.Steps);
 
 			if (matcher.Bytes > 1 << 18)
 				matcher.Shrink();

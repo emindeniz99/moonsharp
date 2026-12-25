@@ -143,7 +143,7 @@ namespace JsEngine
 			bool found = false;
 			done = false;
 
-			for (; o != null && !found; o = o.Shape.Proto)
+			for (; o != null && !found; o = Above(o))
 			{
 				if (m_HasProxy && ProxyOf(o) != null)
 					return ProxySet(ProxyOf(o), place, name, value, receiver, out done);

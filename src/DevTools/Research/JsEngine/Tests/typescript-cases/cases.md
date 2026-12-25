@@ -4,9 +4,9 @@ Made by `cases.sh`; [README.md](README.md) says what the columns mean.
 
 | Folder | Cases | Read | | To run | As in Node | | of them: types only | only define | Broken |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **all** | 11370 | 11308 | 99.4% | 8799 | 8709 | 98.9% | 507 | 3453 | 0 |
+| **all** | 11370 | 11308 | 99.4% | 8799 | 8710 | 98.9% | 507 | 3453 | 0 |
 | **compiler** | 6130 | 6100 | 99.5% | 4975 | 4926 | 99.0% | 333 | 2022 | 0 |
-| **conformance** | 5240 | 5208 | 99.3% | 3824 | 3783 | 98.9% | 174 | 1431 | 0 |
+| **conformance** | 5240 | 5208 | 99.3% | 3824 | 3784 | 98.9% | 174 | 1431 | 0 |
 | conformance/Symbols | 8 | 8 | 100.0% | 8 | 8 | 100.0% | 0 | 5 | 0 |
 | conformance/additionalChecks | 1 | 1 | 100.0% | 1 | 1 | 100.0% | 0 | 0 | 0 |
 | conformance/ambient | 22 | 22 | 100.0% | 16 | 16 | 100.0% | 11 | 0 | 0 |
@@ -35,7 +35,7 @@ Made by `cases.sh`; [README.md](README.md) says what the columns mean.
 | conformance/es7 | 45 | 45 | 100.0% | 36 | 36 | 100.0% | 0 | 2 | 0 |
 | conformance/esDecorators | 109 | 107 | 98.1% | 97 | 96 | 98.9% | 0 | 6 | 0 |
 | conformance/esnext | 2 | 2 | 100.0% | 2 | 2 | 100.0% | 0 | 0 | 0 |
-| conformance/expressions | 376 | 375 | 99.7% | 338 | 334 | 98.8% | 1 | 74 | 0 |
+| conformance/expressions | 376 | 375 | 99.7% | 338 | 335 | 99.1% | 1 | 74 | 0 |
 | conformance/externalModules | 225 | 223 | 99.1% | 102 | 97 | 95.0% | 7 | 26 | 0 |
 | conformance/functions | 18 | 18 | 100.0% | 15 | 15 | 100.0% | 0 | 8 | 0 |
 | conformance/generators | 15 | 15 | 100.0% | 15 | 15 | 100.0% | 0 | 13 | 0 |

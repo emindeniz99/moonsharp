@@ -446,6 +446,47 @@ namespace JsEngine
 		// For OrJmp: when the left side is the value.
 		static int ShortCut(Operator o) { return o == Operator.Or ? 1 : o == Operator.And ? 0 : 2; }
 
+		void Delete(Expression target, int to)
+		{
+			if (target.Kind == NodeKind.Identifier && ((Identifier)target).Dynamic)
+			{
+				DeleteDynamic((Identifier)target, to);
+				return;
+			}
+
+			if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && (((Identifier)target).Name != "arguments" || !HasArguments()))
+			{
+				// A property of the global object.
+				int global = Temporary();
+				Emit(Op.LoadK, global, Constant(Value.Of(m_Runtime.Global)), 0);
+				Emit(Op.Delete, to, global, ~Constant(Value.Of(((Identifier)target).Name)));
+				return;
+			}
+
+			if (target.Kind == NodeKind.Identifier)
+			{
+				Emit(Op.LoadK, to, Constant(Value.Of(false)), 0);
+				return;
+			}
+
+			if (target.Kind != NodeKind.MemberExpression)
+			{
+				Effect(target);
+				Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
+				return;
+			}
+
+			Reference r = MakeReference((MemberExpression)target, null);
+
+			if (r.IsSuper)
+			{
+				Emit(Op.Fail, Constant(Value.Of("Unsupported reference to 'super'")), 0, 0, 1);
+				return;
+			}
+
+			Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
+		}
+
 		void Unary(UnaryExpression u, int to)
 		{
 			switch (u.Operator)
@@ -459,48 +500,23 @@ namespace JsEngine
 					break;
 				case Operator.Delete:
 					{
-						Expression target = u.Argument;
+						var chain = u.Argument as ChainExpression;
 
-						if (target.Kind == NodeKind.ChainExpression)
-							throw NotYet("delete of a chain with ?.");
-
-						if (target.Kind == NodeKind.Identifier && ((Identifier)target).Dynamic)
+						if (chain == null)
 						{
-							DeleteDynamic((Identifier)target, to);
+							Delete(u.Argument, to);
 							break;
 						}
 
-						if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && !((Identifier)target).Dynamic && (((Identifier)target).Name != "arguments" || !HasArguments()))
-						{
-							// A property of the global object.
-							int global = Temporary();
-							Emit(Op.LoadK, global, Constant(Value.Of(m_Runtime.Global)), 0);
-							Emit(Op.Delete, to, global, ~Constant(Value.Of(((Identifier)target).Name)));
-							break;
-						}
-
-						if (target.Kind == NodeKind.Identifier)
-						{
-							Emit(Op.LoadK, to, Constant(Value.Of(false)), 0);
-							break;
-						}
-
-						if (target.Kind != NodeKind.MemberExpression)
-						{
-							Effect(target);
-							Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
-							break;
-						}
-
-						Reference r = MakeReference((MemberExpression)target, null);
-
-						if (r.IsSuper)
-						{
-							Emit(Op.Fail, Constant(Value.Of("Unsupported reference to 'super'")), 0, 0, 1);
-							break;
-						}
-
-						Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
+						// delete a?.b is true when there is no a.
+						Rows<int> outer = m_Chain;
+						m_Chain = new Rows<int>();
+						Delete(chain.Expression, to);
+						int over = Emit(Op.Jmp, 0, 0, 0);
+						Patch(m_Chain, Here);
+						Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
+						Patch(over, Here);
+						m_Chain = outer;
 					}
 					break;
 				case Operator.BitNot:

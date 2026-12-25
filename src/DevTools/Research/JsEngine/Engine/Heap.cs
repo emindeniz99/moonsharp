@@ -26,7 +26,7 @@ namespace JsEngine
 			readonly List<object> m_Nodes = new List<object>();
 			readonly List<int> m_Parents = new List<int>(); // -1: the engine itself holds it, -2: only C# does
 			readonly Queue<int> m_Open = new Queue<int>(), m_Later = new Queue<int>();
-			readonly List<long> m_Bytes = new List<long>();
+			readonly Rows<long> m_Bytes = new Rows<long>();
 			readonly Dictionary<object, string> m_ByHost = new Dictionary<object, string>(ByReference.Comparer); // what of C# can hold it
 			readonly long m_Own; // bytes of the engine beside the nodes
 			List<object> m_Inner; // not null: only what one object holds is wanted
@@ -91,7 +91,7 @@ namespace JsEngine
 				while (m_Open.Count > 0 || m_Later.Count > 0)
 				{
 					m_From = (m_Open.Count > 0 ? m_Open : m_Later).Dequeue();
-					m_Bytes[m_From] = m_Meter.Weigh(m_Nodes[m_From]);
+					m_Bytes.Items[m_From] = m_Meter.Weigh(m_Nodes[m_From]);
 				}
 			}
 
@@ -127,35 +127,38 @@ namespace JsEngine
 				}
 			}
 
+			// Everything that One holds is done.
+			sealed class Left { public object One; }
+
 			List<object> Leaving(List<object> all)
 			{
 				var order = new List<object>();
 				var seen = new HashSet<object>(ByReference.Comparer);
 				var wanted = new HashSet<object>(all, ByReference.Comparer);
-				var open = new Stack<KeyValuePair<object, bool>>(); // true: everything that it holds is done
+				var open = new Stack<object>();
 				m_Inner = new List<object>();
 
 				foreach (object first in all)
 				{
-					open.Push(new KeyValuePair<object, bool>(first, false));
+					open.Push(first);
 
 					while (open.Count > 0)
 					{
-						KeyValuePair<object, bool> one = open.Pop();
+						object one = open.Pop();
 
-						if (one.Value)
-							order.Add(one.Key);
-						else if (seen.Add(one.Key))
+						if (one is Left left)
+							order.Add(left.One);
+						else if (seen.Add(one))
 						{
-							if (wanted.Contains(one.Key))
-								open.Push(new KeyValuePair<object, bool>(one.Key, true));
+							if (wanted.Contains(one))
+								open.Push(new Left { One = one });
 
 							m_Inner.Clear();
-							m_Meter.Weigh(one.Key);
+							m_Meter.Weigh(one);
 
 							foreach (object x in m_Inner)
 								if (!m_Ids.ContainsKey(x))
-									open.Push(new KeyValuePair<object, bool>(x, false));
+									open.Push(x);
 						}
 					}
 				}
@@ -178,7 +181,7 @@ namespace JsEngine
 
 					// A part of what holds it, which stands before it in the list: the entries of a Map.
 					owners[id] = kind == null && m_Parents[id] >= 0 ? owners[m_Parents[id]] : Add(lines, kind ?? "(engine)", PlaceOf(m_Nodes[id]), kind == null ? 0 : 1, 0);
-					owners[id].Bytes += m_Bytes[id];
+					owners[id].Bytes += m_Bytes.Items[id];
 				}
 
 				var all = new JsHeapLine[lines.Count];
@@ -319,7 +322,7 @@ namespace JsEngine
 					string kind = KindOf(from);
 					int nodeType = from is string || from is Rope ? 1 : from is JsFunction ? 4 : from is JsObject ? 2 : from is FunctionCode ? 3 : from is BigInt ? 6 : from is Shape ? 7 : 0;
 					string text = from is string s ? Shortened(s) : from is JsFunction f ? f.Name ?? "" : kind ?? "(part)";
-					nodes.Append(',').Append(nodeType).Append(',').Append(number(text)).Append(',').Append(2 * id + 5).Append(',').Append(m_Bytes[id]).Append(',').Append(edgeCount - first).Append('\n');
+					nodes.Append(',').Append(nodeType).Append(',').Append(number(text)).Append(',').Append(2 * id + 5).Append(',').Append(m_Bytes.Items[id]).Append(',').Append(edgeCount - first).Append('\n');
 				}
 
 				m_Inner = null;
@@ -695,7 +698,7 @@ namespace JsEngine
 		{
 			int count = code.Count;
 			Handler[] all = handlers.ToArray();
-			var islands = new List<KeyValuePair<int, int>>(); // the instruction, and where it stands now
+			var moved = new List<int>(); // the numbers of the instructions, whose islands stand one after the other behind the end
 
 			for (int k = 0; k < count; k++)
 			{
@@ -707,7 +710,7 @@ namespace JsEngine
 					continue;
 
 				m_Sites.Add(new HeapPlace { Position = positions.Items[k] });
-				islands.Add(new KeyValuePair<int, int>(k, code.Count));
+				moved.Add(k);
 				code.Items[k] = new Instr { Op = Op.Jmp, C = (short)code.Count };
 
 				for (int n = 0; n < 3; n++)
@@ -718,7 +721,7 @@ namespace JsEngine
 				code.Add(new Instr { Op = Op.Jmp, C = (short)(k + 1) });
 			}
 
-			if (all.Length == 0 || islands.Count == 0)
+			if (all.Length == 0 || moved.Count == 0)
 				return;
 
 			// An error goes where it would go at home. The innermost handler still comes first.
@@ -728,9 +731,9 @@ namespace JsEngine
 			{
 				handlers.Add(h);
 
-				foreach (KeyValuePair<int, int> one in islands)
-					if (one.Key >= h.From && one.Key < h.To)
-						handlers.Add(new Handler { From = one.Value, To = one.Value + 3, Target = h.Target, Register = h.Register });
+				for (int k = 0; k < moved.Count; k++)
+					if (moved[k] >= h.From && moved[k] < h.To)
+						handlers.Add(new Handler { From = count + 3 * k, To = count + 3 * k + 3, Target = h.Target, Register = h.Register });
 			}
 		}
 

@@ -110,6 +110,17 @@ static partial class Tests
 
 	static int CountOf(JsHeap heap, string kind) { return heap.Lines.Where(l => l.Kind == kind).Sum(l => l.Count); }
 
+	// The collector of IL2CPP takes a number on the stack that looks like an address for one.
+	static void Gone(Engine engine)
+	{
+		int count = CountOf(engine.CountHeap(), "Enemy");
+#if ENABLE_IL2CPP
+		Check.That(count <= 2, count.ToString());
+#else
+		Check.Same(0, count);
+#endif
+	}
+
 	static void HeapCountAndDifference()
 	{
 		using var engine = new Engine();
@@ -135,8 +146,10 @@ static partial class Tests
 
 		// They go when nothing holds them.
 		engine.Run("all.length = 0");
-		Check.Same(0, CountOf(engine.CountHeap(), "Enemy"));
+		Gone(engine);
+#if !ENABLE_IL2CPP
 		Check.Same("0 x Enemy", engine.WhoKeepsAll("Enemy"));
+#endif
 	}
 
 	// The same bytes as the memory limit counts, wherever they belong.
@@ -158,7 +171,7 @@ static partial class Tests
 		engine.Run(Leaky + "const weak = [], keys = new WeakMap(), set = new WeakSet(), registry = new FinalizationRegistry(() => { });"
 			+ "(() => { for (let k = 0; k < 5; k++) { const e = spawn(k); weak.push(new WeakRef(e)); keys.set(e, spawn('value')); set.add(e); registry.register(e, 1); } })(); weak.map(w => w.deref().name).join()", "enemy.ts");
 		// Although nobody has called Tick since: deref() keeps them until then.
-		Check.Same(0, CountOf(engine.CountHeap(), "Enemy"));
+		Gone(engine);
 
 		engine.Run("(() => registry.register({ }, spawn('held')))()");
 		Check.That(engine.WhoKeepsAll("Enemy").Contains("a FinalizationRegistry"), engine.WhoKeepsAll("Enemy"));
@@ -196,7 +209,7 @@ static partial class Tests
 		Check.Same("1 x Enemy\n      1  a function that runs", way);
 		engine.Run("(function () { const weak = (() => new WeakRef(spawn('a')))(); (() => 0)(...Array(50).fill(0)); look(); return weak; })(); 0");
 		Check.Same("1 x Enemy\n      1  a WeakRef, until the call from C# ends", way);
-		Check.Same(0, CountOf(engine.CountHeap(), "Enemy"));
+		Gone(engine);
 	}
 
 #if !UNITY_5_3_OR_NEWER // which has no System.Text.Json

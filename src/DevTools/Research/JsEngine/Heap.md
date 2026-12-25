@@ -88,7 +88,19 @@ into the developer tools of Chromium 159.
 
 ## What it costs
 
-MEASURED
+2026-12-25, .NET 10 on x64 unless it says something else.
+
+| | without | with |
+|---|---|---|
+| Machine code of a finished game (IL2CPP, ARM64, `-Os`, stripping High) | 8,819,760 bytes | 8,820,032 |
+| Its download | 5,396,633 bytes | 5,398,733 |
+| The loop of the engine as il2cpp writes it (`Runtime_Run`) | | the same text |
+| `JsEngine.dll` in the editor | 1,035,776 bytes | 1,060,352 |
+| 3.3 million `new Enemy` with an object in each, with `RecordHeap` | 0.78 s | 3.4 s |
+| `CountHeap` of 1.5 million objects, 140 MB | | about 1.5 s |
+| Their `.heapsnapshot` | | 54 MB, about 3 s |
+
+"Without" in the first rows is the engine before this part. What a finished game has of it is in eight methods: the questions of points 1 and 7, and `Op.Made` among the rare instructions.
 
 ## Tests
 

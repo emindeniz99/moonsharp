@@ -1453,8 +1453,8 @@ test api
 == heap-island-errors: an error in an instruction that makes an object finds no catch
 file Engine/Heap.cs
 test api
-- if (one.Key >= h.From && one.Key < h.To)
-+ if (one.Key > h.From && one.Key < h.From)
+- if (moved[k] >= h.From && moved[k] < h.To)
++ if (moved[k] > h.From && moved[k] < h.From)
 
 == heap-super: an object of a derived class was made at its super()
 file Engine/Heap.cs

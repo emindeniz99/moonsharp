@@ -17,6 +17,7 @@ namespace JsEngine.TypeCheck
 		Exception m_Failure;
 		volatile bool m_IsStopped, m_IsDisposed;
 		Thread m_Thread;
+		Runtime m_Runtime; // of the engine while its thread works, for the lock: an Engine lets no other thread in
 
 		// package: called on the other thread, since a .tgz takes time to read. script: the text of check.js. config: that of a tsconfig.json. read: the text of a file, or null if
 		// it is gone; called on the other thread too.
@@ -67,12 +68,18 @@ namespace JsEngine.TypeCheck
 			}
 		}
 
+		// Its thread has not ended yet.
+		public bool IsAlive { get { return m_Thread != null && m_Thread.IsAlive; } }
+
 		public void Dispose()
 		{
 			lock (m_Lock)
 			{
 				m_IsDisposed = m_IsStopped = true;
 				Monitor.Pulse(m_Lock);
+
+				if (m_Runtime != null)
+					m_Runtime.EndSoon();
 			}
 		}
 
@@ -81,16 +88,35 @@ namespace JsEngine.TypeCheck
 			try
 			{
 				CompilerPackage package = m_Package();
+
+				if (m_IsDisposed)
+					return;
+
 				var options = new EngineOptions();
 				options.Libraries.Add(JsLibrary.TypedArrays);
 
 				using (var engine = new Engine(options))
-					Work(engine, package);
+				{
+					lock (m_Lock)
+						m_Runtime = engine.Used;
+
+					try
+					{
+						if (!m_IsDisposed)
+							Work(engine, package);
+					}
+					finally
+					{
+						lock (m_Lock)
+							m_Runtime = null;
+					}
+				}
 			}
 			catch (Exception e) when (!(e is ThreadAbortException))
 			{
+				// Not after Dispose: nobody asks for it, and it holds the engine, 50 to 140 MB, for as long as Mono knows the thread.
 				lock (m_Lock)
-					m_Failure = e;
+					m_Failure = m_IsDisposed ? null : e;
 			}
 		}
 
@@ -103,7 +129,12 @@ namespace JsEngine.TypeCheck
 			});
 
 			JsValue isStopped = engine.NewFunction("isStopped", a => m_IsStopped);
-			engine.Run(package.Text("typescript.js"), "typescript.js");
+			CompiledScript compiler = engine.Compile(package.Text("typescript.js"), "typescript.js"); // the one part that nothing can end
+
+			if (m_IsDisposed)
+				return;
+
+			compiler.Run();
 			JsValue check = engine.Run(m_Script, "check.js").Call(engine.Global.Get("ts"), readFile, m_Config, default(JsValue), isStopped);
 
 			while (true)

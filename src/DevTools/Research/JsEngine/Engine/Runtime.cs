@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace JsEngine
 {
@@ -100,6 +101,13 @@ namespace JsEngine
 
 		// While Engine.Tick calls a timer and then what promises have waiting: when the time for both is over. Without a limit, and at other times, the largest number.
 		public long TaskDeadline = long.MaxValue;
+
+		// For another thread: the script that runs ends at its next check, as one whose time is over, and so does each after it.
+		public void EndSoon()
+		{
+			Volatile.Write(ref TaskDeadline, 0);
+			Volatile.Write(ref m_Deadline, 0);
+		}
 
 		public long NewDeadline { get { return TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue; } }
 

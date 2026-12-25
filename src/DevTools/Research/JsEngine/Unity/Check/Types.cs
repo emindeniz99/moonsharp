@@ -37,6 +37,21 @@ static class TypeCheckTests
 
 	static void All(string tgz)
 	{
+		// What lets the compiler go when Play comes: another thread ends a script that runs, and the engine takes no other one
+		var engine = new JsEngine.Engine();
+		JsEngine.Runtime runtime = engine.Used;
+		new Thread(() => { Thread.Sleep(50); runtime.EndSoon(); }) { IsBackground = true }.Start();
+
+		foreach (string endless in new[] { "while (true);", "try { while (true); } finally { while (true); }" })
+			try
+			{
+				engine.Run(endless);
+			}
+			catch (JsEngine.JsException e)
+			{
+				Is("the end of a script", e.IsLimit, true);
+			}
+
 		// Off, and without a script
 		Save("Assets/a.ts", "export const a: number = 1;\n");
 		Is("off", IsBusy(), false);

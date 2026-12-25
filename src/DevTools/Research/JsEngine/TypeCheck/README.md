@@ -53,6 +53,21 @@ A folder with 16 scripts (a game of 14 and two others), the types of the engine 
   collector 7% without its write barriers. 5.5 million reads of a property missed their cache and cost 7.9% with what they call, since the nodes of a syntax tree have many shapes; 18.7 million
   questions whether a value is true went through a call, 2.8%.
 
+**In Play mode, and after the compiler was let go.** `app typecheck-play` on Unity's Mono (6000.0.85f1, x64), a "game" with 500,000 live arrays and 20 KB of garbage in each frame, 2 scripts and the declarations. No editor, and Mono's collector
+without its incremental mode, which an editor has:
+
+| | Objects | A full collection |
+|---|---:|---:|
+| Before | 96 MB | 22 to 31 ms |
+| The compiler waits for a change | 236 to 239 MB | 116 to 131 ms |
+| It was let go, as at Play, at ten moments, twice in Debug and twice in Release | 96 to 97 MB | 22 to 41 ms |
+
+- **So Play has none of it:** no object, no thread, and no call in a frame, since the check takes itself out of `EditorApplication.update`. A file that is saved in Play mode costs a flag.
+- **The process** has 137 to 154 MB a second later, 117 before, and 291 to 295 while the compiler waits.
+- **Play in the middle of the first check:** its thread ends some milliseconds to half a second later, once 1.2, for another thread can end a script (`Runtime.EndSoon`). Only the reading of the 9 MB cannot be ended. Who changes
+  a script for the first time and presses Play in the next three seconds has a thread of low priority for up to 3.7 seconds more (Debug; 1.7 in Release). The longest frame of the "game" afterwards took 4.2 ms, most
+  longest ones 0.1; frames while that thread ran were not measured.
+
 ## Is it right?
 
 - **All 12,046 test cases of TypeScript 5.9.3** (`tests/cases/compiler` and `conformance`), each checked alone with the settings of [types](../types), give the same 64,280 lines in our engine and in Node.
@@ -63,7 +78,8 @@ A folder with 16 scripts (a game of 14 and two others), the types of the engine 
 Tests/unity-mono.sh UNITY_DATA OUT                                                      # the host on Unity's own Mono; Tests/il2cpp.sh for IL2CPP
 OUT/app tsc PACKAGE types/tsconfig.json FOLDER TypeCheck/check.js                 # or a file that lists test cases, with absolute paths
 node Tests/typescript-compiler/node.cjs PACKAGE types/tsconfig.json FOLDER        # must say the same
-OUT/app typecheck typescript-6.0.3.tgz types/tsconfig.json FOLDER TypeCheck/check.js   # the prototype, with an editor that must not wait
+OUT/app typecheck typescript-6.0.3.tgz types/tsconfig.json FOLDER TypeCheck/check.js   # with an editor that must not wait
+OUT/app typecheck-play typescript-6.0.3.tgz types/tsconfig.json FOLDER TypeCheck/check.js   # what a game notices of it; fails if memory stays behind
 TYPESCRIPT_TGZ=typescript-6.0.3.tgz Unity/check.sh                                # the part in the editor, on stubs of Unity: Unity/Check/Types.cs
 ```
 
@@ -72,6 +88,6 @@ TYPESCRIPT_TGZ=typescript-6.0.3.tgz Unity/check.sh                              
 - **No Unity editor ran it.** The part in the editor compiles with the compilers and against the DLLs of 2021.3, 2022.3 and 6000.0 without a warning, and `Unity/Check/Types.cs` plays it on stubs. The stubs do what we
   believe of Unity. The steps for a real editor are in the message of the commit that added this.
 - A mistake in the syntax is said twice, by the importer at once and by the compiler after its check.
-- A reload that comes while the 9 MB are read waits for the thread, or ends it: nothing in the engine stops a script from another thread, only the compiler's own questions do. A `Stop()` in the public API would do.
+- A reload that comes while the 9 MB are read waits for the thread, or ends it: up to 3.7 seconds in Debug, see above. A check of the time in our parser would end that too.
 - `paths`, `include` and `references` of a `tsconfig.json` are not read, nor are types from `node_modules/@types`: all `.ts` files below `Assets` are one program.
 - Loading could begin when a code editor gets the focus, or the 9 MB be compiled once and kept: loading is a third of the wait.

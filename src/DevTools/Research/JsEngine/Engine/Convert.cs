@@ -439,6 +439,8 @@ namespace JsEngine
 			return true;
 		}
 
+		char[] m_Joined = new char[Rope.Least]; // of Concat
+
 		bool Concat(int at, int count, int to, bool textFirst)
 		{
 			if (count == 2 && !Stack[at].HasProperties && !Stack[at + 1].HasProperties)
@@ -500,13 +502,22 @@ namespace JsEngine
 			}
 			else
 			{
-				var parts = new string[count];
+				// Shorter than a rope but for the numbers in it.
+				int end = 0;
 
 				for (int k = 0; k < count; k++)
-					if ((parts[k] = ToText(ref Stack[at + k])) == null)
+				{
+					if ((c = ToText(ref Stack[at + k])) == null)
 						return false;
 
-				s = string.Concat(parts);
+					if (end + c.Length > m_Joined.Length)
+						Array.Resize(ref m_Joined, 2 * (end + c.Length));
+
+					c.CopyTo(0, m_Joined, end, c.Length);
+					end += c.Length;
+				}
+
+				s = new string(m_Joined, 0, end);
 			}
 
 			Charge(24 + 2 * s.Length);

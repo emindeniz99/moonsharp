@@ -27,7 +27,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			local out = {}
 			local function show(v) out[#out + 1] = tostring(v) end
 			for i = 1, 100 do local garbage = {} end
-			show({}) show(show) show(print) show(coroutine.create(print)) show(hero.Hit) show((pairs({}))) show(io.stdout)
+			show({}) show(show) show(print) show(coroutine.create(print)) show(hero.Hit) show((pairs({}))) if io then show(io.stdout) end
 			return table.concat(out, '|')";
 
 		[Test]
@@ -53,13 +53,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			DynValue r = s.DoString(@"
 				local seen, count = {}, 0
-				for _, v in ipairs({ t, hero.Hit, print, pairs, function() end, {}, coroutine.create(print), io.stdout }) do
+				for _, v in ipairs({ t, hero.Hit, print, pairs, function() end, {}, coroutine.create(print), io and io.stdout }) do
 					local n = tostring(v):match('0x%x+')
 					assert(not seen[n], n) seen[n] = true count = count + 1
 				end
-				return count, tostring(t) == number, tostring(hero.Hit) == hit");
+				return count == (io and 8 or 7), tostring(t) == number, tostring(hero.Hit) == hit");
 
-			Assert.AreEqual("8\ttrue\ttrue", r.ToPrintString());
+			Assert.AreEqual("true\ttrue\ttrue", r.ToPrintString()); // Unity has no io
 			Assert.AreEqual(s.Globals.Get("number").String, s.Globals.Get("t").Table.FormatTypeString("table"));
 			Assert.AreEqual(1, s.Globals.Get("t").Table.ReferenceID);
 		}

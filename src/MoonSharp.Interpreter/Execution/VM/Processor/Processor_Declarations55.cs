@@ -11,7 +11,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (i.OpCode == OpCode.GlobalDef)
 			{
 				if (m_ValueStack.Pop().ToScalar().Type != DataType.Nil)
-					throw new ScriptRuntimeException("global '{0}' already defined", m_RootChunk.NameOf(ref i));
+					throw new ScriptRuntimeException("global '{0}' already defined", m_RunningChunk.NameOf(ref i));
 			}
 			else if (i.NumVal != 0)
 			{

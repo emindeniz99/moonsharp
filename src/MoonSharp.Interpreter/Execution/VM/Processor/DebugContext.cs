@@ -51,7 +51,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public readonly bool LineBased;
 
 			public DebuggerAction.ActionType CurrentAction = DebuggerAction.ActionType.None;
-			public int ByteCodeTarget = -1;
+			public CodeAddress ByteCodeTarget;
 			// The frame a step started in: a processor and its number of frames.
 			public Processor StepProcessor;
 			public int StepDepth;

@@ -51,7 +51,7 @@
 > join inherited: ["0function () { [native code] }protofunction () { [native code] }2function () { [native code] }objfunction () { [native code] }4",[0,hole,2,hole,4],"0,2,4"]
 == library-function.js
 < toString: ["m ( ) { }","get  x ( ) { return 1; }","async  * g ( ) { }","[\"a\" + \"b\"] ( ) { }","function  ( )  { }","( )  => 1","#p ( ) { }","class  { /* a */ }","async  /* b */ x /* c */ ( ) { /* d */ }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]
-> toString: ["function m() { [native code] }","function get x() { [native code] }","function g() { [native code] }","function ab() { [native code] }","function f() { [native code] }","function h() { [native code] }","function #p() { [native code] }","function () { [native code] }","function x() { [native code] }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]
+> toString: ["function m() { [native code] }","function get x() { [native code] }","function g() { [native code] }","function ab() { [native code] }","function f() { [native code] }","function h() { [native code] }","function () { [native code] }","function () { [native code] }","function x() { [native code] }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]
 == mistakes.js
 < 1 TypeError: u is not a function 11:24
 < 2 TypeError: n is not a function 11:35
@@ -159,7 +159,7 @@
 > 139 TypeError: (intermediate value).f.call.call is not a function 30:470
 == old.js
 < texts of functions: ["async /* a */ m() { }","get x() { return 1; }","#p() { }","class A { static  async /* a */ m() { } static get x() { return 1; } static #p() { } static p() { return this.#p; } constructor() { } }"]
-> texts of functions: ["function m() { [native code] }","function get x() { [native code] }","function #p() { [native code] }","function A() { [native code] }"]
+> texts of functions: ["function m() { [native code] }","function get x() { [native code] }","function () { [native code] }","function A() { [native code] }"]
 == pairs.js
 < TypeError undefined is not iterable
 > TypeError undefined is not iterable (cannot read property Symbol(Symbol.iterator))

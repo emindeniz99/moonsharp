@@ -32,6 +32,7 @@ one() { # command, file, limits: a line for each difference
   for mode in $MODES; do
     JS_BYTECODE=$mode "$@" "$word" "$file" "${limits[@]}" > "$id.$mode" 2>&1
     if cmp -s "$id.text" "$id.$mode"; then echo "same $mode"
+    elif grep -aq "^Unhandled exception" "$id.$mode"; then echo "DIFFERS $mode $(basename "$file")"; grep -a -m1 "^Unhandled exception" "$id.$mode" | cut -c1-300
     elif [ $mode = places ] && [[ "$(basename "$file")" != *-[0-9]*.js ]]; then { echo "== $(basename "$file")"; diff -a "$id.text" "$id.$mode" | grep -a '^[<>]'; } > "$id.other"; echo "other $mode"
     else echo "DIFFERS $mode $(basename "$file")"; diff -a "$id.text" "$id.$mode" | head -4 | cut -c1-300; fi
   done

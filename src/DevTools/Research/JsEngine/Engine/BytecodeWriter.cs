@@ -320,7 +320,7 @@ namespace JsEngine
 		{
 			TextOrNull(isTop ? null : f.Name);
 			Number((f.HasRest ? Bytecode.HasRest : 0) | (f.RestOnStack ? Bytecode.RestOnStack : 0) | (f.Strict ? Bytecode.Strict : 0) | (f.IsAsync ? Bytecode.Async : 0) | (f.IsGenerator ? Bytecode.Generator : 0)
-				| (f.HasPlainArguments ? Bytecode.PlainArguments : 0));
+				| (f.HasPlainArguments ? Bytecode.PlainArguments : 0) | (f.StrictPlaces != null ? Bytecode.StrictPlaces : 0));
 			Number((int)f.Kind);
 			Number(f.Parameters);
 			Number(f.FrameSize);
@@ -383,6 +383,14 @@ namespace JsEngine
 				Number(h.To - h.From);
 				Number(h.Target - h.To);
 				Number(h.Register);
+			}
+
+			if (f.StrictPlaces != null)
+			{
+				Number(f.StrictPlaces.Length);
+
+				foreach (int place in f.StrictPlaces)
+					Number(place);
 			}
 
 			int cache = 0;

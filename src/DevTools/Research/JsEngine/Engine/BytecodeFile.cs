@@ -430,6 +430,10 @@ namespace JsEngine
 				IsGenerator = (bits & Bytecode.Generator) != 0, HasPlainArguments = (bits & Bytecode.PlainArguments) != 0, Arguments = Number() - 1, Generator = Number() - 1, Start = Number(),
 				Code = s_NoCode, Sites = s_NoSites, Names = Array.Empty<Name>(), K = Array.Empty<Value>(), Functions = Array.Empty<FunctionCode>(), Caches = Array.Empty<PropertyCache>(), Handlers = Array.Empty<Handler>(),
 			};
+
+			if ((bits & Bytecode.StrictPlaces) != 0)
+				code.StrictPlaces = Array.Empty<int>(); // the body has them
+
 			int length = Number();
 			code.End = length > 0 ? code.Start + length - 1 : 0;
 			code.IsConstructor = code.Kind == FunctionKind.Function && code.Generator < 0 || code.Kind >= FunctionKind.Constructor;
@@ -531,6 +535,14 @@ namespace JsEngine
 					throw Damaged();
 			}
 
+			if (code.StrictPlaces != null)
+			{
+				code.StrictPlaces = new int[Count(4)];
+
+				for (int j = 0; j < code.StrictPlaces.Length; j++)
+					code.StrictPlaces[j] = Number();
+			}
+
 			m_Lowest[Bytecode.RegisterOrConstant] = -constants;
 			m_Lowest[Bytecode.RegisterOrConstant + 1] = -1;
 			m_Lowest[Bytecode.RegisterOrConstant + 2] = short.MinValue;
@@ -545,7 +557,7 @@ namespace JsEngine
 			m_Sizes[8] = code.Index == 0 ? m_CellCount : code.Captures.Length;
 			m_Sizes[9] = code.Values.Length;
 			m_Sizes[10] = short.MaxValue;
-			m_Sizes[11] = 2;
+			m_Sizes[11] = 3;
 			m_Sizes[Bytecode.RegisterOrConstant] = constants + code.FrameSize;
 			m_Sizes[Bytecode.RegisterOrConstant + 1] = code.FrameSize + 1;
 			m_Sizes[Bytecode.RegisterOrConstant + 2] = 1 << 16;

@@ -22,21 +22,21 @@ namespace JsEngine
 			PrivateName = 15, Ones = 16;
 
 		// The bits of a function.
-		public const int HasRest = 1, RestOnStack = 2, Strict = 4, Async = 8, Generator = 16, PlainArguments = 32;
+		public const int HasRest = 1, RestOnStack = 2, Strict = 4, Async = 8, Generator = 16, PlainArguments = 32, StrictPlaces = 64;
 
 		// What A, B, C and N of each instruction are, in the order of Op. `-`: nothing, and 0.
-		//   Without a sign: r register, K constant, x constant or 0, f function, c class, o literal, p pattern, u variable of the closure, v value of the closure, # a number, b 0 or 1.
+		//   Without a sign: r register, K constant, x constant or 0, f function, c class, o literal, p pattern, u variable of the closure, v value of the closure, # a number, b 0, 1 or 2.
 		//   With one: k register or ~constant, q register or -1, i 16 bits, j a jump, J a jump forward, n the name of a cache (as the distance from the one after the last name).
 		//   N: ? all, m a function of Math, else the largest that it can be.
 		// `!` is an instruction that no file has: of the debugger and of eval.
 		const string Table =
-			"rr-- rK-- r-n- -nk- rr-1 rv-- rux- uxk1 rrx- rxk1 r--1 r--- r--- rrn2 rrn2 rnk1 rrk- rkk- rrk- rr-- rrr- rkr- rrn- " + // Move .. Self
+			"rr-- rK-- r-n- -nk- rr-1 rv-- rux- uxk1 rrx- rxk1 r--1 r--- r--- rrn2 rrn2 ---? rnk1 rrk- rkk- rrk- rr-- rrr- rkr- rrn- " + // Move .. Self
 			"rrr- rrr- rrr- rrr- rrr- rrK- rrK- rrK- rrK- rrK- rkk5 rri5 r-Jm rrJm rr-1 rr#1 rr-- rr-- rr-1 r--? rkk3 rkk3 rkk1 " + // AddRR .. CmpEq
 			"--j- r-j- r-j- r-j- rrj2 kkj3 kkj3 kkj3 kkj3 kkj- kkj- kkj- kkj- rkj- " + // Jmp .. LoopLt
-			"rrb? rrr? rrr? rru? rrv? rrq? rr-1 k--- k--1 K--1 rf-- rcq1 rro1 rkkm rpb- rr#- rr#- rK-- r--1 rrj- " + // Call .. ForOf
+			"rrb? rrr? rrr? rru? rrv? rrq? rrb1 k--- k--1 K--1 rf-- rcq1 rro1 rkkm rpb- rr#- rr#- rK-- r--1 rrj- " + // Call .. ForOf
 			"---- rr-1 rr-- k--- !--- r--- " + // StartGenerator .. AsyncFail
-			"-r#- ---- r--- ---- -r#2 -r-- -nr2 rr-- rrk- rkk- -k-- rr-1 r--- r-n- rkk1 rkrf rr-- rk-- rrr? r--- rr-- rr-- rr-1 rr#- rn-- rfr- ---- " + // HandOver .. StartAsync
-			"rr-- rr-- rr-- r--- rr-- rr-- rr#- r--- rr-1 rrk- rK-- rrr- rr-3 rrn- rrn1 rnk- rr-- r--- !--- !--- !--- !--- !--- rrr- #---"; // AsyncDelegate .. Steps
+			"-r#- ---- r--- ---- -r#2 -r-- -nr2 rr-- rrk- rkk- -k-- rr-1 r--- r-n- rkk1 rkrf rr-- rk-- rrr? r--- rrb- rrb- rr-1 rr#- rn-- rfr- ---- " + // HandOver .. StartAsync
+			"rr-- rr-- rr-- r--- rr-- rr-- rr#- r--- rr-1 rrk- rK-- rrr- rr-3 rrn- rrn1 rnk- rr-- r--- rb-- !--- !--- !--- !--- !--- rrr- #---"; // AsyncDelegate .. Steps
 
 		public const string Kinds = "-rKxfcopuv#bkqijJn"; // from k on with a sign
 		public const int Register = 1, SomeConstant = 2, FirstSigned = 12, RegisterOrConstant = 12, Jump = 15, Forward = 16, NameOf = 17;

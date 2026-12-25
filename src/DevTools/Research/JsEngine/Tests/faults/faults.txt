@@ -1225,8 +1225,8 @@ test api
 == bytecode-version-same: an instruction more and the same number
 file Engine/Bytecode.cs
 test bytecode
-- "rr-- rK-- r-n- -nk- rr-1 rv-- rux- uxk1 rrx- rxk1 r--1 r--- r--- rrn2 rrn2 rnk1 rrk- rkk- rrk- rr-- rrr- rkr- rrn- " + // Move .. Self
-+ "rr-- rK-- r-n- -nk- rr-2 rv-- rux- uxk1 rrx- rxk1 r--1 r--- r--- rrn2 rrn2 rnk1 rrk- rkk- rrk- rr-- rrr- rkr- rrn- " + // Move .. Self
+- "rr-- rK-- r-n- -nk- rr-1 rv-- rux- uxk1 rrx- rxk1 r--1 r--- r--- rrn2 rrn2 ---? rnk1 rrk- rkk- rrk- rr-- rrr- rkr- rrn- " + // Move .. Self
++ "rr-- rK-- r-n- -nk- rr-2 rv-- rux- uxk1 rrx- rxk1 r--1 r--- r--- rrn2 rrn2 ---? rnk1 rrk- rkk- rrk- rr-- rrr- rkr- rrn- " + // Move .. Self
 
 == bytecode-operand: no operand is compared with its limits
 file Engine/BytecodeFile.cs
@@ -1406,3 +1406,17 @@ file Unity/Components/JsScripts.cs
 test unity
 - return m_Bytecode.TryGetValue(path, out source) && (text == null || Engine.CanLoad(source.Bytecode)) ? source : text != null ? new JsSource(path, text) : null;
 + return m_Bytecode.TryGetValue(path, out source) ? source : text != null ? new JsSource(path, text) : null;
+
+== speed-through-hole: a hole of the array in list[i].x or m[i][j]
+file Engine/Runtime.cs
+test chains.js
+- if (!key.IsNumber || at != key.Number || (uint)at >= (uint)o.Length || (uint)at >= (uint)items.Length || items[at].IsHole)
++ if (!key.IsNumber || at != key.Number || (uint)at >= (uint)o.Length || (uint)at >= (uint)items.Length)
+
+== speed-through-holder: a.b.c with b or c in the prototype
+file Engine/Runtime.cs
+test chains.js
+- if (!ReferenceEquals(o.Shape, c.Shape) || c.Holder != null || c.Slot < 0)
+- return 0;
++ if (!ReferenceEquals(o.Shape, c.Shape) || c.Slot < 0)
++ return 0;

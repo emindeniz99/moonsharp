@@ -266,6 +266,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
 - The call of a library function costs less: `string.upper`, `string.char` and `math.fmod` take 0.72 to 0.77 of the time, `gsub` and
   `table.concat` 0.89, `string.format` of texts such as `"%s  HP %d/%d"` 0.56 to 0.68 ([measurements](docs/research/2026-12-25-library-calls.md)).
+- `tostring` of a number, `string.char`, `string.upper` and `string.lower` of a short text and `string.format` of a line run without a call
+  frame: 0.28 to 0.65 of the time. `tonumber('12.5')` takes 0.41, `<` of two texts 0.35, `string.format('%-10s|%5s', ...)` 0.36, and
+  `gsub` with a text without `%` 0.86.
 - `table.concat`, `string.rep`, `string.char` and `table.remove` allocate nothing beside their result, and a loop over `string.gmatch` 88 bytes less
   ([measurements](docs/research/2026-12-25-text-garbage.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact

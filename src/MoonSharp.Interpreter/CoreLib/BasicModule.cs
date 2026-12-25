@@ -362,7 +362,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			// lowest bit, which is enough to round to the nearest double.
 			long mantissa = 0;
 			int exponent = 0;
-			int digits = 0;
+			int digits = 0, places = 0;
 			bool fraction = false;
 			int start = i;
 
@@ -380,7 +380,16 @@ namespace MoonSharp.Interpreter.CoreLib
 				digits++;
 
 				if (!hex)
+				{
+					// 15 digits, for the quick way at the end. One more makes the mantissa too large for it.
+					if (mantissa < 1000000000000000)
+					{
+						mantissa = mantissa * 10 + (c - '0');
+						places += fraction ? 1 : 0;
+					}
+
 					continue;
+				}
 
 				int digit = LexerUtils.HexDigit2Value(c);
 
@@ -443,6 +452,11 @@ namespace MoonSharp.Interpreter.CoreLib
 				// in two steps, because 2^exponent alone can be too small for a double when the result is not
 				if (mantissa != 0)
 					result = mantissa * Math.Pow(2, exponent / 2) * Math.Pow(2, exponent - exponent / 2);
+			}
+			else if (mantissa < 1000000000000000 && places <= 22 && exponent == 0)
+			{
+				// Two numbers that a double holds exactly: their quotient is the nearest double (Clinger 1990).
+				result = mantissa / NumberFormatting.PowerOf10(places);
 			}
 			else if (!double.TryParse(Math.Abs(exponent) > 999 ? MoveExponent(s, start, end, exponent) : s, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
 			{

@@ -168,6 +168,12 @@ namespace MoonSharp.Interpreter
 				return (uint)index < (uint)m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
 			}
 
+			internal LuaValue[] Items(out int first)
+			{
+				first = m_First;
+				return m_Stack.Items;
+			}
+
 			// The value where it lies, which may be a tuple.
 			internal ref LuaValue Slot(int index)
 			{
@@ -304,6 +310,22 @@ namespace MoonSharp.Interpreter
 			}
 
 			return v;
+		}
+
+		/// <summary>
+		/// The slots of the value stack that hold the arguments, or none when they are elsewhere. Returns how many there are. A slot
+		/// can hold a tuple.
+		/// </summary>
+		internal int Slots(out LuaValue[] items, out int first)
+		{
+			if (m_Args != null)
+			{
+				items = null;
+				return first = 0;
+			}
+
+			items = ((StackArguments)this).Items(out first);
+			return m_Count;
 		}
 
 		/// <summary>

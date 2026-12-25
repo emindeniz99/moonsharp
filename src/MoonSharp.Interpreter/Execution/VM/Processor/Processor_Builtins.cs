@@ -22,18 +22,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int BuiltinType = 11, BuiltinInsert = 12, BuiltinSetMetatable = 13;
 
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
-		internal const int BuiltinNext = 20, BuiltinNextIndex = 21, BuiltinInOrder = 22;
+		internal const int BuiltinNext = 40, BuiltinNextIndex = 41, BuiltinInOrder = 42;
 
 		// RegisterLibrary does these, for stack code the first three. The last one is an iterator of gmatch (RegisterForEach).
 		internal const int BuiltinLen = 14, BuiltinSub = 15, BuiltinByte = 16, BuiltinFind = 17, BuiltinMatch = 18, BuiltinToNumber = 19,
-			BuiltinGMatch = 23;
+			BuiltinToString = 20, BuiltinChar = 21, BuiltinUpper = 22, BuiltinLower = 23, BuiltinFormat = 24, BuiltinGMatch = 43;
 
 		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
-		internal const int BuiltinProtectedCall = 26, BuiltinProtectedCallWithMessageHandler = 27;
+		internal const int BuiltinProtectedCall = 46, BuiltinProtectedCallWithMessageHandler = 47;
 
 		// pairs and ipairs of a table without a metatable, where a call names the registers for their results (RegisterLoopStart).
-		internal const int BuiltinPairs = 24, BuiltinIndexPairs = 25;
+		internal const int BuiltinPairs = 44, BuiltinIndexPairs = 45;
 
 		/// <summary>
 		/// <see cref="CallbackFunction.MovesValues"/> of library function <paramref name="name"/> of module
@@ -81,6 +81,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case "byte": return module == typeof(StringModule) ? BuiltinByte : 0;
 				case "find": return module == typeof(StringModule) ? BuiltinFind : 0;
 				case "match": return module == typeof(StringModule) ? BuiltinMatch : 0;
+				case "char": return module == typeof(StringModule) ? BuiltinChar : 0;
+				case "upper": return module == typeof(StringModule) ? BuiltinUpper : 0;
+				case "lower": return module == typeof(StringModule) ? BuiltinLower : 0;
+				case "format": return module == typeof(StringModule) ? BuiltinFormat : 0;
+				case "tostring": return module == typeof(BasicModule) ? BuiltinToString : 0;
 				case "type": return module == typeof(BasicModule) ? BuiltinType : 0;
 				case "select": return module == typeof(BasicModule) ? BuiltinSelect : 0;
 				case "tonumber": return module == typeof(BasicModule) ? BuiltinToNumber : 0;
@@ -176,6 +181,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case BuiltinLen:
 				case BuiltinSub:
 				case BuiltinByte:
+				case BuiltinToString:
+				case BuiltinChar:
+				case BuiltinUpper:
+				case BuiltinLower:
+				case BuiltinFormat:
 					if (!RegisterLibrary(id, first, argc, first - 1, -1))
 						return false;
 

@@ -58,7 +58,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			Script script = executionContext.GetScript();
 			char[] buffer = script.JoinBuffer();
 			int i, arg;
-			int written = FormatShort(script, buffer, fmt, args, out i, out arg);
+			LuaValue[] items;
+			int first, count = args.Slots(out items, out first);
+			int written = FormatShort(script, buffer, fmt, items, first + 1, count - 1, out i, out arg);
 
 			if (i == fmt.Length)
 				return executionContext.Result(new string(buffer, 0, written));
@@ -99,12 +101,24 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		/// <summary>
+		/// The whole text, when <see cref="FormatShort"/> can write it; else null. The arguments after the format are the
+		/// <paramref name="count"/> values from <paramref name="first"/> on.
+		/// </summary>
+		internal static string FormatLine(Script script, string fmt, LuaValue[] items, int first, int count)
+		{
+			char[] buffer = script.JoinBuffer();
+			int i, arg;
+			int written = FormatShort(script, buffer, fmt, items, first, count, out i, out arg);
+			return i == fmt.Length ? new string(buffer, 0, written) : null;
+		}
+
+		/// <summary>
 		/// The start of the text as long as it is what a line on a screen has: letters, %d and %.1f with or without a width and '0',
 		/// %s of a string or a number. Stops before the first conversion that is anything else, or an error, or too long for the
 		/// buffer: <paramref name="i"/> is its '%', <paramref name="arg"/> the number of arguments that are written. Runs no code of
 		/// the script. Returns the length of the text.
 		/// </summary>
-		static int FormatShort(Script script, char[] buffer, string fmt, CallbackArguments args, out int i, out int arg)
+		static int FormatShort(Script script, char[] buffer, string fmt, LuaValue[] items, int first, int count, out int i, out int arg)
 		{
 			const int Room = 100; // of a number: a width of 99
 
@@ -132,7 +146,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					continue;
 				}
 
-				bool zero = c == '0';
+				bool left = c == '-';
+
+				if (left)
+					c = ++k < fmt.Length ? fmt[k] : '\0';
+
+				bool zero = c == '0' && !left;
 
 				if (zero)
 					c = ++k < fmt.Length ? fmt[k] : '\0';
@@ -155,10 +174,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					}
 				}
 
-				if (arg + 1 >= args.Count)
+				if (arg >= count)
 					return at;
 
-				LuaValue v = args.GetLuaValue(arg + 1);
+				ref LuaValue v = ref items[first + arg];
 				bool negative;
 				ulong digits;
 
@@ -193,11 +212,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				}
 				else
 				{
-					if (c != 's' || k != i + 1)
+					if (c != 's' || zero || decimals >= 0)
 						return at;
 
-					// C, and so Lua 5.2, ends a string at a zero. A number can have a __tostring.
-					if (v.Type == DataType.String ? !lua55 && ((string)v.Object).IndexOf('\0') >= 0 : script.GetTypeMetatable(DataType.Number) != null)
+					// C, and so Lua 5.2, ends a string at a zero, which with a width is an error in Lua 5.5. A number can have
+					// a __tostring.
+					if (v.Type == DataType.String ? v.Object == null || ((!lua55 || k != i + 1) && ((string)v.Object).IndexOf('\0') >= 0) : script.GetTypeMetatable(DataType.Number) != null)
 						return at;
 
 					int end = NumberFormatting.Append(buffer, at, ref v, lua55);
@@ -205,13 +225,31 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					if (end < 0)
 						return at;
 
+					int pad = width - (end - at);
+
+					if (pad > 0)
+					{
+						if (!left)
+							Array.Copy(buffer, at, buffer, at + pad, end - at);
+
+						for (int p = left ? end : at, stop = p + pad; p < stop; p++)
+							buffer[p] = ' ';
+
+						end += pad;
+					}
+
 					at = end;
 					arg++;
 					i = k;
 					continue;
 				}
 
-				at = AppendShort(buffer, at, digits, decimals, negative, width, zero);
+				int begin = at;
+				at = AppendShort(buffer, at, digits, decimals, negative, left ? 0 : width, zero);
+
+				while (left && at - begin < width)
+					buffer[at++] = ' ';
+
 				arg++;
 				i = k;
 			}

@@ -10,6 +10,7 @@
 - `typescript-compiler/`: the compiler of TypeScript itself in the engine: `app tsc` of the host and `node.cjs` check a folder, or a list of test cases, and must say the same.
 - `unity-mono.sh UNITY_DATA OUT`: the host on Unity's own Mono, `OUT/app`; with `DEBUG=1` as an editor whose Code Optimization is Debug.
 - `debugger.py`, `debugger-fuzz.py`, `vscode.sh` and `JS_DEBUG=step check.sh`: the debugger, see [its page](../Debugger/README.md#tests).
+- `profiler.py`: the profiler against the times that a script measures itself, and its files, see [its page](../Profiler.md#tests). `JS_PROFILE=/dev/null check.sh` runs all tests with it.
 - `typescript-cases/cases.sh`: the test cases of TypeScript itself, with a table by folder: [README](typescript-cases/README.md).
 - `typescript.sh PROGRAM...`: the `.ts` files of `typescript/` against `transpileModule` of the package `typescript` and Node, and what our parser takes against its parser. `errors.txt` holds wrong texts after the message, line and column that they must give. `game/` is a game of 14 files, against Node and TypeScript's checker with `../types`, and `game-errors.txt` small ones that are wrong. `typescript-library.cjs` compares `../types` with what the engine has, name by name; `typescript-library.txt` is the difference. `typescript-random.cjs` writes random texts for the last part, valid ones and the same with one token changed (`SEEDS`, `FROM`). It downloads the package once, by hash.
 - `Api/`: `dotnet run -c Release` there: the public types, the samples of `../API.md`, and that the page names every public member.
@@ -18,7 +19,8 @@
 
 ## What the random programs found
 
-The first run of `robust.sh`, 2026-12-25, all repaired, with a test (`mixed.js`, `ticks.js`, `syntax.js`, `Api`) and a planted fault for each:
+The first runs of `robust.sh`, 2026-12-25: about 1,700 files of 1,000 functions, in 1,100 of them each function called four times with other values, 41 on Mono 6.8 and nine under a debugger that steps; 940,000 broken texts, of which Node was asked about 820,000; 30,000 hosts; and 20,000
+modules with six new texts each. After the last repair the last 300 files gave no other difference than the exceptions below. All is repaired, with a test (`mixed.js`, `ticks.js`, `syntax.js`, `Api`) and, but for `for (f() of list)`, a planted fault for each:
 
 | What | Now |
 |---|---|
@@ -27,7 +29,7 @@ The first run of `robust.sh`, 2026-12-25, all repaired, with a test (`mixed.js`,
 | a function with `eval` in the condition of a loop did not see the variables around it: a `ReferenceError` | it does |
 | `x++` asked an object for its number twice | once |
 | ids from 1000000000 to 4294967294 as names of an object were not among the whole numbers in `Object.keys`, `for (k in o)` and `JSON` | in order |
-| `a[3000000000] = 1` left the length of an array as it was, without a word | a `RangeError`, as `a.length = 3000000000` is |
+| `a[3000000000] = 1` left the length of an array as it was, without a word | 3000000001, since arrays can be sparse |
 | `for (k in o)` gave names that were gone: from a list that was shorter for a while or whose holes moved, or from a prototype that was changed | it does not |
 | `for (f() of list)` was a `NotSupportedException` when compiled | a `ReferenceError` when it gets there, as in Node |
 | `arguments` in an arrow function of a static block, and `{ arguments }` in a field, were let through | a `SyntaxError` |
@@ -39,4 +41,5 @@ The first run of `robust.sh`, 2026-12-25, all repaired, with a test (`mixed.js`,
 | `Reload` took the end of `/https?:\/\//`, and what stands in a template in a template, for a comment: a changed value behind it on the line was not seen | it reads patterns and templates |
 
 What the maker leaves out, because the engines differ there on purpose or Node is wrong: `localeCompare` and `normalize` beyond ASCII, the names `stack` of errors, `Math.floor(await x)` while somebody replaces `Math.floor`, and `{ a, ...rest }` of an object with a getter `a`, which Node
-22 reads twice. "With one that has no end" are files whose lists or texts grow until Node or this engine gives up.
+22 reads twice. "With one that has no end" are files whose lists or texts grow until Node or this engine gives up, or where one of them ends with a `RangeError` for what the
+other still takes: a call with 90,000 arguments, a text of 500 MB, getters that call themselves.

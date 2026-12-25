@@ -419,6 +419,10 @@ namespace JsEngine
 			if (y == 0)
 				return 1;
 
+			// The nearest number, which Math.Pow misses at times.
+			if (y == 2)
+				return x * x;
+
 			if (double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y))
 				return double.NaN;
 
@@ -456,12 +460,24 @@ namespace JsEngine
 
 		static double ExpLess1(double d)
 		{
-			double e = Math.Exp(d);
+			if (!(Math.Abs(d) < 700))
+				return Math.Exp(d) - 1;
 
-			if (e == 1)
-				return d;
+			// d is times * ln 2 + part, with ln 2 in two pieces, and lost is what part lacks. e ** part - 1 is its series.
+			double times = Math.Floor(d / 0.6931471805599453 + 0.5), high = d - times * 0.6931471803691238, low = times * 1.9082149292705877e-10;
+			double part = high - low, lost = (high - part) - low, half = part * part / 2, rest = 0;
 
-			return Math.Abs(d) > 1 ? e - 1 : (e - 1) * (d / Math.Log(e));
+			for (int k = 15; k > 2; k--)
+				rest = (rest + 1) * part / k;
+
+			rest = rest * half + lost * (1 + part);
+
+			if (times == 0)
+				return d == 0 ? d : part + (half + rest);
+
+			double power = BitConverter.Int64BitsToDouble((long)times + 1023 << 52), sum = part + half, over = half - (sum - part);
+			double whole = power - 1, big = power * sum, all = whole + big, kept = all - whole;
+			return all + (((whole - (all - kept)) + (big - kept)) + power * (over + rest));
 		}
 
 		// Exact for the powers of two.

@@ -174,7 +174,7 @@ namespace JsEngine
 
 			if (r.IsSparse(at))
 			{
-				var places = new List<double>();
+				var places = new Rows<double>();
 				JsArray items;
 
 				if (!r.TakeItems(at, places, out items))
@@ -183,7 +183,7 @@ namespace JsEngine
 				var other = new double[places.Count];
 
 				for (int k = 0; k < other.Length; k++)
-					other[k] = length - 1 - places[k];
+					other[k] = length - 1 - places.Items[k];
 
 				return r.PlaceItems(at, places, items, other) && r.Return(to, r.Stack[at]);
 			}
@@ -247,7 +247,6 @@ namespace JsEngine
 		{
 			double length, from, count = 0;
 			int c, added = Math.Max(0, n - 2);
-			JsArray gone = r.MakeArray(new Value[0], 0);
 
 			if (!r.LengthOf(at, out length) || !r.PlaceIn(at, n, 0, 0, length, out from) || n > 1 && !r.WholeArgument(at, n, 1, out count) || !r.Reserve(3, out c))
 				return false;
@@ -257,36 +256,43 @@ namespace JsEngine
 			if (length + added - count > MaxLength)
 				return r.FailType("Invalid array length");
 
-			r.Stack[c].SetObject(Tag.Array, gone);
+			return r.OpenSpecies(at, count, c + 1) && r.SpliceFrom(at, from, count, added, length, c, to);
+		}
 
-			if (!r.OpenSpecies(at, count, c + 1) || !r.LikePart(at, from, count, gone, c + 2) || !r.FillSpecies(c + 1, gone, true, c + 1))
+		// The rest of splice, after its species: with a register for what is taken out, the one of the species, and a free one.
+		bool SpliceFrom(int at, double from, double count, int added, double length, int c, int to)
+		{
+			JsArray gone = MakeArray(new Value[0], 0);
+			Stack[c].SetObject(Tag.Array, gone);
+
+			if (!LikePart(at, from, count, gone, c + 2) || !FillSpecies(c + 1, gone, true, c + 1))
 				return false;
 
-			if (added != count && r.IsSparse(at))
+			if (added != count && IsSparse(at))
 			{
-				if (!r.MoveSparse(at, from, count, added))
+				if (!MoveSparse(at, from, count, added))
 					return false;
 			}
 			else if (added < count)
 			{
 				for (double k = from; k < length - count; k++)
-					if (!r.MoveAt(at, k + count, k + added, c + 2))
+					if (!MoveAt(at, k + count, k + added, c + 2))
 						return false;
 
 				for (double k = length; k > length - count + added; k--)
-					if (!r.DeleteAt(at, k - 1, c + 2))
+					if (!DeleteAt(at, k - 1, c + 2))
 						return false;
 			}
 			else if (added > count)
 				for (double k = length - count; k > from; k--)
-					if (!r.MoveAt(at, k + count - 1, k + added - 1, c + 2))
+					if (!MoveAt(at, k + count - 1, k + added - 1, c + 2))
 						return false;
 
 			for (int k = 0; k < added; k++)
-				if (!r.PutAt(at, from + k, r.Stack[at + 3 + k]))
+				if (!PutAt(at, from + k, Stack[at + 3 + k]))
 					return false;
 
-			return r.PutLength(at, length - count + added) && r.Return(to, r.Stack[c + 1]);
+			return PutLength(at, length - count + added) && Return(to, Stack[c + 1]);
 		}
 
 		// count items from a place on, with their holes, at the end of an array.
@@ -319,7 +325,7 @@ namespace JsEngine
 			r.Stack[c].Set(ref r.Stack[at]);
 			r.Stack[c + 1] = r.Argument(at, n, 0);
 
-			List<double> places = r.IsSparse(at) ? new List<double>() : null;
+			Rows<double> places = r.IsSparse(at) ? new Rows<double>() : null;
 			JsArray items = null;
 
 			if (places != null ? !r.TakeItems(at, places, out items) || !r.Return(c, items) : !r.Snapshot(c, true))
@@ -332,7 +338,7 @@ namespace JsEngine
 
 			if (places != null)
 				for (int k = 0; k < places.Count; k++)
-					if (places[k] >= sorted.Length && !r.DeleteAt(at, places[k], c + 2))
+					if (places.Items[k] >= sorted.Length && !r.DeleteAt(at, places.Items[k], c + 2))
 						return false;
 
 			for (int k = 0; k < sorted.Length; k++)

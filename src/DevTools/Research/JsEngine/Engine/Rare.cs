@@ -124,8 +124,8 @@ namespace JsEngine
 						Name name = function.Names[i.C];
 						bool found = m_ScriptVariables.ContainsKey(name.Text);
 
-						for (JsObject o = Global; o != null && !found; o = Above(o))
-							found = o.Shape.Find(name) >= 0;
+						if (!found && !HasGlobal(name, out found))
+							return false;
 
 						return found ? ReadGlobal(ref function.Caches[i.C], name, a) : Return(a, Value.Undefined);
 					}
@@ -328,7 +328,7 @@ namespace JsEngine
 				case Op.AsyncValue:
 					return ValueAsync(a, bp + i.B);
 				case Op.AsyncClose:
-					return i.C == 0 ? CloseAsync(a, bp + i.B) : CloseRejected(a, i.C == 2 ? bp + i.B + 1 : -1);
+					return i.C == 0 ? CloseAsync(a, bp + i.B) : i.C == 3 ? Stack[a + 2].IsTrue || b.HasProperties || FailType("Iterator result " + TextOf(b) + " is not an object") : CloseRejected(a, i.C == 2 ? bp + i.B + 1 : -1);
 				case Op.KeysIn:
 					return KeysIn(a);
 				case Op.Data:
@@ -365,7 +365,7 @@ namespace JsEngine
 						}
 
 						// A file can be loaded under another name than the one that it was compiled with.
-						return Import(specifier, type, function.From == null ? (string)c.Object : function.From.Importer, a);
+						return Import(specifier, type, function.From == null ? (string)c.Object : function.From.Importer, a, true);
 					}
 				case Op.Using:
 					{
@@ -417,7 +417,8 @@ namespace JsEngine
 					{
 						JsObject o = ObjectOf(ref Stack[a]);
 
-						if (i.N != 0 || o.Shape.Find(function.Names[i.B]) < 0)
+						// 2: only if it is not there
+						if (i.N == 1 || o.Shape.Find(function.Names[i.B]) < 0)
 							Define(o, function.Names[i.B], Flags.All, i.N != 0 ? c : Value.Undefined);
 
 						return true;
@@ -515,6 +516,11 @@ namespace JsEngine
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
 		public bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
+			if (o.Data is NamespaceCells)
+				foreach (KeyValuePair<Name, Cell> one in ((NamespaceCells)o.Data).Cells)
+					if (!IsThere((NamespaceCells)o.Data, one.Key))
+						return false;
+
 			JsArray elements = ElementsOf(o);
 			int before = items.Count, viewed = o.Kind == ObjectKind.View ? ((ElementView)o.Data).Length : 0;
 

@@ -442,9 +442,9 @@ namespace JsEngine
 	{
 		public static bool HasUsing { get { return false; } }
 		readonly Shape m_DisposerShape = null;
-		bool AddDisposal(Disposer d, Value v, bool isAsync) { throw LeftOut.Never(); }
-		void AddError(Disposer d, Value error) { throw LeftOut.Never(); }
-		bool EndUsing(int a, int kind, int waits) { throw LeftOut.Never(); }
+		bool AddDisposal(Disposer d, Value v, bool isAsync) { throw LeftOut.InFile("using", LeftOut.WeakRef); }
+		void AddError(Disposer d, Value error) { throw LeftOut.InFile("using", LeftOut.WeakRef); }
+		bool EndUsing(int a, int kind, int waits) { throw LeftOut.InFile("using", LeftOut.WeakRef); }
 		void SetupDisposable() { }
 	}
 }

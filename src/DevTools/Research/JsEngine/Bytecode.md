@@ -30,7 +30,7 @@ new JsSource(name, bytes)               for ModuleLoader: a module as bytecode. 
 again, or give the engine the text". There is no attempt to read old versions. The game falls back like this: `Engine.CanLoad(bytes) ? new JsSource(name, bytes) : new JsSource(name, text)`. `JsScripts` keeps text, bytecode or both for a
 file, under one hash and one signature, and does that by itself. A test compares the instructions with the number, so nobody can change them and forget it.
 
-**A part that the game has left out** (`Engine/LeftOut.cs`): a file from an engine that has it is refused where it uses it, "a class with decorators is not in this game: Project Settings > JavaScript Engine".
+**A part that the game has left out** (`Engine/LeftOut.cs`): a file from an engine that has it is refused where it uses it, "a class with decorators is not in this game: Project Settings > JavaScript Engine, tick "Decorators"".
 
 ## The format
 

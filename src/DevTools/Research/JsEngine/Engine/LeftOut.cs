@@ -5,39 +5,48 @@ namespace JsEngine
 	// In Unity: Editor/JsModules.cs. What each saves: ../Unity/Size/README.md.
 	static class LeftOut
 	{
-		const string Where = " is not in this game: Project Settings > JavaScript Engine";
+		// The names of the ticks on that page.
+		public const string Proxy = "Proxy", Eval = "eval and with", Decorators = "Decorators", WeakRef = "WeakRef and using", TypedArrays = "Typed arrays", BigIntegers = "Big integers",
+			RegExp = "Regular expressions", UnicodePatterns = "\\p{..} in regular expressions", TypeScript = "TypeScript";
 
-		// For an error about a name that a script knows from other engines: the name of the part, or null.
+		// For an error about a name that a script knows from other engines: the tick, or null.
 		static string PartOf(string name)
 		{
 			switch (name)
 			{
 #if JSENGINE_NO_PROXY
-				case "Proxy": return name;
+				case "Proxy": return Proxy;
 #endif
 #if JSENGINE_NO_WEAKREF
-				case "WeakRef": case "FinalizationRegistry": case "DisposableStack": case "AsyncDisposableStack": case "SuppressedError": return name;
+				case "WeakRef": case "FinalizationRegistry": case "DisposableStack": case "AsyncDisposableStack": case "SuppressedError": return WeakRef;
 #endif
 #if JSENGINE_NO_TYPED_ARRAYS
 				case "ArrayBuffer": case "DataView": case "Int8Array": case "Uint8Array": case "Uint8ClampedArray": case "Int16Array": case "Uint16Array": case "Int32Array": case "Uint32Array":
-				case "Float16Array": case "Float32Array": case "Float64Array": case "BigInt64Array": case "BigUint64Array": return name;
+				case "Float16Array": case "Float32Array": case "Float64Array": case "BigInt64Array": case "BigUint64Array": return TypedArrays;
 #endif
-#if JSENGINE_NO_BIG_INTEGERS
-				case "BigInt": return name;
+#if JSENGINE_NO_BIG_INTEGERS && !JSENGINE_TEMPORAL
+				case "BigInt": return BigIntegers;
 #endif
 #if JSENGINE_NO_REGEXP
-				case "RegExp": return name;
+				case "RegExp": return RegExp;
 #endif
 				default: return null;
 			}
 		}
 
-		public static string NotDefined(string name) { return name + " is not defined" + (PartOf(name) != null ? ": it" + Where : ""); }
+		public static string NotDefined(string name)
+		{
+			string tick = PartOf(name);
+			return name + " is not defined" + (tick != null ? ": " + Why("it", tick) : "");
+		}
 
-		// In what nobody calls without the part, unless a file has code compiled by an engine with it. A stub that does nothing would hide a fault: one wrote no variable.
-		public static System.Exception Never() { return new DamagedException(Why("a part of the engine that a script uses")); }
+		// In what nobody calls without the part. A stub that does nothing would hide a fault: one wrote no variable.
+		public static System.Exception Never() { return new System.InvalidOperationException("a part that is left out"); }
 
-		// For a mistake in the syntax, or a call: "eval is not in this game: ..".
-		public static string Why(string what) { return what + Where; }
+		// In what only a file with compiled code can call, from an engine that has the part.
+		public static System.Exception InFile(string what, string tick) { return new DamagedException(Why(what, tick)); }
+
+		// "using is not in this game: ..", for a mistake in the syntax or a call.
+		public static string Why(string what, string tick) { return what + " is not in this game: Project Settings > JavaScript Engine, tick \"" + tick + "\""; }
 	}
 }

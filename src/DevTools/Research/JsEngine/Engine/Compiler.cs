@@ -576,7 +576,7 @@ namespace JsEngine
 				}
 
 				if (f.Scope.Dynamic != null && f.Scope.BodyStart > 0)
-					f.Scope.BodyDynamic = EvalVariables(f.Scope);
+					f.Scope.BodyDynamic = EvalVariables(f.Scope, f.Scope.BodyDynamic);
 			});
 
 			if (m_Kind == FunctionKind.Constructor && !isEarly)
@@ -1361,6 +1361,10 @@ namespace JsEngine
 				return;
 			}
 
+			// A parameter that its own value, or that of one before it, writes to.
+			if (v != null && !declares && m_Waiting != null && m_Waiting.Contains(v))
+				Emit(Op.Fail, Constant(Value.Of("Cannot access '" + v.Name + "' before initialization")), 0, 0, 1);
+
 			if (v == null)
 			{
 				Emit(Op.SetGlobal, 0, Cache(id.Name), rk);
@@ -1620,7 +1624,7 @@ namespace JsEngine
 		void Using(bool isAsync, Action body)
 		{
 			if (!Runtime.HasUsing)
-				throw Refused(LeftOut.Why("using"));
+				throw Refused(LeftOut.Why("using", LeftOut.WeakRef));
 
 			int outer = m_Using, own = Temporary(2);
 			Emit(Op.Using, own, 0, 0);
@@ -2010,6 +2014,12 @@ namespace JsEngine
 				}
 				else if (v != null && !InCell(v) && !isVar)
 					Named(one.Init, id.Name, v.Slot); // nothing in the value can read it
+				else if (id.Dynamic)
+				{
+					// Whose variable it is, is known before the value is.
+					int holder = Holder(id);
+					WriteTo(holder, id, Named(one.Init, id.Name, -1), true);
+				}
 				else
 					Write(id, Named(one.Init, id.Name, -1), true);
 
@@ -2177,8 +2187,7 @@ namespace JsEngine
 					if (l.IsAsync)
 					{
 						int waits = Temporary();
-						Emit(Op.AsyncClose, l.Iterator, waits, 0);
-						Emit(Op.Await, waits, waits, 0);
+						AwaitClose(l.Iterator, waits, true);
 					}
 					else
 						Emit(Op.IteratorClose, l.Iterator, 0, 0);
@@ -2434,7 +2443,20 @@ namespace JsEngine
 		Variable InRegister(Identifier id)
 		{
 			Variable v = Of(id);
-			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
+			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && (m_Waiting == null || !m_Waiting.Contains(v)) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
+		}
+
+		// Leaves a for await. An iterator without return() is not waited for, and what return() gives has to be an object unless there is an error already.
+		void AwaitClose(int iterator, int waits, bool checks)
+		{
+			Emit(Op.AsyncClose, iterator, waits, 0);
+			int none = Emit(Op.JmpF, iterator + 3, 0, 0);
+			Emit(Op.Await, waits, waits, 0);
+
+			if (checks)
+				Emit(Op.AsyncClose, iterator, waits, 3);
+
+			Patch(none, Here);
 		}
 
 		// After a loop over an iterator, or a pattern: what an error between start and end does.
@@ -2447,8 +2469,7 @@ namespace JsEngine
 			if (isAsync)
 			{
 				int waits = Temporary(), ended = Emit(Op.EqJt, iterator, ~Constant(Value.Undefined), 0), from = Here; // the close of a break failed
-				Emit(Op.AsyncClose, iterator, waits, 0);
-				Emit(Op.Await, waits, waits, 0);
+				AwaitClose(iterator, waits, false);
 				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here, Register = waits });
 				Patch(ended, Here);
 				Emit(Op.Throw, error, 0, 0, 1);
@@ -2498,7 +2519,11 @@ namespace JsEngine
 				m_Next = save0;
 			}
 
+			// An eval in there sees the variables of the loop, without a value.
+			Scope around = m_Scope;
+			m_Scope = f.Scope ?? around;
 			Expr(f.Right, state);
+			m_Scope = around;
 			bool isIn = f.Kind == NodeKind.ForInStatement;
 
 			for (int k = 0; f.Scope != null && k < f.Scope.Count; k++)

@@ -242,6 +242,18 @@ static class Host
 	// How many a script can keep in 5,000,000 bytes: each has to count with what it takes, 40 bytes at least.
 	static void Memory()
 	{
+		// Each name is another zone for this host.
+		Check("memory of zones", true, () =>
+		{
+			byte[] file = ZoneFile("UTC0", 0, (5, 3600), (50, 0));
+			using var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.With(name => file) }, MemoryLimit = 5000000 });
+
+			try { engine.Run("for (let k = 0; k < 200000; k++) new Temporal.ZonedDateTime(0n, 'Test/Zone' + '-a'.repeat(k % 20) + '/B' + k);"); }
+			catch (JsException e) { return e.IsLimit; }
+
+			return "no end";
+		});
+
 		foreach (string make in new[] { "Temporal.PlainDate.from('2024-02-29')", "new Temporal.Duration(1)", "Temporal.Instant.fromEpochMilliseconds(a.length)" })
 			Check("memory of " + make, true, () =>
 			{

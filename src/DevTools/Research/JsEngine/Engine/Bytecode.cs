@@ -8,7 +8,7 @@ namespace JsEngine
 	static class Bytecode
 	{
 		// Raise it with each change of the format, of the instructions, of what one of them does, or of the numbers of the functions of Math. Tests/Api compares the table below with it.
-		public const int Version = 2;
+		public const int Version = 3;
 
 		public const int Magic = 0x4342534a; // JSBC
 		public const int Header = 20; // to the end of the hash
@@ -34,7 +34,7 @@ namespace JsEngine
 			"rrr- rrr- rrr- rrr- rrr- rrK- rrK- rrK- rrK- rrK- rkk5 rri5 r-Jm rrJm rr-1 rr#1 rr-- rr-- rr-1 r--? rkk3 rkk3 rkk1 " + // AddRR .. CmpEq
 			"--j- r-j- r-j- r-j- rrj2 kkj3 kkj3 kkj3 kkj3 kkj- kkj- kkj- kkj- rkj- " + // Jmp .. LoopLt
 			"rrb? rrr? rrr? rru? rrv? rrq? rrb1 k--- k--1 K--1 rf-- rcq1 rro1 rkkm rpb- rr#- rr#- rK-- r--1 rrj- " + // Call .. ForOf
-			"---- rr-1 rr-- k--- !--- r--- " + // StartGenerator .. AsyncFail
+			"b--- rr-1 rr-- k--- !--- r--- " + // StartGenerator .. AsyncFail
 			"-r#- ---- r--- ---- -r#2 -r-- -nr2 rr-- rrk- rkk- -k-- rr-1 r--- r-n- rkk1 rkrf rr-- rk-- rrr? r--- rrb- rrb- rr-1 rr#- rn-- rfr- ---- " + // HandOver .. StartAsync
 			"rr-- rr-- rr-- r--- rr-- rr-- rr#- r--- rr-1 rrk- rK-- rrr- rr-3 rrn- rrn1 rb-- rnk- rr-- r--- !--- !--- !--- !--- !--- rrr- #---"; // AsyncDelegate .. Steps
 

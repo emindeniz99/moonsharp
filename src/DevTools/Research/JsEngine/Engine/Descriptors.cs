@@ -586,7 +586,27 @@ namespace JsEngine
 		}
 
 		// The elements of a typed array stay as they are.
-		bool MayRestrict(JsObject o, string what) { return o.Kind != ObjectKind.View || ((ElementView)o.Data).Length == 0 || FailType("Cannot " + what + " array buffer views with elements"); }
+		bool MayRestrict(JsObject o, string what)
+		{
+			if (o.Data is NamespaceCells && what == "freeze")
+				foreach (Name name in ((NamespaceCells)o.Data).Cells.Keys)
+					return IsThere((NamespaceCells)o.Data, name) && FailType("Cannot assign to read only property '" + name + "' of object '[object Module]'");
+
+			if (o.Kind != ObjectKind.View)
+				return true;
+
+			if (HasLooseLength(o))
+				return FailType("Cannot " + what + " a typed array whose length can change");
+
+			if (((ElementView)o.Data).Length == 0)
+				return true;
+
+			// Closed it is all the same.
+			Close(o);
+			return FailType("Cannot " + what + " array buffer views with elements");
+		}
+
+		static bool HasLooseLength(JsObject o) { return o.Kind == ObjectKind.View && (((ElementView)o.Data).Count < 0 || ((ElementView)o.Data).Buffer.Most >= 0); }
 
 		// Object.seal keeps Writable and Enumerable, Object.freeze only Enumerable.
 		void Restrict(JsObject o, Flags keep)
@@ -620,7 +640,7 @@ namespace JsEngine
 
 		bool IsRestricted(JsObject o, bool frozen)
 		{
-			if (!o.IsClosed)
+			if (!o.IsClosed || frozen && o.Data is NamespaceCells && ((NamespaceCells)o.Data).Cells.Count > 0)
 				return false;
 
 			for (int k = 0; k < o.Shape.Count; k++)

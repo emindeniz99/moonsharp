@@ -85,5 +85,8 @@
 	t("Math as a whole changed in an argument", () => { const M = Math, back = () => { globalThis.Math = M; return 2.5; }; globalThis.Math = { floor: () => "mine" }; return [Math.floor(back()), Math.floor(2.5)]; });
 	t("a pattern reads and writes in turns", () => { const a = [1, 2]; [a[1], a[0]] = a; const b = [1]; const [p, q = b.push(9), r] = b; return [a, p, q, r]; });
 	t("push meets a setter", () => { const r = []; Object.defineProperty(Array.prototype, "1", { set(v) { r.push("set " + v); }, configurable: true }); const a = [0]; a.push("x"); delete Array.prototype[1]; return [r, a.length, a.hasOwnProperty(1)]; });
+	t("a length takes a hundred such places away", () => { const a = []; for (let k = 0; k < 100; k++) a[1000000000 + k] = k; a.length = 1000000007; const r = [a.length, Object.keys(a).length]; a.length = 5; a.x = 1; return [r, a.length, Object.keys(a)]; });
+	t("for in, and far places that are gone", () => [l => { l.length = 1; l[6e6] = 3; }, l => { l.length = 5e6; l.length = 6000001; }, l => { l[1500000000] = 1; l.length = 1; l[1600000000] = 3; }].map(f => { const l = [1], r = []; l[5e6] = 1; l[6e6] = 2; for (const k in l) { r.push(k); if (k === "0") f(l); } return r; }));
+	t("a place of an array that is no int", () => [s => { s[4294967294] = 1; }, s => { Object.defineProperty(s, "1000000000", { value: 1 }); }, s => { Object.defineProperty(s, 2147483645, { value: 1 }); }, s => { s["1500000000"] = 1; s[4294967295] = 2; }].map(f => { const s = []; f(s); return [s.length, Object.getOwnPropertyNames(s)]; }));
 	return out.join("\n");
 })()

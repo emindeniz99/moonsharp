@@ -190,7 +190,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		public JsFunction Decorator { get { throw new DamagedException(LeftOut.Why("a class with decorators")); } }
+		public JsFunction Decorator { get { throw LeftOut.InFile("a class with decorators", LeftOut.Decorators); } }
 	}
 
 	sealed partial class Compiler
@@ -218,7 +218,7 @@ namespace JsEngine
 			return false;
 		}
 
-		Decorated Decorate(ClassNode c) { throw Refused(LeftOut.Why("a class with decorators")); }
+		Decorated Decorate(ClassNode c) { throw Refused(LeftOut.Why("a class with decorators", LeftOut.Decorators)); }
 		void DecorateMember(Decorated d, Node n, Expression computed, Variable named) { throw LeftOut.Never(); }
 		void DecorateObject(Decorated d, DecorateStep step, int o, int names = -1) { throw LeftOut.Never(); }
 		int DecorateField(Decorated d, DecorateStep step, int self, int value) { throw LeftOut.Never(); }

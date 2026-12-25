@@ -2,7 +2,7 @@
 # check.sh PROGRAM...: the tests of the engine against Node. PROGRAM: the host, such as "dotnet out/app.dll" or a NativeAOT program. SEEDS=20 random files of each kind.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; games="$here/../../VmLoops/games.js"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; bad=0
-node_text() { node -e "console.log((0,eval)(require('fs').readFileSync('$1','utf8')))" > "$tmp/node" 2> "$tmp/error"; }
+node_text() { node --no-warnings -e "process.on('unhandledRejection', e => console.log('unhandled: ' + e)); const v=(0,eval)(require('fs').readFileSync('$1','utf8')); if (typeof v === 'function') setTimeout(() => console.log(v()), 1); else console.log(v)" > "$tmp/node" 2> "$tmp/error"; }
 compare() { # name, file
   node_text "$2"; "${app[@]}" run "$2" > "$tmp/ours" 2> "$tmp/error"
   if [ -s "$tmp/node" ] && cmp -s "$tmp/node" "$tmp/ours"; then lines=$((lines + $(wc -l < "$tmp/node"))); else echo "$1: differs"; diff "$tmp/node" "$tmp/ours" | head -4 | cut -c1-300; head -3 "$tmp/error"; bad=1; fi
@@ -13,6 +13,7 @@ for f in "$games" "$here/more.js"; do
   "${app[@]}" check "$f" > "$tmp/ours"; if cmp -s "$tmp/node" "$tmp/ours"; then echo "$(basename "$f"): $(wc -l < "$tmp/node") the same"; else echo "$(basename "$f"): differs"; diff "$tmp/node" "$tmp/ours" | head -4; bad=1; fi
 done
 for f in "$here"/*.js; do [ "$f" = "$here/more.js" ] || { lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; }; done
+"${app[@]}" run "$here/types.ts" 2>&1 | diff "$here/types.txt" - > "$tmp/ours" && echo "types.ts: as expected" || { echo "types.ts: differs"; head -4 "$tmp/ours"; bad=1; }
 for kind in programs regexp strings; do
   lines=0
   for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/fuzz.py" $kind 2000 "$seed" > "$tmp/f.js"; compare "$kind $seed" "$tmp/f.js"; done

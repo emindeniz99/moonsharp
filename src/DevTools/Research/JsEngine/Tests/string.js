@@ -48,6 +48,9 @@
   for (const name of ["replace", "split", "match", "search", "trim", "at", "padEnd", "indexOf", "toUpperCase", "concat"]) { k(() => String.prototype[name].call(null)); t(() => String.prototype[name].call(12.5, 2)[0]); }
   t(() => String.prototype.toString.call({}));
 
+  t(() => { const r = /a|(?:)/g; r.lastIndex = 1; const i = "aba".matchAll(r), n = i.next(); return [n.done, n.value.index, r.lastIndex, [...i].map(m => m.index), i.next().done, i.next().value, i[Symbol.toStringTag], i[Symbol.iterator]() === i]; });
+  t(() => { class R extends RegExp { exec(s) { const m = super.exec(s); if (m) m.x = "x" + m[0]; return m; } } return [..."aab".matchAll(new R("a", "g"))].map(m => m.x + m.index); });
+  t(() => { let n = ""; for (const m of "a1b2".matchAll(/([a-z])(\d)/g)) { n += m[2] + m[1]; if (m[1] === "b") break; } return n; });
   // An error in what a method calls comes out of it.
   const bad = { toString() { throw new RangeError("text"); }, valueOf() { throw new RangeError("number"); } }, stop = function () { throw new RangeError("call"); };
   for (const f of ["replace", "split", "match", "search", "matchAll"]) t(() => "a"[f]({ [Symbol[f]]: stop }));

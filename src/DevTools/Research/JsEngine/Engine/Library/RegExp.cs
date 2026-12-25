@@ -35,8 +35,8 @@ namespace JsEngine
 	}
 
 	// Regular expressions: the engine is that of ../JavaScriptRegExp/Engine. The methods for match, replace, search, split and test have a short way for an
-	// object that a script changed nothing of, and the way of the standard, by the properties exec, flags and lastIndex, for the others. Two are shorter than the
-	// standard: matchAll gives an array until the core has iterators, and split of a class that extends RegExp does not make an object of that class.
+	// object that a script changed nothing of, and the way of the standard, by the properties exec, flags and lastIndex, for the others. Shorter than the
+	// standard: split and matchAll of a class that extends RegExp do not call its constructor.
 	sealed partial class Runtime : IRegExpHost
 	{
 		// A step of the matcher is as much as so many instructions; it counts that many steps before it asks.
@@ -589,38 +589,91 @@ namespace JsEngine
 			}
 		}
 
+		// What matchAll gives: it searches with an object of its own, one match for each step.
+		sealed class MatchIterator : LibraryIterator
+		{
+			public JsObject Matcher; // null after the end
+			public string Text;
+
+			public override int Step(Runtime r, int to)
+			{
+				if (Matcher == null)
+					return 0;
+
+				var p = (Pattern)Matcher.Data;
+				Value self = Value.Of(Matcher);
+				bool found, global = p.Has(RegExpFlags.Global);
+
+				if (r.IsUntouched(ref self))
+				{
+					if (!r.Exec(Matcher, Text, out found))
+						return -1;
+
+					if (found)
+					{
+						int end = r.m_Matcher.End(0);
+
+						if (global && end == r.m_Matcher.Start(0))
+							Matcher.Slot(0).SetNumber(Runtime.Advance(Text, end, p.Program.Unicode));
+
+						r.Stack[to].SetObject(Tag.Array, r.MakeMatch(p, Text));
+					}
+				}
+				else
+				{
+					int before, c;
+					string matched;
+
+					if (!r.Hold(3, out c, out before))
+						return -1;
+
+					r.Stack[c].Set(ref self);
+
+					if (!r.ExecOf(c, Text, c + 1))
+						return -1;
+
+					found = !r.Stack[c + 1].Is(Tag.Null);
+
+					if (found && global && (!r.GetItemText(c + 1, 0, c + 2, out matched) || !r.MoveOn(c, matched ?? "undefined", Text, p.Program.Unicode, c + 2)))
+						return -1;
+
+					r.Stack[to].Set(ref r.Stack[c + 1]);
+					r.m_NativeTop = before;
+				}
+
+				if (!found || !global)
+					Matcher = null;
+
+				return found ? 1 : 0;
+			}
+
+			public override void Visit(MemoryMeter meter)
+			{
+				meter.Count(48);
+				meter.Add(Matcher);
+				meter.Add(Text);
+			}
+		}
+
+		JsObject m_MatchIteratorProto;
+
 		bool MatchAll(JsObject o, string s, int to)
 		{
-			var p = (Pattern)o.Data;
-			int from = 0;
-			JsArray all;
+			double last;
 
-			if (!Collect(out all))
+			if (!ToNumber(ref o.Slot(0), out last))
 				return false;
 
-			if (p.Moves && !LastIndex(o, s, out from))
+			JsObject own = MakeRegExp((Pattern)o.Data);
+			own.Slot(0).SetNumber(last > 0 ? Math.Floor(last) : 0);
+
+			if (o.Shape.Proto != RegExpProto && !SetPrototype(own, o.Shape.Proto))
 				return false;
 
-			while (true)
-			{
-				bool found;
+			if (m_MatchIteratorProto == null)
+				m_MatchIteratorProto = NewIteratorProto("RegExp String Iterator");
 
-				if (!Match(p.Program, s, from, out found))
-					return false;
-
-				if (!found)
-					return Return(to, Value.Of(all));
-
-				int start = m_Matcher.Start(0), end = m_Matcher.End(0);
-
-				if (!AddPart(all, Value.Of(MakeMatch(p, s))))
-					return false;
-
-				if (!p.Has(RegExpFlags.Global))
-					return Return(to, Value.Of(all));
-
-				from = start == end ? Advance(s, end, p.Program.Unicode) : end;
-			}
+			return Return(to, MakeIterator(m_MatchIteratorProto, new MatchIterator { Matcher = own, Text = s }));
 		}
 
 		bool SearchFast(JsObject o, string s, int to)

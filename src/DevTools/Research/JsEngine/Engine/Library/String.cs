@@ -5,7 +5,7 @@ using JavaScriptRegExp;
 
 namespace JsEngine
 {
-	// Texts. Not there: String objects (new String), and the iterator until the core has the protocol. localeCompare has the order of ICU's root for ASCII and
+	// Texts. Not there: String objects (new String). localeCompare has the order of ICU's root for ASCII and
 	// goes by code units for the rest; toLocaleUpperCase and toLocaleLowerCase know no languages.
 	sealed partial class Runtime
 	{

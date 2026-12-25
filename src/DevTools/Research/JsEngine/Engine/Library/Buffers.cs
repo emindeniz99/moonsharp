@@ -602,8 +602,23 @@ namespace JsEngine
 					if (!r.ToList(own))
 						return false;
 
-					length = ((JsArray)r.Stack[own].Object).Length;
-					return true;
+					var list = (JsArray)r.Stack[own].Object;
+					length = list.Length;
+					bool isPlain = true;
+
+					for (int k = 0; k < list.Length && isPlain; k++)
+						isPlain = list.Items[k].IsNumber;
+
+					if (isPlain)
+						return r.Work(list.Length >> 3);
+
+					// It can be the array of the script itself, and making a number of an element can change the others.
+					if (!r.Room(JsArray.Bytes + 16L * list.Length) || !r.Work(list.Length >> 2))
+						return false;
+
+					var items = new Value[list.Length];
+					Array.Copy(list.Items, items, items.Length);
+					return r.Return(own, Value.Of(r.MakeArray(items, items.Length)));
 				}
 
 				return LengthOf(r, own, out length);
@@ -743,6 +758,7 @@ namespace JsEngine
 				ViewGetter(runtime, "byteLength", (r, v) => Value.Of((double)((long)v.Length << v.Shift)));
 				ViewGetter(runtime, "byteOffset", (r, v) => Value.Of((double)(v.IsOut ? 0 : v.Offset)));
 				ViewGetter(runtime, "length", (r, v) => Value.Of((double)v.Length));
+				runtime.m_ViewLength = ((Accessor)proto.Slot(proto.Shape.Find(runtime.NameLength)).Object).Getter;
 				runtime.Getter(proto, runtime.SymbolToStringTag, "[Symbol.toStringTag]", (r, at, n, to) =>
 				{
 					var view = DataOf<TypedView>(r.Stack[at]);
@@ -843,9 +859,12 @@ namespace JsEngine
 					if (!(index >= 0 && index < view.Length))
 						return r.Fail("RangeError", "Invalid typed array index");
 
-					// What it lost while the arguments were read is 0.
 					if (!Make(r, view.Type, length, out copy) || !CopyView(r, view, 0, copy, 0, Math.Min(length, view.Length)))
 						return false;
+
+					// What it lost while the arguments were read is undefined.
+					for (int k = view.Length; k < length; k++)
+						copy.Set(k, double.NaN);
 
 					if (index < length)
 						copy.Set((int)index, d);
@@ -1248,8 +1267,13 @@ namespace JsEngine
 
 					// Bytes from the first to the last, also over themselves.
 					if (made.Type == view.Type && made.Buffer.Bytes == view.Buffer.Bytes)
+					{
 						for (int k = 0; k < many << view.Shift; k++)
 							made.Buffer.Bytes[made.Offset + k] = view.Buffer.Bytes[view.Offset + (from << view.Shift) + k];
+
+						if (!r.Work(Math.Max(0, many) >> 1))
+							return false;
+					}
 					else if (!CopyView(r, view, from, made, 0, many))
 						return false;
 				}
@@ -1416,9 +1440,9 @@ namespace JsEngine
 
 			void SetupData(Runtime runtime)
 			{
-				DataGetter(runtime, "buffer", false, (r, v) => ObjectOf(r, v.Buffer));
-				DataGetter(runtime, "byteLength", true, (r, v) => Value.Of((double)v.Length));
-				DataGetter(runtime, "byteOffset", true, (r, v) => Value.Of((double)v.Offset));
+				DataGetter(runtime, "buffer", (r, v) => ObjectOf(r, v.Buffer));
+				DataGetter(runtime, "byteLength", (r, v) => Value.Of((double)(v.IsOut ? 0 : v.Length)));
+				DataGetter(runtime, "byteOffset", (r, v) => Value.Of((double)(v.IsOut ? 0 : v.Offset)));
 				runtime.Define(m_DataProto, runtime.SymbolToStringTag, Flags.Configurable, Value.Of("DataView"));
 
 				for (int k = 0; k < s_Names.Length; k++)
@@ -1434,16 +1458,12 @@ namespace JsEngine
 				}
 			}
 
-			void DataGetter(Runtime runtime, string name, bool mustBeThere, Func<Runtime, DataView, Value> get)
+			void DataGetter(Runtime runtime, string name, Func<Runtime, DataView, Value> get)
 			{
 				runtime.Getter(m_DataProto, name, (r, at, n, to) =>
 				{
 					var view = DataOf<DataView>(r.Stack[at]);
-
-					if (view == null || mustBeThere && view.IsOut)
-						return r.FailType(view == null ? "this is not a DataView" : "the buffer of the DataView is detached or too short");
-
-					return r.Return(to, get(r, view));
+					return view != null ? r.Return(to, get(r, view)) : r.FailType("this is not a DataView");
 				});
 			}
 

@@ -232,8 +232,20 @@ namespace JsEngine
 		// What a class of the library made for a class of a script that extends it.
 		bool Adopt(int at, JsFunction target)
 		{
-			JsObject o = ObjectOf(ref Stack[at]);
-			return SetPrototype(o, (target.Instance ?? MakeInstance(target)).Proto);
+			JsObject o = ObjectOf(ref Stack[at]), proto = target.Instance != null ? target.Instance.Proto : null;
+			Value self = Value.Of(target);
+			int own;
+
+			// A getter can give it, and what is no object leaves the prototype of the library.
+			if (proto == null)
+			{
+				if (!Spare(1, out own) || !Get(ref self, NamePrototype, own))
+					return false;
+
+				proto = ObjectOf(ref Stack[own]);
+			}
+
+			return proto == null || SetPrototype(o, proto);
 		}
 
 		// ---- reading ----
@@ -285,7 +297,18 @@ namespace JsEngine
 					continue;
 
 				if ((o.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
-					return CallGetter((Accessor)o.Slot(slot).Object, v, to);
+				{
+					var pair = (Accessor)o.Slot(slot).Object;
+
+					// The length of a typed array, asked in each round of a loop: the next time without the call, while no prototype changes.
+					if (pair.Getter != null && pair.Getter == m_ViewLength && start.Kind == ObjectKind.View)
+					{
+						m_LengthShape = start.Shape;
+						m_LengthEpoch = Epoch;
+					}
+
+					return CallGetter(pair, v, to);
+				}
 
 				var holder = o as PlainObject;
 
@@ -308,7 +331,16 @@ namespace JsEngine
 
 		bool ReadLength(ref Value v, Name name, int to)
 		{
-			if (name != NameLength || !v.IsArray && !v.IsText)
+			if (name != NameLength)
+				return false;
+
+			if (v.IsObject && ((PlainObject)v.Object).Shape == m_LengthShape && m_LengthEpoch == Epoch)
+			{
+				Stack[to].SetNumber(((ElementView)((PlainObject)v.Object).Data).Length);
+				return true;
+			}
+
+			if (!v.IsArray && !v.IsText)
 				return false;
 
 			Stack[to].SetNumber(v.IsArray ? ((JsArray)v.Object).Length : Rope.LengthOf(v.Object));
@@ -447,6 +479,10 @@ namespace JsEngine
 
 		bool m_ViewIsProto; // some object has a typed array as its prototype: until then only an object itself can be one
 
+		JsFunction m_ViewLength; // the getter in the library
+		Shape m_LengthShape; // typed arrays of this shape have it
+		int m_LengthEpoch;
+
 		// Whether a name is a number as the language writes it, such as "1.5" or "-0": a typed array has no such element and its prototypes are not asked.
 		bool IsNumeral(Name name) { return name != null && IsNumeral(name.Text); }
 
@@ -455,7 +491,9 @@ namespace JsEngine
 			if (string.IsNullOrEmpty(text) || text[0] > '9' && text[0] != 'I' && text[0] != 'N')
 				return false;
 
-			return text == "-0" || NumberText(ParseNumber(text)) == text;
+			Value v = Value.Of(text);
+			double d;
+			return text == "-0" || ToNumber(ref v, out d) && NumberText(d) == text;
 		}
 
 		// The first typed array among o and its prototypes, for a key that is a number; null if a plain object before it has the key.
@@ -747,9 +785,9 @@ namespace JsEngine
 
 		bool SetElement(JsObject o, int at, ref Value value)
 		{
-			JsObject view = ViewFor(o, at, null);
+			JsObject view = o.Kind == ObjectKind.View || m_ViewIsProto ? ViewFor(o, at, null) : null;
 
-			if (view == o && view != null)
+			if (view == o)
 				return WriteView(o, at, ref value);
 
 			if (view != null && at >= ((ElementView)view.Data).Length)

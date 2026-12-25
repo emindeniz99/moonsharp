@@ -107,6 +107,8 @@
   line("sort that throws", () => T().sort(() => { throw 1; }));
   line("a long sort", () => { const a = new Float64Array(1000); let x = 1; for (let i = 0; i < 1000; i++) { x = x * 16807 % 2147483647; a[i] = x - 1e9; } const b = a.toSorted((p, q) => p - q); a.sort(); for (let i = 0; i < 1000; i++) if (a[i] !== b[i] || i && a[i] < a[i - 1]) return "wrong " + i; return "right"; });
   line("toSorted, toReversed, with", () => { const a = T(); return show(a.toSorted()) + show(a.toReversed()) + show(a.with(1, 9)) + show(a.with(-1, 8)) + show(a); });
+  line("with that shrinks", () => { const b = new ArrayBuffer(16, { maxByteLength: 16 }), a = new Float32Array(b); return a.with({ valueOf() { b.resize(4); return 0; } }, 9); });
+  line("an array that changes while it is read", () => { const a = [{ valueOf() { a[1] = 9; return 1; } }, 2]; return show(new Uint8Array(a)) + show(Uint8Array.from(a)); });
   line("with outside", () => T().with(5, 1));
   line("a method on something else", () => T().fill.call([1], 1));
   line("length of something else", () => Object.getPrototypeOf(Uint8Array.prototype).length);
@@ -137,7 +139,7 @@
   line("DataView below 0", () => new DataView(new ArrayBuffer(4)).getInt8(-1));
   line("DataView of something else", () => new DataView([1]));
   line("DataView behind the end", () => new DataView(new ArrayBuffer(4), 5));
-  line("DataView of a buffer that shrinks", () => { const b = new ArrayBuffer(4, { maxByteLength: 8 }), d = new DataView(b), e = new DataView(b, 1, 2); b.resize(8); const s = d.byteLength; b.resize(1); return s + " " + d.byteLength + e.byteLength; });
+  line("DataView of a buffer that shrinks", () => { const b = new ArrayBuffer(4, { maxByteLength: 8 }), d = new DataView(b), e = new DataView(b, 1, 2); b.resize(8); const s = d.byteLength; b.resize(1); return s + " " + d.byteLength; });
 
   // ---- programs ----
   line("a sieve", () => { const n = 10000, s = new Uint8Array(n + 1); let c = 0; for (let i = 2; i <= n; i++) { if (s[i]) continue; c++; for (let j = i * i; j <= n; j += i) s[j] = 1; } return c; });

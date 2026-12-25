@@ -154,8 +154,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **`pcall` of a value with `__call`, and `xpcall` without a function as its handler** take the long way through the library.
 - **Library functions** make a `DynValue` for each string, table or large number that they take: 40 of the 72 bytes of
   `string.upper('abc')`. `gsub` with a C# function, or with more than four captures, makes one for each capture.
-- **A new closure** takes 152 bytes.
-- **`pairs` and `ipairs` of a table with a metatable** make 128 to 168 bytes a loop, as does a host function that returns the three values
+- **A new closure** takes 160 bytes.
+- **`pairs` and `ipairs` of a table with a metatable** make 176 and 416 bytes a loop as IL2CPP code, as does a host function that returns the three values
   of a loop as a tuple.
 - **`rawget` and `rawset`** take 1.2% more instructions since they count their key for the time limit; most of it is not explained.
 - **`a .. b .. c`** is one string in register code, up to eight values at a time. Stack code (a dump, a debugger) still joins two at a time.

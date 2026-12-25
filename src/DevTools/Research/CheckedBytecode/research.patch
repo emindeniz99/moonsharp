@@ -1,5 +1,5 @@
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-index 1ba161c0..a55860dd 100755
+index be4feaa7..b05f4bcc 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 @@ -187,6 +187,11 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -69,19 +69,19 @@ index 0995c226..754fa32c 100644
  
  		// Counts the instructions that were looked at, so that a time limit of the host stops a long check too.
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/DumpCheck_Registers.cs
-index 5e836bdd..224c4b19 100644
+index 89a228ca..64b15efa 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/DumpCheck_Registers.cs
-@@ -100,6 +100,7 @@ namespace MoonSharp.Interpreter.Execution.VM
- 
- 		void CheckFunction(int meta, RegisterProto p)
+@@ -89,6 +89,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		internal void CheckRegisterCode(int meta, RegisterProto p)
  		{
 +			System.Threading.Interlocked.Increment(ref Script.s_Functions[m_Lua55 ? 1 : 0]); // research
  			m_F = FunctionAt(meta);
  			m_P = p;
  			m_R = p.Code;
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-index 33d1298d..fdc08e45 100644
+index e535fe16..7510be46 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
 @@ -277,6 +277,9 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -91,15 +91,17 @@ index 33d1298d..fdc08e45 100644
 +		// Research (src/DevTools/Research/CheckedBytecode): the time mode loads with and without the check.
 +		static bool s_CheckDumps = true;
 +
- 		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
+ 		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, bool whole, bool verified, out bool hasUpvalues)
  		{
  			int baseAddress = chunk.Count;
-@@ -332,16 +335,26 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -331,18 +334,26 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (len < 1 || chunk.Code[baseAddress].OpCode != OpCode.Meta || chunk.Code[baseAddress].NumVal != len)
  					throw new ArgumentException("Invalid instruction count");
  
- 				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
--				DumpCheck check = DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
-+				DumpCheck check = s_CheckDumps ? DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau) : null;
+-				// Before any of it runs, and before the fusion pass reads it as code of the compiler. Not for bytes that the
+-				// host has verified itself (Script.LoadVerifiedDump).
+-				DumpCheck check = verified ? null : DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
++				DumpCheck check = verified || !s_CheckDumps ? null : DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
 +
 +				List<KeyValuePair<int, RegisterProto>> functions;
  
@@ -124,10 +126,10 @@ index 33d1298d..fdc08e45 100644
  				chunk.Seal(baseAddress, functions);
  
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-index 4e26f11e..d046e260 100644
+index c1782967..404ee995 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -133,6 +133,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -134,6 +134,10 @@ namespace MoonSharp.Interpreter.Execution.VM
  				i = ref code[instructionPtr];
  
  				dispatch:
@@ -138,7 +140,7 @@ index 4e26f11e..d046e260 100644
  				++instructionPtr;
  
  				switch (i.FusedOpCode)
-@@ -1368,7 +1372,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -1396,7 +1400,8 @@ namespace MoonSharp.Interpreter.Execution.VM
  		}
  
  		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
@@ -149,10 +151,10 @@ index 4e26f11e..d046e260 100644
  		/// <summary>
  		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index 4e5b3dfb..97a0e7f1 100644
+index 0e9c4373..baaffbec 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -109,6 +109,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -130,6 +130,17 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// <summary>
  		/// Gives the frame on top, which a call has pushed, its registers.
  		/// </summary>
@@ -170,7 +172,7 @@ index 4e5b3dfb..97a0e7f1 100644
  		private void RegisterStart(RegisterProto p)
  		{
  			ref CallStackItem frame = ref m_ExecutionStack.Peek();
-@@ -127,6 +138,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -145,6 +156,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  			int parameters = p.Parameters;
  			int given = Math.Min(arguments, parameters);
  
@@ -180,7 +182,7 @@ index 4e5b3dfb..97a0e7f1 100644
  			for (int k = 0; k < given; k++)
  			{
  				if (from != bp || !items[from + k].IsSingle)
-@@ -2508,6 +2522,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -2682,6 +2696,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  							pc = 0;
  							upvalues = closure.Upvalues;
  
@@ -191,7 +193,7 @@ index 4e5b3dfb..97a0e7f1 100644
  								items[bp + k].SetNil();
  
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
-index 40383168..2a5b82ff 100644
+index e56bd232..a23887d6 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 @@ -10,6 +10,10 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -205,7 +207,7 @@ index 40383168..2a5b82ff 100644
  		internal LuaValue[] Items;
  		internal int Count;
  
-@@ -213,6 +217,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -283,6 +287,8 @@ namespace MoonSharp.Interpreter.Execution.VM
  			if (WriteBarrier.IsFree || v.Object != null)
  				slot.Object = null;
  
@@ -214,7 +216,7 @@ index 40383168..2a5b82ff 100644
  			return v;
  		}
  
-@@ -228,6 +234,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -298,6 +304,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  				if (WriteBarrier.IsFree || items[i].Object != null)
  					items[i].Object = null;
  
@@ -225,10 +227,10 @@ index 40383168..2a5b82ff 100644
  		}
  
 diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
-index 01c01652..ed9be23f 100755
+index a88ff51c..1e338375 100755
 --- a/src/MoonSharp.Interpreter/Script.cs
 +++ b/src/MoonSharp.Interpreter/Script.cs
-@@ -661,8 +661,10 @@ namespace MoonSharp.Interpreter
+@@ -780,8 +780,10 @@ namespace MoonSharp.Interpreter
  		/// </summary>
  		internal DynValue CompileFunctionSource(SourceCode source, Table globalTable)
  		{
@@ -240,7 +242,7 @@ index 01c01652..ed9be23f 100755
  		}
  
  		private void SignalByteCodeChange(IDebugger debugger, ByteCode chunk)
-@@ -698,6 +700,71 @@ namespace MoonSharp.Interpreter
+@@ -817,6 +819,71 @@ namespace MoonSharp.Interpreter
  			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
  		}
  
@@ -312,7 +314,7 @@ index 01c01652..ed9be23f 100755
  		/// <summary>
  		/// Compiles a chunk as <see cref="LoadString(string, Table, string)"/> does, and keeps nothing of it: the
  		/// source, the code and what they count of <see cref="MemoryLimit"/> are taken back, as for a chunk that does
-@@ -756,7 +823,9 @@ namespace MoonSharp.Interpreter
+@@ -875,7 +942,9 @@ namespace MoonSharp.Interpreter
  
  			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
  

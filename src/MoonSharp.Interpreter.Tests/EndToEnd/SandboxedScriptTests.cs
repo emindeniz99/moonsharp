@@ -250,6 +250,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do end"));
 		}
 
+		// The limit was read twice at the start of a call. When it became 0 between the two, the call had no time at all.
+		[Test]
+		public void TimeLimit_AnotherThreadMaySetIt()
+		{
+			var s = new Script(CoreModules.Preset_SoftSandbox);
+			DynValue work = s.DoString("return function() local x = 0 for i = 1, 6000 do x = x + i end return x end");
+			bool done = false;
+			var other = new System.Threading.Thread(() =>
+			{
+				while (!System.Threading.Volatile.Read(ref done))
+				{
+					s.TimeLimitMs = 0;
+					s.TimeLimitMs = 60000;
+				}
+
+				s.TimeLimitMs = 20;
+			});
+			other.Start();
+
+			try
+			{
+				// No limit or a minute: no call may be stopped.
+				for (int i = 0; i < 2000; i++)
+					Assert.AreEqual(18003000, s.Call(work).Number);
+			}
+			finally
+			{
+				System.Threading.Volatile.Write(ref done, true);
+				other.Join();
+			}
+
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do end"));
+			AssertWorks(s);
+		}
+
 		[Test]
 		public void TimeLimit_HoldsNextToAHandlerOfTheHost()
 		{

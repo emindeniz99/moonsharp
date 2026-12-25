@@ -103,6 +103,9 @@ else
     { grep -m 5 -A 3 'error:' "$OUT/build.log"; exit 1; }
 fi
 
+# il2cpp cuts the quotient of two ulong to 32 bits where it waits in a ? : of C#, as in Of(rest ? a % b : a / b). Write two statements.
+if grep -lE 'G_B[0-9]+_[0-9]+ = \(\(int32_t\)\(\(\(int64_t\)\(\(uint64_t\).*[/%]' "$OUT"/cpp/*.cpp; then echo "a quotient of 64 bits in a ? :, which il2cpp cuts to 32"; exit 1; fi
+
 cd "$OUT/build"
 # shellcheck disable=SC2086 # RUN is a command with its options
 exec ${RUN:-} ./app "$@"

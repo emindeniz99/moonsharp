@@ -12,6 +12,8 @@ for (let base = 2; base <= 36; base++) for (const x of some) p("base " + base, x
 for (const x of [2147483647, 4294967295, 9007199254740991, 9007199254740992, 1e20, 1e300, 0.1 + 0.2, 1e-10, 65535.99999]) p("bases", x.toString(2), x.toString(3), x.toString(7), x.toString(8), x.toString(16), x.toString(32), x.toString(36));
 for (const base of [0, 1, 37, -2, NaN, 1 / 0, null, "x", {}]) p("no base", t(() => (5).toString(base)));
 p("odd base", (255).toString("16"), (255).toString(16.9), (255).toString(undefined), (255).toString([2]), NaN.toString(2), (-1 / 0).toString(36));
+// as the source has them
+p("literals", 4503599627370497.5, 9007199254740993, 9007199254740992.99999999, 1_0.5e1, 2.2250738585072011e-308, 5e-324, 2.4703282292062328e-324, 1e999, .5, 5., 0x20000000000003, 0x1fffffffffffff8, 0xffff_ffff_ffff_fc01, 0b100000000000000000000000000000000000000000000000000011, 0o7777777777777777777, 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649e222);
 // digits
 for (const x of some) for (const k of [0, 1, 2, 3, 5, 10, 20, 100]) p("digits " + k, x.toFixed(k), x.toExponential(k), t(() => x.toPrecision(k)));
 for (const x of some) p("all digits", x.toFixed(), x.toExponential(), x.toPrecision(), x.toPrecision(1), x.toPrecision(21));

@@ -143,6 +143,8 @@ namespace JsEngine.Parsing
 		public bool NeedsCheck;
 		/// <summary>Some code names it. TypeScript drops an import that has no use: it can be a type.</summary>
 		public bool Used;
+		/// <summary>For the compiler: it is in a cell that a script, a module or a debugger holds; or a property of the global object.</summary>
+		public bool IsExternal, IsGlobal;
 		/// <summary>TypeScript: it is a property of the object in this variable: what a namespace exports, a member of an enum.</summary>
 		public Variable Holder;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>

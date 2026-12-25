@@ -14,8 +14,9 @@ namespace JsEngine
 		// How many characters one call prints before the rest becomes "...", how many of an object, and how deep the objects in it are shown.
 		public int ConsoleLength = 100000, ConsoleObjectLength = 10000, ConsoleDepth = 2;
 
-		readonly Dictionary<string, long> m_Timers = new Dictionary<string, long>();
-		readonly Dictionary<string, int> m_Counters = new Dictionary<string, int>();
+		// Null until a script counts or times: the first Dictionary of two types costs IL2CPP more than the whole console.
+		Dictionary<string, long> m_Timers;
+		Dictionary<string, int> m_Counters;
 		string m_Indentation = "";
 
 		const int MostLabels = 1000;
@@ -60,6 +61,7 @@ namespace JsEngine
 				if (!r.LabelArgument(at, n, out label))
 					return false;
 
+				r.m_Counters = r.m_Counters ?? new Dictionary<string, int>();
 				r.m_Counters.TryGetValue(label, out count);
 
 				if (r.m_Counters.Count >= MostLabels)
@@ -75,7 +77,7 @@ namespace JsEngine
 			Method(o, "countReset", 0, (r, at, n, to) =>
 			{
 				string label;
-				return r.LabelArgument(at, n, out label) && (r.m_Counters.Remove(label) ? r.Return(to, Value.Undefined) : r.Print(ConsoleLevel.Warn, "Warning: Count for '" + label + "' does not exist", to));
+				return r.LabelArgument(at, n, out label) && (r.m_Counters != null && r.m_Counters.Remove(label) ? r.Return(to, Value.Undefined) : r.Print(ConsoleLevel.Warn, "Warning: Count for '" + label + "' does not exist", to));
 			});
 			Method(o, "time", 0, (r, at, n, to) =>
 			{
@@ -83,6 +85,8 @@ namespace JsEngine
 
 				if (!r.LabelArgument(at, n, out label))
 					return false;
+
+				r.m_Timers = r.m_Timers ?? new Dictionary<string, long>();
 
 				if (r.m_Timers.ContainsKey(label))
 					return r.Print(ConsoleLevel.Warn, "Warning: Label '" + label + "' already exists for console.time()", to);
@@ -160,7 +164,7 @@ namespace JsEngine
 				return Return(to, Value.Undefined);
 			}
 
-			if (!m_Timers.TryGetValue(label, out start))
+			if (m_Timers == null || !m_Timers.TryGetValue(label, out start))
 				return Print(ConsoleLevel.Warn, "Warning: No such label '" + label + "' for console." + method + "()", to);
 
 			double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;

@@ -178,9 +178,10 @@ namespace JsEngine
 				var parts = r.MakeArray(new Value[0], 0);
 				r.Stack[c].SetObject(Tag.Array, parts);
 
-				if (r.m_Joining.Contains(o))
+				if (r.m_Joining.IndexOf(o) >= 0)
 					return r.Return(to, Value.Of(""));
 
+				int joining = r.m_Joining.Count;
 				r.m_Joining.Add(o);
 				bool ok = true;
 
@@ -192,7 +193,7 @@ namespace JsEngine
 						&& r.SetItem(parts, k, ref r.Stack[c + 1]) && r.Work(2);
 				}
 
-				r.m_Joining.Remove(o);
+				r.m_Joining.Cut(joining);
 				return ok && r.JoinItems(parts, ",", out text) && r.Return(to, Value.Of(text));
 			});
 
@@ -883,7 +884,7 @@ namespace JsEngine
 			text = "";
 
 			// An array inside itself is empty there.
-			if (m_Joining.Contains(o))
+			if (m_Joining.IndexOf(o) >= 0)
 				return true;
 
 			if (!Room(24 + 8L * o.Length) || !Work(o.Length))
@@ -891,6 +892,7 @@ namespace JsEngine
 
 			var parts = new string[o.Length];
 			long length = 0;
+			int joining = m_Joining.Count;
 			m_Joining.Add(o);
 			bool ok = true;
 
@@ -904,7 +906,7 @@ namespace JsEngine
 					length += parts[k].Length + separator.Length;
 			}
 
-			m_Joining.Remove(o);
+			m_Joining.Cut(joining);
 
 			if (!ok || !RoomForText(length))
 				return false;

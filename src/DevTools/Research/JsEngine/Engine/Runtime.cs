@@ -225,7 +225,7 @@ namespace JsEngine
 
 			if (outermost)
 			{
-				m_Kept.Clear();
+				m_Kept?.Clear();
 				m_Stopped = false;
 				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
 

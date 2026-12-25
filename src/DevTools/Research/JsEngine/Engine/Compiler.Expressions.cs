@@ -15,7 +15,7 @@ namespace JsEngine
 		// ---- conditions ----
 
 		// Jumps when the truth of e is `when`.
-		void Condition(Expression e, bool when, List<int> jumps)
+		void Condition(Expression e, bool when, Rows<int> jumps)
 		{
 			int save = m_Next, position = m_Position;
 			m_Position = e.Start;
@@ -34,7 +34,7 @@ namespace JsEngine
 				}
 				else
 				{
-					var over = new List<int>();
+					var over = new Rows<int>();
 					Condition(b.Left, !when, over);
 					Condition(b.Right, when, jumps);
 					Patch(over, Here);
@@ -304,7 +304,7 @@ namespace JsEngine
 				case NodeKind.ConditionalExpression:
 					{
 						var c = (ConditionalExpression)e;
-						var no = new List<int>();
+						var no = new Rows<int>();
 						Condition(c.Test, false, no);
 						Expr(c.Consequent, to);
 						int over = Emit(Op.Jmp, 0, 0, 0);
@@ -329,8 +329,8 @@ namespace JsEngine
 					break;
 				case NodeKind.ChainExpression:
 					{
-						List<int> outer = m_Chain;
-						m_Chain = new List<int>();
+						Rows<int> outer = m_Chain;
+						m_Chain = new Rows<int>();
 						Expr(((ChainExpression)e).Expression, to);
 						int over = Emit(Op.Jmp, 0, 0, 0);
 						Patch(m_Chain, Here);
@@ -1088,7 +1088,7 @@ namespace JsEngine
 			}
 
 			// (a?.b)() keeps its this, and the chain ends at the parenthesis.
-			List<int> chain = m_Chain;
+			Rows<int> chain = m_Chain;
 			var inner = callee as ChainExpression;
 			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
 
@@ -1097,7 +1097,7 @@ namespace JsEngine
 				int save = m_Next;
 
 				if (inner != null)
-					m_Chain = new List<int>();
+					m_Chain = new Rows<int>();
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
 				{
@@ -1252,7 +1252,7 @@ namespace JsEngine
 		void Object(ObjectExpression o, int to)
 		{
 			int first = m_Next, count = 0;
-			var keys = new List<Name>();
+			var keys = new Many<Name>();
 
 			// The plain names at the start are one shape.
 			for (; count < o.Properties.Length; count++)
@@ -1260,7 +1260,7 @@ namespace JsEngine
 				var p = o.Properties[count] as Property;
 				string key = p == null || p.Computed || p.PropertyKind != PropertyKind.Init || UsesSuper(p.Value) ? null : KeyText(p.Key);
 
-				if (key == null || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.Exists(n => n.Text == key))
+				if (key == null || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.IndexOf(m_Runtime.NameOf(key, true)) >= 0)
 					break;
 
 				keys.Add(m_Runtime.NameOf(key, true));
@@ -1351,11 +1351,11 @@ namespace JsEngine
 			int made = Temporary(), heritage = -1;
 			m_Private = privates != null ? new Dictionary<string, Name>(privates) : new Dictionary<string, Name>();
 			FunctionNode constructor = null;
-			var names = new List<Name>();
-			var functions = new List<int>();
+			var names = new Many<Name>();
+			var functions = new Rows<int>();
 			var kinds = new Rows<MemberKind>();
 			var statics = new Rows<bool>();
-			var later = new List<MethodDefinition>();
+			var later = new Many<MethodDefinition>();
 
 			foreach (Node n in c.Body)
 			{
@@ -1398,7 +1398,7 @@ namespace JsEngine
 				Emit(Op.ToKey, value, 0, 0);
 				WriteVariable(key, value, true);
 				m_Next = save;
-				m_FieldKeys[p] = key;
+				(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
 			}
 
 			var code = new ClassCode { Name = name };
@@ -1456,8 +1456,9 @@ namespace JsEngine
 			m_Classes.Add(code);
 			Emit(Op.Class, made, m_Classes.Count - 1, heritage);
 
-			foreach (MethodDefinition m in later)
+			for (int k = 0; k < later.Count; k++)
 			{
+				MethodDefinition m = later[k];
 				int save = m_Next, key = m.Computed ? Expr(m.Key, Temporary()) : ~Constant(Value.Of(KeyText(m.Key))), f = Temporary();
 				Emit(Op.Closure, f, Function(m.Value, m.Computed ? "" : Prefix(m.MethodKind) + KeyText(m.Key)), 0);
 				Emit(Op.Method, made, key, f, (int)Member(m.MethodKind) | (m.Static ? 4 : 0));

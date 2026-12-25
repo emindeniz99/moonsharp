@@ -279,8 +279,9 @@ static class Program
 			var functions = new List<DynValue>();
 			long before = GC.GetTotalMemory(true);
 
+			// Read here: the program has the sources too, and a script that holds such a string costs nothing more.
 			foreach (var s in good)
-				functions.Add(script.LoadString(s.Value, null, s.Key));
+				functions.Add(script.LoadString(File.ReadAllText(Path.Combine(root, s.Key)), null, s.Key));
 
 			long kept = GC.GetTotalMemory(true) - before;
 			Console.WriteLine("kept per KB: {0:F0} bytes ({1:F1} times the source as UTF-16)", kept / (goodChars / 1024.0), kept / (2.0 * goodChars));

@@ -10,7 +10,7 @@ before we make or fork one in C#? It continues [js-family.md](landscape/js-famil
    that claim all or nearly all of test262, are faster than Jint by their own numbers, and work without a JIT:
    [Jaunt](https://github.com/AIDotNet/Jaunt), [OneEcma](https://github.com/recursive-ai-oss/oneecma-csharp) and
    [Meziantou's](https://github.com/meziantou/Meziantou.Framework). All have licences that allow a fork. An engine of our own would
-   start with years of conformance work that they have behind them.
+   first have to pass the tests that they say they pass already.
 2. **None of them runs in Unity today.** All target .NET 10. Nobody has published a run under IL2CPP [U].
 3. **The bar is native, and on an iPhone it is free.** Apple's own JavaScriptCore is in every iPhone, adds nothing to the app, and without its JIT
    took 0.69 of our Lua's time here. V8 without a JIT took 0.58.

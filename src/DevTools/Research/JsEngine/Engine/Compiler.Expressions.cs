@@ -1172,7 +1172,7 @@ namespace JsEngine
 			return Op.CallUp;
 		}
 
-		// Which function of Math this is a call of, or -1. Its arguments call nothing else, so nobody sees that Math is asked for after them.
+		// Which function of Math this is a call of, or -1. Math is asked for after the arguments, which only a script that changes it in them could see.
 		int MathOf(Expression callee, Expression[] arguments)
 		{
 			var m = callee as MemberExpression;
@@ -1187,35 +1187,17 @@ namespace JsEngine
 				return -1;
 
 			foreach (Expression e in arguments)
-				if (!IsTame(e, 0))
+				if (e.Kind == NodeKind.SpreadElement)
 					return -1;
 
 			return math;
-		}
-
-		bool IsTame(Node e, int depth)
-		{
-			if (depth > 6)
-				return false;
-
-			switch (e.Kind)
-			{
-				case NodeKind.UnaryExpression:
-					return ((UnaryExpression)e).Operator == Operator.Minus && IsTame(((UnaryExpression)e).Argument, depth + 1);
-				case NodeKind.BinaryExpression:
-					return IsTame(((BinaryExpression)e).Left, depth + 1) && IsTame(((BinaryExpression)e).Right, depth + 1);
-				case NodeKind.CallExpression:
-					return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
-				default:
-					return IsWithoutCalls(e, depth);
-			}
 		}
 
 		void MathCall(MemberExpression callee, Expression[] arguments, int math, int f, int to)
 		{
 			// The operands stand above the places that the call wants.
 			Temporary(arguments.Length);
-			int a = arguments.Length > 0 ? Operand(arguments[0]) : 0, b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+			int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
 			Emit(Op.MathCall, to, a, b, math);
 			int position = m_Position;
 			m_Position = callee.Object.Start;

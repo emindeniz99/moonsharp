@@ -15,6 +15,7 @@ for (const v of [5n, Symbol("s"), { valueOf() { throw new Error("mine"); } }]) t
 const r = Math.random(); console.log(r >= 0 && r < 1, Math.floor(Math.random() * 3) < 3, Math.max(1, Math.min(7, Math.abs(-3 * 2))));
 let x = 5, y = 2; x = Math.max(x, y * 4); y = Math.min(y - 5, x); console.log(x, y, Math.floor(-x / 3) + Math.ceil(y / 2));
 console.log(Math.max(), Math.min(1), Math.max(1, 2, 3), Math.floor(), Math.max(...[4, 9]));
+{ const f = x => Math.max(x, x = 2) * 10 + x, g = x => Math.min(x, (x = 9, 7)); console.log(f(5), f(1), g(3)); }
 const at = { x: 3, y: 4, half() { return Math.floor(this.x / 2) + Math.hypot(this.x, this.y); } }; console.log(at.half());
 // A Math of its own, in a function and in a block.
 function shadow(Math) { return Math.floor(2.5); } console.log(shadow({ floor: v => "mine " + v }));

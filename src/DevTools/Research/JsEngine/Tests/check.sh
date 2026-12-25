@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# check.sh PROGRAM...: the tests of the engine against Node. PROGRAM: the host, such as "dotnet out/app.dll" or a NativeAOT program. SEEDS=20 random files of each kind.
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"; games="$here/../../VmLoops/games.js"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; bad=0
+node_text() { node -e "console.log((0,eval)(require('fs').readFileSync('$1','utf8')))" > "$tmp/node" 2> "$tmp/error"; }
+compare() { # name, file
+  node_text "$2"; "${app[@]}" run "$2" > "$tmp/ours" 2> "$tmp/error"
+  if [ -s "$tmp/node" ] && cmp -s "$tmp/node" "$tmp/ours"; then lines=$((lines + $(wc -l < "$tmp/node"))); else echo "$1: differs"; diff "$tmp/node" "$tmp/ours" | head -4 | cut -c1-300; head -3 "$tmp/error"; bad=1; fi
+}
+app=("$@")
+for f in "$games" "$here/more.js"; do
+  node -e "const g=(0,eval)(require('fs').readFileSync('$f','utf8'));for(const k in g){const r=g[k](Math.max(1,Math.floor(g[k].steps*0.05)));console.log(k+'\t'+(r===undefined?'nil':Number(r.toPrecision(10))))}" > "$tmp/node"
+  "${app[@]}" check "$f" > "$tmp/ours"; if cmp -s "$tmp/node" "$tmp/ours"; then echo "$(basename "$f"): $(wc -l < "$tmp/node") the same"; else echo "$(basename "$f"): differs"; diff "$tmp/node" "$tmp/ours" | head -4; bad=1; fi
+done
+for f in "$here"/*.js; do [ "$f" = "$here/more.js" ] || { lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; }; done
+for kind in programs regexp; do
+  lines=0
+  for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/fuzz.py" $kind 2000 "$seed" > "$tmp/f.js"; compare "$kind $seed" "$tmp/f.js"; done
+  echo "random $kind: $lines lines the same"
+done
+exit $bad

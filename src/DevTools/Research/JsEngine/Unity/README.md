@@ -155,6 +155,26 @@ File.WriteAllText("game.cpuprofile", profile.ToCpuProfile(Directory.GetCurrentDi
 
 When a script file changes, the scripts get a new engine, and the profile ends.
 
+## Which script holds on to memory?
+
+In the editor and in development builds the engine counts its objects, by their class and the line that made them, and says who holds them. Before the first scene:
+
+```csharp
+JsGame.Add(engine => engine.RecordHeap()); // each new engine notes where its scripts make objects
+```
+
+In the menu after a round, and again ten rounds later:
+
+```csharp
+JsHeap before = JsGame.Engine.CountHeap();
+// ten rounds later
+Debug.Log(JsGame.Engine.CountHeap().Since(before));   // +10  Enemy made at spawn (enemy.ts:14)
+Debug.Log(JsGame.Engine.WhoKeepsAll("Enemy"));        // globalThis.listeners[*] -> function onHit (hud.ts:20) -> enemy
+```
+
+Code that calls these belongs in `#if UNITY_EDITOR || DEVELOPMENT_BUILD`: a finished game does not contain them, but for a tick in *Project Settings > JavaScript Engine*. `JsGame.Engine.WriteHeapSnapshot(file)` writes a file for
+the page *Memory* of Chrome's developer tools.
+
 ## From C#
 
 ```csharp
@@ -175,7 +195,7 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 JsGame.Options.Libraries.Add(JsTemporal.Library); // Temporal: dates and times
 ```
 
-A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms.
+A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms. The tick *Heap*, `JSENGINE_HEAP`, puts [the count of objects](#which-script-holds-on-to-memory) into a finished game too, to look for a leak there.
 
 ## On a phone
 

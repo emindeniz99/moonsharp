@@ -20,3 +20,6 @@ The second set, the same day: 58 faults in big integers, `eval` and `with`, `acc
 scripts after a release. 44 were noticed, among them all in big integers and in the scripts of a release. Two tests were there and could not see what they were for: the text of the interval
 test was cut before the place that counts, and the loop of the time limit in the debugger ended before anybody looks at the clock. On the way:
 `eval(["1 + 1"])` ran the text in the array, and an own function `eval(...all)` got `false` as its second argument.
+
+18 faults in the walk that says who holds an object (`heap-`), the same day: 16 were noticed. An error in an instruction that makes an object, inside a `try`, and a way through a prototype that is shorter than
+the one that is meant were in no test, and are now.

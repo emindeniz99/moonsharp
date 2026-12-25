@@ -60,10 +60,9 @@ Player Settings > Other Settings > "Use incremental GC" is on in a new project. 
 C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux x64, not on a phone; the
 first row on 2026-12-25 with the [register engine](register-code.md), the others before it ([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
 
-
 | | On | Off |
 |---|---|---|
-| Lua code, nine small games | takes 1.18 times as long; 0.97 to 1.40 for each | |
+| Lua code, nine small games | takes 1.24 times as long; 0.93 to 1.48 for each | |
 | A full collection of a made-up game of 27 MB | the longest step 0.2 to 1.4 ms | one pause of 5 ms |
 | Managed memory of a made-up game with 76 MB of live objects ([measured](research/2026-12-24-incremental-collector.md#memory)) | 114 MB | 92 MB |
 

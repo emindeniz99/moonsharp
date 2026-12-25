@@ -1,9 +1,7 @@
 # MoonSharp compared with xLua-NG, October 2026
 
-**Old numbers, kept because they are the only ones from a phone.** They were measured before most of the work on speed, before Lua 5.5 and before
-the [register engine](register-code.md). [choosing.md](choosing.md) has newer ones, from a Linux machine, and what to choose.
-
-<!-- LEAD: new numbers from a phone (PHONE.md) belong in choosing.md; this page stays as the record of October. -->
+**Old numbers, kept as the record of October.** They were measured before most of the work on speed, before Lua 5.5 and before
+the [register engine](register-code.md). [choosing.md](choosing.md) has newer ones, from the same model of phone and from a Linux machine, and what to choose.
 
 Two measurements:
 

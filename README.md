@@ -266,17 +266,17 @@ Give the version another number each time you pack: NuGet keeps the first packag
   is an option.
 - **C# from Lua and Lua from C#** ([docs/csharp-types.md](docs/csharp-types.md)). Scripts reach the types that you name and
   nothing else ([docs/registration.md](docs/registration.md)).
-- **Register code**, a second form of bytecode that the scripts run as: about 0.7 of the time of the engine before it, as IL2CPP
+- **Register code**, a second form of bytecode that the scripts run as: about 0.6 of the time of the engine before it, as IL2CPP
   code on Linux x64. One option turns it off ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **A sandbox in one line** for scripts you do not trust, a mod or a level from a player: `Script.CreateSandboxed()` has no files, no
   bytecode, read-only libraries, 100 ms for each call and 16 MB ([docs/safe-scripts.md](docs/safe-scripts.md)).
-- **Bytecode**, which loads in about a third of the time of source and runs on the older engine for now ([docs/game-start.md](docs/game-start.md)).
+- **Bytecode**, which loads in about two thirds of the time of source, as IL2CPP code on Linux x64 ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
 
-<!-- LEAD: new numbers of the final engine: "0.7 of the time" above, and one sentence here on the speed against xLua-NG and other C# engines
-(a proposal is in docs/research/2026-12-24-next-engine-verdict.md, part 5). -->
+How fast is it? As IL2CPP code on Linux x64, nine small games take 2.2 times as long as with xLua-NG, which runs Lua in C, and 2.4 times on an
+Android phone. Lua-CSharp, also written in C#, takes 4.2 and 3.4 times as long as MoonSharp ([all numbers](docs/choosing.md#facts)).
 
 The whole list is in [docs/features.md](docs/features.md).
 

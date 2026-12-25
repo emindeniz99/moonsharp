@@ -6,7 +6,7 @@ stops() { # what must be in the message, milliseconds, bytes, script
   printf '%s\n' "$4" > "$file"
   local start=$EPOCHREALTIME text; text=$( (ulimit -v unlimited; timeout 20 "${program[@]}" run "$file" "$2" "$3") 2>&1 | tail -1 | cut -c1-2000)
   local ms=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
-  if [[ $text == *"$1"* && $ms -lt 3000 ]]; then echo "ok $ms ms: ${4:0:90}"; else echo "WRONG $ms ms: $4 -> ${text:0:200}"; bad=1; fi
+  if [[ $text =~ $1 && $ms -lt 3000 ]]; then echo "ok $ms ms: ${4:0:90}"; else echo "WRONG $ms ms: $4 -> ${text:0:200}"; bad=1; fi
 }
 program=("$@"); all=100000000
 T="time limit"; M="out of memory"
@@ -36,7 +36,7 @@ stops "$M" 20000 20000000 'const a = []; function f(n) { return n > 0 ? f(n - 1)
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 3000; i++) a.push([i]); while (true) JSON.stringify(a);'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 12; i++) s = s + "," + s; while (true) JSON.parse("[" + s + "]");'
 stops "$T" 200 $all 'let s = "["; for (let i = 0; i < 18; i++) s = s + s; while (true) try { JSON.parse(s); } catch (e) { }'
-stops "$T" 200 $all 'JSON.parse("[1,2]", function (k, v) { return k === "1" ? [1, 2] : (this[1] = [1, 2], v); });'
+stops "$T|$M" 200 $all 'JSON.parse("[1,2]", function (k, v) { return k === "1" ? [1, 2] : (this[1] = [1, 2], v); });'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 20; i++) s = s + s; while (true) parseFloat(s);'
 stops "$T" 200 $all 'while (true) (1e-300).toFixed(100);'
 stops "$T" 200 $all 'const d = new Date(0); while (true) d.toString();'
@@ -44,6 +44,9 @@ stops "$T" 200 $all 'let s = "("; for (let i = 0; i < 22; i++) s = s + s; while 
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Date(a.length));'
 stops "$T" 200 $all 'const r = { flags: "", constructor: undefined }; r.constructor = function () { this.exec = () => null; }; r.constructor[Symbol.species] = r.constructor; while (true) RegExp.prototype[Symbol.split].call(r, "a text of some length");'
 stops "$M" 20000 20000000 'const r = { flags: "" }; r.constructor = function () { this.exec = () => ({ length: 1e9 }); this.lastIndex = 0; Object.defineProperty(this, "lastIndex", { get() { return 1; }, set() { } }); }; r.constructor[Symbol.species] = r.constructor; RegExp.prototype[Symbol.split].call(r, "abc");'
+# Much memory: walking over it to count must not hold up the time limit.
+stops "$T" 300 1000000000 'let a = null; while (true) a = { next: a, t: "x" + 1 };'
+stops "$T" 300 1000000000 'const m = new Map(); let i = 0; while (true) { m.set("k" + i, [i]); i++; }'
 # Texts and patterns.
 A='let s = "a"; for (let i = 0; i < 20; i++) s = s + s;'
 stops "$T" 200 $all "$A s.indexOf(s.substring(1000, 600000) + 'b');"

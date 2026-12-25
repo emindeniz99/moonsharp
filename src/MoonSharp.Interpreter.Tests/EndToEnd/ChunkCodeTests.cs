@@ -652,9 +652,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					StringAssert.Contains("not enough memory", ex.Message);
 				}
 
-				// Each holds about 0.4 MB. The load of the next one fails: the error comes here, or coroutine.resume gives it to the script.
+				// Each holds about 0.4 MB, four times that with stack code. The load of the next one fails: the error comes here, or coroutine.resume gives it to the script.
 				Assert.Less(holding, 60, run);
-				Assert.Greater(holding, 10, run);
+				Assert.Greater(holding, 5, run);
 			}
 		}
 

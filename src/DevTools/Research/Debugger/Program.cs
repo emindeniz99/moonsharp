@@ -9,6 +9,13 @@ static class P {
   static object o = new object();
   static void Say(string s) { lock (o) { Console.Out.WriteLine(s.Replace("\n", "\\n")); Console.Out.Flush(); } }
   static string Dec(string b) { return b == "-" ? null : Encoding.UTF8.GetString(Convert.FromBase64String(b)); }
+  // TRAPS=1: breakpoints as traps in register code (docs/research/2026-12-24-debugger-registers.md). Not as NativeAOT code.
+  static void Traps(Script s) {
+    var f = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    object processor = typeof(Script).GetField("m_MainProcessor", f).GetValue(s);
+    object context = processor.GetType().GetField("m_Debug", f).GetValue(processor);
+    context.GetType().GetField("RegisterTraps").SetValue(context, true);
+  }
   static void Main(string[] a) {
     UserData.RegisterAssembly(typeof(P).Assembly);
     // REGVM=1: the register engine, where the library has one (cost.py).
@@ -25,6 +32,7 @@ static class P {
           case "start": srv.Start(); Say("PORT " + srv.Port); break;
           case "dispose": srv.Dispose(); Say("OK"); break;
           case "new": { var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52); string id = p[1]; scripts[id] = s;
+            if (Environment.GetEnvironmentVariable("TRAPS") == "1") Traps(s);
             s.Options.DebugPrint = t => Say("PRINT " + id + " " + t);
             s.Globals["Evil"] = (Func<Evil>)(() => new Evil()); s.Globals["Fine"] = (Func<Fine>)(() => new Fine());
             s.Globals["Luaish"] = (Func<DynValue, Luaish>)(f => new Luaish { F = f });

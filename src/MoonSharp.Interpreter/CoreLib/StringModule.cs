@@ -95,6 +95,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			return PerformByteLike(executionContext, args, "unicode", false);
 		}
 
+		// string.byte of a Lua 5.2 script. Games that hash names with it have the results in their saved data.
 		internal static int Unicode2Ascii(int i)
 		{
 			if (i >= 0 && i <= 255)
@@ -109,8 +110,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			int start = LuaPatterns.OptInt(executionContext, args, 1, name, 1);
 			s = StringRange.Apply(s, start, LuaPatterns.OptInt(executionContext, args, 2, name, start));
 
+			bool lua55 = executionContext != null && executionContext.Lua55; // string.unicode only
+
 			if (s.Length == 1)
-				return executionContext.Result(ascii ? Unicode2Ascii(s[0]) : s[0]);
+				return lua55 ? executionContext.Result(LuaValue.FromInteger(s[0])) : executionContext.Result(ascii ? Unicode2Ascii(s[0]) : s[0]);
 
 			if (s.Length > 0 && s.Length <= 250 && executionContext != null && executionContext.RunsLibraryFunction)
 			{
@@ -118,7 +121,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				LuaValue[] results = executionContext.ReserveResults(s.Length, out first);
 
 				for (int i = 0; i < s.Length; i++)
-					results[first + i].SetNumber(ascii ? Unicode2Ascii(s[i]) : s[i]);
+				{
+					if (lua55)
+						results[first + i].SetInteger(s[i]);
+					else
+						results[first + i].SetNumber(ascii ? Unicode2Ascii(s[i]) : s[i]);
+				}
 
 				return ScriptExecutionContext.ResultInContext;
 			}

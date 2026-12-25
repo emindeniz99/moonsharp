@@ -40,7 +40,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-12-22 | Error positions keep MoonSharp's format, `script:(3,5-9): message`. `ScriptOptions.UseLuaErrorLocations` gives Lua's, `script:3: message`. | Hosts read the format, and the columns help. |
-| 2026-12-22 | A number prints enough digits to read it back, also in Lua 5.2, which prints 14. In a Lua 5.2 script `string.char` takes codes above 255. | Lua 5.5 and Luau print them too; strings are UTF-16. |
+| 2026-12-22 | A number prints enough digits to read it back, also in Lua 5.2, which prints 14. `string.char` takes codes above 255. `string.byte` gives them back in a Lua 5.5 script; in a Lua 5.2 script it stays at 63, for the hashes in saved data. | Lua 5.5 and Luau print them too; strings are UTF-16. |
 | 2026-10-28 | Where MoonSharp differed from Lua without a reason, it follows Lua, also when that breaks a script. Each change is in MIGRATING.md. | Breaking changes are allowed when they buy speed or correctness. |
 | 2026-10-28 | `pairs` goes in the order in which keys were added. | It costs 0.7% ([measured](research/table-order.md)), and JSON keeps its order from run to run. |
 | 2026-10-28 | `sin`, `cos`, `exp`, `log`, `pow` and `^` use the platform's maths library, so their last bit may differ between platforms. | `+ - * /`, `sqrt` and `floor` are exact everywhere. Nobody has met a problem that a library of our own would solve. |
@@ -99,7 +99,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | What MoonSharp adds to a NativeAOT program: `tools/size/probe` against `tools/size/hello` | The same job, a report without a baseline |
 | What MoonSharp adds to a Linux IL2CPP player, for each Unity version: `src/Unity/SizeProbe` | `unity.yml`. **Not run yet**, it needs the Unity secrets |
 
-| branch `feat/errors-as-data` | Errors as data ([features.md](features.md#errors-as-data)): `InterpreterException` has `Kind`, `Column`, `EndLine`, `EndColumn`, `VariableKind`, `VariableName` and `ScriptStack`, the JSON contract the same and the kind `memory`. Texts may change after the release, these may not. The fields are read when an error is made, so code without errors pays nothing. Which API stays: `ApiCheck` fails for a change in the types of `Lists/promised.txt` (952 of 1,783 types and members) and only prints one in the others. `Script.VERSION` and `LUA_VERSION` are no constants any more. `tostring({})` counts per `Script` and only what is shown: an empty table takes 40.0 ns instead of 44.1 to create (the best of 31 rounds, alternating, .NET 10; the A/A run gave 44.1 and 44.1) and the same bytes |
+| branch `feat/errors-as-data` | Errors as data ([features.md](features.md#errors-as-data)): `InterpreterException` has `Kind`, `Column`, `EndLine`, `EndColumn`, `VariableKind`, `VariableName` and `ScriptStack`, the JSON contract the same and the kind `memory`. Texts may change after the release, these may not. The fields are read when an error is made, so code without errors pays nothing. Which API stays: `ApiCheck` fails for a change in the types of `Lists/promised.txt` (950 of 1,783 types and members, single ones can be left out) and only prints one in the others. `Script.VERSION` and `LUA_VERSION` are no constants any more. `tostring({})` counts per `Script` and only what is shown: an empty table takes 40.0 ns instead of 44.1 to create (the best of 31 rounds, alternating, .NET 10; the A/A run gave 44.1 and 44.1) and the same bytes |
 | branch `fix/upgrade-from-2` | What `docs/upgrade-from-2` found for the code. A DLL compiled against 2.0.0 and not compiled again runs: the five methods that got an optional parameter (`Script.Dump`, `SerializeObjectToDynValue`, `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`) have their old signature too, hidden from the editor's list; `src/TestRunners/BinaryCompatCheck` compiles a plugin against the NuGet package 2.0.0 and runs it with this library in CI (3 seconds; without the overloads: `MissingMethodException` for `Script.Dump`). Size 704,512 bytes, +512. MIGRATING has an entry for what the original changed between 2.0.0 and the fork's base. The study is kept: `src/DevTools/Research/UpgradeFrom2` with `run.sh` and its six outputs. Open, with the session that does number texts: Lua 5.2 mode prints `100 * 1.1` as `110.00000000000001` on every runtime; when it prints `110` again, the first row of part 2 of [upgrading.md](upgrading.md) goes. |
 | branch `chore/quick-check` | [src/DevTools/README.md](../src/DevTools/README.md): which developer tool answers which question, with a command that ran for each. The switch to Lua 5.5 had broken four of them unseen (the self-check of Benchmarks, TrimTest, Interop and the debugger fuzzer); repaired. |
 | branch `chore/quick-check` | `tools/quick-check.sh`, 3 to 4 minutes to run before every push: the checks that found most red CI runs of 2026-12-24. All suites of AGENTS.md take 22 minutes one after another. `docker-ci` is two jobs, Mono and .NET, because it was the longest at 8 minutes. |
@@ -158,10 +158,9 @@ As of 2026-12-24, 22:20 UTC. The branch has the documents.
 |---|---|
 | `feat/register-vm-dumps` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-bytecode` | The code of a dump is checked when it is loaded |
-| `perf/chunk-code` | A chunk is freed with its last function |
 | `feat/weak-tables` | `__mode`, on top of `perf/chunk-code` |
 | `perf/load-speed` | A load of source makes 18% less garbage on Mono |
-| `docs/register-objects-il2cpp` | Members of C# objects without a detour in register code |
+| `perf/table-memory` | Lists of numbers in 8 bytes a value, smaller tables with fields; members of C# objects without a detour in register code |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
 
 ## Next: the engine
@@ -207,24 +206,29 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)).
 - **Fusion of the stack code** gets no more work (upvalue operands, `repeat ... until`), because only functions without register code run
   it.
-- **Collections**: the buckets of a table inside its entries make tables 11 to 14% smaller; positions as numbers take a quarter off the
-  scripts' part of a collection, but the debugger must keep breakpoints by position
+- **Collections**: positions as numbers take a quarter off the scripts' part of a collection, but the debugger must keep breakpoints by
+  position
   ([note](research/2026-12-24-collection-length.md#three-proposals)).
 
 ### Tables
 
+- A list of numbers, 8 bytes a value, becomes an ordinary table when its last value is removed (`t[#t] = nil`, `table.remove(t)`), so a
+  stack of numbers does not stay small. `next` must still take the key that was removed last.
 - The array part never shrinks: an array of a million elements that is emptied keeps 28 MB until the script takes a new table. Shrinking
   where Lua does was tried, and a table with one named field then grew and shrank in every cycle.
 - An array with a named field allocates when it is emptied and filled again: 61 KB in a cycle of 1,000 elements.
-- Integer keys that arrive from high to low, or in any order, stay in the hash part. Moving them would keep an entry of 60 bytes for the
+- Integer keys that arrive from high to low, or in any order, stay in the hash part. Moving them would keep an entry of 56 bytes for the
   order.
 
 ## Open: correctness and safety
 
 - **A damaged dump can end the process.** MoonSharp does not check bytecode. Until `feat/checked-bytecode` is merged, a host refuses it with
   `ScriptOptions.BinaryChunks` ([safe-scripts.md](safe-scripts.md)).
-- **A `Script` keeps every chunk that it compiles**, about 50 KB for a module of 1.4 KB, so a `Script` that compiles in a loop grows without
-  end ([measured](research/2026-12-23-chunk-memory.md)). The fix is `perf/chunk-code`.
+- **A `Script` keeps about 120 bytes for each load**, the name of the chunk, for the errors that name it. The code goes with its last function
+  ([MIGRATING](MIGRATING.md#a-chunk-goes-with-its-last-function)). Without a memory limit the names wait until they are twice what the last
+  clean-up left, so 300 loads with names of 100,000 characters held up to 40 MB.
+- **A suspended coroutine keeps the last text that a C# function returned to it**: `pcall(load(getSource()))` and then a wait holds the source.
+- **A `TailCallData.Continuation` that itself returns a tail call request** leaves `pcall` with a C# exception. Only code of a host can make one.
 - **Small stacks on IL2CPP.** Only the count of 200 levels protects a thread there. 200 levels need up to 637 KB on x64 and 705 KB on ARM64
   ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack), before the register engine). Lower the count there, or tell hosts the size
   that a thread needs.
@@ -240,15 +244,16 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   ([left](research/2026-12-24-arm64-publication.md#what-is-left)).
 - **JSON hosts:** a script can still decide through `package.preload`, `package.searchers` and a global what a later `load` of the same
   context gets. One context for one stranger, or a `load` that does not ask `package` ([not fixed](research/2026-12-24-host-attack.md)).
-- **Error texts:** at `a .. .. b` the lexer says `near '.'`, Lua `near '..'`. A cyclic `require` reports its stack overflow at the module or
-  inside `require`, Lua at the call. `debug.traceback` and `debug.getinfo` list a function that ended in a tail call, whose frame the VM
-  keeps.
+- **Error texts:** a cyclic `require` reports its stack overflow at the module or
+  inside `require`, Lua at the call.
 - **Libraries:** 28 from LuaRocks ran against real Lua ([libraries.md](libraries.md)). Not tried: those with C parts, and four without a
   source rock (lume, moses, luafun, tween). The run is not in CI, because it downloads from luarocks.org and lua.org.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
   `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
+- Stack code does not count the values that `{ ... }`, and `{ f() }` of a C# function, copy. With 50,000 of them a loop runs for 1 to 2
+  seconds between two checks of a time limit; register code stops it after 8 ms ([planted faults](research/2026-12-24-planted-faults.md#register-code)).
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
 - **Count calls and backward jumps in place of instructions?** `InterruptHandler` gets a number that is another one in register code and in stack code, so
@@ -264,7 +269,7 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
 - **The debug library:** no hooks, no `getlocal` and `setlocal`; `getinfo` without the options `r` and `L`, without `extraargs`;
-  `istailcall` is false after an ordinary tail call; level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
+  level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
   no metatable.
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
@@ -400,7 +405,9 @@ For app or game logic that a server sends and every client runs. The owner wante
   7. A dump keeps its own mark, and the manifest its line: a file in a download that says something else is refused by 2.
   8. Cost: half a day with tests and the LuaCATS and Luau sides [U].
   9. Can it wait? Yes: until then the line is a comment, so a later version adds a refusal only for files that carry it. What cannot be repaired later is a mod of today without a line.
-  10. Advice: name the line in the documentation of the first release, so that mods carry it from day one, and build the check when a game has mods. For scripts that ship with a game or its updates it adds nothing.
+  10. Until it does something, the documentation for users does not name it.
+- **Fourteen names to take out of the promise or to change now** ([list](research/2026-12-24-promised-api-regrets.md), the most urgent first).
+  The first four are new since MoonSharp 2.0.0 and are free to change only until the first release.
 - **Bytecode from scripts:** `BinaryChunks` starts as `Allowed`. Should it start as `FromScriptLoader`, or stay once dumps are checked?
 - **Decisions on Lua 5.5 that were taken without the owner**, to confirm or change
   ([list](research/2026-12-24-lua-5.5.md#decisions-taken-without-the-owner)): 5.5 and not 5.4; no `|x| expr`; a `ulong` above

@@ -118,7 +118,7 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Replacing `string.format` or the metatable of strings | `MakeLibrariesReadOnly` | error "attempt to modify a read-only table" | `Hostile_OverwritingLibraryFunctions` |
 | Replacing the global `print` | globals of its own for each chunk ([hosting.md](hosting.md#read-only-libraries)) | no error; other chunks keep theirs | `Hostile_OverwritingGlobals` |
 | `load` of a long text, or of a function that never ends | memory | error "not enough memory" | `Hostile_LongLoad` |
-| `load` of short texts in a loop | memory | error "not enough memory", from then on in every call: a `Script` keeps the code of every chunk. Make a new one. | `Hostile_LongLoad` |
+| `load` of short texts in a loop | memory | error "not enough memory" when the script keeps the functions. Of the other chunks a `Script` keeps the name only, 130 bytes or so. When names fill the limit, every call fails from then on: make a new `Script`, or use an instruction limit, which stops the script earlier. | `Hostile_LongLoad` |
 | `load` of a changed dump | `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
 | A dump in a file that you run with `DoFile` | `BinaryChunks.Refused` | error "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)" | `BinDump_HostCanRefuseTheDumpsOfScripts` |
 | A dump as the text for `DoString` | `BinaryChunks.Refused` or `FromScriptLoader` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |

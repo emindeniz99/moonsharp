@@ -125,7 +125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private LuaValue FusedConstant(int flags, int at)
 		{
 			if ((flags & InstructionFusion.NoInteger) != 0)
-				return m_RootChunk.Constants[at];
+				return m_RunningChunk.Constants[at];
 
 			return (flags & InstructionFusion.OtherConst) != 0 ? LuaValue.FromInteger(at) : LuaValue.FromNumber(at);
 		}
@@ -140,7 +140,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return (flags & InstructionFusion.OtherConst) != 0;
 			}
 
-			ref LuaValue constant = ref m_RootChunk.Constants[at];
+			ref LuaValue constant = ref m_RunningChunk.Constants[at];
 			value = constant.Integer;
 			return constant.Type == LuaValue.IntegerType;
 		}
@@ -797,7 +797,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (i < 1 || i > s.Length)
 							return false;
 
-						return FastResult(argc, LuaValue.FromInteger(StringModule.Unicode2Ascii(s[i - 1])));
+						return FastResult(argc, LuaValue.FromInteger(s[i - 1]));
 					}
 				default:
 					return false;

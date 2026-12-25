@@ -689,8 +689,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				string expected = null;
 
-				foreach (bool calls in new[] { false, true })
+				foreach (string handler in new[] { "none", "calls", "loads" })
 				{
+					if (handler == "loads" && (depth != 200 || limit != 0))
+						continue; // takes long
+
 					Script s = new Script();
 					bool inside = false;
 					int handled = 0;
@@ -709,9 +712,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						inside = true;
 						handled++;
 
-						if (calls)
+						if (handler != "none")
 							s.Call(grow, depth);
-						else if (s.Globals.Get("onhandler").Type == DataType.Function)
+
+						// The code of the chunk that runs must be the same afterwards, whatever these leave behind.
+						if (handler == "loads")
+							for (int i = 0; i < 40; i++)
+								Assert.AreEqual(i + 1, s.DoString("local v = " + i + " local t = setmetatable({}, { __add = function(_, n) return n + v end }) return t + 1").Number);
+						else if (handler == "none" && s.Globals.Get("onhandler").Type == DataType.Function)
 							s.Call(s.Globals.Get("onhandler"));
 
 						inside = false;
@@ -722,10 +730,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string result = s.DoString("local t = table.pack(coroutine.wrap(function() " + program
 						+ " end)()) for i = 1, t.n do t[i] = tostring(t[i]) end return table.concat(t, ' ')").String;
 
-					if (!calls)
+					if (handler == "none")
 						expected = result;
 					else
-						Assert.AreEqual(expected, result, program + ", " + depth);
+						Assert.AreEqual(expected, result, program + ", " + depth + ", " + handler);
 
 					Assert.Greater(handled, 0, program);
 				}
@@ -797,6 +805,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), call);
 				Assert.Less(ex.Instructions, 5000, call);
+			}
+		}
+
+		// A constructor copies the values of a '...' or of a C# function without a call that counts them. Stack code does not
+		// count them there.
+		[Test]
+		public void Interrupt_RegisterCodeCountsTheValuesOfAConstructor()
+		{
+			foreach (string constructor in new[] { "{ ... }", "{ ready() }" })
+			{
+				Script s = new Script();
+				bool armed = false;
+				var values = new DynValue[50000];
+
+				for (int i = 0; i < values.Length; i++)
+					values[i] = DynValue.NewNumber(i);
+
+				DynValue tuple = DynValue.NewTuple(values);
+				s.Options.RegisterVm = true;
+				s.Options.InterruptHandler = n => armed;
+				s.Globals["arm"] = (System.Action)(() => armed = true);
+				s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
+				DynValue run = s.DoString("return function(...) arm() while true do local t = " + constructor + " end end");
+
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), constructor);
+				Assert.Less(ex.Instructions, 5000, constructor);
 			}
 		}
 
@@ -909,7 +943,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			List<int> calls = new List<int>();
 			int round = 0;
 			s.Globals["round"] = (System.Action<int>)(n => round = n);
-			s.Options.InterruptHandler = n => { calls.Add(round); return false; };
+			var counts = new HashSet<long> { 1 };
+			// Not when it gets a count again: that is a question by the clock, on a machine that was busy.
+			s.Options.InterruptHandler = n => { if (counts.Add(n)) calls.Add(round); return false; };
 			s.DoString("local t = ('a'):rep(50) for i = 1, 3000 do round(i) t:find('a-b') end");
 			return calls;
 		}

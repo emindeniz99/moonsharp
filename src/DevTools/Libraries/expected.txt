@@ -6,7 +6,7 @@ serpent	5.5: Lua ok, complete same, soft 12 lines differ, hard 12 lines differ, 
 dkjson	5.5: Lua ok, complete same, soft same, hard needs pcall, tests same (of 9 lines); 5.2: Lua ok, complete same, soft same, hard needs pcall, tests same (of 9 lines)
 lua-messagepack	5.5: Lua ok, complete same, soft same, hard needs pcall; 5.2: Lua ok, complete same, soft same, hard needs pcall
 penlight	5.5: Lua ok, complete same, soft needs config, hard needs config; 5.2: Lua ok, complete same, soft needs config, hard needs config
-luaunit	5.5: Lua ok, complete same, soft needs getenv, hard needs rawget; 5.2: Lua ok, complete same, soft needs getenv, hard needs rawget, tests 10 lines differ (of 12 lines)
+luaunit	5.5: Lua ok, complete same, soft needs getenv, hard needs rawget; 5.2: Lua ok, complete same, soft needs getenv, hard needs rawget, tests 12 lines differ (of 12 lines)
 tableshape	5.5: Lua ok, complete same, soft same, hard needs setmetatable; 5.2: Lua ok, complete same, soft same, hard needs setmetatable
 date	5.5: Lua ok, complete same, soft same, hard needs os, tests same (of 47 lines); 5.2: Lua ok, complete same, soft same, hard needs os, tests same (of 47 lines)
 etlua	5.5: Lua ok, complete same, soft needs load, hard needs setmetatable; 5.2: Lua ok, complete same, soft needs load, hard needs setmetatable

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 
@@ -358,7 +359,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void MemoryLimit_TheLinesOfASourceAreCountedWhenTheyAreMade()
 		{
 			Script s = Limited();
-			s.LoadString(new System.Text.StringBuilder().Insert(0, "-- 10 chars\n", 1000).ToString(), null, "lines");
+			DynValue function = s.LoadString(new System.Text.StringBuilder().Insert(0, "-- 10 chars\n", 1000).ToString(), null, "lines");
+			s.Globals["held"] = function;
 			long before = s.MeasureMemory();
 			string[] lines = s.GetSourceCode(s.SourceCodeCount - 1).Lines;
 
@@ -370,7 +372,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// 5 million lines in 10 MB of text are 240 MB as strings: over any limit that the text fits in
 			s = Limited(64 * MB);
-			s.LoadString(new System.Text.StringBuilder().Insert(0, " \n", 5000000).ToString(), null, "lines");
+			s.Globals["held"] = s.LoadString(new System.Text.StringBuilder().Insert(0, " \n", 5000000).ToString(), null, "lines");
 			Debugging.SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
 			ScriptRuntimeException e = Assert.Throws<ScriptRuntimeException>(() => GC.KeepAlive(source.Lines));
 			StringAssert.EndsWith("not enough memory", e.Message);
@@ -408,6 +410,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// few frames with many locals
 			AssertStopped("local f = load('local f, n = ... ' .. ('local a, b, c, d, e, g, h, i, j, k '):rep(18) .. ' if n == 0 then coroutine.yield() else f(f, n - 1) end') " +
 				"local t = {} held = t for i = 1, 1000 do t[i] = coroutine.wrap(function() f(f, 500) end) t[i]() end");
+			// a call of a function with a fixed number of parameters, which has a way of its own in register code
+			AssertStopped("local function f(f, n) " + string.Concat(Enumerable.Repeat("local a, b, c, d, e, g, h, i, j, k ", 18)) + " if n == 0 then return 0 end local r = f(f, n - 1) return r end f(f, 1500)");
 			// the values of an argument list wait on the stack while its next argument runs
 			AssertStopped(@"local t = {} held = t for i = 1, 1000 do t[i] = i + 0.5 end
 				local function v(...) return ... end
@@ -445,9 +449,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MemoryLimit_CompiledCode()
 		{
-			// a Script keeps every chunk it compiles (and none that it could not: MemoryLimit_ALoadThatFailsKeepsNothing)
+			// a chunk counts while something holds one of its functions
+			AssertStopped("held = {} for i = 1, 1e6 do held[i] = load('return ' .. i) end");
+			AssertStopped("local d = string.dump(function() local t = {} t.a = 1 t.b = 2 t.c = 3 return t end) held = {} for i = 1, 1e6 do held[i] = load(d) end");
+
+			// Not after that. 3,000 times this chunk are 20 MB.
+			Script s = Limited();
+			Assert.AreEqual(3000, s.DoString("local n = 0 for i = 1, 3000 do local f = load('local x = 1 ' .. ('x = x + 1 '):rep(20) .. 'return x') if f() == 21 then n = n + 1 end end return n").Number);
+			Assert.Less(s.MeasureMemory(), Limit / 2);
+
+			// The Script keeps the name of every chunk. That counts too, so a script that loads forever still ends.
 			AssertStopped("for i = 1, 1e6 do load('return ' .. i) end", false);
-			AssertStopped("local d = string.dump(function() local t = {} t.a = 1 t.b = 2 t.c = 3 return t end) for i = 1, 1e6 do load(d) end", false);
 			AssertStopped("local s = ('x'):rep(1000) load(function() return s end)");
 		}
 
@@ -459,10 +471,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return \"' .. i .. " + text + " .. '\"') end");
 			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load(" + text + " .. i .. ' = 1') end");
 			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return a.' .. " + text + " .. i) end");
-			// the text and the constant of the chunk that is dumped, and the constant of the dump
-			AssertAbout(600000, "local s = " + text + " local d = string.dump(load('return \"' .. s .. '\"')) s = nil held = load(d)");
-			// the script holds the constant itself
-			AssertAbout(400000, "held = load('return \"' .. " + text + " .. '\"')()");
+			// the constant of the dump; the chunk that was dumped is gone, with its text and its constant
+			AssertAbout(200000, "local s = " + text + " local d = string.dump(load('return \"' .. s .. '\"')) s = nil held = load(d)");
+			// the script holds the constant itself, once with its chunk and once without
+			AssertAbout(400000, "chunk = load('return \"' .. " + text + " .. '\"') held = chunk()");
+			AssertAbout(200000, "held = load('return \"' .. " + text + " .. '\"')()");
 		}
 
 		public class Texts
@@ -689,7 +702,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void MemoryLimit_FreedMemoryCanBeUsedAgain()
 		{
 			Script s = Limited();
-			s.DoString("function fill() held = {} for i = 1, 10000 do held[i] = { i } end end");
+			s.DoString("function fill() held = {} for i = 1, 10000 do held[i] = { i, 'a' } end end");
 
 			for (int i = 0; i < 20; i++)
 				s.DoString("fill() held = nil");
@@ -813,8 +826,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MeasureMemory_CountsWhatTheScriptHolds()
 		{
-			// The sizes of 64-bit .NET: 24 bytes per value of an array, 2 per character, 104 for a table.
-			AssertAbout(262144 * 24, "held = {} for i = 1, 200000 do held[i] = i end");
+			// The sizes of 64-bit .NET: 24 bytes per value of an array, 8 in a list of numbers, 2 per character, 104 for a table.
+			AssertAbout(262144 * 8, "held = {} for i = 1, 200000 do held[i] = i end");
+			AssertAbout(262144 * 24, "held = {} for i = 1, 200000 do held[i] = i end held[7] = true");
 			AssertAbout(16384 * 24 + 10000 * 160, "held = {} for i = 1, 10000 do held[i] = ('a'):gmatch('a') end"); // with their delegates
 			AssertAbout(2000000, "held = ('x'):rep(1000000)");
 			AssertAbout(16384 * 24 + 10000 * 104, "held = {} for i = 1, 10000 do held[i] = {} end");
@@ -841,7 +855,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = new Script(CoreModules.Preset_Complete);
 			s.Options.RegisterVm = false; // the stack code alone
 			long before = s.MeasureMemory();
-			s.LoadString(text.ToString());
+			s.Globals["held"] = s.LoadString(text.ToString());
 			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.1 * expected, statement + ": " + measured + " bytes, expected about " + expected);
 		}
@@ -861,8 +875,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = setmetatable({}, { " + big + " })");
 			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
-			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 7 KB for the rest
-			AssertAbout(2 * 1024 * 24 + 7000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
+			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 8 KB for the rest, 1 KB more with register code
+			AssertAbout(2 * 1024 * 24 + 8500, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
 			AssertAbout(MegaString, "held = coroutine.create(function(...) coroutine.yield() return ... end) coroutine.resume(held, " + big + ", 1)");
 		}
 

@@ -2,8 +2,9 @@
 # one comes, changes or goes. Every other public type is there because something else needs it: it may change in any version, and
 # ApiCheck only prints that it did. docs/features.md, "Which API stays", says the same to users.
 #
-# One name a line, as in the other lists; "Assembly.*" is all of an assembly. "may change" names a type that a member of a
-# promised one shows and that is not promised itself. ApiCheck fails when such a type is in neither form.
+# One name a line, as in the other lists; "Assembly.*" is all of an assembly. "may change" names a member of a
+# promised type that is not promised itself (with all its overloads), or a type that a promised member shows. ApiCheck fails when a
+# promised member shows a type that is in neither form.
 
 # Scripts and values
 MoonSharp.Interpreter.Script
@@ -117,6 +118,10 @@ MoonSharp.VsCodeDebugger.*
 MoonSharp.RemoteDebugger.RemoteDebuggerService
 MoonSharp.RemoteDebugger.RemoteDebuggerOptions
 MoonSharp.RemoteDebugger.Network.Utf8TcpServerOptions
+
+# Members of promised types that go with the stack engine
+may change MoonSharp.Interpreter.ScriptOptions.RegisterVm
+may change MoonSharp.Interpreter.CallbackFunction.UsesArgumentsOnlyDuringCall
 
 # What promised members show of the inside. IDebugger: a debugger of your own follows the instruction loop.
 may change MoonSharp.Interpreter.Debugging.IDebugger

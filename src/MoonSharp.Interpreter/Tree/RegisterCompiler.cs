@@ -47,8 +47,8 @@ namespace MoonSharp.Interpreter.Tree
 		const int MaxRegisters = 8000;
 		const int Open = -1; // all the values of a call or '...'
 
-		readonly ByteCode m_Bc;
-		readonly bool m_Lua55;
+		ByteCode m_Bc;
+		bool m_Lua55;
 		readonly List<RInstr> m_Code = new List<RInstr>();
 		readonly List<int> m_Stack = new List<int>();
 		readonly List<LuaValue> m_K = new List<LuaValue>();
@@ -67,12 +67,6 @@ namespace MoonSharp.Interpreter.Tree
 		readonly List<RNames> m_Names = new List<RNames>();
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
 
-		RegisterCompiler(ByteCode bc)
-		{
-			m_Bc = bc;
-			m_Lua55 = bc.Script.Lua55;
-		}
-
 		/// <summary>
 		/// Compiles the functions of the last load.
 		/// </summary>
@@ -82,9 +76,11 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (candidates.Count > 0)
 			{
-				bc.EmitRegisterReturns();
-				RegisterCompiler compiler = bc.RegisterCompiler ?? new RegisterCompiler(bc);
-				bc.RegisterCompiler = null;
+				bc.Script.AllowRegisters();
+				RegisterCompiler compiler = bc.Script.RegisterCompiler ?? new RegisterCompiler();
+				bc.Script.RegisterCompiler = null; // the interrupt handler can load inside this load
+				compiler.m_Bc = bc;
+				compiler.m_Lua55 = bc.Script.Lua55;
 				int work = 0;
 
 				foreach (RegisterCandidate c in candidates)
@@ -93,7 +89,7 @@ namespace MoonSharp.Interpreter.Tree
 					{
 						bc.AddRegisterCode(c.Address, compiler.Compile(c));
 						System.Threading.Interlocked.Increment(ref s_Compiled);
-						bc.Script.CountCode(); // the memory limit can end the load here
+						bc.Script.CountCode(bc); // the memory limit can end the load here
 						work += compiler.m_Code.Count;
 
 						if (work >= 4096)
@@ -119,9 +115,12 @@ namespace MoonSharp.Interpreter.Tree
 				if (compiler.m_Code.Capacity <= 1024 && compiler.m_K.Capacity <= 1024)
 				{
 					compiler.Clear();
-					bc.RegisterCompiler = compiler;
+					compiler.m_Bc = null;
+					bc.Script.RegisterCompiler = compiler;
 				}
 			}
+
+			bc.SealRegisters();
 		}
 
 		void Clear()
@@ -452,6 +451,20 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 			return Here;
+		}
+
+		/// <summary>
+		/// Where a jump forward ends: the locals that it went over have no value on that way, and no code from here on can name
+		/// them. A debugger that comes here showed what was in their registers.
+		/// </summary>
+		void EndSkipped(int jump)
+		{
+			int first = m_Scopes.Count;
+
+			while (first > 0 && m_Scopes[first - 1].From > jump)
+				first--;
+
+			EndScopes(first);
 		}
 
 		void EndScopes(int first)
@@ -927,10 +940,13 @@ namespace MoonSharp.Interpreter.Tree
 
 		/// <summary>
 		/// The end of an iteration, where 'continue' goes. A debugger stops there, and the locals of the body still have
-		/// their values: their scopes end after the jump back.
+		/// their values, but for those that a jump there went over: their scopes end after the jump back.
 		/// </summary>
 		void EndIteration(int address)
 		{
+			for (int jump = m_Continues; jump >= 0; jump = m_Code[jump].C)
+				EndSkipped(jump);
+
 			Patch(m_Continues, Here);
 			Mark(address);
 		}
@@ -1129,7 +1145,10 @@ namespace MoonSharp.Interpreter.Tree
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
 				if (jump.RegisterJump >= 0)
+				{
+					EndSkipped(jump.RegisterJump);
 					Patch(jump.RegisterJump, Here);
+				}
 				else
 					jump.RegisterLabel = Here;
 			}

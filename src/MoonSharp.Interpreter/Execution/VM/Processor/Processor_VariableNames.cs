@@ -16,10 +16,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			address = StackAddress(address);
 			string kind, of;
-			string name = VariableName(address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind, out of);
+			string name = VariableName(m_RunningChunk, address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind, out of);
 
 			// The operands of a + b can be constants of the function in Lua, which have no name.
-			if (name == null || (kind == "constant" && operation == ArithmeticOperation && m_RootChunk.Code[address].OpCode != OpCode.Neg))
+			if (name == null || (kind == "constant" && operation == ArithmeticOperation && m_RunningChunk.Code[address].OpCode != OpCode.Neg))
 				return null;
 
 			// Lua 5.4 put the type first.
@@ -52,10 +52,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <paramref name="kind"/> is what Lua calls it: "global", "local", "method", "field", "upvalue" or
 		/// "constant". <paramref name="of"/> is the global variable that holds the table of a field, if it is one.
 		/// </summary>
-		private string VariableName(int address, int depth, int entryPoint, out string kind, out string of)
+		private static string VariableName(ByteCode chunk, int address, int depth, int entryPoint, out string kind, out string of)
 		{
-			CodeInstruction[] code = m_RootChunk.Code;
-			int p = FindProducer(address, depth, entryPoint);
+			CodeInstruction[] code = chunk.Code;
+			int p = FindProducer(chunk, address, depth, entryPoint);
 
 			kind = of = null;
 
@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			switch (i.OpCode)
 			{
 				case OpCode.Local:
-					name = m_RootChunk.Symbols[i.Ref].i_Name;
+					name = chunk.Symbols[i.Ref].i_Name;
 
 					if (name == WellKnownSymbols.VARARGS)
 						return null;
@@ -78,32 +78,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 						&& code[entryPoint].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint) ? "upvalue" : "local";
 					break;
 				case OpCode.Upvalue:
-					name = m_RootChunk.Symbols[i.Ref].i_Name;
+					name = chunk.Symbols[i.Ref].i_Name;
 					kind = "upvalue";
 					break;
 				case OpCode.Literal:
-					name = StringConstant(ref i);
+					name = StringConstant(chunk, ref i);
 					kind = "constant";
 					break;
 				case OpCode.Index:
 				case OpCode.IndexN:
 					bool constantKey = i.Ref >= 0;
-					int table = FindProducer(p, constantKey ? 0 : 1, entryPoint);
+					int table = FindProducer(chunk, p, constantKey ? 0 : 1, entryPoint);
 					OpCode op = table < 0 ? OpCode.Invalid : code[table].OpCode;
 
-					int key = constantKey ? p : FindProducer(p, 0, entryPoint);
+					int key = constantKey ? p : FindProducer(chunk, p, 0, entryPoint);
 
 					// Lua names a key it knows, a string constant, and writes '?' for any other.
-					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(ref code[key]) : null) ?? UnknownKey;
+					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(chunk, ref code[key]) : null) ?? UnknownKey;
 
 					if (code[address].OpCode == OpCode.ThisCall)
 						kind = "method";
-					else if ((op == OpCode.Local || op == OpCode.Upvalue) && m_RootChunk.Symbols[code[table].Ref].i_Name == WellKnownSymbols.ENV)
+					else if ((op == OpCode.Local || op == OpCode.Upvalue) && chunk.Symbols[code[table].Ref].i_Name == WellKnownSymbols.ENV)
 						kind = "global";
 					else
 					{
 						kind = "field";
-						of = op == OpCode.Index || op == OpCode.IndexN ? GlobalName(table, entryPoint) : null;
+						of = op == OpCode.Index || op == OpCode.IndexN ? GlobalName(chunk, table, entryPoint) : null;
 					}
 					break;
 				default:
@@ -114,14 +114,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// The global variable that the Index at the address reads, or null.
-		private string GlobalName(int address, int entryPoint)
+		private static string GlobalName(ByteCode chunk, int address, int entryPoint)
 		{
-			ref CodeInstruction i = ref m_RootChunk.Code[address];
-			int table = i.Ref >= 0 ? FindProducer(address, 0, entryPoint) : -1;
-			OpCode op = table < 0 ? OpCode.Invalid : m_RootChunk.Code[table].OpCode;
+			ref CodeInstruction i = ref chunk.Code[address];
+			int table = i.Ref >= 0 ? FindProducer(chunk, address, 0, entryPoint) : -1;
+			OpCode op = table < 0 ? OpCode.Invalid : chunk.Code[table].OpCode;
 
-			return (op == OpCode.Local || op == OpCode.Upvalue) && m_RootChunk.Symbols[m_RootChunk.Code[table].Ref].i_Name == WellKnownSymbols.ENV
-				? StringConstant(ref i) : null;
+			return (op == OpCode.Local || op == OpCode.Upvalue) && chunk.Symbols[chunk.Code[table].Ref].i_Name == WellKnownSymbols.ENV
+				? StringConstant(chunk, ref i) : null;
 		}
 
 		// Lua's MAXTAGLOOP: how many values an index operation follows through __index or __newindex.
@@ -142,12 +142,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const string ArithmeticOperation = "perform arithmetic on";
 
 		// Of a Literal or of the key of an Index.
-		private string StringConstant(ref CodeInstruction i)
+		private static string StringConstant(ByteCode chunk, ref CodeInstruction i)
 		{
 			if (i.OpCode == OpCode.Literal)
-				return m_RootChunk.Constants[i.Ref].Object as string;
+				return chunk.Constants[i.Ref].Object as string;
 
-			DynValue key = m_RootChunk.Fields[i.Ref].Key;
+			DynValue key = chunk.Fields[i.Ref].Key;
 			return key.Type == DataType.String ? key.String : null;
 		}
 
@@ -156,9 +156,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// of the stack when the instruction at <paramref name="address"/> runs, or -1 when that is not one
 		/// instruction of the same expression: 'and', 'or' and an if expression leave the value of one of their parts.
 		/// </summary>
-		private int FindProducer(int address, int depth, int entryPoint)
+		private static int FindProducer(ByteCode chunk, int address, int depth, int entryPoint)
 		{
-			CodeInstruction[] code = m_RootChunk.Code;
+			CodeInstruction[] code = chunk.Code;
 			int p = address;
 
 			while (true)

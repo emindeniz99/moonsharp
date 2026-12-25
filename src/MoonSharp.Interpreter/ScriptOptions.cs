@@ -174,6 +174,8 @@ namespace MoonSharp.Interpreter
 		/// for later calls. A C# function that catches the exception does not end the stop: it is thrown again until the
 		/// host's outermost call has returned. The count is the same on every platform, so <c>n =&gt; n &gt;= limit</c> is a
 		/// deterministic budget; a handler can also check a deadline or a CancellationToken.
+		/// Promised for later versions is that the handler is called and that true stops the script, not the number: a newer
+		/// version can run the same script in fewer or more instructions, so leave room in a budget.
 		/// Long library loops (pattern matching, string.rep, table.concat, table.sort) also call it every
 		/// 10,000 steps, with the count unchanged: their steps are not instructions. A handler that stops by
 		/// the count alone therefore does not bound one library call that works for long, such as

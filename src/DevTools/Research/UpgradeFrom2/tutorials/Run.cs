@@ -8,7 +8,7 @@ static class Run
 {
     static int Main(string[] args)
     {
-        string[] skip = { "DebuggerDemo", "CoroutinesFromCSharp" };
+        string[] skip = { "CoroutinesFromCSharp" };
         Console.SetIn(new StringReader(""));
 #if NEW
         if (Environment.GetEnvironmentVariable("LUA52") == "1")

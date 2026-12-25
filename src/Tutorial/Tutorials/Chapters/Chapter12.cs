@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Loaders;
 using MoonSharp.Interpreter.Platforms;
-using MoonSharp.RemoteDebugger;
 
 namespace Tutorials.Chapters
 {

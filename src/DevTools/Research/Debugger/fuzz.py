@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fuzz.py vscode|remote FIRST_SEED COUNT [SECONDS]
+"""fuzz.py FIRST_SEED COUNT [SECONDS]
 
 Random requests, pauses, breakpoints, lost connections and broken messages from one client after another, while
 scripts run whose results are known. Prints one line per seed; exit 1 when a result was wrong, the host ended or
@@ -85,58 +85,13 @@ def fuzz(h,seed,secs=14):
             if r!=want: bad.append(r[:300])
     return dict(want=want,runs=runs,bad=bad[:3],nbad=len(bad),clients=clients,reqs=reqs,errs=errs)
 
-CMD=['handshake','stepin','stepover','stepout','run','refresh','pause','error_rx','addwatch','delwatch','breakpoint','zzz']
-class RemoteClient:
-    def __init__(s,port,read=True):
-        s.s=socket.create_connection(('127.0.0.1',port)); s.s.settimeout(10); s.buf=b''; s.closed=False; s.got=[]
-        if read: threading.Thread(target=s.rd,daemon=True).start()
-    def rd(s):
-        try:
-            while 1:
-                b=s.s.recv(65536)
-                if not b: break
-                s.buf+=b
-        except OSError: pass
-        s.closed=True
-    def send(s,t): s.s.sendall(t if isinstance(t,bytes) else t.encode()+b'\0')
-    def cmd(s,c,arg='',**k): s.send('<Command cmd="%s" arg="%s" %s/>'%(c,arg,' '.join('%s="%s"'%x for x in k.items())))
-    def wait(s,t,to=8):
-        end=time.time()+to
-        while t not in s.buf:
-            if time.time()>end or s.closed: raise Exception('no %r closed=%s'%(t,s.closed))
-            time.sleep(.005)
-        i=s.buf.index(t); s.buf=s.buf[i+len(t):]
-W="function work() local s = 0 for i = 1, 300 do s = s + i; local ok = pcall(error, 'x\\27' .. i) end return s end"
-def remote(h,http=True):
-    p=random.randint(20000,30000); h.cmd('remote %s %d'%(p+100 if http else '-',p)); return p
-def fuzz_remote(h,seed,secs=14):
-    r=random.Random(seed); p=remote(h); h.cmd('new 1'); h.cmd('rattach 1 free'); h.cmd('new 2'); h.cmd('rattach 2 free'); 
-    for i in '12': h.result(h.run(W,id=i))
-    end=time.time()+secs; n=runs=0; jobs={}
-    while time.time()<end:
-        q=p+r.randint(0,1); c=RemoteClient(q); 
-        for _ in range(r.randint(1,60)):
-            for i in '12':
-                if i in jobs and h.ended(jobs[i]): x=h.result(jobs.pop(i)); assert x=='OK 45150.0',x; runs+=1
-                if i not in jobs: jobs[i]=h.call('work',i)
-            x=r.random(); n+=1
-            try:
-                if x<.04: c.send(bytes(r.randrange(256) for _ in range(r.randint(1,200)))); 
-                elif x<.05: c.send(b'<Command'); break
-                elif x<.06: c.cmd('error_rx','('); break
-                elif x<.1: c.cmd('breakpoint',r.choice(['set','clear','']),src=r.choice([0,1,2,'x',99,-1]),line=r.randint(-1,3),col=r.randint(0,9))
-                else: c.cmd(r.choice(CMD),r.choice(['','s','i','a.b.c','s, i','$$','1 2']))
-            except OSError: break
-        c.s.close()
-    h.cmd('rdispose'); out=[h.result(j,20) for j in jobs.values()]; return n,runs,out,h.result(h.call('work'))
-
 if __name__=='__main__':
-    if len(sys.argv)<4: sys.exit(__doc__)
+    if len(sys.argv)<3: sys.exit(__doc__)
     bad=0
-    for seed in range(int(sys.argv[2]),int(sys.argv[2])+int(sys.argv[3])):
+    for seed in range(int(sys.argv[1]),int(sys.argv[1])+int(sys.argv[2])):
         h=Host()
         try:
-            r=(fuzz if sys.argv[1]=='vscode' else fuzz_remote)(h,seed,float(sys.argv[4]) if len(sys.argv)>4 else 14)
+            r=fuzz(h,seed,float(sys.argv[3]) if len(sys.argv)>3 else 14)
             if isinstance(r,dict): bad+=r['nbad']
         except Exception as e: r='FAILED '+repr(e)[:1000]; bad+=1
         print(seed,r,flush=True); h.close()

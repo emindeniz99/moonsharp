@@ -13,7 +13,6 @@
     <ItemGroup>
         <PackageReference Include="System.Reflection.MetadataLoadContext" Version="10.0.0" />
         <ProjectReference Include="..\..\Hosting\MoonSharp.Hosting\MoonSharp.Hosting.csproj" />
-        <ProjectReference Include="..\..\MoonSharp.RemoteDebugger\MoonSharp.RemoteDebugger.csproj" />
         <ProjectReference Include="..\..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj" />
     </ItemGroup>
 

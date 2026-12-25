@@ -174,7 +174,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_CurrentSourceRef = (m_SourceRefStack.Count > 0) ? m_SourceRefStack[m_SourceRefStack.Count - 1] : null;
 		}
 
-	#if !UNITY_5 || UNITY_STANDALONE
 		public void Dump(string file)
 		{
 			StringBuilder sb = new StringBuilder();
@@ -189,7 +188,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			File.WriteAllText(file, sb.ToString());
 		}
-	#endif
 
 		/// <summary>
 		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on. With register code the

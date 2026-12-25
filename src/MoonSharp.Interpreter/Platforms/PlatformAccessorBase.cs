@@ -65,8 +65,6 @@ namespace MoonSharp.Interpreter.Platforms
 	return "mono";
 #elif ENABLE_IL2CPP
 	return "il2cpp";
-#elif ENABLE_DOTNET
-	return "dotnet";
 #else
 	return "unknown";
 #endif
@@ -82,42 +80,20 @@ namespace MoonSharp.Interpreter.Platforms
 			return "LINUX";
 #elif UNITY_STANDALONE
 			return "STANDALONE";
-#elif UNITY_WII
-			return "WII";
 #elif UNITY_IOS
 			return "IOS";
-#elif UNITY_IPHONE
-			return "IPHONE";
 #elif UNITY_ANDROID
 			return "ANDROID";
-#elif UNITY_PS3
-			return "PS3";
 #elif UNITY_PS4
 			return "PS4";
-#elif UNITY_SAMSUNGTV
-			return "SAMSUNGTV";
-#elif UNITY_XBOX360
-			return "XBOX360";
 #elif UNITY_XBOXONE
 			return "XBOXONE";
-#elif UNITY_TIZEN
-			return "TIZEN";
 #elif UNITY_TVOS
 			return "TVOS";
-#elif UNITY_WP_8_1
-			return "WP_8_1";
 #elif UNITY_WSA_10_0
 			return "WSA_10_0";
-#elif UNITY_WSA_8_1
-			return "WSA_8_1";
 #elif UNITY_WSA
 			return "WSA";
-#elif UNITY_WINRT_10_0
-			return "WINRT_10_0";
-#elif UNITY_WINRT_8_1
-			return "WINRT_8_1";
-#elif UNITY_WINRT
-			return "WINRT";
 #elif UNITY_WEBGL
 			return "WEBGL";
 #else

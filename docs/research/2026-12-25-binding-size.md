@@ -65,17 +65,62 @@ compress, and a byte of code is about 0.65 bytes of download on average.
 | big integers, for exact digits of numbers | 43,452 |
 | `System.Diagnostics.Process`, for `os.execute` | 32,672 |
 
-- **A game without `io`, `os`, `json` and `debug`** would save their 72,068 bytes and most of `Process`: about 100 KB of code, 4 to 5%
-  of it, and by the average above 65 KB of download [U]. There is no way to leave them out today. `link.xml` is not it: without the lines
-  for a module the program was the same but for 0.6 KB, at High, because `ModuleRegister` names each function in code, for a fast first
-  `Script`. It needs a symbol that takes them out when the package is compiled.
-- **Nothing in `link.xml` keeps more than it should**: without those for all four modules, 572 bytes of code less.
-- **LINQ** is imported in 48 files of the library. Loops instead would change no behaviour. How much goes then is not measured, and a
-  game that uses LINQ itself keeps a part of it.
-- High instead of Minimal takes 125 KB of code out of the library itself, but only 34 KB of download from its share: the empty program
-  shrinks too, and what the library needs of .NET counts for the library then.
+High instead of Minimal takes 125 KB of code out of the library itself, but only 34 KB of download from its share: the empty program
+shrinks too, and what the library needs of .NET counts for the library then.
 
-Nothing of this is changed here.
+### What each part costs a download
+
+Each row is a program of its own, built without that part, ARM64, `-Os`, High, at 6dfd86d1. [C] A tool
+([PartSize](../../src/DevTools/Research/PartSize/README.md)) empties the methods of the part in the DLL, and Unity's linker drops what
+only they needed. The library adds 1,344,195 bytes here. Parts share code, so the rows do not add up; the second table has sums. A
+shorter compressed number can come from the order of code too: below 2 KB a row says nothing.
+
+| Without | compressed bytes saved | machine code | what stops working |
+|---|---:|---:|---|
+| LINQ in the library | 61,882 | 109,320 | nothing, once loops take its place. An upper limit: the calls are gone here, and loops add some code again; a game that uses LINQ keeps a part |
+| access to C# types by reflection | 60,645 | 94,576 | types without generated bindings, `io` files, callbacks from a `MethodInfo` |
+| `os`, all of it | 58,432 | 87,740 | `os.time`, `os.clock`, `os.date`, `os.execute` and the others |
+| the stack engine's loop and its fused instructions, and the compiler's output for it | 45,852 | 66,612 | not a choice for a game: register code calls into it and is made from it today. The number says what the engine without it saves at least |
+| of it `os.execute` alone | 40,068 | 54,312 | it starts `cmd.exe`, on Windows only. In Unity it starts nothing today either ([safe-scripts.md](../safe-scripts.md)); it drags in `System.Diagnostics.Process` |
+| exact digits of numbers, by `BigInteger` | 34,104 | 51,396 | the last digits of some floats as text |
+| `io` | 25,471 | 37,936 | files |
+| the stack engine's loop and its fused instructions | 23,172 | 38,080 | see above; part of it |
+| Lua functions as C# delegates (`Action`, `Func`) | 21,278 | 49,420 | a script that gives a function to C#, `Closure.ToDelegate` |
+| what a debugger needs in the engine | 20,553 | 31,076 | VS Code debugger, in the player |
+| bytecode: `string.dump`, `Script.Dump`, loading a dump | 19,962 | 24,620 | scripts that are compiled in the build |
+| exact 64-bit integers of Lua 5.2 scripts | 15,919 | 23,164 | `int64`, `uint64`, and C# `long` as such values |
+| what only Lua 5.2 scripts run | 15,625 | 24,744 | Lua 5.2 scripts. Only what is a method of its own: `bit32`, the quick calls, the 27 functions that 5.5 replaces. The rest is mixed with 5.5 |
+| `debug` | 14,203 | 18,176 | `debug.traceback` and the others |
+| `json` | 10,985 | 16,940 | `json.parse`, `json.serialize` |
+| C# extension methods | 8,912 | 11,772 | `UserData.RegisterExtensionType` |
+| syntax of Luau | 8,820 | 13,024 | `LuauFeatures`, which are off by default |
+| `dynamic` | 8,558 | 12,004 | `dynamic.eval`, `dynamic.prepare` |
+| the profiler | 4,253 | 5,572 | `ScriptProfiler` |
+| waiting for C# tasks | 1,219 | 2,132 | a script that calls a method with a `Task` |
+
+| Together | compressed bytes saved | of the library |
+|---|---:|---:|
+| `json`, `io`, `os`, `debug`, 64-bit integers and `dynamic` | 131,942 | 10% |
+| debugger, profiler, bytecode | 41,795 | 3% |
+| `os.execute`, LINQ, profiler, waiting for tasks | 106,639 | 8% |
+| the first two rows, Lua 5.2, Luau, waiting for tasks, LINQ | 254,465 | 19% |
+| all of the first table but `BigInteger` and delegates | 357,508 | 27% |
+
+- **`System.Linq.Expressions` and `System.Text.RegularExpressions` are not in the program** at High: the linker leaves 30 KB of
+  `System.Core.dll`, which is LINQ, and no function of the program is one for regular expressions.
+- **`link.xml` is not what keeps the modules.** Without its lines for `io`, `os`, `json` and `debug` the program loses 572 bytes of
+  code: `ModuleRegister` names each function in code, for a fast first `Script`. A module needs a symbol that takes it out
+  when the package is compiled.
+
+What I would do, in this order [an opinion, nothing of it is done]:
+
+1. `os.execute`: an error instead of `Process` when `ENABLE_IL2CPP` is defined. 40 KB, one method, and nobody loses anything.
+2. LINQ out of the code that a player runs. Up to 62 KB and no change of behaviour, but many small edits in 48 files.
+3. The end of the stack engine, which is planned for other reasons: 46 KB and more.
+4. Symbols for the modules and the hooks (`MOONSHARP_NO_...`), for a game that wants the last 170 KB. Each is one more
+   build to test.
+
+With all of it the library would still add about 1 MB. The large rest is the engine, the compiler, the library of Lua and the bindings.
 
 ## The game, as IL2CPP code
 

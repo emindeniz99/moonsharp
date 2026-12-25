@@ -28,6 +28,7 @@ HOST = REPO / "src/Hosting/MoonSharp.Hosting.Cli"
 
 # Projects that need what is not in the repository, and why.
 SKIPPED = {
+    "Research/PartSize/PartSize.csproj": "Unity's il2cpp",
     "Research/BindingSize/BindingSize.csproj": "the program that size.py writes; it needs clang",
     "Research/KnownNumbers/KnownNumbers.csproj": "a copy of the interpreter that count.sh makes",
     "Research/ListAccess/ListAccess.csproj": "a copy of the interpreter that count.sh makes",

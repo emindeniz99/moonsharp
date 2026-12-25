@@ -79,6 +79,26 @@ static class UnityTests
 		js("new Transform()", "TypeError: Transform cannot be made by a script"); js("new Time()", "TypeError: Time cannot be made by a script"); js("Object.keys({a: 1}).length + typeof UnityObject.find", "1undefined");
 	}
 
+	// A script has one form.
+	static void Forms()
+	{
+		Scene.Play();
+		int k = 0;
+
+		foreach (string code in new[] { "export default class Ship { constructor(self) { } }", "export default class extends Map { }", "class Ship extends JsBehaviour { }" })
+		{
+			string file = "Assets/form" + k++ + ".js";
+			File.WriteAllText(file, code);
+			new GameObject("form").AddComponent<JsBehaviour>().Script = (JsFile)Scene.Import(file);
+			Equal(code, Lines().Split('|')[0], "InvalidOperationException: " + file + " needs this line: export default class " + (k == 1 ? "Ship" : "MyScript") + " extends JsBehaviour { ");
+		}
+
+		Scene.Stop();
+
+		while (k > 0)
+			File.Delete("Assets/form" + --k + ".js");
+	}
+
 	static void Behaviours()
 	{
 		Scene.Play();
@@ -98,7 +118,7 @@ static class UnityTests
 			class Bad extends JsBehaviour { update() { null.x; } }
 			class Maker extends JsBehaviour { start() { made.push(this.gameObject.name); } update() { if (made.length < 3) add(new GameObject('m' + made.length)); } }
 			class Quits extends JsBehaviour { update() { UnityObject.destroy(this.gameObject); made.push('quits'); } }
-			class Plain { constructor(self) { this.self = self; } start() { Debug.log('plain ' + this.self.transform.position.x); } }
+			class Plain { start() { } }
 			let made = [];");
 		var o = new GameObject("a");
 		JsBehaviour b = JsBehaviour.Create(o, engine.Run("Life"));
@@ -137,9 +157,10 @@ static class UnityTests
 		for (int k = 0; k < 4; k++) Scene.Frame();
 		Equal("made and destroyed in update", engine.Run("made.join()") + Lines(), "m,quits,m1");
 		JsBehaviour.Create(new GameObject("p"), engine.Run("Plain")); Scene.Frame();
-		Equal("a class that extends nothing", Lines(), "plain 0");
+		Equal("a class that extends nothing", Lines().Split('|')[0], "InvalidOperationException: the script of a component is a class with this line: class Plain extends JsBehaviour { ");
 		JsBehaviour.Create(new GameObject("n"), engine.Run("made"));
-		Equal("no class", Lines().Split('|')[0], "InvalidOperationException: the script has no `export default class` ");
+		Equal("no class", Lines().Split('|')[0], "InvalidOperationException: the script of a component is a class with this line: class MyScript extends JsBehaviour { ");
+
 
 		// a promise and a timer go on in the frame
 		engine.Run("(async () => { await null; Debug.log('later'); setTimeout(() => Debug.log('timer'), 400); })()");
@@ -412,6 +433,7 @@ static class UnityTests
 	internal static int RunAll()
 	{
 		Types();
+		Forms();
 		Behaviours();
 		Later();
 		Hint();

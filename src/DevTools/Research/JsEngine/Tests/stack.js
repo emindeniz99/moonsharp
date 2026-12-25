@@ -50,5 +50,9 @@
   log("apply", () => o.m.apply({}));
   log("bind", () => f.bind(null)());
   log("json", () => JSON.parse("{", null));
+  class Own extends Map { u() { f(); } }
+  log("a class that extends one with a name of its own", () => new Own().u());
+  class Late extends Promise { u() { f(); } }
+  log("and a promise", () => Late.resolve(1).u());
   return out.join("\n");
 })()

@@ -53,9 +53,9 @@ own classes in every script, and underline what is wrong. The file is written an
 
 ## What a script can do
 
-- **The class** that a file exports as its default gets one object for each component. With `extends JsBehaviour` it is the component: `this.transform`, `this.gameObject`, `this.name`, `this.enabled`,
-  `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class. A class that extends nothing gets
-  the component in its constructor.
+- **`export default class Player extends JsBehaviour`** is the form of a script, as with `MonoBehaviour` in C#. Each component gets one object of the class, and the object is the component: `this.transform`, `this.gameObject`, `this.name`, `this.enabled`,
+  `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class.
+  A class that does not extend `JsBehaviour` is an error, which shows the line to write.
 - **`start()`, `update(seconds)`, `fixedUpdate(seconds)`, `lateUpdate(seconds)`, `onEnable()`, `onDisable()` and `onDestroy()`** are called if the class has them, after the C# of the same frame.
 - **`onApplicationPause(paused)`** is for phones: true when the game goes to the background, false when it is back.
 - **Collisions** need one line of C# before the first script runs, `JsGame.Add(JsPhysics.AddTo);`, or `JsPhysics2D`. Then a class can have `onCollisionEnter(collision)`, `onCollisionExit(collision)`,

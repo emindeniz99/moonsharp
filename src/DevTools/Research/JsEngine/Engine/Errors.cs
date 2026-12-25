@@ -327,19 +327,17 @@ namespace JsEngine
 			text.Append(name.Length > 0 ? name + " (" + place + ")" : place);
 		}
 
-		// The name of the function that made an object, by its prototype, or what it calls itself: JSON.
+		// The name of the function that made an object, by its prototype, or what it calls itself: JSON. The nearest of both, since a class can extend one with a tag.
 		string TypeName(JsObject o)
 		{
-			string tag = PlainText(o, SymbolToStringTag, "");
-
-			if (tag.Length > 0)
-				return tag;
-
-			for (JsObject p = o.Kind == ObjectKind.Function ? null : o.Shape.Proto; p != null; p = Above(p))
+			for (JsObject p = o; p != null; p = Above(p))
 			{
-				int slot = p.Shape.Find(NameConstructor);
+				int slot = p.Shape.Find(SymbolToStringTag);
 
-				if (slot >= 0)
+				if (slot >= 0 && p.Slot(slot).IsText)
+					return Rope.TextOf(p.Slot(slot).Object);
+
+				if (p != o && o.Kind != ObjectKind.Function && (slot = p.Shape.Find(NameConstructor)) >= 0)
 					return p.Slot(slot).IsFunction ? ((JsFunction)p.Slot(slot).Object).Name ?? "Object" : "Object";
 			}
 

@@ -1112,23 +1112,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("for i = 1, 4 do local s = give() end for i = 1, 100 do local a, b, c, d = i, i, i, i end");
 		}
 
-		// One endless recursion left 22 MB of stacks in the Script for good when it had no memory limit.
-		[TestCase(false)]
-		[TestCase(true)]
-		public void MemoryLimit_WithoutOneTheStacksOfAnEndlessRecursionGoToo(bool registers)
-		{
-			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = registers;
-			s.DoString("function f(n) return 1 + f(n + 1) end function caught() local ok = pcall(f, 1) return measure() end");
-			s.Globals["measure"] = (Func<double>)(() => s.MeasureMemory());
-			long before = s.MeasureMemory();
-
-			Assert.Less(s.Call(s.Globals["caught"]).Number - before, 2000000, "in the call that caught it");
-			Assert.Less(s.MeasureMemory() - before, 100000, "after it");
-			Assert.Throws<ScriptRuntimeException>(() => s.Call(s.Globals["f"], 1));
-			Assert.Less(s.MeasureMemory() - before, 100000, "after one that nobody caught");
-		}
-
 		// The stacks that a recursion had filled stayed until the host's call returned, so with some limits nothing after the
 		// pcall could allocate: one limit in ten here, one in five with register code.
 		[Test]

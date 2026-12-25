@@ -899,11 +899,18 @@ namespace JsEngine
 			for (int k = 0; k < parts.Length && ok; k++)
 			{
 				Value item = Item(o, k);
-				parts[k] = "";
-				ok = item.IsNullish || ToText(ref item, out parts[k]);
+				string part = "";
+
+				if (item.IsString)
+					part = (string)item.Object;
+				else
+					ok = item.IsNullish || ToText(ref item, out part);
 
 				if (ok)
-					length += parts[k].Length + separator.Length;
+				{
+					parts[k] = part;
+					length += part.Length + separator.Length;
+				}
 			}
 
 			m_Joining.Cut(joining);

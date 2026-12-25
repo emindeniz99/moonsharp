@@ -978,6 +978,14 @@ namespace JsEngine
 			return true;
 		}
 
-		bool AddPart(JsArray parts, Value v) { return SetItem(parts, parts.Length, ref v) && Work(2); }
+		// To an array of Collect, which no script has seen.
+		bool AddPart(JsArray parts, Value v)
+		{
+			if (parts.Length == parts.Items.Length)
+				return SetItem(parts, parts.Length, ref v) && Work(2);
+
+			parts.Items[parts.Length++].Set(ref v);
+			return Work(2);
+		}
 	}
 }

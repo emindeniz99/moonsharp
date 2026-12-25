@@ -255,4 +255,4 @@ collection behind a loading screen (`GC.Collect()`) costs nothing that a player 
 
 ## Not measured
 
-A phone, ARM, Unity's engine and its own calls of the collector, 2021.3 and 2022.3, Unity's Mono (its incremental mode has barriers too [U]), and a real game's heap.
+A phone, whole programs on ARM, Unity's engine and its own calls of the collector, 2021.3 and 2022.3, Unity's Mono (its incremental mode has barriers too [U]), and a real game's heap.

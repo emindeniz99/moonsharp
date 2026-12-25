@@ -105,8 +105,52 @@ Not counted, since valgrind takes too long with them: `octane-zlib`, `typescript
   - 17 MB are the runtime with an empty script. QuickJS-ng has 2.
   - The heap grows by a third each time, before the collector has gone through it.
   - In the incremental mode, Unity's default, most collections are partial: what was marked once stays until a full one, each 20th.
-- **A game can choose.** With *Use incremental GC* off the same programs take 0.84 of the time and 0.97 of the peak, with longer pauses. And `GC.Collect()` after a level is loaded makes room for what follows: a table of
+- **A game can choose.** With *Use incremental GC* off the same programs take 0.84 of the time and 0.97 of the peak, with [longer pauses](#pauses). And `GC.Collect()` after a level is loaded makes room for what follows: a table of
   12 MB in a script (`flightplanner`) peaks at 294 MB and leaves 67.
+
+## Pauses
+
+A made-up game as IL2CPP code: things with a class, vectors, items, a `Map` and a function, 200 of which move in each of 3,000 frames, while 1,000 small objects a frame are made and die. The longest time that a frame took more than the usual
+one: the median of seven processes, with the least and the most. *Incremental* is Unity's default, *whole* is without *Use incremental GC*.
+
+| Living objects | Longest stop, incremental | Longest stop, whole | `GC.Collect()` | The machine alone |
+|---:|---:|---:|---:|---:|
+| 6 MB | 3.0 (2.7, 3.7) ms | 2.4 (1.8, 5.9) ms | 1.9 ms | 0.3 (0.2, 0.7) ms |
+| 21 MB | 6.2 (6.1, 6.2) ms | 11.9 (11.4, 14.7) ms | 10.3 ms | 0.2 (0.2, 0.3) ms |
+| 61 MB | 6.4 (6.3, 6.7) ms | 57.8 (40.7, 59.8) ms | 39.9 ms | 0.2 (0.1, 0.5) ms |
+
+- **With the setting a stop stays at about 6 ms**, whatever lives: 3 ms are what the player gives the collector in a frame, and the last step may take 3 more. More writes, up to 10,000 things a frame at 61 MB, or five times the garbage
+  change little: 6.2 to 6.7 ms, once 9.4.
+- **Without it a stop grows with what lives:** 58 ms at 61 MB are three to four lost frames at 60 a second, and a phone will be slower than this server. It came 7 times in 3,000 frames, at 21 MB 14 times.
+- **Under about 6 MB** it is the other way round: a whole collection takes 2 ms, less than the steps.
+- **Little garbage helps both:** with 100 dead objects a frame in place of 1,000 there was 1 whole collection in 3,000 frames and not 14, and the longest step of the incremental mode was 1.1 ms.
+
+What objects that stay add to each whole collection. Every collection pays this again, for as long as they live:
+
+| 10,000 of | Bytes each | In the order of the memory | Mixed, as after a while of play |
+|---|---:|---:|---:|
+| `{}` | 129 | 0.18 ms | 0.48 ms |
+| `{ x, y }` | 129 | 0.17 ms | 0.49 ms |
+| `{ a, b, c, d }` with 4 texts | 129 | 0.22 ms | 0.66 ms |
+| `{ a .. h }` | 243 | 0.36 ms | 1.18 ms |
+| `[1, 2, 3, 4]` | 210 | 0.40 ms | 1.22 ms |
+| an array of 100 numbers | 2,144 | 4.92 ms | 8.91 ms |
+| a Float64Array of 100 | 1,607 | 0.86 ms | 2.09 ms |
+| a text of 20 characters | 96 | 0.09 ms | 0.12 ms |
+| a function that sees one variable | 193 | 0.30 ms | 1.00 ms |
+| a Map with 2 entries | 646 | 1.01 ms | 3.72 ms |
+| a thing of the game: 8 objects and a text | 1,869 | 6.69 ms | 16.38 ms |
+
+- **So 10,000 small objects cost about half a millisecond, 10,000 things of a game with 9 parts 16.** In the order in which they were made it is a third; a game mixes them with time.
+- **Numbers belong into typed arrays:** the collector looks at each place of an ordinary array, since an object could be there. 100 numbers cost four times as much there as in a `Float64Array`.
+- **Texts are nearly free**, since nothing can be in them.
+
+Not measured: a phone, which will take longer, and Unity's own player: the program calls the collector once a frame as the player does. [pauses.md](pauses.md) has all rows.
+
+```sh
+Tests/il2cpp.sh UNITY_DATA whole; INCREMENTAL=3 Tests/il2cpp.sh UNITY_DATA steps         # in ../JsEngine
+./pauses.py ../JsEngine/steps/build/app ../JsEngine/whole/build/app                       # seven minutes
+```
 
 ## Reads of a property that miss the cache of their place
 

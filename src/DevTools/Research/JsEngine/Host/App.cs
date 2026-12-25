@@ -135,6 +135,9 @@ static class App
 		if (args[0] == "program") // LIST: ../../JavaScriptBenchmarks
 			return Programs.Run(runtime, args[1]);
 
+		if (args[0] == "pauses")
+			return Pauses.Run(runtime, args);
+
 		if (args[0] == "reload")
 			return Reloads.Run(args[1]);
 

@@ -211,7 +211,7 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 
 ## Measured
 
-**On programs that others chose**, Octane and JetStream 3, against QuickJS-ng and Jint: [JavaScriptBenchmarks](../JavaScriptBenchmarks/README.md). As IL2CPP code 1.07 of QuickJS-ng's time, 0.90 without *Use incremental GC*, and 2.6 of its peak memory (2026-12-25). What each kind of value takes is there too.
+**On programs that others chose**, Octane and JetStream 3, against QuickJS-ng and Jint: [JavaScriptBenchmarks](../JavaScriptBenchmarks/README.md). As IL2CPP code 1.07 of QuickJS-ng's time, 0.90 without *Use incremental GC*, and 2.6 of its peak memory (2026-12-25). What each kind of value takes is there too, and how long the collector stops a game.
 
 Direct `eval`, `with` and the repairs from the npm libraries (`research/javascript-fixes` at 7ae8b687 against the core at 0dcd77b7), NativeAOT, x64, the best of 14 short processes: games 1.001, `more.js` 1.004; the core
 twice 0.995 and 0.996. Ten files without the two, from the games to mathjs (113,388 instructions), compile to exactly as many instructions as before. The program is 181 KB larger. Not measured: IL2CPP.

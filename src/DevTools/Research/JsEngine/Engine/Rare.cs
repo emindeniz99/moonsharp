@@ -180,6 +180,22 @@ namespace JsEngine
 
 						return Work(count >> 2);
 					}
+				case Op.Import:
+					{
+						string specifier;
+
+						if (!ToText(ref b, out specifier))
+						{
+							if (m_Stopped)
+								return false;
+
+							JsObject failed = NewPromise();
+							RejectPromise(failed, Error);
+							return Return(a, Value.Of(failed));
+						}
+
+						return Import(specifier, (string)c.Object, a);
+					}
 				default: // Op.Power
 					return Arithmetic(11, ref b, ref c, a);
 			}

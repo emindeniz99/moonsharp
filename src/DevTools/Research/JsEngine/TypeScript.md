@@ -40,7 +40,7 @@ Big integers are there only if the host calls `Library.BigInts.Install(runtime)`
 
 ## Where tsc says yes and the engine no
 
-- **Decorators**: the file is refused, with the place of the first one.
+- **The older decorators** (`experimentalDecorators`): those of the standard run, which TypeScript 5 has without a flag, on classes, methods, getters, setters, fields and `accessor`. A decorator on a parameter exists only in the older kind: the file is refused, with its place. `context.metadata` is there if the script sets `Symbol.metadata` first, as with tsc.
 - **`import x = require("x")` and `export =`**: refused, with what to write instead.
 - **Names of ES5 that the engine does not have**: `Intl`, and `RegExp.$1` and its like. ES5 is one file in TypeScript, so they cannot be
   left out one by one. `Tests/typescript-library.txt` has the whole list, and `Tests/typescript.sh` fails when it changes.

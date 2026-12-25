@@ -20,5 +20,5 @@ things and call nothing, so the table counts apart those that have types only an
 
 **Broken** is an exception of .NET, the end of the process, or 10 seconds without an answer.
 
-What fails, by cause: decorators, which the engine refuses (more than half); `with`, direct `eval`, `BigInt64Array`, `Intl`; `enum`s and imports with errors in their types, where `transpileModule` makes something else of them.
+What fails, by cause: `with`, direct `eval`, `BigInt64Array`, `Intl`; `enum`s and imports with errors in their types, where `transpileModule` makes something else of them.
 Class text differs on purpose: `String(C)` is the TypeScript as written.

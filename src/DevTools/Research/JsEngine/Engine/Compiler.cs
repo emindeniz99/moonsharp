@@ -179,9 +179,13 @@ namespace JsEngine
 				m_Depth = parent.m_Depth;
 				m_Types = parent.m_Types;
 				m_FieldKeys = parent.m_FieldKeys;
+				m_Decorated = parent.m_Decorated;
 			}
 			else
+			{
 				m_FieldKeys = new Dictionary<PropertyDefinition, Variable>();
+				m_Decorated = new Dictionary<Node, Decorated>();
+			}
 		}
 
 		// A script as a function of its own. What it declares at its top others see: var and functions as properties of the global object, let, const and class in
@@ -298,7 +302,7 @@ namespace JsEngine
 		int Function(FunctionNode f, string name, ClassNode c = null)
 		{
 			if (f.DecoratorAt > 0)
-				Refuse("Decorators are not supported", f.DecoratorAt, m_Source, m_SourceName);
+				Refuse("Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields", f.DecoratorAt, m_Source, m_SourceName);
 
 			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c, m_IsAsync = f.Async, m_IsGenerator = f.Generator };
 			m_Functions.Add(inner.Body(f, name));
@@ -624,6 +628,7 @@ namespace JsEngine
 				return;
 
 			int save = m_Next, self = This(-1);
+			Decorated decorated;
 
 			foreach (Node n in of.m_Class.Body)
 			{
@@ -635,6 +640,9 @@ namespace JsEngine
 				Emit(Op.Brand, self, Cache(Private(m.Key).Brand), 0);
 				break;
 			}
+
+			if (m_Decorated.TryGetValue(of.m_Class, out decorated) && decorated.HasMethods)
+				DecorateObject(decorated, DecorateStep.Methods, self);
 
 			foreach (Identifier id in of.m_ParameterFields)
 			{
@@ -672,6 +680,10 @@ namespace JsEngine
 			int key = p.Computed ? ReadVariable(m_FieldKeys[p], Temporary()) : 0;
 			int value = p.Value == null ? ~Constant(Value.Undefined) : Named(p.Value, text, -1);
 			m_Position = p.Start;
+			Decorated decorated;
+
+			if (m_Decorated.TryGetValue(p, out decorated))
+				value = DecorateField(decorated, DecorateStep.Field, self, value);
 
 			if (p.Computed)
 				Emit(Op.DefineElem, self, key, value, IsNameless(p.Value) ? 1 : 0);
@@ -679,6 +691,9 @@ namespace JsEngine
 				Emit(Op.DefineElem, self, ~Constant(Value.Of(text)), value);
 			else
 				Emit(Op.SetField, self, p.Key.Kind == NodeKind.PrivateIdentifier ? Cache(Private(p.Key)) : Cache(text), value, 1);
+
+			if (decorated != null)
+				DecorateField(decorated, DecorateStep.FieldDone, self, ~Constant(Value.Undefined));
 
 			m_Scope = outer;
 			m_Next = save;

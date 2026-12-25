@@ -136,7 +136,7 @@ namespace UnityEngine
 		public static void Play()
 		{
 			foreach (RuntimeInitializeLoadType when in new[] { RuntimeInitializeLoadType.SubsystemRegistration, RuntimeInitializeLoadType.BeforeSceneLoad })
-				foreach (MethodInfo m in new[] { typeof(Scene).Assembly, Assembly.GetEntryAssembly() }.Distinct().SelectMany(a => a.GetTypes()).SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)))
+				foreach (MethodInfo m in Assemblies.SelectMany(a => a.GetTypes()).SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)))
 					if (m.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>() is RuntimeInitializeOnLoadMethodAttribute a && a.Type == when)
 						m.Invoke(null, null);
 		}
@@ -150,6 +150,7 @@ namespace UnityEngine
 			Frame();
 		}
 
+		public static readonly HashSet<Assembly> Assemblies = new HashSet<Assembly> { typeof(Scene).Assembly };
 		// The importer, which is in another assembly.
 		public static Func<string, Object> Import;
 	}

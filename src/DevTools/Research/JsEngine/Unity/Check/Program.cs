@@ -17,6 +17,7 @@ static class SampleCheck
 	internal static int Main(string[] args)
 	{
 		Directory.SetCurrentDirectory(args[1]);
+		Scene.Assemblies.Add(typeof(SampleCheck).Assembly);
 		Scene.Import = path =>
 		{
 			var asset = new AssetImportContext(path.Replace('\\', '/'));

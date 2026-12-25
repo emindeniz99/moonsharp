@@ -1,6 +1,6 @@
 # The public face of the JavaScript engine
 
-What a game sees of the engine, whole. Everything else in `JsEngine.dll` is internal. What is public can never be taken back, so this is small on purpose: twelve types.
+What a game sees of the engine, whole. Everything else in `JsEngine.dll` is internal. What is public can never be taken back, so this is small on purpose: fifteen types, three of them attributes.
 The names are working names. The code is in [Engine/Api](Engine/Api), and [Tests/Api](Tests/Api) checks this page: the samples below are compiled and run, and the list at the end is compared with
 the DLL.
 

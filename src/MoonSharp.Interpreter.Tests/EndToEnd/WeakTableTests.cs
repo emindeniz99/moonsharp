@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
@@ -320,6 +321,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("mt, held = { __mode = 'k' }, {} for i = 1, 1000 do held[i] = setmetatable({}, mt) end for i = 1, 200 do look() end");
 			Assert.GreaterOrEqual(most, 1000);
 			Assert.Less(most, 20000, "of 601,000");
+
+			// The last ones move into the places of those that are gone.
+			s.DoString("for i = 1, 100 do held[i] = setmetatable({}, mt) end");
+			GC.Collect();
+			s.DoString("for i = 1, 50 do setmetatable({}, mt) end");
+			var listed = (List<WeakReference>)typeof(Script).GetField("m_WeakTables", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(s);
+			var alive = new HashSet<object>(listed.ConvertAll(w => w.Target));
+			Assert.AreEqual(0, s.Globals.Get("held").Table.Values.Count(v => !alive.Contains(v.Table)));
 		}
 
 		[Test]

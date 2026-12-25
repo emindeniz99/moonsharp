@@ -70,6 +70,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
+		/// <summary>A call that is not in the text.</summary>
+		internal FunctionCallExpression(ScriptLoadingContext lcontext, Expression function, Expression[] arguments, SourceRef place)
+			: base(lcontext)
+		{
+			m_Function = function;
+			m_Arguments = arguments;
+			SourceRef = place;
+			m_Line = place.FromLine;
+		}
+
 		internal override Expression SuffixBase
 		{
 			get { return m_Function; }

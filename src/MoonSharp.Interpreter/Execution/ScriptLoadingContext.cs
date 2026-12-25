@@ -62,6 +62,8 @@ namespace MoonSharp.Interpreter.Execution
 		public bool Anonymous { get; set; }
 		public bool IsDynamicExpression { get; set; }
 		public Lexer Lexer { get; set; }
+		// For a text that can be exchanged while the script lives (ScriptOptions.HotReload); else null.
+		public Reload.HotSource Hot;
 
 		// Nesting of the expressions and blocks being parsed. After an error the context is dropped, so nothing
 		// needs to leave its level.
@@ -118,6 +120,17 @@ namespace MoonSharp.Interpreter.Execution
 		public void CountFailure()
 		{
 			Script.MainProcessor.CountLoadWork(1000 + 50 * m_SyntaxDepth);
+		}
+
+		/// <summary>The variable of a local statement.</summary>
+		public SymbolRef DefineVariable(string name)
+		{
+			SymbolRef variable = Scope.TryDefineLocal(name);
+
+			if (Hot != null && Scope.IsAtTop)
+				Hot.Define(variable);
+
+			return variable;
 		}
 
 		public ScriptLoadingContext(Script s)

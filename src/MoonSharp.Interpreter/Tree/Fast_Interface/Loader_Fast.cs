@@ -77,6 +77,9 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 						bytecode.Seal();
 						return address;
 					}
+
+					if (bytecode.Hot != null)
+						return -1;
 				}
 
 				// Scripts have 0.9 to 1.2 instructions per token.
@@ -95,6 +98,11 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		{
 			long held = script.LoadBytes;
 			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, bytecode.Buffers);
+			Execution.Reload.HotSource hot = lcontext.Hot = bytecode.Hot;
+
+			if (hot != null)
+				lcontext.Lexer.Log(hot.Tokens = new GrowingArray<Token>());
+
 			try
 			{
 				ChunkStatement stat;
@@ -102,7 +110,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					stat = new ChunkStatement(lcontext);
 
-				return Emit(script, source, bytecode, lcontext, stat.Candidate(), () =>
+				if (hot != null && hot.Refused != null)
+					return LoadChunkAsUsual(script, source, bytecode, lcontext);
+
+				int start = Emit(script, source, bytecode, lcontext, stat.Candidate(), () =>
 				{
 					bytecode.Emit_Nop(string.Format("Begin chunk {0}", source.Name));
 					int beginIp = bytecode.GetJumpPointForLastInstruction();
@@ -110,6 +121,17 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					bytecode.Emit_Nop(string.Format("End chunk {0}", source.Name));
 					return beginIp;
 				});
+
+				if (start < 0)
+				{
+					hot.Refused = "a function with more variables than register code has";
+					return LoadChunkAsUsual(script, source, bytecode, lcontext);
+				}
+
+				if (hot != null)
+					hot.Compiled(bytecode, start);
+
+				return start;
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -122,6 +144,14 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			{
 				script.LoadBytes = held;
 			}
+		}
+
+		// A text that cannot be exchanged (HotSource.Refused).
+		static int LoadChunkAsUsual(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext)
+		{
+			lcontext.Refs.Clear();
+			bytecode.Hot = null;
+			return LoadChunk(script, source, bytecode);
 		}
 
 		internal static int LoadFunction(Script script, SourceCode source, ByteCode bytecode, bool usesGlobalEnv)

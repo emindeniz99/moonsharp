@@ -70,6 +70,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		}
 
 
+		internal CompositeStatement(ScriptLoadingContext lcontext, params Statement[] statements)
+			: base(lcontext)
+		{
+			m_Statements = statements;
+		}
+
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			if (m_Statements != null)

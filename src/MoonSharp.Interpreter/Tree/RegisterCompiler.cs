@@ -609,7 +609,7 @@ namespace MoonSharp.Interpreter.Tree
 			return literal != null ? literal.Value : null;
 		}
 
-		static string FieldName(IndexExpression e)
+		internal static string FieldName(IndexExpression e)
 		{
 			return e.m_Name ?? ConstantKey(e).String;
 		}
@@ -618,6 +618,10 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			m_Functions.Add(new RFunction() { Address = m_FirstAddress + m_Candidates.Count, Upvalues = e.Upvalues() });
 			m_Candidates.Add(e.Candidate(name));
+
+			if (m_Bc.Hot != null)
+				m_Bc.Hot.Compiled(e, m_Functions[m_Functions.Count - 1].Address);
+
 			Place place = m_Place;
 			m_Place = new Place(e.m_Begin);
 			m_Code[Emit(0, ROp.Closure, register, 0, 0)].Wide = m_Functions.Count - 1;
@@ -794,7 +798,7 @@ namespace MoonSharp.Interpreter.Tree
 				int start = Here;
 				Assignment(assignment);
 
-				if (assignment.m_IsLocal)
+				if (assignment.m_IsLocal && ((SymbolRefExpression)assignment.m_LValues[0]).m_Ref.i_Type == SymbolRefType.Local)
 				{
 					int toClose = -1; // of all the variables one can have <close>
 
@@ -866,7 +870,7 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
-			if (s.m_IsLocal)
+			if (s.m_IsLocal && ((SymbolRefExpression)targets[0]).m_Ref.i_Type == SymbolRefType.Local) // else it is a variable of HotSource
 			{
 				// The new locals are in consecutive slots and no value can see them.
 				int first = ((SymbolRefExpression)targets[0]).m_Ref.i_Index;
@@ -1200,7 +1204,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Function(FunctionDefinitionStatement s)
 		{
-			if (s.m_Local)
+			if (s.m_Local && s.m_FuncSymbol.i_Type == SymbolRefType.Local)
 			{
 				// The function can capture its own variable, which has a value already for the closure to share.
 				Emit(ROp.LoadNil, s.m_FuncSymbol.i_Index, 0, 0);

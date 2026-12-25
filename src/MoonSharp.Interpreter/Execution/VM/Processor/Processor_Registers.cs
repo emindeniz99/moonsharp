@@ -170,7 +170,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (p.IsChunk)
+			{
+				if (frame.Function.Chunk.Hot != null)
+					BeginHotChunk(ref frame, p);
+
 				items[bp].Set(frame.Function.Upvalues[0].Slot);
+			}
 
 			frame.Flags |= CallStackItemFlags.RegisterFrame;
 			frame.SavedPc = 0;
@@ -187,6 +192,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (top > m_RegisterTop)
 				m_RegisterTop = top;
+		}
+
+		// ScriptOptions.HotReload: each run of a file has its own variables at the top.
+		private void BeginHotChunk(ref CallStackItem frame, RegisterProto p)
+		{
+			DynValue arguments = m_ValueStack.Items[frame.BasePointer + p.VarArgs].ToDynValue();
+			frame.SetFunction(frame.Function.Chunk.Hot.File.Begin(frame.Function, frame.Function.Chunk.Hot, arguments.Type == DataType.Tuple ? arguments.Tuple
+				: arguments.Type == DataType.Void ? new DynValue[0] : new DynValue[] { arguments }));
+		}
+
+		/// <summary>
+		/// The functions of the file that this coroutine is in end with the code that they have, when the file gets another text.
+		/// </summary>
+		internal void KeepCode(Reload.HotFile file)
+		{
+			for (int k = 0; k < m_ExecutionStack.Count; k++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(k);
+				Closure function = frame.Function;
+
+				if (function != null && function.Chunk.Hot != null && function.Chunk.Hot.File == file)
+					frame.SetFunction(new Closure(function.Chunk, function.EntryPointByteCodeLocation, function.UpvalueSymbols, function.Upvalues) { Register = function.Register });
+			}
 		}
 
 		private static bool IsInScope(RegisterProto p, int local, int pc)
@@ -959,8 +987,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					upvalues[k] = symbols[k].i_Type == SymbolRefType.Local ? FindUpvalue(bp + symbols[k].i_Index) : enclosing[symbols[k].i_Index];
 			}
 
-			m_ValueStack.Items[bp + register].SetObject(DataType.Function,
-				new Closure(m_RunningChunk, function.Address, symbols, upvalues) { Register = function.Code });
+			Closure closure = new Closure(m_RunningChunk, function.Address, symbols, upvalues) { Register = function.Code };
+			m_ValueStack.Items[bp + register].SetObject(DataType.Function, closure);
+
+			if (m_RunningChunk.Hot != null)
+				m_RunningChunk.Hot.File.Made(closure);
 		}
 
 		private void RegisterNewTable(ref RInstr ins, ref LuaValue result)

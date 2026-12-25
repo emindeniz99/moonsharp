@@ -56,6 +56,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   reaches this one. [docs/script-updates.md](docs/script-updates.md#limits) has the order: signature, hash, load.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
+- A changed script goes on in the running game: with `Options.HotReload`, `script.Reload("enemy.lua")` changes functions wherever they are held and keeps variables, tables and
+  coroutines; after an error the old text goes on. In the Unity editor a `.lua` file saved in Play mode does it by itself ([docs/script-reload.md](docs/script-reload.md)).
 - `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in most game programs while it is on; a Unity sample writes the
   ten most expensive ones to the Console ([docs/profiling.md](docs/profiling.md)).
 - Unity: release builds have no debug server, without work for you; `MOONSHARP_DEBUG_SERVER` brings it back

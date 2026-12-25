@@ -84,7 +84,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			for (int i = 0; i < count; i++)
 			{
-				var localVar = lcontext.Scope.TryDefineLocal(lcontext.Names[firstName + 2 * i]);
+				var localVar = lcontext.DefineVariable(lcontext.Names[firstName + 2 * i]);
 				if (lcontext.Names[firstName + 2 * i + 1] != null)
 					lcontext.Scope.MarkConst(localVar);
 				var symbol = new SymbolRefExpression(lcontext, localVar);
@@ -212,6 +212,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				throw new SyntaxErrorException(lcontext.Lexer.Current, "unexpected symbol near '{0}' - not a l-value", lcontext.Lexer.Current.Text);
 
 			SymbolRefExpression.CheckAssignable(lcontext, firstExpression as SymbolRefExpression);
+
+			if (lcontext.Hot != null)
+				lcontext.Hot.Assigned(firstExpression);
 
 			return v;
 		}

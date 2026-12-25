@@ -908,7 +908,7 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		public DynValue LoadString(string code, Table globalTable = null, string codeFriendlyName = null)
 		{
-			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
+			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t", named: codeFriendlyName != null);
 		}
 
 		/// <summary>
@@ -934,7 +934,7 @@ namespace MoonSharp.Interpreter
 		/// <see cref="LoadString(string, Table, string)"/> with load's mode argument: null for any chunk, else a
 		/// string with a 'b' to accept a dumped chunk and a 't' to accept source text.
 		/// </summary>
-		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false)
+		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool named = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -970,9 +970,82 @@ namespace MoonSharp.Interpreter
 			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
 			source.IsFile = m_LoadingFile;
 			m_LoadingFile = false;
+			string fileName = m_LoadingFileName;
+			m_LoadingFileName = null;
+
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
+			if (Options.HotReload && Options.RegisterVm && !checkOnly && (source.IsFile || named))
+				return LoadHot(source, new Execution.Reload.HotFile(this, chunkName, fileName, source.IsFile, code).Source, globalTable);
+#endif
 
 			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
 		}
+
+		/// <summary>
+		/// The files that can get another text (ScriptOptions.HotReload), or null.
+		/// </summary>
+		internal Execution.Reload.HotFiles HotFiles;
+
+		/// <summary>
+		/// Gives a file that this script has loaded its new text from the <see cref="ScriptOptions.ScriptLoader"/>, and the game goes on: functions
+		/// change wherever they are held, variables and tables stay, and of the statements at the top of the file those run that are new or have
+		/// changed. When the new text is wrong, the exception says so and the old one goes on. docs/script-reload.md has the rules.
+		/// </summary>
+		/// <param name="file">The name of the file as it was loaded, or of the module as require has it.</param>
+		/// <exception cref="SyntaxErrorException">The new text does not compile.</exception>
+		/// <exception cref="ScriptRuntimeException">A statement of the new text raised an error.</exception>
+		/// <exception cref="InvalidOperationException">The file cannot be reloaded, as the message says: <see cref="ScriptOptions.HotReload"/>
+		/// was not set when it was loaded, it was bytecode, or the script is running now.</exception>
+		public ScriptReload Reload(string file)
+		{
+			return Reload(file, null);
+		}
+
+		/// <summary>
+		/// <see cref="Reload(string)"/> with a text that the host has.
+		/// </summary>
+		public ScriptReload Reload(string file, string text)
+		{
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
+			if (file == null)
+				throw new ArgumentNullException("file");
+
+			if (HotFiles == null)
+				throw Execution.Reload.HotFiles.NotLoaded(this, file);
+
+			return HotFiles.Reload(file, text);
+#else
+			throw new InvalidOperationException("Script.Reload is not in this build, which is no development build: define MOONSHARP_HOT_RELOAD to have it");
+#endif
+		}
+
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
+		DynValue LoadHot(SourceCode source, Execution.Reload.HotSource hot, Table globalTable)
+		{
+			HotFiles = HotFiles ?? new Execution.Reload.HotFiles(this);
+
+			return Load(source, chunk =>
+			{
+				chunk.Hot = hot;
+				DynValue function = MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable);
+
+				if (hot.Before == null)
+					HotFiles.Loaded(hot, chunk, function.Function);
+
+				return function;
+			});
+		}
+
+		/// <summary>
+		/// Compiles the new text of a file.
+		/// </summary>
+		internal void LoadHot(Execution.Reload.HotSource hot)
+		{
+			SourceCode source = AddSource(hot.File.Name, hot.Text);
+			source.IsFile = hot.File.IsFile;
+			LoadHot(source, hot, null);
+		}
+#endif
 
 		/// <summary>
 		/// Loads a Lua/MoonSharp script from a System.IO.Stream. NOTE: This will *NOT* close the stream!
@@ -1067,6 +1140,7 @@ namespace MoonSharp.Interpreter
 
 				SourceCode source = AddSource(codeFriendlyName ?? chunkName,
 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
+				source.IsDump = true;
 
 				long held = LoadBytes; // what the reader and the check need while they run
 
@@ -1169,6 +1243,15 @@ namespace MoonSharp.Interpreter
 			if (!stream.CanWrite)
 				throw new ArgumentException("stream is readonly!");
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
+			// The chunk of a file that can be reloaded has variables around it: its text is compiled as without the option.
+			if (function.Function.Chunk.Hot != null && function.Function.Register.IsChunk)
+			{
+				string text = function.Function.Chunk.Hot.Text;
+				function = LoadString(text.StartsWith("#", StringComparison.Ordinal) ? "--" + text : text, null, function.Function.Chunk.Hot.File.Name, "t");
+			}
+#endif
+
 			Closure.UpvaluesType upvaluesType = function.Function.GetUpvaluesType();
 
 			if (upvaluesType == Closure.UpvaluesType.Closure)
@@ -1206,16 +1289,19 @@ namespace MoonSharp.Interpreter
 			try
 			{
 				m_LoadingFile = true;
+				m_LoadingFileName = filename;
 				return LoadFileCode(code, filename, globalContext, friendlyFilename, mode);
 			}
 			finally
 			{
 				m_LoadingFile = false;
+				m_LoadingFileName = null;
 			}
 		}
 
 		// True while LoadFile compiles what the loader gave: the text is a file's (Lexer.File).
 		bool m_LoadingFile;
+		string m_LoadingFileName; // what the loader was asked for
 
 		DynValue LoadFileCode(object code, string filename, Table globalContext, string friendlyFilename, string mode)
 		{

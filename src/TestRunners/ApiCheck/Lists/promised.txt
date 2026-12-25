@@ -50,6 +50,7 @@ MoonSharp.Interpreter.ScriptStackFrame
 # Which function costs the time
 MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry
 MoonSharp.Interpreter.Diagnostics.ScriptProfiler
+MoonSharp.Interpreter.ScriptReload
 
 # Where a script is: Coroutine.GetStackTrace, InterpreterException.CallStack, Script.GetSourceCode
 MoonSharp.Interpreter.Debugging.SourceCode

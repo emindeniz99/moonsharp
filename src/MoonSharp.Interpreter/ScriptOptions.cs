@@ -34,6 +34,7 @@ namespace MoonSharp.Interpreter
 			this.BinaryChunks = defaults.BinaryChunks;
 			this.LuauFeatures = defaults.LuauFeatures;
 			this.RegisterVm = defaults.RegisterVm;
+			this.HotReload = defaults.HotReload;
 			this.m_LanguageVersion = defaults.m_LanguageVersion;
 		}
 
@@ -196,6 +197,16 @@ namespace MoonSharp.Interpreter
 		/// <see cref="BinaryChunks.Refused"/>. The default is <see cref="BinaryChunks.FromScriptLoader"/>.
 		/// </summary>
 		public BinaryChunks BinaryChunks { get; set; }
+
+		/// <summary>
+		/// Gets or sets whether a file that is loaded from now on can get another text while the script lives
+		/// (<see cref="Script.Reload(string)"/>): a designer changes a number, and the game goes on with it. False by default.
+		/// It is for the editor and development builds: each function and coroutine that the script makes is then written down, and the
+		/// local variables at the top of a file take a little longer. A player of Unity that is no development build does not have this
+		/// feature, unless MOONSHARP_HOT_RELOAD is defined.
+		/// It covers what the script loader gives and texts with a name (DoString with its codeFriendlyName), and no bytecode.
+		/// </summary>
+		public bool HotReload { get; set; }
 
 		/// <summary>
 		/// Gets or sets the parts of Luau's syntax that code can use, <see cref="MoonSharp.Interpreter.LuauFeatures.None"/>

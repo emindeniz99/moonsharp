@@ -24,6 +24,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal SourceText Text;
 
+		/// <summary>The text, when it can be exchanged while the script lives (ScriptOptions.HotReload); else null.</summary>
+		internal Reload.HotSource Hot;
+
 		// What the arrays below come from, until Seal.
 		LoadBuffers m_Buffers = LoadBuffers.Take();
 		internal CodeInstruction[] Code;

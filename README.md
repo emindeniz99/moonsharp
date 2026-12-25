@@ -174,7 +174,7 @@ In the order in which a game needs it. Each page stands on its own.
 | find a mistake | [debugging.md](docs/debugging.md) |
 | have completion and checks in your code editor | [luacats.md](docs/luacats.md#in-unity): **MoonSharp > Generate LuaCATS Definitions** |
 | have no hitches | [frame-garbage.md](docs/frame-garbage.md): the same game with 37 KB of garbage in a frame and with 1.2 |
-| change a script while the game runs | [script-reload.md](docs/script-reload.md): what stays and what changes (being built) |
+| change a script while the game runs | [script-reload.md](docs/script-reload.md): what stays and what changes |
 | know which Lua function costs the time | [profiling.md](docs/profiling.md): a profiler for a development build, and where its numbers mislead |
 | start faster | [game-start.md](docs/game-start.md): when to ship bytecode, and how to load without a pause |
 | know how Unity finds `.lua` files, or what code stripping and the incremental collector do | [unity-setup.md](docs/unity-setup.md) |

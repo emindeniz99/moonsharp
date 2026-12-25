@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			if (m_Local)
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
-				m_FuncSymbol = lcontext.Scope.TryDefineLocal(name.Text);
+				m_FuncSymbol = lcontext.DefineVariable(name.Text);
 				m_FriendlyName = name.Text + " (local)";
 				m_SourceRef = funcKeyword.GetSourceRef(name);
 			}

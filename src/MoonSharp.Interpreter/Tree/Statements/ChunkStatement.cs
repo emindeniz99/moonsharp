@@ -21,14 +21,34 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_VarArgs = lcontext.Scope.DefineLocal(WellKnownSymbols.VARARGS);
 			m_VarArgs.i_VarArgs = true;
 
-			m_Block = new CompositeStatement(lcontext);
+			m_Block = lcontext.Hot != null ? HotTop(lcontext) : new CompositeStatement(lcontext);
 
 			if (lcontext.Lexer.Current.Type != TokenType.Eof)
 				throw new SyntaxErrorException(lcontext.Lexer.Current, "<eof> expected near '{0}'", lcontext.Lexer.Current.Text);
 
 			m_StackFrame = lcontext.Scope.PopFunction();
+
+			if (lcontext.Hot != null)
+				lcontext.Hot.NumberVariables();
 		}
 
+
+		// The statements one by one, for a text that can be exchanged while the script lives.
+		static Statement HotTop(ScriptLoadingContext lcontext)
+		{
+			bool isLast = false;
+
+			while (!isLast && !lcontext.Lexer.Current.IsEndOfBlock())
+			{
+				int from = lcontext.Hot.At;
+				lcontext.Hot.Add(lcontext, CreateStatement(lcontext, out isLast), from);
+			}
+
+			while (lcontext.Lexer.Current.Type == TokenType.SemiColon)
+				lcontext.Lexer.Next();
+
+			return new CompositeStatement(lcontext, lcontext.Hot.Refused == null ? lcontext.Hot.End(lcontext) : new Statement[0]);
+		}
 
 		/// <summary>
 		/// For the compiler of register code.

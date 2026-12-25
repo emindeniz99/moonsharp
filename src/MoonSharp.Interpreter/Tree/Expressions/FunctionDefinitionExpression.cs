@@ -58,6 +58,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_UsesGlobalEnv = usesGlobalEnv)
 				CheckTokenType(lcontext, TokenType.Function);
 
+			int start = lcontext.Hot != null ? lcontext.Hot.At : 0;
+
 			TypeAnnotation.SkipGenerics(lcontext, false);
 
 			// here lexer should be at the '(' or at the '|'
@@ -117,6 +119,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_End != null) // |x| x has no end
 				lcontext.Refs.Add(m_End);
 
+			if (lcontext.Hot != null)
+				lcontext.Hot.Function(this, start);
 		}
 
 

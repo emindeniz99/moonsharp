@@ -48,6 +48,15 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Refs.Add(m_End);
 		}
 
+		/// <summary>'if condition then block end', for code that is not in the text.</summary>
+		internal IfStatement(ScriptLoadingContext lcontext, Expression condition, Statement block, SourceRef place)
+			: base(lcontext)
+		{
+			m_IfCount = 1;
+			m_Ifs[0] = new IfBlock() { Exp = condition, Block = block, Source = place };
+			m_End = place;
+		}
+
 		IfBlock CreateIfBlock(ScriptLoadingContext lcontext)
 		{
 			Token type = CheckTokenType(lcontext, TokenType.If, TokenType.ElseIf);

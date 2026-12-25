@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Text;
+using MoonSharp.Interpreter.DataStructs;
 
 namespace MoonSharp.Interpreter.Tree
 {
@@ -29,6 +30,16 @@ namespace MoonSharp.Interpreter.Tree
 		internal int AllTokens;
 		long m_TextLength;
 
+		// The tokens that were read, for a text that can be exchanged (HotSource), or null. Asked where JSON is, once a token.
+		GrowingArray<Token> m_Log;
+		bool m_IsSpecial; // JSON, or with a log
+
+		internal void Log(GrowingArray<Token> log)
+		{
+			m_Log = log;
+			m_IsSpecial = true;
+		}
+
 		// The script runs Lua 5.5: '//', '&', '|', '~', '<<' and '>>' are operators.
 		internal bool Lua55;
 
@@ -57,7 +68,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		internal static Lexer ForJson(string json, Execution.VM.Processor processor)
 		{
-			return new Lexer(0, json, false, null, processor) { m_Json = true };
+			return new Lexer(0, json, false, null, processor) { m_Json = true, m_IsSpecial = true };
 		}
 
 		/// <summary>
@@ -103,12 +114,17 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int work = 1 + ((m_Cursor - start) >> 4);
 
-			if (m_Json)
+			if (m_IsSpecial)
 			{
-				if (m_Processor != null)
-					m_Processor.WorkInCall(work);
+				if (m_Json)
+				{
+					if (m_Processor != null)
+						m_Processor.WorkInCall(work);
 
-				return;
+					return;
+				}
+
+				m_Log.Add(m_Current);
 			}
 
 			m_Tokens++;
@@ -159,6 +175,9 @@ namespace MoonSharp.Interpreter.Tree
 			m_Line = line;
 			m_Col = col;
 
+			if (m_Log != null)
+				m_Log.RemoveLast();
+
 			return t;
 		}
 
@@ -175,6 +194,7 @@ namespace MoonSharp.Interpreter.Tree
 			int line = m_Line;
 			int col = m_Col;
 			Token current = m_Current;
+			int logged = m_Log != null ? m_Log.Count : 0;
 
 			Next();
 
@@ -188,6 +208,10 @@ namespace MoonSharp.Interpreter.Tree
 			m_Col = col;
 			m_PrevLineTo = prevLine;
 			m_PrevColTo = prevCol;
+
+			if (m_Log != null)
+				m_Log.Truncate(logged);
+
 			return next;
 		}
 

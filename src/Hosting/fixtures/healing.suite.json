@@ -1,0 +1,24 @@
+{
+  "suite": "healing",
+  "description": "A rule that calls the game's own classes, tested without the game: the example of docs/browser-editor.md.",
+  "context": { "instructionLimit": 1000000, "timeLimitMs": 1000, "memoryLimit": 16777216 },
+  "modules": {
+    "healing": "scripts/healing.lua",
+    "healing_standins": "scripts/healing_standins.lua",
+    "healing_test": "scripts/healing_test.lua"
+  },
+  "cases": [
+    { "name": "a low player gets 20", "module": "healing_test", "function": "help",
+      "args": [{ "Health": 10 }, "patrol"], "expect": { "healed": 20, "health": 30 } },
+    { "name": "and 40 in a fight with a boss", "module": "healing_test", "function": "help",
+      "args": [{ "Health": 10 }, "boss"], "expect": { "healed": 40, "health": 50 } },
+    { "name": "not over the maximum", "module": "healing_test", "function": "help",
+      "args": [{ "Health": 25, "MaxHealth": 30 }, "boss"], "expect": { "healed": 5, "health": 30 } },
+    { "name": "a healthy player gets nothing", "module": "healing_test", "function": "help",
+      "args": [{ "Health": 50 }, "boss"], "expect": { "healed": 0, "health": 50 } },
+    { "name": "a dead player gets nothing", "module": "healing_test", "function": "help",
+      "args": [{ "Health": 0 }, "boss"], "expect": { "healed": 0, "health": 0 } },
+    { "name": "a player without health is an error of the rule's caller", "module": "healing_test", "function": "help",
+      "args": [{}, "boss"], "expectError": { "kind": "runtime", "chunk": "healing_standins", "line": 5, "messageContains": "attempt to compare number with nil" } }
+  ]
+}

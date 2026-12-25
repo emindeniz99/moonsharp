@@ -1,8 +1,27 @@
 // Runs the shared fixture suites (src/Hosting/fixtures) with the same rules as the .NET and Java runners.
-import { MoonSharpRuntime, HostError, HostResult, Position, ScriptContext, toJson } from "./moonsharp.js";
+import { ContextOptions, MoonSharpRuntime, HostError, HostResult, Position, toJson } from "./moonsharp.js";
 
 export interface CaseReport { name: string; pass: boolean; detail: string | null }
 export interface SuiteReport { suite: string; cases: CaseReport[] }
+
+type Answer = HostResult | Promise<HostResult>;
+
+/** What a suite needs of a context: a ScriptContext, or one in a Web Worker, whose answers come later. */
+export interface SuiteContext {
+  load(module: string, source: string): Answer;
+  validate(chunk: string, source: string): Answer;
+  invoke(module: string, fn: string, args: unknown[] | { json: string }): Answer;
+  runJson(chunk: string, source: string, inputJson: string | null): Answer;
+  dispose(): void;
+}
+
+/** A suite file (src/Hosting/fixtures/README.md), read. */
+export interface Suite {
+  suite: string;
+  context?: Omit<ContextOptions, "lua"> & { lua?: string | string[] };
+  modules?: Record<string, string>;
+  cases: Case[];
+}
 
 interface Case {
   name: string; op?: string; module?: string; function?: string;
@@ -26,20 +45,25 @@ export async function runSuites(runtime: MoonSharpRuntime, suiteUrl: string): Pr
 export async function runSuite(runtime: MoonSharpRuntime, suiteUrl: string, lua?: string): Promise<SuiteReport> {
   const suite = await (await fetch(suiteUrl)).json();
   const base = new URL(".", new URL(suiteUrl, location.href));
-  const listed = Array.isArray(suite.context?.lua) ? suite.context.lua as string[] : null;
-  const version = lua ?? (listed ? listed[0] : suite.context?.lua);
-  const context = runtime.createContext(version === undefined ? suite.context ?? {} : { ...suite.context, lua: version });
+  return runCases(suite, async path => (await fetch(new URL(path, base))).text(), options => runtime.createContext(options), lua);
+}
+
+/** Runs the cases of a suite in one new context. read gives the text of a script by the path that the suite has for it. */
+export async function runCases(suite: Suite, read: (path: string) => Promise<string>,
+  create: (options: ContextOptions) => SuiteContext | Promise<SuiteContext>, lua?: string): Promise<SuiteReport> {
+  const listed = Array.isArray(suite.context?.lua) ? suite.context!.lua as string[] : null;
+  const version = lua ?? (listed ? listed[0] : suite.context?.lua as string | undefined);
+  const context = await create((version === undefined ? suite.context ?? {} : { ...suite.context, lua: version }) as ContextOptions);
   const cases: CaseReport[] = [];
 
   try {
-    for (const [id, path] of Object.entries((suite.modules ?? {}) as Record<string, string>)) {
-      const source = await (await fetch(new URL(path, base))).text();
-      const loaded = context.load(id, source);
+    for (const [id, path] of Object.entries(suite.modules ?? {})) {
+      const loaded = await context.load(id, await read(path));
       if (!loaded.ok) cases.push({ name: `load ${id}`, pass: false, detail: JSON.stringify(loaded.error) });
     }
 
-    for (const c of suite.cases as Case[]) {
-      const detail = check(c, execute(context, c));
+    for (const c of suite.cases) {
+      const detail = check(c, await execute(context, c));
       cases.push({ name: c.name, pass: detail === null, detail });
     }
   } finally {
@@ -49,7 +73,7 @@ export async function runSuite(runtime: MoonSharpRuntime, suiteUrl: string, lua?
   return { suite: listed && version !== listed[0] ? `${suite.suite}@${version}` : suite.suite, cases };
 }
 
-function execute(context: ScriptContext, c: Case): HostResult {
+function execute(context: SuiteContext, c: Case): Answer {
   const source = (c.source ?? "").repeat(c.repeat ?? 1); // "repeat" makes a long source of a short one
   switch (c.op ?? "invoke") {
     case "invoke":

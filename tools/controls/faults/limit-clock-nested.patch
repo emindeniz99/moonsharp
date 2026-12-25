@@ -1,0 +1,16 @@
+Fault: the time in C# functions that a C# function calls is not looked at
+Test: unit InterruptTests.Interrupt_IsAskedAfterSlowCalls
+
+diff --git a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
+--- a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
++++ b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
+@@ -569,9 +569,8 @@ namespace MoonSharp.Interpreter
+ 		// C# function gets none, so that it runs at the last level too. What it calls is counted again.
+ 		internal DynValue CallClr(DynValue func, DynValue[] args)
+ 		{
+ 			DynValue ret = InvokeFromClr(func.Callback, args);
+-			m_Processor.CountClrCall();
+ 			return Finish(ret);
+ 		}
+ 
+ 		/// <summary>

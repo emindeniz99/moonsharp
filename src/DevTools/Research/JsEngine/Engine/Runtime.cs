@@ -543,6 +543,13 @@ namespace JsEngine
 						{
 							Value key;
 
+							// a[k] += 1: a comes before the text of k.
+							if (i.N != 0 && stack[bp + i.B].IsNullish)
+							{
+								FailType("Cannot read properties of " + TextOf(stack[bp + i.B]));
+								goto raise;
+							}
+
 							if (!ToPrimitive(ref stack[bp + i.A], true, out key))
 								goto raise;
 
@@ -1455,7 +1462,7 @@ namespace JsEngine
 						m_IsNew = i.N == 0; // 1: the end of a finally, which goes on with an old error
 						goto raise;
 					case Op.Fail:
-						FailType((string)K[i.A].Object);
+						Fail(i.N == 0 ? "TypeError" : "ReferenceError", (string)K[i.A].Object);
 						goto raise;
 
 					case Op.Closure:
@@ -1553,7 +1560,12 @@ namespace JsEngine
 								if (!item.IsHole)
 									stack[bp + i.B].Set(ref item);
 								else
-									stack[bp + i.B].SetEmpty(Tag.Undefined);
+								{
+									if (!ReadHole(bp + i.A, k, bp + i.B))
+										goto raise;
+
+									stack = Stack;
+								}
 
 								if (--m_Countdown <= 0 && !Interrupt())
 									goto raise;

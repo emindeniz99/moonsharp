@@ -59,5 +59,7 @@
 	t("a private field twice", () => { class A { constructor(x) { return x; } } class B extends A { p = 1; #q = 2; static q(o) { return o.#q; } } const o = {}; new B(o); try { new B(o); } catch (e) { return [e.name, B.q(o)]; } });
 	t("holes where the prototype has an element", () => { const a = [1, , 3], f = (...x) => x.join(); Array.prototype[1] = "p"; try { return [[...a].join(), f(...a), f.apply(null, a), Reflect.construct(Array, a).join(), [0, ...a].join(), Array.from(a).join(), (([x, y]) => y)(a), a.concat().join()]; } finally { delete Array.prototype[1]; } });
 	t("nobody asks for a key of undefined", () => { const seen = [], k = { toString() { seen.push("asked"); return "a"; } }, u = undefined; [() => u[k], () => u[k] = seen.push("value"), () => u[k](), () => delete u[k], () => { u[k]++; }, () => k in u].forEach(f => { try { f(); } catch (e) { seen.push(e.name); } }); return seen; });
+	t("delete with ?.", () => { const o = { a: { b: 1, c: 2 }, f() { return this.a; } }, n = null; return [delete n?.a, delete n?.a.b.c, delete o?.a.b, delete o.x?.y, delete o.f?.().c, delete n?.[missing()], o]; });
+	t("the value of a try", () => ["try { 8 } finally { 9 }", "do { try { 2 } finally { 3; break } } while (0)", "try { throw 1 } catch { 5 } finally { 6 }", "for (const x of [1, 2]) try { x } finally { x * 10 }"].map(s => (0, eval)(s)));
 	return out.join("\n");
 })()

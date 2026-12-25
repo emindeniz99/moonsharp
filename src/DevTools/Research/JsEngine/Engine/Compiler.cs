@@ -1422,7 +1422,7 @@ namespace JsEngine
 				case NodeKind.TryStatement:
 					{
 						var t = (TryStatement)n;
-						Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Statement(t.Finalizer) : (Action<int>)null);
+						Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Finally(t.Finalizer) : (Action<int>)null);
 					}
 					break;
 				case NodeKind.IfStatement:
@@ -1859,6 +1859,22 @@ namespace JsEngine
 				Patch(none, Here);
 
 			Close(loop);
+		}
+
+		// The value of a program is that of the try, unless the finally leaves it with another one.
+		void Finally(Statement n)
+		{
+			int save = m_Next, kept = m_Completion >= 0 ? Temporary() : -1;
+
+			if (kept >= 0)
+				Move(kept, m_Completion);
+
+			Statement(n);
+
+			if (kept >= 0)
+				Move(m_Completion, kept);
+
+			m_Next = save;
 		}
 
 		void For(ForStatement f)

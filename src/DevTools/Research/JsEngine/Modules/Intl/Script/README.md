@@ -31,7 +31,7 @@ Times are those of an IL2CPP program (Unity 6000.0.85f1, x64, `-O3`), the best o
 
 ## `DateTimeFormat`
 
-`date-time-format.ts` is the largest class of the rare half, with `toLocaleString` of dates. It needs one more hidden function, `keys(locale, start)`, for the lines that begin with a text, and `Intl.Locale` and `Intl.NumberFormat`,
+`date-time-format.ts` is the largest class of the rare half, with `toLocaleString` of dates. It needs two more hidden functions, `keys(locale, start)`, for the lines that begin with a text, and `zone(name, time, ..)`, for the offsets and names of time zones, and `Intl.Locale` and `Intl.NumberFormat`,
 which are public. All 25,100 lines of dates and ranges are as in Node, those of the other calendars too but for the 12 that differ in C# as well, and so are the flags, the order of the options and the errors (`../Tests/shapes.js`). The same IL2CPP program:
 
 | `DateTimeFormat` | C# | TypeScript |

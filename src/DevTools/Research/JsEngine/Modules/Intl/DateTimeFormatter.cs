@@ -16,8 +16,9 @@ namespace JsEngine
 
 		public LocaleData Data;
 		public CalendarData Dates;
-		public string Locale, System, Zone;
-		public int ZoneMinutes;
+		public string Locale, System, Region; // Region: for the names of zones
+		public DateZone Zone;
+		public Func<string, DateZone> FindZone;
 		public char HourLetter; // h, H, K or k, \0 when there is no hour
 		public string Pattern, Skeleton;
 		public int DateStyle = -1, TimeStyle = -1;
@@ -36,7 +37,7 @@ namespace JsEngine
 
 		Clock ClockOf(double time)
 		{
-			var c = new Clock { Time = time, Offset = 60 * ZoneMinutes };
+			var c = new Clock { Time = time, Offset = Zone.OffsetAt(time) };
 			double local = time + 1000.0 * c.Offset, day = Math.Floor(local / 86400000);
 			int rest = (int)(local - 86400000 * day);
 			c.Milli = rest % 1000;
@@ -223,9 +224,11 @@ namespace JsEngine
 
 		string ZoneText(char letter, int length, Clock c)
 		{
-			if (letter == 'z' && Zone == "UTC")
+			bool isLong = length >= 4;
+
+			if (letter == 'z' && Zone.IsUtc)
 			{
-				if (length < 4)
+				if (!isLong)
 					return "UTC";
 
 				string[] names = Data.Parts("zn.Etc/UTC");
@@ -234,7 +237,8 @@ namespace JsEngine
 					return names[1];
 			}
 
-			return OffsetText(c.Offset, length >= 4, letter != 'v' && letter != 'O');
+			string name = letter == 'z' ? Zone.NameAt(c.Time, Data, isLong, FindZone) : letter == 'v' ? Zone.GenericNameAt(c.Time, Data, Region, isLong, FindZone) : null;
+			return name ?? OffsetText(c.Offset, isLong, letter == 'z' && (Zone.IsUtc || !Zone.HasName));
 		}
 
 		// GMT+3 or GMT+03:00.

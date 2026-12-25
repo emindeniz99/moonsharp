@@ -5,6 +5,7 @@ The time zones of the world for the modules that need them, [Temporal](../Tempor
 ```cs
 Libraries = { JsTemporal.With(JsZones.Read(zones.text), "Europe/Paris") } // in a game: zones.txt as a TextAsset, and the zone of Temporal.Now
 Libraries = { JsTemporal.With(JsZones.OfSystem) }                         // a server with .NET
+Libraries = { JsIntl.For("fr-FR", zones, "Europe/Paris", files) }         // Intl takes the same object
 ```
 
 | | | |

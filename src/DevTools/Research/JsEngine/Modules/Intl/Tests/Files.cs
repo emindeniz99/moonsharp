@@ -38,8 +38,52 @@ static class Files
 		Console.WriteLine("FILES: " + what + " is not refused with \"" + message + "\"");
 	}
 
-	public static int Run()
+	static string Zone(JsZones zones, string here, string script, params string[] names)
 	{
+		try
+		{
+			using var engine = new Engine(new EngineOptions { Libraries = { JsIntl.For("en-US", zones, here, Array.ConvertAll(names, Text)) }, TimeZoneMinutes = 60 });
+			return engine.Run("{ const format = (timeZone, timeZoneName) => new Intl.DateTimeFormat('en', { timeZone, timeZoneName, hour: 'numeric' }).format(1.8e12); " + script + " }").ToString().Replace('\u202f', ' ');
+		}
+		catch (Exception e) when (e is JsException || e is ArgumentException)
+		{
+			return e.Message;
+		}
+	}
+
+	static void Zones(JsZones zones)
+	{
+		void Is(string got, string expected)
+		{
+			if (got.Contains(expected))
+				return;
+
+			s_Bad++;
+			Console.WriteLine("FILES: a zone gives " + got + " and not " + expected);
+		}
+
+		const string New = "format('America/New_York', 'short')", Long = "format('America/New_York', 'long')", Here = "new Intl.DateTimeFormat().resolvedOptions().timeZone + new Date(1.8e12).toLocaleTimeString()";
+		Is(Zone(null, null, New), "Invalid time zone specified: America/New_York: the game has given no zones with names. Add the file zones.txt to the game");
+		Is(Zone(zones, null, "format('Europe/Nowhere')"), "Invalid time zone specified: Europe/Nowhere: zones.txt does not have it");
+		Is(Zone(zones, null, New), "3 AM GMT-5");
+		Is(Zone(zones, null, New, "zone-names"), "3 AM GMT-5");
+		Is(Zone(zones, null, New, "en-names"), "3 AM GMT-5");
+		Is(Zone(zones, null, New + " + " + Long, "zone-names", "en-names"), "3 AM EST3 AM Eastern Standard Time");
+		Is(Zone(zones, "europe/ISTANBUL", Here), "Europe/Istanbul11:00:00 AM");
+		Is(Zone(zones, null, Here), "+01:009:00:00 AM");
+		Is(Zone(zones, "Europe/Nowhere", Here), "The time zone 'Europe/Nowhere' is not known: zones.txt does not have it");
+		Is(Zone(null, "gmt", Here), "GMT8:00:00 AM");
+		Is(Zone(JsZones.OfSystem, null, "format('Asia/Tokyo')"), "5 PM");
+		Is(Zone(zones, null, "const all = Intl.supportedValuesOf('timeZone'); all.length > 300 && all.includes('Asia/Kolkata') && !all.includes('Asia/Calcutta') && all.join() === [...all].sort().join()"), "true");
+	}
+
+	public static int Run(JsZones zones)
+	{
+		if (zones != null)
+			Zones(zones);
+		else
+			Console.WriteLine("FILES: no zones: set ZONES");
+
 		const string Calendar = "new Intl.DateTimeFormat('tr-u-ca-japanese', { timeZone: 'UTC', dateStyle: 'long' }).format(0)";
 		Gives("(1234.5).toLocaleString('tr')", "1,234.5");
 		Gives("(1234.5).toLocaleString('tr')", "1.234,5", "tr");

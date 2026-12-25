@@ -2,7 +2,8 @@
   "name": "JsEngine.Intl",
   "rootNamespace": "JsEngine",
   "references": [
-    "JsEngine"
+    "JsEngine",
+    "JsEngine.Zones"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

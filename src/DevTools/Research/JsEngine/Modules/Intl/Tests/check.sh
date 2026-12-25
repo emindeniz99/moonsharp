@@ -5,6 +5,7 @@
 # files, Files.cs, and the limits, Limits.cs, in three parts for each kind. JOBS files at the same time, one for each two processors when it is not set.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; bad=0
+ZONES="$("$here/../../Zones/Tool/zones.sh")" || bad=1; export ZONES # from the network the first time
 icu="$(node -p process.versions.icu)"; [ "$icu" = 78.3 ] || { echo "Node has ICU $icu and not 78.3: lines will differ because of that"; bad=1; }
 dotnet build "$here" -c Release -v q -nologo -clp:"ErrorsOnly;NoSummary" -o "$tmp/out" > "$tmp/build" || { cat "$tmp/build"; exit 1; }
 [ $# -gt 0 ] || set -- $(cd "$here" && ls ./*.js | sed 's/^..//; s/\.js$//')

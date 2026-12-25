@@ -104,7 +104,7 @@ namespace JsEngine
 							all.Add(system.Substring(0, system.IndexOf(':')));
 
 						break;
-					case "timeZone": all.Add("UTC"); break;
+					case "timeZone": all.Add("UTC"); m_Zones?.AddNames(all); break;
 					case "unit": all.AddRange(Units.Trim().Split(' ')); break;
 					default: return FailRange("Invalid key : " + Runtime.Shortened(key));
 				}

@@ -10,5 +10,6 @@
   <ItemGroup>
     <Compile Remove="Tests/**" />
     <ProjectReference Include="../../Engine/Engine.csproj" />
+    <ProjectReference Include="../Zones/JsEngine.Zones.csproj" />
   </ItemGroup>
 </Project>

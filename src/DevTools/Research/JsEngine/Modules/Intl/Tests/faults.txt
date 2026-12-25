@@ -301,3 +301,33 @@ file Script/date-time-format.ts
 test dates
 - time, era, year: full, yearOfEra, month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 7) % 7,
 + time, era, year: full, yearOfEra, month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 6) % 7,
+
+== zone-group: the group of a zone is always the newest one
+file DateZone.cs
+test zone-names
+- if (second >= 60 * long.Parse(group.Substring(space + 1), System.Globalization.CultureInfo.InvariantCulture))
++ if (true)
+
+== zone-summer: summer that stays has the name of winter
+file DateZone.cs
+test zone-names
+- return golden != null && golden.m_Rules.OffsetAt(second) == m_Rules.OffsetAt(second) && golden.IsSummer(second);
++ return false;
+
+== zone-place: the name of a group without the city, where the time is another
+file DateZone.cs
+test zone-names
+- if (theirs == offset)
++ if (true)
+
+== zone-near: no generic name in the winter before summer
+file DateZone.cs
+test zone-names
+- if (group.Length > 0 && !IsSummer(second, group, find) && !HasSummerNear(second))
++ if (group.Length > 0 && !IsSummer(second, group, find))
+
+== script-zone-zero: a zone with a name writes GMT for GMT+0
+file Script/date-time-format.ts
+test zone-names
+- if (size === 0 && letter === "z" && (isUtc || this.zoneMinutes !== undefined))
++ if (size === 0 && letter === "z")

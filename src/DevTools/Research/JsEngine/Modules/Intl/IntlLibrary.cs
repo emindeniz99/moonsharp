@@ -31,16 +31,21 @@ namespace JsEngine
 		readonly string[] m_Scripts;
 		long m_Held; // bytes of texts that a function here has only in C# while it calls scripts. It puts back what was here before when it ends.
 
-		public IntlLibrary(Runtime runtime, string[] files)
+		public IntlLibrary(Runtime runtime, JsZones zones, string[] files)
 		{
 			R = runtime;
+			m_Zones = zones;
 			m_Languages = new Languages(files);
 			m_Scripts = Array.FindAll(files, file => Languages.KindOf(file) == "script");
 			m_Fallback = R.NewSymbol("IntlLegacyConstructedSymbol");
 		}
 
-		public void Setup(LanguageTag locale)
+		// here: the name of the player's zone, or null.
+		public void Setup(LanguageTag locale, string here)
 		{
+			if (here != null && (m_Here = FindZone(here)) == null)
+				throw new ArgumentException("The time zone '" + here + "' is not known" + JsZones.Advice(m_Zones), nameof(here));
+
 			locale.Canonicalize(m_Languages.Tags);
 			// Without its extensions: they are wishes for one formatter.
 			string start = locale.Start(), found = Available(start);

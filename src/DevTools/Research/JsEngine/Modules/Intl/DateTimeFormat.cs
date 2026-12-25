@@ -108,7 +108,7 @@ namespace JsEngine
 				if (double.IsNaN(time))
 					return r.Return(to, "Invalid Date");
 
-				if (locale == null || f == null || lastLocale != locale || f.ZoneMinutes != r.TimeZoneMinutes)
+				if (locale == null || f == null || lastLocale != locale || m_Here == null && f.Zone.Minutes != r.TimeZoneMinutes)
 				{
 					if (!NewDateTimeFormatter(locales, options, required, defaults, out f))
 						return false;
@@ -245,6 +245,8 @@ namespace JsEngine
 			Resolved r = Resolve(requested, s_DateKeys, new[] { calendar, cycle, system }, KnowsDates);
 			f = new DateTimeFormatter { Data = r.Data, Locale = r.Locale, System = r.Values[2], Patterns = PatternsFor(r.Data, r.Values[0]) };
 			f.Dates = f.Patterns.Dates;
+			f.Region = RegionOf(LanguageTag.Parse(WithoutExtensions(r.Locale)));
+			f.FindZone = FindZone;
 			char hour = r.Values[1] == null ? HourLetterFor(r.Locale) : "KhHk"[Array.IndexOf(s_HourCycles, r.Values[1])];
 
 			if (!options.IsUndefined && !Get(options, "timeZone", out zone) || !SetZone(f, zone))
@@ -384,34 +386,54 @@ namespace JsEngine
 			return '\0';
 		}
 
-		// The zone of a tag such as Europe/Berlin is not there yet: UTC, +03:00 and the zone that the host set.
+		readonly JsZones m_Zones; // what the game gave, or null
+		readonly Dictionary<string, DateZone> m_DateZones = new Dictionary<string, DateZone>(StringComparer.OrdinalIgnoreCase); // those with names that were found: some hundred at most
+		DateZone m_Here; // the zone of the player when the game named it, or null: then the offset that the engine has
+
+		// UTC, +03:00, Europe/Berlin or, without one, the zone of the player.
 		bool SetZone(DateTimeFormatter f, Value v)
 		{
 			if (v.IsUndefined)
 			{
-				f.ZoneMinutes = R.TimeZoneMinutes;
-				f.Zone = f.ZoneMinutes == 0 ? "UTC" : OffsetName(f.ZoneMinutes);
+				f.Zone = m_Here ?? new DateZone(R.TimeZoneMinutes, R.TimeZoneMinutes == 0 ? "UTC" : OffsetName(R.TimeZoneMinutes));
 				return true;
 			}
 
 			string text = R.ToText(ref v);
+			int minutes;
 
 			if (text == null)
 				return false;
 
-			if (ReadOffset(text, out f.ZoneMinutes))
-			{
-				f.Zone = OffsetName(f.ZoneMinutes);
-				return true;
-			}
+			if (!ReadOffset(text, out minutes))
+				return FindZone(text, out f.Zone);
 
-			string upper = text.ToUpperInvariant();
-
-			if (upper != "UTC" && upper != "GMT" && upper != "ETC/UTC" && upper != "ETC/GMT")
-				return FailRange("Invalid time zone specified: " + Runtime.Shortened(text));
-
-			f.Zone = "UTC";
+			f.Zone = new DateZone(minutes, OffsetName(minutes));
 			return true;
+		}
+
+		bool FindZone(string name, out DateZone zone)
+		{
+			zone = FindZone(name);
+			return zone != null || FailRange("Invalid time zone specified: " + Runtime.Shortened(name) + JsZones.Advice(m_Zones));
+		}
+
+		DateZone FindZone(string name)
+		{
+			DateZone zone;
+
+			if (m_DateZones.TryGetValue(name, out zone))
+				return zone;
+
+			R.Charge(name.Length);
+			ZoneRules rules = ZoneRules.OfUtc(name) ?? m_Zones?.Find(name);
+
+			if (rules == null)
+				return null;
+
+			m_DateZones[name] = zone = new DateZone(rules, m_Languages.Zones);
+			R.Charge(zone.Bytes);
+			return zone;
 		}
 
 		static string OffsetName(int minutes)
@@ -447,7 +469,7 @@ namespace JsEngine
 			Put(o, "locale", f.Locale);
 			Put(o, "calendar", f.Dates.Name);
 			Put(o, "numberingSystem", f.System);
-			Put(o, "timeZone", f.Zone);
+			Put(o, "timeZone", f.Zone.Id);
 
 			if (f.HourLetter != '\0')
 			{

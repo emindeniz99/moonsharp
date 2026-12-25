@@ -567,6 +567,53 @@ function tags() {
 	return [`JsIntl 1 tags`, `CLDR ${version}. ${notice}`, "", ...lines(out), ""].join("\n");
 }
 
+// ---- the names of time zones: where each is, and which group of zones, "Eastern Time", it was in and since when ----
+
+// Europe/Istanbul=TR*|Turkey 24553740|Europe_Eastern 7788420|.. : the country, * when its name is enough for the zone, and the groups, the newest first, each since that minute after 1970.
+// Cuba=>America/Havana: the name that CLDR has. m.America_Central=America/Chicago|CA:America/Winnipeg|..: the zone after which the group is named, and those in other countries.
+function zoneNames() {
+	const out = {}, places = {}, { metazoneInfo, metazones } = supplemental("metaZones").metaZones, primary = new Set(Object.values(supplemental("primaryZones").primaryZones));
+	const minute = s => s ? Date.parse(s.replace(" ", "T") + "Z") / 60000 : "";
+
+	for (const [key, v] of Object.entries(json("cldr-bcp47/bcp47/timezone.json").keyword.u.tz)) {
+		if (key[0] === "_" || !v._alias || key === "unk")
+			continue;
+
+		const [id, ...old] = v._alias.split(" "), country = id.startsWith("Etc/") ? "" : v._region ?? key.slice(0, 2).toUpperCase();
+		(places[country] ??= []).push(id);
+		let end = "";
+		const all = [];
+
+		for (const { usesMetazone: { _mzone, _from, _to } } of id.split("/").reduce((o, k) => o?.[k], metazoneInfo.timezone) ?? []) {
+			if ((_from ?? "") !== end)
+				all.push(" " + minute(end)); // no group for some time
+
+			all.push(_mzone + (_from ? " " + minute(_from) : ""));
+			end = _to ?? "";
+		}
+
+		if (end)
+			all.push(" " + minute(end));
+
+		// As zones.txt mostly has it: before 2000 a zone keeps the name that it had then.
+		const newest = all.reverse().findIndex(g => !g.includes(" ") || +g.split(" ")[1] <= Date.UTC(2000) / 60000);
+		out[id] = [country, ...all.slice(0, newest + 1).map((g, k) => k === newest ? g.split(" ")[0] : g)].join("|");
+
+		for (const name of old)
+			out[name] = ">" + id;
+	}
+
+	for (const [country, ids] of Object.entries(places))
+		for (const id of ids)
+			if (country && (ids.length === 1 || primary.has(id)))
+				out[id] = out[id].replace(country, country + "*");
+
+	for (const { mapZone: { _other, _type, _territory } } of metazones)
+		out["m." + _other] = _territory === "001" ? _type + (out["m." + _other] ?? "") : (out["m." + _other] ?? "") + `|${_territory}:${_type}`;
+
+	return [`JsIntl 1 zones`, `CLDR ${version}. ${notice}`, "", ...lines(out), ""].join("\n");
+}
+
 const cs = (name, about, text) => `namespace JsEngine
 {
 	// ${about} Written by Data/make.mjs from CLDR ${version}: change nothing here.
@@ -593,4 +640,5 @@ for (const name of languages) {
 }
 
 fs.writeFileSync(path.join(target, "tags.txt"), tags());
+fs.writeFileSync(path.join(target, "zone-names.txt"), zoneNames());
 fs.writeFileSync(path.join(here, "../SharedData.cs"), cs("SharedData", "What belongs to no language: regions, currencies and digits.", shared()));

@@ -7,12 +7,13 @@ Numbers, prices, dates, plurals and lists in the player's language, by [ECMA-402
 var engine = new Engine(new EngineOptions { Libraries = { JsIntl.Library } });                  // English
 var turkish = new Engine(new EngineOptions { Libraries = { JsIntl.For("tr-TR", tr, de) } });    // the player's language, and the texts of tr.txt and de.txt
 turkish.Run("(1234567.89).toLocaleString()"); // 1.234.567,89
+JsIntl.For("tr-TR", JsZones.Read(zones), "Europe/Istanbul", tr)   // and time zones with names; the second one is the player's, for dates that name none
 ```
 
 **Without the module** `toLocaleString`, `localeCompare` and `toLocaleUpperCase` stay as they are and there is no `Intl`. **With it** they are replaced on the prototypes by functions of the module, so the core has no question to ask.
 `localeCompare` waits for `Collator`.
 
-**Not there yet:** time zones with a name (UTC, offsets such as `+03:00` and the zone that the host sets are), `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
+**Not there yet:** dates of `Temporal`, `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
 Chinese and other calendars, and the order of Chinese and Japanese characters.
 
 There are two kinds: this one in C#, and one in TypeScript, for games that want the smallest first download, of which two classes are there. [Script/README.md](Script/README.md) has the measurements.
@@ -64,7 +65,9 @@ use 2,612, the 45 units in three widths 2,360. Russian needs 9,897 for the units
 - **What belongs to no language**, in the module: digits of currencies, the first day of the week, 12 or 24 hours by region, digits of 78 number systems, about 3 KB.
 - **`tags.txt`**, 13 KB: old names of languages and regions (`iw` is `he`) and which script a language is written in (`zh-TW` is `zh-Hant-TW`), for `Intl.Locale` and tags that players type. Without the file only the languages that the game gave
   are known so. All of CLDR's 7,788 likely scripts are 48 KB; the 879 for languages that CLDR has data for are 6.
-- **`zones.txt`**: the time zones of IANA with their changes. `Temporal` and `Intl` will have one reader and one file, a small assembly of its own; the names of the zones are in the files here.
+- **`zones.txt`**: the time zones of IANA with their changes, by [Zones](../Zones/README.md), the reader that `Temporal` has too. Without it there are UTC and offsets such as `+03:00`, and a script that names a zone gets an error that says what to add.
+- **`zone-names.txt`**, 9 KB: which zone is called "Eastern Time" since when, and in which country it is. With it and `en-names.txt` the option `timeZoneName` gives "EST" or "Eastern Standard Time", and without it `GMT-5`, which is what most zones have
+  as their short name in any case. Before 2000 a zone keeps the name that it had then.
 
 A file of another version of the format, a damaged one, or names and calendars without the file of their language, is an `ArgumentException` when the engine is made.
 
@@ -76,6 +79,7 @@ One object, `IntlLibrary`, holds the state, as `TemporalLibrary` does, and each 
   exact for doubles, big integers and texts of any length, and rounds in the nine modes with increments; the digits of a double come from the parser's `Numerals.cs`. `Output.cs` is a text with what each part of it is.
 - **`PluralRule.cs`** reads the rules from CLDR's own text, `n % 10 = 3..4 and n % 100 != 13..14`, each time.
 - **`NumberFormatter.cs`** has all of `NumberFormat`: currencies, units, compact, scientific, signs, ranges, parts.
+- **`DateZone.cs`** names a time zone as ICU does. The database says only when the offset changes, so summer is a time for which the clocks were put forward and are put back within a year, or as the zone has it after which the group is named.
 - **`DatePatterns.cs`** finds the pattern for the parts of a date that a script asks for. The standard leaves it open; this is ICU's `DateTimePatternGenerator` and `DateIntervalFormat`, step by step, because only that gives the texts of Node and the browsers.
 
 **Memory and time.** A format object holds its parsed patterns, so `format` reads no file. What `format` gives is one text; the digits and parts are in buffers of the library object. The objects tell the
@@ -83,7 +87,8 @@ memory limit what they hold, 0.2 to 1.3 KB each, and long loops count for the ti
 
 ## Where it is not as Node
 
-Node 24.22.1 and this module give the same 135,000 lines, but for 12 of the 8,100 about other calendars, which `Tests/calendars.txt` has: single patterns of en-GB, es-MX, zh, fr and ar-EG where ICU takes another line of CLDR. What is another on purpose, and so not in the tests:
+Node 24.22.1 and this module give the same 143,000 lines, but for 30: 12 of the 8,100 about other calendars, single patterns of en-GB, es-MX, zh, fr and ar-EG where ICU takes another line of CLDR (`Tests/calendars.txt`), and 18 of the 7,500 about zones, for single times in
+Paraguay, Cuba, Kamchatka, Samara and one place in Antarctica (`Tests/zone-names.txt`). What is another on purpose, and so not in the tests:
 
 | | Node (ICU 78.3, V8) | here |
 |---|---|---|
@@ -95,6 +100,7 @@ Node 24.22.1 and this module give the same 135,000 lines, but for 12 of the 8,10
 | 9007199254740990 seconds and 999,999,999 nanoseconds | rounds to the next second | exact |
 | `resolvedOptions()` of a date | sees a "d" in the words of a pattern | only its fields |
 | `en-u-hc-h23` with `hourCycle: "h11"` and a `timeStyle` | `00:00 AM`: the width from the tag, the letter from the option | `0:00 AM` |
+| `resolvedOptions().timeZone` for `Asia/Kolkata` | `Asia/Calcutta` | `Asia/Kolkata`, as the standard has it since `Temporal` |
 | the calendars `buddhist`, `japanese` and `roc` before 15 October 1582 | the Julian calendar | the Gregorian one, as `gregory` has it in both |
 | `japanese` before Meiji, 23 October 1868 | the 231 eras since 645 | the Gregorian eras |
 | the name of an era with `iso8601` | nothing | that of `gregory` |
@@ -130,9 +136,9 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game wi
 ## Tests
 
 ```sh
-Tests/check.sh                  # 40 seconds, with Node 24.22.1: 135,000 lines, hostile calls, files and the limits, for both kinds
+Tests/check.sh                  # 40 seconds, with Node 24.22.1: 143,000 lines, hostile calls, files and the limits, for both kinds
 Tests/check.sh dates numbers    # some of them
-Tests/faults.py                 # 50 planted faults, 7 of them in the TypeScript, all noticed: 2 minutes
+Tests/faults.py                 # 55 planted faults, 8 of them in the TypeScript, all noticed: 2 minutes
 PROGRAM=. ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
 Data/fetch.sh; node Data/make.mjs ~/.cache/cldr/48.2.0/x    # the data files anew
 ```

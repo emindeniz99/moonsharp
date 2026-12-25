@@ -1,12 +1,13 @@
 // JsIntl 1 script
 // Intl.DateTimeFormat, and toLocaleString of dates. The same as ../DateTimeFormat.cs, ../DatePatterns.cs and ../DateTimeFormatter.cs: what is odd here has its reason there. It stands on
-// Intl.NumberFormat and Intl.Locale, whoever made them, on find, which gives a line of the data files, and on keys, which gives the rest of the keys that begin with a text.
-(find: (locale: string, key: string) => string | undefined, keys: (locale: string, start: string) => string[]) => {
+// Intl.NumberFormat and Intl.Locale, whoever made them, on find, which gives a line of the data files, on keys, which gives the rest of the keys that begin with a text,
+// and on zone: the name of a time zone as the database has it, or that of the player for none; with a time its offset in seconds; and with a letter of a pattern what it is called then.
+(find: (locale: string, key: string) => string | undefined, keys: (locale: string, start: string) => string[], zone: (name?: string, time?: number, letter?: string, isLong?: boolean, locale?: string) => any) => {
 	"use strict";
 	type Part = { type: string, value: string, source?: string };
 	type Skeleton = { letters: string[], lengths: number[], types: number[] };
 	type Entry = { pattern: string, skeleton: Skeleton, isNamed: boolean };
-	type Clock = { time: number, era: number, year: number, yearOfEra: number, month: number, day: number, weekday: number, hour: number, minute: number, second: number, milli: number };
+	type Clock = { time: number, era: number, year: number, yearOfEra: number, month: number, day: number, weekday: number, hour: number, minute: number, second: number, milli: number, offset: number }; // offset: in seconds
 	type Range = { first: (string | undefined)[], second: string[], whole: string, date: string, time: string, between: string };
 	type Token = { text: string, letter: string, length: number, field: number }; // field -1: a text
 
@@ -511,11 +512,11 @@
 	};
 
 	class Formatter {
-		locale!: string; data!: string; system!: string; zone!: string; zoneMinutes!: number; digits!: string[] | undefined; patterns!: Patterns;
+		locale!: string; data!: string; system!: string; zone!: string; zoneMinutes: number | undefined; digits!: string[] | undefined; patterns!: Patterns;
 		hour = ""; pattern = ""; skeleton = ""; dateStyle?: string; timeStyle?: string;
 
 		clock(time: number): Clock {
-			const local = time + 60000 * this.zoneMinutes, days = Math.floor(local / 86400000), rest = local - 86400000 * days;
+			const offset: number = this.zoneMinutes === undefined ? zone(this.zone, time) : 60 * this.zoneMinutes, local = time + 1000 * offset, days = Math.floor(local / 86400000), rest = local - 86400000 * days;
 			// The days since 1 March of the year 0, in periods of 400 years: http://howardhinnant.github.io/date_algorithms.html
 			const z = days + 719468, period = Math.floor(z / 146097), inPeriod = z - period * 146097, year = Math.floor((inPeriod - Math.floor(inPeriod / 1460) + Math.floor(inPeriod / 36524) - Math.floor(inPeriod / 146096)) / 365);
 			const inYear = inPeriod - (365 * year + Math.floor(year / 4) - Math.floor(year / 100)), month = Math.floor((5 * inYear + 2) / 153), full = year + period * 400 + (month < 10 ? 0 : 1);
@@ -535,7 +536,7 @@
 
 			return {
 				time, era, year: full, yearOfEra, month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 7) % 7,
-				hour: Math.floor(rest / 3600000), minute: Math.floor(rest / 60000) % 60, second: Math.floor(rest / 1000) % 60, milli: rest % 1000
+				hour: Math.floor(rest / 3600000), minute: Math.floor(rest / 60000) % 60, second: Math.floor(rest / 1000) % 60, milli: rest % 1000, offset
 			};
 		}
 
@@ -587,7 +588,7 @@
 				case Minute: return this.number(c.minute, n);
 				case Second: return this.number(c.second, n);
 				case Fraction: return this.number(Math.floor(c.milli / (n === 1 ? 100 : n === 2 ? 10 : 1)), n);
-				default: return this.zoneText(t.letter, n);
+				default: return this.zoneText(t.letter, n, c);
 			}
 		}
 
@@ -611,23 +612,28 @@
 			}
 		}
 
-		zoneText(letter: string, length: number): string {
-			const isLong = length >= 4, minutes = this.zoneMinutes, size = Math.abs(minutes);
+		zoneText(letter: string, length: number, c: Clock): string {
+			const isLong = length >= 4, size = Math.abs(c.offset), minutes = Math.floor(size / 60) % 60, seconds = size % 60, isUtc = isUtcName(this.zone);
 
-			if (letter === "z" && this.zone === "UTC") {
+			if (letter === "z" && isUtc) {
 				const name = isLong ? this.line("zn.Etc/UTC")?.[1] : "UTC";
 
 				if (name)
 					return name;
 			}
 
+			const name = this.zoneMinutes === undefined && letter !== "O" ? zone(this.zone, c.time, letter, isLong, this.locale) : undefined;
+
+			if (name !== undefined)
+				return name;
+
 			// + and - with hours and minutes, "GMT{0}", "GMT": GMT+3 or GMT+03:00.
 			const parts = this.line("zone")!;
 
-			if (minutes === 0 && letter !== "v" && letter !== "O")
+			if (size === 0 && letter === "z" && (isUtc || this.zoneMinutes !== undefined))
 				return parts[3];
 
-			const text = parts[minutes < 0 ? 1 : 0].replace(/(H+)(.)mm/, (_, h, colon) => this.number(Math.floor(size / 60), isLong ? 2 : 1) + (isLong || size % 60 ? colon + this.number(size % 60, 2) : ""));
+			const text = parts[c.offset < 0 ? 1 : 0].replace(/(H+)(.)mm/, (_, h, colon) => this.number(Math.floor(size / 3600), isLong ? 2 : 1) + (isLong || minutes || seconds ? colon + this.number(minutes, 2) : "") + (seconds ? colon + this.number(seconds, 2) : ""));
 			return parts[2].replace("{0}", () => text);
 		}
 
@@ -729,6 +735,11 @@
 
 	const setZone = (f: Formatter, v: any) => {
 		if (v === undefined) {
+			f.zone = zone();
+
+			if (f.zone !== undefined)
+				return;
+
 			f.zoneMinutes = -new Date().getTimezoneOffset() + 0;
 			f.zone = f.zoneMinutes ? offsetName(f.zoneMinutes) : "UTC";
 			return;
@@ -743,12 +754,10 @@
 			return;
 		}
 
-		if (!/^(etc\/)?(utc|gmt)$/i.test(v))
-			throw new RangeError("Invalid time zone specified: " + v);
-
-		f.zone = "UTC";
-		f.zoneMinutes = 0;
+		f.zone = zone(v);
 	};
+
+	const isUtcName = (name: string) => /^(Etc\/)?(UTC|GMT|UCT|Universal|Zulu|Greenwich|GMT0|GMT[+-]0)$/.test(name);
 
 	const setPattern = (f: Formatter, pattern: string, hour: string) => {
 		let hasHour = false;

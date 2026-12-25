@@ -34,20 +34,20 @@ namespace JsEngine
 
 		bool RunScripts()
 		{
-			JsFunction find = new JsFunction { Name = "find", Length = 2, Native = Find }, keys = new JsFunction { Name = "keys", Length = 2, Native = FindKeys };
+			JsFunction find = new JsFunction { Name = "find", Length = 2, Native = Find }, keys = new JsFunction { Name = "keys", Length = 2, Native = FindKeys }, zone = new JsFunction { Name = "zone", Length = 1, Native = Zone };
 
 			foreach (string text in m_Scripts)
-				if (!RunScript(text, find, keys))
+				if (!RunScript(text, find, keys, zone))
 					return false;
 
 			return true;
 		}
 
-		bool RunScript(string text, JsFunction find, JsFunction keys)
+		bool RunScript(string text, JsFunction find, JsFunction keys, JsFunction zone)
 		{
 			int c;
 
-			if (!R.MayCompile(text) || !R.Reserve(3, out c))
+			if (!R.MayCompile(text) || !R.Reserve(4, out c))
 				return false;
 
 			try
@@ -68,8 +68,9 @@ namespace JsEngine
 			R.Stack[c] = Value.Undefined;
 			R.Stack[c + 1] = Value.Of(find);
 			R.Stack[c + 2] = Value.Of(keys);
+			R.Stack[c + 3] = Value.Of(zone);
 
-			if (!R.Call(f, c, 2, c))
+			if (!R.Call(f, c, 3, c))
 				return false;
 
 			var made = (PlainObject)R.Stack[c].Object;
@@ -107,6 +108,33 @@ namespace JsEngine
 			var all = new List<string>();
 			m_Languages.Shared.Keys(text, all);
 			return GiveList(all, to);
+		}
+
+		// (), (name), (name, time) and (name, time, letter, isLong, locale): Script/date-time-format.ts.
+		bool Zone(Runtime r, int at, int n, int to)
+		{
+			Value name = r.Argument(at, n, 0), time = r.Argument(at, n, 1), letter = r.Argument(at, n, 2), isLong = r.Argument(at, n, 3), locale = r.Argument(at, n, 4);
+
+			if (name.IsUndefined)
+				return m_Here == null ? r.Return(to, Value.Undefined) : r.Return(to, m_Here.Id);
+
+			DateZone zone;
+
+			if (!FindZone(r.ToText(ref name), out zone))
+				return false;
+
+			if (n < 2)
+				return r.Return(to, zone.Id);
+
+			double t = time.Number;
+
+			if (n < 3)
+				return r.Return(to, Value.Of((double)zone.OffsetAt(t)));
+
+			string tag = r.ToText(ref locale);
+			LocaleData data = DataOf(ref locale);
+			string found = r.ToText(ref letter) == "z" ? zone.NameAt(t, data, isLong.IsJustTrue, FindZone) : zone.GenericNameAt(t, data, RegionOf(LanguageTag.Parse(WithoutExtensions(tag))), isLong.IsJustTrue, FindZone);
+			return found == null ? r.Return(to, Value.Undefined) : r.Return(to, found);
 		}
 
 		bool Find(Runtime r, int at, int n, int to)

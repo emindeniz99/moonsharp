@@ -328,7 +328,7 @@ namespace JsEngine
 	{
 		public readonly Dictionary<string, LocaleData> Locales = new Dictionary<string, LocaleData>();
 		public readonly LocaleLines Shared = new LocaleLines(SharedData.Text, 0, SharedData.Text.Length);
-		public LocaleLines Tags; // null without tags.txt
+		public LocaleLines Tags, Zones; // null without tags.txt and zone-names.txt
 		public bool HasCalendars;
 
 		public const string Head = "JsIntl 1 ";
@@ -349,9 +349,14 @@ namespace JsEngine
 				if (kind == "names" || kind == "calendars")
 					Read(file);
 				else if (kind == "tags")
-					Tags = new LocaleLines(file, Math.Max(file.IndexOf("\n\n", StringComparison.Ordinal), file.IndexOf("\n\r\n", StringComparison.Ordinal)) + 2, file.Length);
+					Tags = LinesOf(file);
+				else if (kind == "zones")
+					Zones = LinesOf(file);
 			}
 		}
+
+		// Those of a file that belongs to no language.
+		static LocaleLines LinesOf(string file) { return new LocaleLines(file, Math.Max(file.IndexOf("\n\n", StringComparison.Ordinal), file.IndexOf("\n\r\n", StringComparison.Ordinal)) + 2, file.Length); }
 
 		public static string KindOf(string file)
 		{

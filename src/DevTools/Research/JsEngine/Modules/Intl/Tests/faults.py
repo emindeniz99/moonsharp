@@ -7,7 +7,7 @@ A fault in a file of Script runs with these in place of the C# classes, which ha
 A fault is noticed when one of the files here gives other lines than without it, or when the limits fail; the file that the fault names comes first. Node is not
 needed: run check.sh before, which judges the unbroken program. Ends with 1 when a fault is not noticed, is no longer in the sources or does not compile.
 """
-import importlib.util, queue, shutil, sys, tempfile, time
+import importlib.util, queue, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -17,6 +17,7 @@ check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 check.HERE = HERE  # of faults.txt
 MODULE, JOBS = "Modules/Intl", 4
+check.UTF8["ZONES"] = subprocess.run([HERE.parents[1] / "Zones/Tool/zones.sh"], capture_output=True, text=True, check=True).stdout.strip()
 
 
 def main():

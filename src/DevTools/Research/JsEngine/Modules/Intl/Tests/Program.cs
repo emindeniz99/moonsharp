@@ -5,6 +5,13 @@ using JsEngine;
 
 static class IntlTests
 {
+	// ZONES: the path of zones.txt, which ../../Zones/Tool/zones.sh prints. Without it there are no zones with names.
+	static JsZones Zones()
+	{
+		string path = Environment.GetEnvironmentVariable("ZONES");
+		return string.IsNullOrEmpty(path) ? null : JsZones.Read(File.ReadAllText(path));
+	}
+
 	static int Main(string[] args)
 	{
 		string[] files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Languages"));
@@ -30,7 +37,7 @@ static class IntlTests
 			return args.Length == 3 ? Limits.Run(files, int.Parse(args[1]), int.Parse(args[2])) : Limits.Run(files, 0, 1);
 
 		if (args.Length > 0 && args[0] == "files")
-			return Files.Run();
+			return Files.Run(Zones());
 
 		if (args.Length > 0 && args[0] == "bench")
 		{
@@ -47,7 +54,7 @@ static class IntlTests
 
 		using var engine = new Engine(new EngineOptions
 		{
-			Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsIntl.For(args.Length > 2 ? args[2] : "en-US", files) }, Console = (level, text) => Console.WriteLine(text), TimeLimitMs = 120000
+			Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsIntl.For(args.Length > 2 ? args[2] : "en-US", Zones(), null, files) }, Console = (level, text) => Console.WriteLine(text), TimeLimitMs = 120000
 		});
 
 		try

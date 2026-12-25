@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace JsEngine
 {
@@ -54,6 +55,9 @@ namespace JsEngine
 		// The zone with this name in any capitals, or null.
 		internal abstract ZoneRules Find(string name);
 
+		// The names of all that are no other name of one of them, for Intl.supportedValuesOf. TimeZoneInfo has no list that is the same everywhere.
+		internal virtual void AddNames(List<string> all) { }
+
 		// Behind "The time zone 'x' is not known": why, and what the game can do. zones: what it has given, or null.
 		internal static string Advice(JsZones zones)
 		{
@@ -105,6 +109,19 @@ namespace JsEngine
 
 			return new FileZone(id, primary, m_Text, at + 1);
 		}
+
+		internal override void AddNames(List<string> all)
+		{
+			foreach (int line in m_Lines)
+			{
+				int end = m_Text.IndexOfAny(s_Ends, line);
+
+				if (m_Text[end] == '=')
+					all.Add(m_Text.Substring(line, end - line));
+			}
+		}
+
+		static readonly char[] s_Ends = { '=', '>' };
 
 		// The line of the name that is in s, or -1. They are in the order of the names in capitals, as OrdinalIgnoreCase compares.
 		int LineOf(string s, int start, int length)

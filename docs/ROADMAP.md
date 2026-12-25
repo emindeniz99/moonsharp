@@ -308,6 +308,9 @@ answers most of this list.
 
 ## Open: hosts, browser and tools
 
+- **JavaScript in C#:** three new engines, Jaunt, OneEcma and Meziantou's, claim nearly all of test262 and need no JIT. Port the first two to
+  `netstandard2.1` in a throw-away branch and run `games.js` as IL2CPP code before anything of our own
+  ([the field](research/2026-12-25-javascript-field.md)). It needs the owner's word that sessions may build and run such code.
 - **JSON hosts:** no option for read-only libraries; cancelling a call from another thread; an int64 value of a Lua 5.2 context is an
   `output` error as a result; in-process builds for macOS and Windows; the bytecode run of the corpus on the browser and Java hosts; results
   per host over time.

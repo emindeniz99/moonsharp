@@ -181,6 +181,12 @@ python3 originals-table.py $WORK/res "ours=ours, Lua 5.5" jint=Jint qjs=QuickJS-
 
 The output of every process is in `javascript.tar.xz`.
 
+### Other engines without their JIT
+
+[shells.sh](shells.sh) runs the same nine games in the shells that Ubuntu 24.04 packages: V8, JavaScriptCore, SpiderMonkey, QuickJS of 2021, MuJS and
+Duktape, beside this repository on .NET 10. [shells.js](shells.js) does the timing and [shells-table.py](shells-table.py) the table; the output of 2026-12-25 is in
+`shells.tar.xz`. Results: [the field of JavaScript engines](../../../../docs/research/2026-12-25-javascript-field.md#3-speed-without-a-jit).
+
 ## How it was made fair
 
 - **One program.** [src/Main.cs](src/Main.cs) loads `ops.lua` and calls each loop from C#, as a game calls a script each frame. One

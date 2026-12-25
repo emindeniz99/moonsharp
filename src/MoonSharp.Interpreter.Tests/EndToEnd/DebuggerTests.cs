@@ -239,10 +239,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(debugger.PauseAsked, 200);
 		}
 
-		// Steps from a stop at a trap. One difference between the engines: after the return of g, stack code stops once more
-		// in the rest of line 7, where the result is stored; register code stops where a statement starts.
+		// Steps from a stop at a trap. After the return of g neither engine stops in the rest of line 7, where the result
+		// is stored: a step ends where a statement starts.
 		[TestCase(true, "7,7,2,8,9,7,8,9,7")]
-		[TestCase(false, "7,7,2,7,8,9,7,8,9")]
+		[TestCase(false, "7,7,2,8,9,7,8,9,7")]
 		public void Debugger_AStepFromABreakpoint_GoesOn(bool registers, string lines)
 		{
 			var debugger = new TestDebugger();
@@ -323,12 +323,10 @@ end";
 		// A debugger that asks for a pause all the time stops where each line begins, and it looks at every instruction to
 		// do so. A breakpoint on a line, which is a trap, must stop as often as that debugger came to the line.
 		// The lines of the three functions without a name: such a breakpoint is also hit at the function's first statement.
-		// Register code stops where a statement starts. By statement, lines 27, 30, 33, 36 and 42 also have a place where
-		// only stack code stops (the 'end' of an 'if', 'repeat', the rest of a statement after a function in it): with
-		// such a breakpoint the function runs as stack code, which comes there more often.
+		// By statement, stack code also stops there where the function is made, in each call of the function around it.
 		[TestCase(true, ByLine, "33: also 34 34, 36: also 37, 42: also 43")]
 		[TestCase(false, ByLine, "33: also 34 34, 36: also 37, 42: also 43")]
-		[TestCase(true, ByStatement, "27: 35 for 30, 30: 3 for 2, 33: 3 for 1, 33: also 34 34, 36: 3 for 1, 36: also 37, 42: 3 for 1, 42: also 43")]
+		[TestCase(true, ByStatement, "33: also 34 34, 36: also 37, 42: also 43")]
 		[TestCase(false, ByStatement, "33: also 34 34, 36: also 37, 42: also 43")]
 		public void Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins(bool registers, DebuggerCaps caps, string expected)
 		{
@@ -614,6 +612,17 @@ return n"));
 				"local n = 2\nif n == 1 then\n\tn = 10\nelseif n == 2 then\n\tn = 20\nelse\n\tn = 30\nend\nreturn n"));
 			Assert.AreEqual("1,2,3,4,2,3,4,2,5", Lines(DebuggerAction.ActionType.StepOver, ByLine,
 				"local n = 0\nfor _, v in ipairs({ 1, 2 }) do\n\tn = n + v\nend\nreturn n"));
+		}
+
+		// Register code has no instructions of stack code: a step through instructions is one through statements there.
+		[Test]
+		public void Debugger_AStepByInstruction_IsAStepByStatementInRegisterCode()
+		{
+			const string Code = "local function f(x)\n\tlocal y = x + 1\n\treturn y\nend\nlocal a = f(1)\nlocal b = f(a)\nreturn a + b";
+
+			Assert.AreEqual("1,5,2,3,6,2,3,7", Lines(DebuggerAction.ActionType.ByteCodeStepIn, ByLine, Code));
+			Assert.AreEqual("1,5,6,7", Lines(DebuggerAction.ActionType.ByteCodeStepOver, ByLine, Code));
+			Assert.AreEqual(Lines(DebuggerAction.ActionType.StepOut, ByLine, Code), Lines(DebuggerAction.ActionType.ByteCodeStepOut, ByLine, Code));
 		}
 
 		// The same on both engines: the line of an error in the condition of an 'elseif'.
@@ -977,7 +986,6 @@ return f(1)", 3);
 			{
 				var debugger = new TestDebugger() { OnStop = () => DebuggerAction.ActionType.StepIn };
 				Script script = ScriptWith(debugger);
-				script.Options.RegisterVm = false; // a dump has no register code, and stack code stops at more places
 				script.Options.UseLuaErrorLocations = stops.Count >= 2;
 				DynValue chunk = script.LoadString(code);
 

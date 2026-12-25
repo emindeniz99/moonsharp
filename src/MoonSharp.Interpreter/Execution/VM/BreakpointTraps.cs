@@ -51,7 +51,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (p != null)
 				{
 					p.Run = p.Code;
-					p.StackOnly = false;
 				}
 			}
 		}
@@ -59,7 +58,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Sets the traps of <paramref name="chunk"/> anew from the breakpoints of its source.
 		/// </summary>
-		public static void Set(ByteCode chunk, bool lineBased)
+		public static void Set(ByteCode chunk)
 		{
 			Clear(chunk);
 
@@ -71,7 +70,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int a = 0; a < chunk.Count; a++)
 			{
 				if (chunk.Code[a].OpCode == OpCode.Meta)
-					a = Function(chunk, a, lineBased);
+					a = Function(chunk, a);
 			}
 
 			if (chunk.Traps.Count == 0)
@@ -100,7 +99,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The function whose Meta is at <paramref name="meta"/>; the functions in it come first. Returns its last address.
 		/// </summary>
-		static int Function(ByteCode chunk, int meta, bool lineBased)
+		static int Function(ByteCode chunk, int meta)
 		{
 			CodeInstruction[] code = chunk.Code;
 			int length = code[meta].NumVal;
@@ -116,7 +115,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				if (a > meta && code[a].OpCode == OpCode.Meta)
 				{
-					a = Function(chunk, a, lineBased);
+					a = Function(chunk, a);
 					continue;
 				}
 
@@ -135,7 +134,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// (InstructionFusion): both would pass a trap. So the function runs its instructions one by one, as it does
 			// for a debugger that looks. Its Meta too: the instructions that set the frame up can be the first statement's.
 			RegisterProto registers = code[meta].FusedOpCode == OpCode.RegEnter ? chunk.Registers[code[meta].NumVal3] : null;
-			bool native = true;
 			SourceRef current = null;
 			bool first = true;
 
@@ -153,11 +151,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					site.First = first;
 					first = false;
 
-					// Register code stops where it has marked a statement. A breakpoint at a place without one, as an 'else'
-					// or the 'end' of an 'if', is one for stack code: the function runs there meanwhile.
-					if (site.IsTrap && here.Breakpoint && here != current && registers != null && native)
-						native = HasStatement(registers, chunk, here, lineBased);
-
 					current = here;
 				}
 
@@ -170,31 +163,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (registers != null)
-				Registers(registers, native);
+				Registers(registers);
 
 			return end;
-		}
-
-		static bool IsSame(SourceRef a, SourceRef b, bool lineBased)
-		{
-			return a != null && (lineBased ? a.SourceIdx == b.SourceIdx && a.FromLine == b.FromLine : a == b);
-		}
-
-		static bool HasStatement(RegisterProto p, ByteCode chunk, SourceRef here, bool lineBased)
-		{
-			foreach (RStatement s in p.Statements)
-			{
-				if (s.Pc < p.Code.Length && IsSame(chunk.SourceOf(s.Address), here, lineBased))
-					return true;
-			}
-
-			return false;
 		}
 
 		/// <summary>
 		/// Register code stops where a statement starts: its copy for the loop gets a trap at each.
 		/// </summary>
-		static void Registers(RegisterProto p, bool native)
+		static void Registers(RegisterProto p)
 		{
 			var run = (RInstr[])p.Code.Clone();
 			int[] statements = Statements(p);
@@ -205,7 +182,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					run[pc].Op = ROp.Trap;
 			}
 
-			p.StackOnly = !native;
 			p.Run = run;
 		}
 

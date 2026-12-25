@@ -126,7 +126,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						plain = code[instructionPtr];
 
 						// Register code listens for itself, where its statements start (RegisterCheckpoint).
-						if (plain.FusedOpCode != OpCode.RegEnter || StepsByInstruction())
+						if (plain.FusedOpCode != OpCode.RegEnter)
 							plain.FusedOpCode = plain.OpCode;
 
 						i = ref plain;
@@ -1226,7 +1226,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					ref CodeInstruction start = ref chunk.Code[address];
 
-					if (start.FusedOpCode == OpCode.RegEnter && !StepsByInstruction())
+					if (start.FusedOpCode == OpCode.RegEnter)
 					{
 						instructionPtr = address + 2; // after the BeginFn
 						RegisterStart(chunk.Registers[start.NumVal3]);

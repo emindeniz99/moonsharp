@@ -42,7 +42,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_Else = CreateElseBlock(lcontext);
 			}
 
-			m_End = CheckBlockEnd(lcontext, TokenType.End, "if", line).GetSourceRef();
+			// No statement starts at 'end', nor at 'else': a debugger does not stop there (Processor.ListenDebugger).
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "if", line).GetSourceRef().SetNoBreakPoint();
 			lcontext.Source.Refs.Add(m_End);
 		}
 
@@ -73,7 +74,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			var ifblock = new IfBlock();
 			ifblock.Block = new CompositeStatement(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
-			ifblock.Source = type.GetSourceRef();
+			ifblock.Source = type.GetSourceRef().SetNoBreakPoint();
 			lcontext.Source.Refs.Add(ifblock.Source);
 			return ifblock;
 		}

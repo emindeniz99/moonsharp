@@ -183,6 +183,39 @@ end
 			client.Ended(run);
 		}
 
+		// No statement starts at 'else', at the 'end' of an 'if' or at 'repeat': the first one after it is the place.
+		[Test]
+		public void Dap_BreakpointOnALineWhereNoStatementStartsMovesToTheNextStatement()
+		{
+			using var host = new DebuggedHost(@"function f(n)
+	if n > 1 then
+		n = 0
+	else
+		n = 1
+	end
+	repeat
+		n = n + 1
+	until n > 2
+	return n
+end");
+			using var client = host.Attach();
+			JsonArray set = DebuggedHost.SetBreakpoints(client, 4, 6, 7);
+
+			Assert.AreEqual("true:5 true:8 true:8", string.Join(" ", set.Select(b => b["verified"].ToJsonString() + ":" + b["line"])));
+
+			Task<DynValue> run = host.Call("f", 0);
+
+			foreach (int line in new[] { 5, 8, 8 })
+			{
+				client.Stopped(run, "breakpoint");
+				Assert.AreEqual(line, client.Line());
+				client.Go("continue");
+			}
+
+			client.Ended(run);
+			Assert.AreEqual(3, run.Result.Number);
+		}
+
 		[MoonSharp.Interpreter.Tests.Lua52]
 		[Test]
 		public void Dap_BreakpointsInAFileWithALambda()

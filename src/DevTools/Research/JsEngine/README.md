@@ -208,7 +208,7 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 12. A large part of the language that few games need is a [module](Modules/README.md), with an assembly of its own. A smaller group that few scripts need is a nested class of `Runtime` that `Library.<Group>.Install(runtime)` makes, as `Buffers.cs` does. The core may name only an abstract class of `Objects.cs`
    (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
 13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
-14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 23 libraries of npm, each one file, against Node: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
+14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 24 libraries of npm, each one file, against Node: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
     mathjs, decimal.js and others. `packages.txt` has version, file and hash; they are downloaded into a cache, never committed, and install nothing. Run it after a change of properties, shapes or the compiler: it found what test262 does not.
 
 ## Measured

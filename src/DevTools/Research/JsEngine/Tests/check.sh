@@ -47,6 +47,7 @@ for kind in programs regexp numbers dates strings bigints; do
   echo "random $kind: $lines lines the same"
 done
 lines=0
+for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/declarations-fuzz.py" 2000 "$seed" > "$tmp/f.js"; compare "declarations $seed" "$tmp/f.js"; done
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/arrays-fuzz.py" 1000 "$seed" > "$tmp/f.js"; compare "arrays $seed" "$tmp/f.js"; done
 echo "random calls of arrays and maps: $lines lines the same"
 lines=0

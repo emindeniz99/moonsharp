@@ -32,6 +32,11 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 106 lines that agree
   with Node.
 
+- **`Object`, `Function`, `Reflect`, `Boolean`**, in full but for proxies. `objects.js` has 142 lines that agree with Node. `new Function` compiles a text at run
+  time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
+- **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
+  writing to an array that has one to `SetElement`.
+
 - **Waiting.** A generator or an async function that waits is a copy of its registers and a place in its code (`Generators.cs`). Promises are in `Library/Promise.cs`; the host runs what they
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
 - **TypeScript.** Types are dropped; `enum`, `namespace` and parameter fields have code (`types.ts`).
@@ -42,7 +47,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 Not there: `yield*` in an async generator, `with` and direct `eval`, big integers, `super()` and `new.target` in an arrow function, and most of the library.
 `NotSupportedException` says so while it compiles.
 
-Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; a namespace's exported variable is copied when it is declared; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+Known gaps: `push`, `pop` and the other methods of arrays do not ask yet whether an element or the length is fixed, except where they add; a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; a namespace's exported variable is copied when it is declared; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
@@ -86,10 +91,17 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
    works by itself), and `Define(o, NameOf("PI", true), Flags.None, value)` for a value with flags. A symbol such as `SymbolIterator` is a `Name` and goes wherever a name goes.
 10. An object is `new PlainObject(ObjectShape)`, an array `MakeArray(items, count)`; own classes keep one `Shape`, as `RegExpShape`. New prototypes come from `NewProto()`. Change names, flags or
    prototypes only through `Define`, `Put`, `AddProperty`, `Rebuild` and `SetPrototype`: they tell the caches.
+   For what a script may forbid use `Descriptors.cs`: `GetOwn` and `DefineOwn` with a `Descriptor`, `OwnKeysOf`, `CreateProperty`, `PutKey` (a write as strict code does it), `ToObject`, `Box` and `Unbox` for
+   `new Number(5)`, `Construct` for what `new` does. **An array whose `Odd` is not null can be frozen: write to it with `SetElement` or `PutKey`, never into `Items`**, and a hole in it can be an accessor.
 11. Names: `NameOf(text, true)` for a name that is kept, `KeyOf(ref value, add, out at, out name)` for a key of a script, which is a place (`at >= 0`) or a name. No state in static fields.
 12. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
 
 ## Measured
+
+`Object`, `Function`, `Reflect` and `Boolean` against f86a4d2f, NativeAOT, x64, the best of 12 short processes, three times: the nine games take 1.04 to 1.07, `more.js` 1.04 (the same program twice: 1.00). It is not
+work: by callgrind over `games.js` the loop runs 5,789,064 instructions instead of 5,784,589 and `Enter` as many as before, and the old engine with nothing new but the test for `Odd` takes 1.00 to 1.01. What
+is left is where the code lies. Not measured as IL2CPP code. The program grows from 4.96 to 5.10 MB.
+
 
 NativeAOT, x64, one core, the best of 30 short processes in a new order each round; geometric mean of the times over the nine games and over the fourteen loops of `more.js`.
 The program `v16`, twice, gives 1.000 and 0.997.

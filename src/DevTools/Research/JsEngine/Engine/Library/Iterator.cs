@@ -139,7 +139,6 @@ namespace JsEngine
 		{
 			NameNext = NameOf("next", true);
 			NameDone = NameOf("done", true);
-			NameValue = NameOf("value", true);
 			NameReturn = NameOf("return", true);
 			NameThrow = NameOf("throw", true);
 			ResultShape = ObjectShape.With(NameValue).With(NameDone);

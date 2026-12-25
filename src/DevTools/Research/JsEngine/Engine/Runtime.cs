@@ -200,50 +200,7 @@ namespace JsEngine
 		// new f(..) from a library function: count arguments from Stack[at + 1] on.
 		public bool Construct(JsFunction f, int at, int count, int to)
 		{
-			if (!f.IsConstructor)
-				return FailType(f.Name + " is not a constructor");
-
-			if (m_NativeDepth >= MaxNativeDepth)
-				return Fail("RangeError", "Maximum call stack size exceeded");
-
-			int top = m_NativeTop;
-			bool ok;
-			m_NativeDepth++;
-
-			if (f.Native != null)
-			{
-				m_NativeTop = at + 1 + count;
-				NewTarget = f;
-				ok = f.Native(this, at, count, to);
-			}
-			else
-			{
-				Shape shape = f.Code.Kind == Parsing.FunctionKind.DerivedConstructor ? null : f.Instance ?? MakeInstance(f);
-
-				if (shape == null)
-					Stack[at].SetEmpty(Tag.Hole);
-				else
-				{
-					Charge(PlainObject.Bytes);
-					Stack[at].SetObject(Tag.Object, new PlainObject(shape));
-				}
-
-				m_NativeTop = 0;
-				ok = Enter(f, at, count, 0, true, true);
-
-				if (ok)
-				{
-					m_Frames[m_FrameCount - 1].NewTarget = f;
-					ok = Run();
-				}
-
-				if (ok)
-					Stack[to].Set(ref m_Result);
-			}
-
-			m_NativeDepth--;
-			m_NativeTop = top;
-			return ok;
+			return f.IsConstructor ? Construct(f, at, count, f, to) : FailType(f.Name + " is not a constructor");
 		}
 
 		// For C# code outside: an error that no try caught is a JsError.
@@ -790,7 +747,7 @@ namespace JsEngine
 							{
 								int at = (int)key.Number;
 
-								if (at == key.Number && (uint)at < (uint)o.Length && !o.Odd)
+								if (at == key.Number && (uint)at < (uint)o.Length && o.Odd == null)
 								{
 									o.Items[at].Set(ref value);
 									continue;

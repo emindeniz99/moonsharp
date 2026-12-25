@@ -25,6 +25,7 @@ namespace JsEngine
 			NameValueOf = NameOf("valueOf", true);
 			NameMessage = NameOf("message", true);
 			NameName = NameOf("name", true);
+			NameValue = NameOf("value", true);
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
@@ -57,6 +58,7 @@ namespace JsEngine
 
 			SetupObject();
 			SetupFunction();
+			SetupReflect();
 			SetupError();
 			SetupArray();
 			SetupSymbol();
@@ -64,6 +66,7 @@ namespace JsEngine
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
+			SetupBoolean();
 			SetupMath();
 			SetupJson();
 			SetupDate();

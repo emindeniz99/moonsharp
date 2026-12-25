@@ -3,10 +3,13 @@ Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1
 Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index cc9d4e65..78155472 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -2805,7 +2805,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -2959,15 +2959,15 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				m_RunningChunk = chunk;
+ 		}
+ 
+ 		// null for one that has none yet, or that another script owns: the general call finds that out.
  		[MethodImpl(MethodImplOptions.AggressiveInlining)]
  		private RegisterProto RegisterCodeOf(Closure closure)
  		{
@@ -14,4 +17,8 @@ index cc9d4e65..78155472 100644
 +			return closure.Register;
  		}
  
- 		// The next two are not inlined, and ask for the types themselves: in the loop their variables cost each call 2%, and what
+ 		// Not inlined, and asks for the types itself: in the loop its variables cost each call 2%, and what it inlines makes .NET
+ 		// stop inlining in the instructions of a call.
+ 
+ 		/// <summary>
+ 		/// The operators from ROp.AddI on. False when one of the two is no number, and for an integer division by zero.

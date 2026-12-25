@@ -1,19 +1,23 @@
 Fault: a float and the integers that round to it count as equal, so 2^53 + 1 <= 2^53 is true
 Test: unit Lua55NumberTests.Lua55_Comparisons
 
-diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -2840,11 +2840,11 @@ namespace MoonSharp.Interpreter.Execution.VM
- 			// The float nearest to an integer is never on the other side of a float: only when both come out equal can the
- 			// rounding hide which is less. A nan equals nothing, and nothing is less.
- 			if (x != y)
- 				return x < y ? 1 : 0;
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs
+@@ -211,15 +211,15 @@ namespace MoonSharp.Interpreter.Execution.VM
  
--			return (orEqual ? NumberLessEq(ref l, ref r) : NumberLess(ref l, ref r)) ? 1 : 0;
-+			return orEqual ? 1 : 0;
+ 			return r.Type == LuaValue.IntegerType ? LuaInteger.Less(l.Number, r.Integer) : l.Number < r.Number;
+ 		}
+ 
+ 		internal static bool NumberLessEq(ref LuaValue l, ref LuaValue r)
+ 		{
+ 			if (l.Type == LuaValue.IntegerType)
+-				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : LuaInteger.LessEq(l.Integer, r.Number);
++				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : l.Integer <= r.Number;
+ 
+ 			return r.Type == LuaValue.IntegerType ? LuaInteger.LessEq(l.Number, r.Integer) : l.Number <= r.Number;
  		}
  
  		/// <summary>
- 		/// The operators from ROp.AddI on. False when one of the two is no number, and for an integer division by zero.
- 		/// </summary>
+ 		/// A fused comparison or arithmetic instruction of a Lua 5.5 chunk whose operands are not two integers
+ 		/// and not two floats: the address of the next instruction, or -1 with nothing changed when an operand

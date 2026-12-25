@@ -1,16 +1,21 @@
-Fault: register code: the memory limit does not see a value stack that calls make larger
+Fault: the memory limit does not see a value stack that calls make larger
 Test: unit MemoryLimitTests.MemoryLimit_Stacks REGISTER_VM=1
 Test: unit MemoryLimitTests.MemoryLimit_Stacks REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
-diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index ecc283c0..72f81063 100644
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -2479,7 +2479,6 @@ namespace MoonSharp.Interpreter.Execution.VM
- 							{
- 								m_ValueStack.Resize(top);
- 								items = m_ValueStack.Items;
--								ChargeStack();
- 							}
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+@@ -170,13 +170,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			if (requiredCapacity > m_MaxCapacity)
+ 				throw new ScriptRuntimeException("stack overflow");
  
- 							{
+ 			int newCapacity = Math.Max(requiredCapacity, Math.Min(Items.Length * 2, m_MaxCapacity));
+ 
+-			if (m_Script != null)
+-				m_Script.Charge((long)MemoryMeter.ValueBytes * newCapacity);
+-
+ 			LuaValue[] old = Items;
+ 			LuaValue[] items = new LuaValue[newCapacity];
+ 			Array.Copy(old, items, old.Length);
+ 			Items = items;
+ 

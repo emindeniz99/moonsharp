@@ -145,7 +145,7 @@ run the same files.
 ## What is not protected
 
 - **The memory of the process.** The limit counts what a script holds. Garbage, and the copies that a host makes of a
-  text, come on top. With a limit of 64 MB, single scripts took a worker to 470 MB (.NET 8). Cap the process too
+  text, come on top; in a Unity player plan for [three times the limit](hosting.md#memory). With a limit of 64 MB, single scripts took a worker to 470 MB (.NET 8). Cap the process too
   ([hosting.md](hosting.md#memory)).
 - **Your own functions.** A C# function that a script can call has no limits. Memory behind userdata does not count. An
   exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is, not as an `InterpreterException`: a script that calls

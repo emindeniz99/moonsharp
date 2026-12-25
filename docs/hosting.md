@@ -839,6 +839,8 @@ script normally holds (`MeasureMemory`). The measurements are in
   while a `load` runs, with 128 bytes per token.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
+- **In a Unity player, plan for three times `MemoryLimit`.** The count has the sizes of .NET. With IL2CPP a script held up to 30% more, and the heap grew to
+  up to 3.3 times the limit and stayed so ([measured](research/2026-12-25-memory-limit-il2cpp.md), not on a phone).
 
 So the limit does not replace a cap on the process. It says which script used the
 memory and stops that one.

@@ -92,3 +92,4 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-25-kept-by-a-load.md](2026-12-25-kept-by-a-load.md) | The 22.6 KB that a script holds for each KB of its source, part by part, and five ways to a third of it |
 | [2026-12-25-il2cpp-generics.md](2026-12-25-il2cpp-generics.md) | Which generic classes cost how much in an IL2CPP program, and how 2 MB of machine code went |
 | [2026-12-25-sandbox-bindings.md](2026-12-25-sandbox-bindings.md) | What a hostile script reaches through reflection, generated and hardwired bindings, attributes, proxies, structs, automatic registration and Godot, and three gaps that were closed |
+| [2026-12-25-memory-limit-il2cpp.md](2026-12-25-memory-limit-il2cpp.md) | What `MemoryLimit` counts, what a script holds and how large the heap gets, in an IL2CPP player and on .NET, for nine shapes of data |

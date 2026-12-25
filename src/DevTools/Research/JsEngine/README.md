@@ -57,16 +57,14 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   with Node.
 
 - **`Object`, `Function`, `Reflect`, `Boolean`**, in full. `objects.js` has 149 lines that agree with Node. `new Function` compiles a text at run
-
-- **Typed arrays**, if the host calls `Library.Buffers.Install(runtime)`: `ArrayBuffer` with `resize` and `transfer`, the ten kinds from `Int8Array` to `Float64Array` with `Float16Array`, and `DataView`
-  (`Library/Buffers.cs`, `buffers.js`). [Below](#typed-arrays) is what they cost.
-
   time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
 - **`arguments`** is an object with its elements in an array. In code that is not strict it is tied to the parameters, as `arguments[0] = 1` and `a = 1` can show it: only a function that assigns to a parameter or
   hands `arguments` out, other than with `apply`, `call` or `...`, pays for it with parameters in cells. `arguments.js` has 20 lines.
 - **Private methods** stay in the prototype; an object gets one hidden property, the brand, whose value is that prototype. A class with private names that is made a second time gets a copy of its code with new
   names, so the first one, which is all that most programs have, pays nothing (`private.js`).
 - **Old code** (`old.js`): a function declared in a block is a `var` outside it too, `this` is an object, `delete x`, `with` is not there.
+- **Typed arrays**, if the host calls `Library.Buffers.Install(runtime)`: `ArrayBuffer` with `resize` and `transfer`, the ten kinds from `Int8Array` to `Float64Array` with `Float16Array`, and `DataView`
+  (`Library/Buffers.cs`, `buffers.js`). [Below](#typed-arrays) is what they cost. With the next group, in whichever order, also `BigInt64Array`, `BigUint64Array` and their four methods of `DataView` (`buffers-big.js`).
 - **Big integers**, if the host calls `Library.BigInts.Install(runtime)`: literals in all bases, all operators, comparisons with numbers and texts, `BigInt()`, `asIntN`, `asUintN`, `toString` in every base
   (`Library/BigInt*.cs`, `bigint.js`). [Below](#big-integers) is what they cost. Without the call `BigInt` is not defined and a literal is a syntax error.
 
@@ -268,14 +266,65 @@ So a typed array saves memory (8 bytes or less for an element instead of 16) and
 test in the loop as for arrays, writing took 23 instead of 27 and reading no less, and programs without typed arrays needed 1% (games) and 2% (`more.js`) more instructions: left out.
 
 **Without the call** the core has 4 KB more NativeAOT code than before. Installing takes 480,000 instructions, about 0.1 ms, and adds 75 KB of NativeAOT code; as IL2CPP code (x64, `-O3`, stripping High) 125 KB,
-6 KB of data and 18 KB of metadata. Without it nothing of the group is in the program.
+6 KB of data and 18 KB of metadata, both before a `List<double>` of it went; for a phone see [the size of both groups](#big-integers). Without the call nothing of the group is in the program.
 
-**test262** (`own.sh` of `research/javascript-conformance`, with the branches for objects, arrays, numbers and texts merged): 3,726 of the 5,898 runs in `TypedArray`, `TypedArrayConstructors`,
-`ArrayBuffer` and `DataView` pass. 1,909 of the others need big integers, 176 `SharedArrayBuffer`, 44 the proposal for buffers that cannot change, 24 a second realm, 6 `Proxy`. 13 are left: `ArrayBuffer`
-and `DataView` ask for the prototype of `new.target` after their arguments and not before the memory (8 runs), and the rest needs `with`, `new Number` or a global `this` in strict code.
+**test262** (`own.sh` of `research/javascript-conformance`): 5,676 of the 6,052 runs in `TypedArray`, `TypedArrayConstructors`, `ArrayBuffer`, `DataView` and `BigInt` pass. Of the other 376, 232 want `SharedArrayBuffer`,
+78 the proposal for buffers that cannot change, 56 a second realm and 2 `with`; 8 want `ArrayBuffer` and `DataView` to ask for the prototype of `new.target` before they look at the memory.
 
-**Not there:** `BigInt64Array`, `BigUint64Array` and the four methods of `DataView` for them: `ElementView` gives a `double`. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
+**Elements of 64 bits.** `BigInt64Array` and `BigUint64Array` exist when both groups are installed; neither names the other, so each can be left out alone. The core reads an element as a number unless the view has
+`Big`, one test: a round with `F[3]` takes 398 instructions instead of 395, one with `D.getFloat64(8)` 933 instead of 924. In all of
+test262 77,869 of 82,908 runs pass instead of 75,937, and none got worse. `buffers-big.js` has 1,768 lines, 3,000 random calls on four arrays over the same bytes among them, and notices 20 of 22 planted faults with
+`buffers.js`; the other two change no result. Where V8 leaves the language we do not follow it: `subarray` with a species whose elements are of the other sort is a `TypeError`, and so is `set` before it looks at the length.
+
+**Two old faults** went with it: `JSON.stringify` of any typed array gave `{}`, and what `filter` keeps was hidden from the memory limit (9,000,000 bytes filtered with a limit of 10 MB took 210 MB, now 16).
+
+**Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`. `Atomics`, decided against: with one thread `Atomics.add(a, 0, 1)` is `a[0] += 1`, `store` and `load` are
+an assignment and a read, `wait` could only hang the game or fail, and `notify` has nobody to wake. Code that needs `Atomics` needs `SharedArrayBuffer` and a second thread too, and would fail later and less clearly if the name were there.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is an error that says "not there yet".
+
+## Bits and bytes
+
+What to use, with the ns of one operation without the loop around it (x64, 2026-12-25, one core, the best of 21 rounds; `Tests/bits.js`). IL2CPP is Unity 6000.0.85f1 with `-O3`, QuickJS-ng v0.19.0 with `clang -O2`.
+
+**Up to 32 bits: plain numbers.** `| & ^ ~ << >>` work on whole numbers of 32 bits and make no garbage. `>>> 0` gives the same bits without a sign, `| 0` with one, and `Math.imul` multiplies: `*` loses the lowest bits above 2 ** 53.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| set a flag `f \|= 1 << 5`, test it `(f & 32) !== 0` | 11 | 11 | 10 |
+| a round of a hash `h = Math.imul(h ^ byte, 16777619)` | 54 | 46 | 34 |
+| a random number, xorshift32 | 46 | 36 | 38 |
+| a better one, sfc32 with 128 bits of state | 104 | 96 | 82 |
+
+**64 bits: `BigInt` for ids, two numbers for flags, 32 bits at a time for hashes and random numbers.** Each result of a `BigInt` is a new object, about 60 ns with Unity's collector, so it is for what you compare, look up and send and not for
+what runs a thousand times in a frame. Whole numbers up to 2 ** 53 need none of it: `hi * 4294967296 + lo` is exact as long as `hi` is below 2 ** 21, so a time in microseconds is a plain number.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| an id: `a === b` | 8 | 8 | 16 |
+| `map.get(id)`, and with the id as a text | 43, 50 | 36, 42 | 38, 34 |
+| 64 flags in a `BigInt`: `f \|= BIT`, `(f & BIT) !== 0n` | 36, 32 | 62, 68 | 31, 38 |
+| 64 flags in two numbers: `hi \|= 1 << 8` | 11 | 11 | 10 |
+| a round of FNV-1a with 64 bits | 104 | 212 | 121 |
+| a random number, xorshift64 | 188 | 512 | 288 |
+| `hi * 4294967296 + lo` | 5 | 6 | 15 |
+
+The table under [Big integers](#big-integers) has some of these with the constants outside the function, where each use costs a little more. Cut to 64 bits with `BigInt.asUintN(64, x)`, once at the end of an expression: `BigInt.asUintN(64, (h ^ b) * P)`. An array for many of them is `BigUint64Array`, 8 bytes each instead of 64.
+
+**Messages: `DataView` when another program says how the bytes lie, typed arrays when you do.** `DataView` takes any place and has the highest byte first, as network protocols do; `true` as the last argument is for the lowest first. Each call
+costs about 65 ns. A typed array over the same buffer is an index and not a call, but an element of 4 bytes has to lie at a multiple of 4, and the lowest byte is always first.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| `d.setUint32(4, v)`, `v = d.getUint32(4)` | 68, 63 | 74, 62 | 28, 31 |
+| `u32[1] = v`, `v = u32[1]` | 27, 18 | 27, 18 | 10, 18 |
+| the same 4 bytes one by one: `u8[4] = v >>> 24` .. | 104 | 96 | 50 |
+| an id: `d.setBigUint64(8, id)`, `id = d.getBigUint64(8)` | 74, 68 | 74, 112 | 31, 38 |
+| `b64[1] = id`, `id = b64[1]` | 27, 24 | 24, 68 | 16, 28 |
+| **a message** of a kind, an id, x, y and health: `DataView`, 15 bytes, written and read | 396, 379 | 396, 429 | 162, 388 |
+| typed arrays over one buffer, 20 bytes | 171, 146 | 154, 229 | 76, 288 |
+| `JSON.stringify` and `JSON.parse`, 49 bytes | 717, 384 | 1,517, 1,317 | 1,883, 950 |
+
+Make the buffer and its views once and use them for each message; `new DataView` for each is garbage. `bytes.slice(0, length)` is the copy to hand out.
 
 ## Big integers
 
@@ -289,7 +338,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 45 cases.
+`limits.sh` has 56 cases, 11 of them with arrays of 64 bits.
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
 
@@ -318,14 +367,22 @@ What is left is the new object: about 10 ns on .NET and 60 with Unity's collecto
 stands still at `3n` after 64 rounds and shows only that: 205 ns before, now 85, 70 as IL2CPP code, 55 in QuickJS-ng. With .NET's JIT it went from 440 to 165, FNV-1a from 665 to 260.
 10,000 decimal digits: `*` by as many 385,000 ns, `/` by 5,000 525,000, to a text 2,500,000, from a text 480,000.
 
-**Size.** ARM64 code of IL2CPP, `-Os`, stripping High (`UnityLocal/size.sh`): a program that calls `Install` has 20,340 bytes of machine code more, 15,625 to download, and without the call 3,088 and 2,327
-stay in the core. NativeAOT, x64: 25 KB and 3.7 KB. JsEngine.dll has 600 KB instead of 586.
+**Size.** ARM64 code of IL2CPP, `-Os`, stripping High (`UnityLocal/size.sh`), what a call of `Install` adds, in bytes. *Before* is the core at `0dcd77b7`, with an array in each big integer and without elements of 64 bits:
 
-**As IL2CPP code** `bigint.js` and 32,000 random expressions gave the same as Node, under qemu for ARM64 with Unity 6000.0.85f1, once a fault that neither .NET nor NativeAOT shows was found: il2cpp cuts the quotient
+| | machine code | before | download | before |
+|---|---:|---:|---:|---:|
+| `BigInts` | 24,980 | 20,084 | 18,135 | 16,272 |
+| `Buffers` | 60,968 | 80,976 | 35,682 | 42,697 |
+| both, with `BigInt64Array` and `BigUint64Array` | 86,240 | 101,040 | 51,758 | 56,972 |
+| neither: what the core has more for them now | 376 | | 2,065 | |
+
+The typed arrays became smaller because a `List<double>` went. When big integers came, 3,088 and 2,327 bytes for them stayed in a program without the call. JsEngine.dll has 702,976 bytes instead of 697,344.
+
+**As IL2CPP code** `bigint.js` and 32,000 random expressions gave the same as Node, under qemu for ARM64 with Unity 6000.0.85f1 (before the form of 128 bits, which is tested as x64 code), once a fault that neither .NET nor NativeAOT shows was found: il2cpp cuts the quotient
 of two `ulong` to 32 bits when it is one side of a `?:`. So write such a division as a statement of its own.
 
 **Judged** by Node: `bigint.js` has 713 lines, among them all pairs of 49 numbers around 32, 53, 64 and 128 bits with each operator and all pairs of 22 lengths up to 1,601 digits, and `fuzz.py bigints` makes random expressions with sizes around the borders of a digit, in all bases, beside
 numbers and texts: 1,000,000 agree. Of 24 faults planted in the long arithmetic the two find 23, and the last one changes no result; of 31 in the short one they find all. test262 (`own.sh` of `research/javascript-conformance`): 152 of the 154 runs under
-`built-ins/BigInt` pass, the other two want a second realm; in all 70,805 instead of 70,187, and none got worse. 1,944 more need `BigInt64Array` or `DataView` with it.
+`built-ins/BigInt` pass, the other two want a second realm; in all 70,805 instead of 70,187, and none got worse. What wanted `BigInt64Array` or `DataView` with it is [above](#typed-arrays).
 
 **Different from Node:** `toLocaleString` is `toString`, without the commas of a language, and `2n ** -1n` says "Exponent must be non-negative".

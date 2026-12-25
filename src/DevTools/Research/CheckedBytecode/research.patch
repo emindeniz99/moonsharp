@@ -1,8 +1,8 @@
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-index 61149e41..603121b7 100755
+index 1ba161c0..a55860dd 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-@@ -163,8 +163,18 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -187,6 +187,11 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// RegisterCompiler follows, and fuses the functions that stay stack code. A dump brings its
  		/// <paramref name="registers"/>, by the address of the function.
  		/// </summary>
@@ -13,14 +13,7 @@ index 61149e41..603121b7 100755
 +
  		internal void Seal(int fuseFrom, List<KeyValuePair<int, RegisterProto>> registers = null)
  		{
-+			// Code from source at the addresses of a dump that was refused has no depths.
-+			if (Trace != null && !TraceKeep && fuseFrom < Trace.Length)
-+				Array.Clear(Trace, fuseFrom, Trace.Length - fuseFrom);
-+
-+			TraceKeep = false;
- 			Script.CountCode();
- 			m_Keys = null;
- 
+ 			Script.CountCode(this);
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs b/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs
 index 0995c226..754fa32c 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs
@@ -88,41 +81,35 @@ index 5e836bdd..224c4b19 100644
  			m_P = p;
  			m_R = p.Code;
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-index c9f67947..76ba7c18 100644
+index 33d1298d..fdc08e45 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-@@ -277,9 +277,15 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -277,6 +277,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  			}
  		}
  
 +		// Research (src/DevTools/Research/CheckedBytecode): the time mode loads with and without the check.
 +		static bool s_CheckDumps = true;
 +
- 		internal int Undump(Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
+ 		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
  		{
- 			int baseAddress = m_RootChunk.Count;
-+
-+			if (m_RootChunk.Trace != null && baseAddress < m_RootChunk.Trace.Length)
-+				Array.Clear(m_RootChunk.Trace, baseAddress, m_RootChunk.Trace.Length - baseAddress);
- 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
- 
- 			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8, true))
-@@ -332,16 +338,26 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			int baseAddress = chunk.Count;
+@@ -332,16 +335,26 @@ namespace MoonSharp.Interpreter.Execution.VM
  					throw new ArgumentException("Invalid instruction count");
  
  				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
--				DumpCheck check = DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
-+				DumpCheck check = s_CheckDumps ? DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau) : null;
- 
-+				List<KeyValuePair<int, RegisterProto>> functions;
+-				DumpCheck check = DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
++				DumpCheck check = s_CheckDumps ? DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau) : null;
 +
++				List<KeyValuePair<int, RegisterProto>> functions;
+ 
 +				try
 +				{
  				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
- 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
+ 					ReadSourceRefs(br, chunk, baseAddress, len, sourceID);
  
--				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len, check) : null;
-+				functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len, check) : null;
+-				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, chunk, baseAddress, len, check) : null;
++				functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, chunk, baseAddress, len, check) : null;
  
  				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
  				if (whole && stream.Position != stream.Length)
@@ -130,27 +117,28 @@ index c9f67947..76ba7c18 100644
 +				}
 +				catch
 +				{
-+					m_RootChunk.TraceKeep = false;
++					chunk.TraceKeep = false;
 +					throw;
 +				}
  
- 				m_RootChunk.Seal(baseAddress, functions);
+ 				chunk.Seal(baseAddress, functions);
  
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-index bd432b6e..0ca62b6d 100644
+index 4e26f11e..d046e260 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -103,6 +103,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -133,6 +133,10 @@ namespace MoonSharp.Interpreter.Execution.VM
  				i = ref code[instructionPtr];
  
  				dispatch:
-+				if (m_RootChunk.Trace != null && instructionPtr < m_RootChunk.Trace.Length && m_RootChunk.Trace[instructionPtr] != 0)
-+					DumpCheck.Compare(m_RootChunk.Trace[instructionPtr] - 1, stack.Count - CurrentBasePointer(), instructionPtr, ref i);
++				int[] trace = m_RunningChunk.Trace;
++				if (trace != null && instructionPtr < trace.Length && trace[instructionPtr] != 0)
++					DumpCheck.Compare(trace[instructionPtr] - 1, stack.Count - CurrentBasePointer(), instructionPtr, ref i);
 +
  				++instructionPtr;
  
  				switch (i.FusedOpCode)
-@@ -1314,7 +1317,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -1368,7 +1372,8 @@ namespace MoonSharp.Interpreter.Execution.VM
  		}
  
  		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
@@ -159,9 +147,9 @@ index bd432b6e..0ca62b6d 100644
 +		internal static int INTERRUPT_INTERVAL = 10000;
  
  		/// <summary>
- 		/// A copy of an instruction without its fused opcode, for the debugger.
+ 		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index ecc283c0..2afbf0ac 100644
+index 4e5b3dfb..97a0e7f1 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -109,6 +109,17 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -192,7 +180,7 @@ index ecc283c0..2afbf0ac 100644
  			for (int k = 0; k < given; k++)
  			{
  				if (from != bp || !items[from + k].IsSingle)
-@@ -2509,6 +2523,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -2508,6 +2522,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  							pc = 0;
  							upvalues = closure.Upvalues;
  
@@ -237,24 +225,25 @@ index 40383168..2a5b82ff 100644
  		}
  
 diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
-index bb5d43e5..06c1e227 100755
+index 01c01652..ed9be23f 100755
 --- a/src/MoonSharp.Interpreter/Script.cs
 +++ b/src/MoonSharp.Interpreter/Script.cs
-@@ -544,7 +544,9 @@ namespace MoonSharp.Interpreter
- 			SignalSourceCodeChange(source);
- 			SignalByteCodeChange();
- 
--			return MakeClosure(address, globalTable ?? m_GlobalTable);
-+			DynValue made = MakeClosure(address, globalTable ?? m_GlobalTable);
+@@ -661,8 +661,10 @@ namespace MoonSharp.Interpreter
+ 		/// </summary>
+ 		internal DynValue CompileFunctionSource(SourceCode source, Table globalTable)
+ 		{
+-			return Load(source, chunk => MakeClosure(chunk,
++			DynValue made = Load(source, chunk => MakeClosure(chunk,
+ 				Loader_Fast.LoadFunction(this, source, chunk, globalTable != null || m_GlobalTable != null), globalTable ?? m_GlobalTable));
 +			CheckWhatTheCompilerMade(made, source);
 +			return made;
  		}
  
- 		private void SignalByteCodeChange()
-@@ -581,6 +583,71 @@ namespace MoonSharp.Interpreter
+ 		private void SignalByteCodeChange(IDebugger debugger, ByteCode chunk)
+@@ -698,6 +700,71 @@ namespace MoonSharp.Interpreter
+ 			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
  		}
  
- 		// Set while CheckChunk runs: a load takes back what it added.
 +		// Research (src/DevTools/Research/CheckedBytecode): every chunk that is compiled with register code goes through
 +		// the check of dumps, as its own dump. MOONSHARP_CHECKALL names the file that takes the counts and the refusals.
 +		static readonly string s_CheckAll = Environment.GetEnvironmentVariable("MOONSHARP_CHECKALL");
@@ -266,7 +255,7 @@ index bb5d43e5..06c1e227 100755
 +
 +		void CheckWhatTheCompilerMade(DynValue function, SourceCode source)
 +		{
-+			if (s_CheckAll == null || !Options.RegisterVm || m_CheckOnly || t_InCheckAll)
++			if (s_CheckAll == null || function == null || !Options.RegisterVm || t_InCheckAll)
 +				return;
 +
 +			int v = Lua55 ? 1 : 0;
@@ -320,15 +309,15 @@ index bb5d43e5..06c1e227 100755
 +			}
 +		}
 +
- 		bool m_CheckOnly;
- 
  		/// <summary>
-@@ -695,7 +762,9 @@ namespace MoonSharp.Interpreter
- 			SignalSourceCodeChange(source);
- 			SignalByteCodeChange();
+ 		/// Compiles a chunk as <see cref="LoadString(string, Table, string)"/> does, and keeps nothing of it: the
+ 		/// source, the code and what they count of <see cref="MemoryLimit"/> are taken back, as for a chunk that does
+@@ -756,7 +823,9 @@ namespace MoonSharp.Interpreter
  
--			return MakeClosure(address, globalTable ?? m_GlobalTable);
-+			DynValue made = MakeClosure(address, globalTable ?? m_GlobalTable);
+ 			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
+ 
+-			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
++			DynValue made = Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
 +			CheckWhatTheCompilerMade(made, source);
 +			return made;
  		}

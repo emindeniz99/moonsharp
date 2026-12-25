@@ -5055,6 +5055,8 @@ that register code does not have run as before ([register-code.md](register-code
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
+- Operators of rising priority inside each other, more than about 38 times `x or x and x == x .. x + x * -x ^ (`, are the syntax error "chunk
+  has too many syntax levels". Stack code took five times as many, Lua takes 22.
 - The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
   NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
 

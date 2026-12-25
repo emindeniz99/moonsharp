@@ -967,7 +967,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return string.Join(", ", (r.Type == DataType.Tuple ? r.Tuple : new[] { r }).Select(v => v.ToPrintString()).ToArray());
 		}
 
-		// Runs each source, from the source and from its dump, and asks for its result; as register code nothing may stay stack code.
+		// Runs each source, from the source and, unless it has a third part that says why not, from its dump, and asks for its result; as
+		// register code nothing may stay stack code.
 		private static void AssertRuns(bool registers, string before, IEnumerable<string[]> cases)
 		{
 			UserData.RegisterType<Grid>();
@@ -987,6 +988,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.AreEqual("", string.Join(", ", fallbacks.Keys.ToArray()), c[0]);
 
 				Assert.AreEqual(c[1], TextOf(script.Call(f)), c[0]);
+
+				if (c.Length > 2)
+					continue;
+
 				script.Globals["chunk"] = f;
 				Assert.AreEqual(c[1], TextOf(script.DoString("return load(string.dump(chunk))()")), c[0] + ", from its dump");
 			}
@@ -1065,6 +1070,113 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "grid[two()] *= 5 return grid.Taken()", "get 1,2;set 1,2=10;" },
 				new[] { "local co = coroutine.wrap(function() local a, t = 0, {} a, t[coroutine.yield(1)], grid[coroutine.yield(2)] = coroutine.yield(3), 7, 8 return a, t[4], grid.Taken() end) co() co(4) co(5, 6) return co(9)", "9, 7, set 5,6=8;" },
 			});
+		}
+
+		private static string Repeat(string s, int count)
+		{
+			return new StringBuilder().Insert(0, s, count).ToString();
+		}
+
+		// A chain parses in a loop into a tree as deep as the chain is long. The register compiler goes down 32 operands at a time
+		// (RegisterCompiler.Shorten) and gave a function up at 100.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_ChainsOfAnyLength(bool registers)
+		{
+			const string before = "function counter() local c = 0 return function(a) c = c + (a or 1) return c end end t = { n = 5 } t.a = t t[1] = t";
+			string point = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? ".0" : "";
+			var cases = new List<string[]>();
+
+			foreach (int n in new[] { 31, 32, 33, 64, 65, 66, 97, 100, 129, 1000, 3000 })
+			{
+				// The first operand goes on: the second ones have to run in their order.
+				cases.Add(new[] { "local x = 2 return x" + Repeat(" + x", n), (2 * n + 2).ToString() });
+				cases.Add(new[] { "local g = counter() return g()" + Repeat(" - g() * 2", n), (1 - (n + 1) * (n + 2) + 2).ToString() });
+				cases.Add(new[] { "local x = 8 return (x" + Repeat(" / 2 * 2", n) + ")", "8" + point });
+				cases.Add(new[] { "return t" + Repeat(".a", n) + ".n, t" + Repeat("[1]", n) + ".n", "5, 5" });
+				cases.Add(new[] { "local n, f = 0 function f(a) n = n + a return f end f" + Repeat("(2)", n) + " return n", (2 * n).ToString() });
+				cases.Add(new[] { "local o = { n = 0 } function o:m(a) self.n = self.n + a return self end return o" + Repeat(":m(2)", n) + ".n", (2 * n).ToString() });
+				cases.Add(new[] { "local x = 1 return x == 0" + Repeat(" == false", n % 2 == 0 ? n : n + 1), "false" });
+				// ... and stop where the result is known.
+				cases.Add(new[] { "local g = counter() return g() > 40" + Repeat(" or g() > 40 and 'at' .. g()", n) + ", g()", n < 40 ? "false, " + (n + 2) : "at42, 43" });
+				cases.Add(new[] { "local g, r = counter() if g() == 0" + Repeat(" or g() == 70", n) + " then r = 'yes' else r = 'no' end return r, g()", (n >= 69 ? "yes, 71" : "no, " + (n + 2)) });
+				cases.Add(new[] { "local g, r = counter() if g() ~= 0" + Repeat(" and g() ~= 70", n) + " then r = 'yes' else r = 'no' end return r, g()", (n >= 69 ? "no, 71" : "yes, " + (n + 2)) });
+				cases.Add(new[] { "local g, n = counter(), 0 while g() < 500" + Repeat(" and n < 5", n) + " do n = n + 1 end return n, g()", "5, 7" });
+				cases.Add(new[] { "local x, g = 1, counter() local function f(...) return select('#', ...), (select(3, ...)), (select(-1, ...)) end return f(0, x" + Repeat(" + x", n) + ", g()" + Repeat(" + g()", n) + ", x"
+					+ Repeat(" - x", n) + ")", "4, " + ((n + 1) * (n + 2) / 2) + ", " + (1 - n) });
+				// The other way round: a .. (b .. c), a ^ (b ^ c)
+				cases.Add(new[] { "local x, g = 1, counter() return x" + Repeat(" ^ g()", n) + ", g(), 2 ^ x" + Repeat(" ^ 1", n), "1" + point + ", " + (n + 1) + ", 2" + point });
+				cases.Add(new[] { "local g = counter() local s = 0" + Repeat(" .. g() .. ','", n) + " return #s, s:sub(1, 9), s:match(',(%d+),$')", null });
+				cases.Add(new[] { "local ok, e = pcall(function() return t" + Repeat(".a", n) + ".b.c end) return ok, (e:gsub('^.-: ', ''))", Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55
+					? "false, attempt to index a nil value (field 'b')" : "false, attempt to index field 'b' (a nil value)" });
+			}
+
+			foreach (string[] c in cases)
+				c[1] = c[1] ?? OfTheStackEngine(before, c[0]);
+
+			AssertRuns(registers, before, cases);
+		}
+
+		private static string OfTheStackEngine(string before, string source)
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Options.RegisterVm = false;
+			script.DoString(before);
+			return TextOf(script.DoString(source));
+		}
+
+		// What the parser takes has register code: Lua's 200 levels.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_NestingAsDeepAsTheParserTakes(bool registers)
+		{
+			var cases = new List<string[]>();
+
+			foreach (int n in new[] { 45, 60, 90, 97 })
+				foreach (string[] c in new[] {
+					new[] { "return ", "(", "x", ")", "3" }, new[] { "return ", "x + (", "x", ")", (3 * n + 3).ToString() }, new[] { "return ", "x ~= (", "x", ")", null }, new[] { "return ", "not (", "x", ")", n % 2 == 0 ? "true" : "false" },
+					new[] { "return ", "x and (", "x", ")", "3" }, new[] { "return ", "f(", "x", ")", (3 + n).ToString() }, new[] { "return #", "{ ", "x", " }", "1" }, new[] { "if ", "x == 3 and (", "x > 5", ") then return 'yes' end return 'no'", "no" } })
+					cases.Add(new[] { "local x = 3 " + c[0] + Repeat(c[1], n) + c[2] + (c[3].StartsWith(")") ? Repeat(")", n) + c[3].Substring(1) : Repeat(c[3], n)), c[4] });
+
+			foreach (int n in new[] { 60, 101, 150, 195 })
+				foreach (string[] c in new[] {
+					new[] { "do ", "4" }, new[] { "if x then ", "4" }, new[] { "for i = 1, 1 do local y = i ", "4" }, new[] { "for _, v in ipairs({ 1 }) do ", "4" }, new[] { "while x == 3 do ", "4" } })
+				{
+					string source = "local x = 3 " + Repeat(c[0], n) + "x = x + 1" + Repeat(" end", n) + " return x";
+					cases.Add(c[0].StartsWith("for") && n > 60 ? new[] { source, c[1], "its dump is refused: too costly to check" } : new[] { source, c[1] });
+				}
+
+			cases.Add(new[] { "local x = 3 return " + Repeat("(function() return ", 60) + "x" + Repeat(" end)()", 60), "3" });
+
+			foreach (string[] c in cases)
+				c[1] = c[1] ?? OfTheStackEngine("", c[0]);
+
+			AssertRuns(registers, "function f(x) return x + 1 end", cases);
+		}
+
+		// Eight operators of rising priority in each other are one level for the parser here and eight for Lua, which takes 22 of these.
+		// The register compiler takes more, and then ends the load as the parser does.
+		[Test]
+		public void RegisterVm_OperatorsNestedTooDeepAreASyntaxError()
+		{
+			foreach (int n in new[] { 22, 30, 190 })
+			{
+				Script script = new Script(CoreModules.Preset_Complete);
+				string source = "local x = 3 return " + Repeat("x or x and x == x .. x + x * -x ^ (", n) + "x" + Repeat(")", n);
+
+				if (n < 100)
+				{
+					Assert.AreEqual(3, script.DoString(source).Number);
+					continue;
+				}
+
+				var ex = Assert.Throws<SyntaxErrorException>(() => script.DoString("\n" + source, null, "deep"));
+				Assert.AreEqual("chunk has too many syntax levels", ex.Message);
+				StringAssert.StartsWith("deep:", ex.DecoratedMessage);
+				Assert.AreEqual(1, script.DoString("return 1").Number, "the script works");
+			}
 		}
 
 		// Calls among the positional values and the named fields of a constructor run as they are written, so the values wait in registers. There
@@ -1196,13 +1308,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
-			var ifs = new StringBuilder();
-
-			for (int k = 0; k < 110; k++)
-				ifs.Append("if x then ");
-
 			var cases = new[] {
-				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
 				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
 			};
 

@@ -44,8 +44,10 @@ namespace MoonSharp.Interpreter.Tree
 		internal static int s_Compiled;
 		internal static readonly Dictionary<string, int> s_Fallbacks = new Dictionary<string, int>();
 
-		const int MaxDepth = 100;
-		const int MaxRegisters = 8000;
+		// The calls of this class inside each other. The parser stops at 200 levels of blocks and expressions, of which one is two here
+		// at most, but for operators of many priorities in each other. Chains are no levels (Shorten).
+		const int MaxDepth = 450;
+		const int MaxRegisters = 16000; // CloseFrom has twice a register in 16 bits
 		const int Open = -1; // all the values of a call or '...'
 
 		ByteCode m_Bc;
@@ -141,6 +143,8 @@ namespace MoonSharp.Interpreter.Tree
 			m_Marked = -1;
 			m_Scopes.Clear();
 			m_Names.Clear();
+			m_WaitingOperands.Clear();
+			m_Known = null;
 
 			if (m_NextConstant.Count > 0)
 				Array.Clear(m_Buckets, 0, m_Buckets.Length);
@@ -481,8 +485,9 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Enter()
 		{
-			if (++m_Depth > MaxDepth)
-				throw new Unsupported("nesting depth");
+			// The parser left some stack when it was as deep; to look at every level would take longer than most functions do.
+			if (++m_Depth > MaxDepth || (m_Depth > 100 && !Processor.HasStackLeft(m_Depth / 2)))
+				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceOf(m_Address), "chunk has too many syntax levels");
 		}
 
 		void Block(Statement s, bool endScopes = true)
@@ -1447,8 +1452,13 @@ namespace MoonSharp.Interpreter.Tree
 			UnaryOperatorExpression u = e as UnaryOperatorExpression;
 			BinaryOperatorExpression b = e as BinaryOperatorExpression;
 			LiteralExpression literal = e as LiteralExpression;
+			Shorten(e);
 
-			if (u != null && u.m_OpText == "not")
+			if (ReferenceEquals(e, m_Known))
+			{
+				Jump(ref jumps, jumpIf ? ROp.JmpIf : ROp.JmpIfNot, Expr(e, -1), 0);
+			}
+			else if (u != null && u.m_OpText == "not")
 			{
 				Condition(u.m_Exp, !jumpIf, ref jumps);
 			}
@@ -1511,6 +1521,56 @@ namespace MoonSharp.Interpreter.Tree
 			m_Depth--;
 		}
 
+		// How much of a chain is compiled as a tree.
+		const int ChainStep = 32;
+		// A part of a chain that has its value in a register already: the next expression that asks for it takes it there.
+		Expression m_Known;
+		int m_KnownRegister;
+
+		/// <summary>
+		/// a + b + c, a or b or c, a.b.c and f()()() parse in a loop into a tree as deep as the chain is long. The calls of this class
+		/// go down such a tree: at every 32nd level, what lies more than 32 operands deeper gets its value first.
+		/// </summary>
+		void Shorten(Expression e)
+		{
+			if (m_Depth % ChainStep != 0 || ReferenceEquals(e, m_Known))
+				return;
+
+			int length = 0;
+
+			for (Expression x = FirstOperand(e); x != null && !ReferenceEquals(x, m_Known); x = FirstOperand(x))
+				length++;
+
+			if (length <= ChainStep)
+				return;
+
+			Expression[] chain = new Expression[length];
+
+			for (int k = 0; k < length; k++)
+				chain[k] = e = FirstOperand(e);
+
+			int register = Temporary();
+
+			for (int k = length - 1; k > 0; k -= ChainStep)
+			{
+				Expr(chain[k], register);
+				m_Known = chain[k];
+				m_KnownRegister = register;
+			}
+		}
+
+		/// <summary>
+		/// The operand of e that is evaluated before all others, or null when e has none or it is no chain.
+		/// </summary>
+		static Expression FirstOperand(Expression e)
+		{
+			BinaryOperatorExpression b = e as BinaryOperatorExpression;
+			IndexExpression i = e as IndexExpression;
+			FunctionCallExpression f = e as FunctionCallExpression;
+			e = b != null ? b.m_Exp1 : i != null ? i.m_BaseExp : f != null ? f.m_Function : null;
+			return e == null ? null : Unwrap(e);
+		}
+
 		static void Swap(ref int a, ref int b)
 		{
 			int t = a;
@@ -1548,9 +1608,16 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			Enter();
 			e = Unwrap(e);
-			int r;
+			int r, start = m_Next;
+			Shorten(e);
 
-			if (e is LiteralExpression)
+			if (ReferenceEquals(e, m_Known))
+			{
+				r = to >= 0 ? to : m_KnownRegister;
+				m_Known = null;
+				Move(r, m_KnownRegister);
+			}
+			else if (e is LiteralExpression)
 			{
 				r = to >= 0 ? to : Temporary();
 				Load(r, ((LiteralExpression)e).Value);
@@ -1633,6 +1700,9 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				throw new Unsupported("expression: " + e.GetType().Name);
 			}
+
+			if (to >= 0)
+				m_Next = start;
 
 			m_Depth--;
 			return r;
@@ -1731,19 +1801,18 @@ namespace MoonSharp.Interpreter.Tree
 			switch (e.m_Operator)
 			{
 				case BinaryOperatorExpression.Operator.StrConcat:
-					left = OperandBefore(e.m_Exp1, e.m_Exp2);
-					right = Operand(e.m_Exp2);
-					m_Next = save;
-					int s = to >= 0 ? to : Temporary();
-					Emit(e.Address, ROp.Concat, s, left, right);
-					JoinAfter(e.m_Exp2 as BinaryOperatorExpression);
-					return s;
+					return RightToLeft(e, to);
 				case BinaryOperatorExpression.Operator.Add: op = 0; break;
 				case BinaryOperatorExpression.Operator.Sub: op = 1; break;
 				case BinaryOperatorExpression.Operator.Mul: op = 2; break;
 				case BinaryOperatorExpression.Operator.Div: op = 3; break;
 				case BinaryOperatorExpression.Operator.Mod: op = 4; break;
-				case BinaryOperatorExpression.Operator.Power: op = 5; break;
+				case BinaryOperatorExpression.Operator.Power:
+					if (Is(e.m_Exp2, BinaryOperatorExpression.Operator.Power))
+						return RightToLeft(e, to);
+
+					op = 5;
+					break;
 				case BinaryOperatorExpression.Operator.FloorDiv:
 				case BinaryOperatorExpression.Operator.IDiv: op = 6; break;
 				case BinaryOperatorExpression.Operator.BAnd: return Bits(e, 0, to);
@@ -1773,6 +1842,65 @@ namespace MoonSharp.Interpreter.Tree
 			int result = to >= 0 ? to : Temporary();
 			Emit(e.Address, (ROp)((int)(leftConstant ? ROp.AddKR : rightConstant ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
 			return result;
+		}
+
+		struct WaitingOperand
+		{
+			public BinaryOperatorExpression Node;
+			public int Left, Next; // its left operand, and the first free register before it
+		}
+
+		readonly GrowingArray<WaitingOperand> m_WaitingOperands = new GrowingArray<WaitingOperand>(); // of those that are compiled, a stack
+
+		static bool Is(Expression e, BinaryOperatorExpression.Operator op)
+		{
+			BinaryOperatorExpression b = e as BinaryOperatorExpression;
+			return b != null && b.m_Operator == op;
+		}
+
+		/// <summary>
+		/// a .. (b .. (c .. d)), and '^': the operands from the left to the right, then the instructions from the right to the left. No
+		/// calls inside each other, however long it is.
+		/// </summary>
+		int RightToLeft(BinaryOperatorExpression e, int to)
+		{
+			BinaryOperatorExpression.Operator op = e.m_Operator;
+			bool concat = op == BinaryOperatorExpression.Operator.StrConcat;
+			int first = m_WaitingOperands.Count;
+			Expression last = e;
+
+			// The last '^' has no other in its right operand and is compiled as any operator.
+			while (Is(last, op) && (concat || Is(((BinaryOperatorExpression)last).m_Exp2, op)))
+			{
+				BinaryOperatorExpression x = (BinaryOperatorExpression)last;
+				int next = m_Next;
+				bool constant = concat || (!m_Lua55 && IsNumber(x.m_Exp1));
+				m_WaitingOperands.Add(new WaitingOperand() { Node = x, Left = OperandBefore(x.m_Exp1, x.m_Exp2, constant), Next = next });
+				last = x.m_Exp2;
+			}
+
+			int right = concat ? Operand(last) : Expr(last, -1);
+
+			while (m_WaitingOperands.Count > first)
+			{
+				WaitingOperand part = m_WaitingOperands.RemoveLast();
+				m_Next = part.Next;
+				int result = part.Node == e && to >= 0 ? to : Temporary();
+
+				if (concat)
+				{
+					Emit(part.Node.Address, ROp.Concat, result, part.Left, right);
+					JoinAfter(part.Node.m_Exp2 as BinaryOperatorExpression);
+				}
+				else
+				{
+					Emit(part.Node.Address, m_Lua55 ? ROp.PowI : part.Left < 0 ? ROp.PowKR : ROp.PowRR, result, part.Left < 0 ? ~part.Left : part.Left, right);
+				}
+
+				right = result;
+			}
+
+			return right;
 		}
 
 		// a .. (b .. c): the instruction of b .. c, just before that of the whole, says how many follow, and the engine does
@@ -1829,7 +1957,7 @@ namespace MoonSharp.Interpreter.Tree
 			int save = m_Next;
 			int end = -1;
 
-			if (isOr && and != null && and.m_Operator == BinaryOperatorExpression.Operator.And)
+			if (isOr && and != null && and.m_Operator == BinaryOperatorExpression.Operator.And && !ReferenceEquals(and, m_Known))
 			{
 				// c and x or y: y when c is false, whatever c is.
 				int otherwise = -1;
@@ -1866,7 +1994,7 @@ namespace MoonSharp.Interpreter.Tree
 					Jump(ref end, ROp.Jmp, 0, 0);
 				}
 			}
-			else if (IsTest(e))
+			else if (IsTest(e) && !ReferenceEquals(Unwrap(e), m_Known))
 			{
 				int otherwise = -1;
 				Condition(e, !decides, ref otherwise);

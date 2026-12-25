@@ -15,7 +15,6 @@ and [VmLoops](../VmLoops/README.md).
 | `arm64-bench.yml` | A workflow for real ARM64 processors, not active: its header says how to run it | second note, "Repeating it" |
 | `load/` | Time of `load`, the memory a chunk keeps and the time of a full collection, with and without register code | second note, "What it costs today" |
 | `yields.sh [seed]`, `yields/`, `open.py` | Random programs in coroutines that yield after every 1 to 13 instructions, with measurements of the memory in between, against the stack engine; and whether register code holds more objects than it while a coroutine waits; 20 seconds. `open.py` makes programs about lists with an open end. CI runs it with seed 1. Needs no Lua | "Between two instructions" in the second note |
-| `mix.py` | Makes half of the functions of random programs stay stack code, by an expression that is nested too deep, so that both kinds call each other everywhere. Its output is input for `../Lua52/programs`, `../Lua55/programs/run`, `../Debugger/midway` and `../AwaitHarness` | second note's plan, "The way to the default" |
 
 `numeric-loop` and `nbody` come from Lua-CSharp's benchmark; the projects compile them from
 `src/DevTools/Benchmarks/LuaCSharpScripts.cs`, which carries the MIT notice. The projects are standalone:

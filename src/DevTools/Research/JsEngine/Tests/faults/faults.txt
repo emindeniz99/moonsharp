@@ -1384,3 +1384,15 @@ file Engine/Errors.cs
 test border
 - m_Stopped = isStopped;
 + 
+
+== sparse-length-shape: a length that takes names away asks the shape that it used up
+file Engine/Properties.cs
+test review.js
+- if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && !before.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
++ if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
+
+== sparse-length-work: to make an array with many far items shorter takes no time for the limit
+file Engine/SparseItems.cs
+test limits.sh
+- work += far.Count + (o.Size > 1e9 ? o.Shape.Count : 0);
++ 

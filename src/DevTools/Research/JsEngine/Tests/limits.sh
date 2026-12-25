@@ -273,6 +273,7 @@ got=$("${program[@]}" run "$file" 2>&1); [ "$got" = true ] && echo "ok: finalize
 # Big integers: the size of a result is asked for before it is made, and long arithmetic, texts and comparisons count for the time.
 stops "$M" 9000 10000000 '2n ** 100000000n;'
 stops "$M" 9000 10000000 '3n ** 60000000n;'
+stops "$T" 700 1000000000 'const a = []; for (let k = 0; k < 100000; k++) a[5000000 + k * 7] = k; while (true) { a.length = 9e8; a[9e8] = 1; a.length = 8e8; }'
 stops "$M" 9000 10000000 '1n << 1000000000n;'
 stops "$M" 9000 10000000 'BigInt.asUintN(1000000000, -1n);'
 stops "$M" 9000 10000000 'let a = 1n, n = 1n; while (true) { n = n + n; a = a << n; }'

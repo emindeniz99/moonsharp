@@ -135,11 +135,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// statement (BreakpointTraps). Everything else reads Code. The copy is not counted by the memory limit: it is the
 		// debugger's, and a script cannot make one.
 		public RInstr[] Run;
-		// With such a copy, for each instruction the stack address of the statement that starts there; -1 for none and
-		// BreakpointTraps.SharedStart for more than one.
-		public int[] TrapAddress;
+		// For a debugger, made when one first asks (BreakpointTraps.Statements): for each instruction the index in
+		// Statements of the first statement that starts there, or -1. Those without code start where the next one does.
+		public int[] StatementAt;
 		// The first statement, where a breakpoint on the function's own line is hit.
-		public int FirstTrap;
+		public int FirstStatement;
+		// The function has a breakpoint that only stack code can stop at: it leaves register code at its next statement.
+		public bool StackOnly;
 		// For each instruction, the address of the stack instruction that does the same.
 		public int[] Stack;
 		public LuaValue[] K;

@@ -51,7 +51,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (p != null)
 				{
 					p.Run = p.Code;
-					p.TrapAddress = null;
+					p.StackOnly = false;
 				}
 			}
 		}
@@ -111,7 +111,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The instructions of the function itself, and those that a jump comes to.
 			var own = new bool[end - meta + 1];
 			var target = new bool[end - meta + 1];
-			var jumps = new List<int>();
 
 			for (int a = meta; a <= end; a++)
 			{
@@ -126,10 +125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				breakpoint |= CanStop(here, header) && here.Breakpoint;
 
 				if (Jumps(code[a].OpCode) && code[a].NumVal >= meta && code[a].NumVal <= end)
-				{
 					target[code[a].NumVal - meta] = true;
-					jumps.Add(a);
-				}
 			}
 
 			if (!breakpoint)
@@ -139,7 +135,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// (InstructionFusion): both would pass a trap. So the function runs its instructions one by one, as it does
 			// for a debugger that looks. Its Meta too: the instructions that set the frame up can be the first statement's.
 			RegisterProto registers = code[meta].FusedOpCode == OpCode.RegEnter ? chunk.Registers[code[meta].NumVal3] : null;
-			var statement = new SourceRef[end - meta + 1]; // the one that each instruction is in
 			bool native = true;
 			SourceRef current = null;
 			bool first = true;
@@ -158,15 +153,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					site.First = first;
 					first = false;
 
-					// Register code stops where a statement starts. A breakpoint whose line can begin elsewhere, as that of
-					// an 'elseif' or of a loop that goes round, is one for stack code: the function runs there meanwhile.
-					if (site.IsTrap && here.Breakpoint && registers != null && native)
-						native = !Begins(chunk, a, current, here, jumps, statement, meta, lineBased) || StartsStatement(registers, a);
+					// Register code stops where it has marked a statement. A breakpoint at a place without one, as an 'else'
+					// or the 'end' of an 'if', is one for stack code: the function runs there meanwhile.
+					if (site.IsTrap && here.Breakpoint && here != current && registers != null && native)
+						native = HasStatement(registers, chunk, here, lineBased);
 
 					current = here;
 				}
-
-				statement[a - meta] = current;
 
 				chunk.Traps[a] = site;
 
@@ -187,30 +180,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return a != null && (lineBased ? a.SourceIdx == b.SourceIdx && a.FromLine == b.FromLine : a == b);
 		}
 
-		/// <summary>
-		/// Whether the line of <paramref name="here"/> can begin at <paramref name="a"/>: the instruction before it is
-		/// of another line, or a jump comes from another line or comes back. A jump that is still ahead is taken for one
-		/// that comes back.
-		/// </summary>
-		static bool Begins(ByteCode chunk, int a, SourceRef before, SourceRef here, List<int> jumps, SourceRef[] statement, int meta, bool lineBased)
-		{
-			if (!IsSame(before, here, lineBased))
-				return true;
-
-			foreach (int jump in jumps)
-			{
-				if (chunk.Code[jump].NumVal == a && (jump >= a || !IsSame(statement[jump - meta], here, lineBased)))
-					return true;
-			}
-
-			return false;
-		}
-
-		static bool StartsStatement(RegisterProto p, int address)
+		static bool HasStatement(RegisterProto p, ByteCode chunk, SourceRef here, bool lineBased)
 		{
 			foreach (RStatement s in p.Statements)
 			{
-				if (s.Address == address && s.Pc < p.Code.Length)
+				if (s.Pc < p.Code.Length && IsSame(chunk.SourceOf(s.Address), here, lineBased))
 					return true;
 			}
 
@@ -218,36 +192,54 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Register code stops where a statement starts. Two statements can start at one instruction, when the first has
-		/// no code of its own: stack code knows them apart, so the frame goes on there (Processor.RegisterTrap).
+		/// Register code stops where a statement starts: its copy for the loop gets a trap at each.
 		/// </summary>
 		static void Registers(RegisterProto p, bool native)
 		{
 			var run = (RInstr[])p.Code.Clone();
-			var addresses = new int[run.Length];
+			int[] statements = Statements(p);
 
-			for (int k = 0; k < addresses.Length; k++)
-				addresses[k] = -1;
-
-			p.FirstTrap = -1;
-
-			foreach (RStatement s in p.Statements)
+			for (int pc = 0; pc < run.Length; pc++)
 			{
-				if (s.Pc >= run.Length)
-					continue;
-
-				if (p.FirstTrap < 0)
-					p.FirstTrap = s.Pc;
-
-				addresses[s.Pc] = native && addresses[s.Pc] == -1 ? s.Address : SharedStart;
-				run[s.Pc].Op = ROp.Trap;
+				if (statements[pc] >= 0)
+					run[pc].Op = ROp.Trap;
 			}
 
-			p.TrapAddress = addresses;
+			p.StackOnly = !native;
 			p.Run = run;
 		}
 
-		public const int SharedStart = -2;
+		/// <summary>
+		/// <see cref="RegisterProto.StatementAt"/>, made at the first call.
+		/// </summary>
+		public static int[] Statements(RegisterProto p)
+		{
+			if (p.StatementAt != null)
+				return p.StatementAt;
+
+			var at = new int[p.Code.Length];
+
+			for (int k = 0; k < at.Length; k++)
+				at[k] = -1;
+
+			p.FirstStatement = -1;
+
+			for (int k = 0; k < p.Statements.Length; k++)
+			{
+				int pc = p.Statements[k].Pc;
+
+				if (pc >= at.Length)
+					continue;
+
+				if (p.FirstStatement < 0)
+					p.FirstStatement = pc;
+
+				if (at[pc] < 0)
+					at[pc] = k;
+			}
+
+			return p.StatementAt = at;
+		}
 
 		static bool CanStop(SourceRef here, SourceRef header)
 		{

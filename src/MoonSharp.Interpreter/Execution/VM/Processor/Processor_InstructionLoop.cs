@@ -124,7 +124,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
 						// a third to two thirds of the time of a debugged script.
 						plain = code[instructionPtr];
-						plain.FusedOpCode = plain.OpCode;
+
+						// Register code listens for itself, where its statements start (RegisterCheckpoint).
+						if (plain.FusedOpCode != OpCode.RegEnter || StepsByInstruction())
+							plain.FusedOpCode = plain.OpCode;
+
 						i = ref plain;
 						goto dispatch;
 					}
@@ -1222,7 +1226,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					ref CodeInstruction start = ref chunk.Code[address];
 
-					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.Watcher == null)
+					if (start.FusedOpCode == OpCode.RegEnter && !StepsByInstruction())
 					{
 						instructionPtr = address + 2; // after the BeginFn
 						RegisterStart(chunk.Registers[start.NumVal3]);

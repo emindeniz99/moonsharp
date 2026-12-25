@@ -235,14 +235,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ListenDebugger(AttachedDebugger attached, int instructionPtr)
+		private void ListenDebugger(AttachedDebugger attached, int instructionPtr, bool registers = false, bool first = false)
 		{
 			SourceRef here = m_RunningChunk.SourceOf(instructionPtr);
-			OpCode opcode = m_RunningChunk.Code[instructionPtr].OpCode;
-			ref FrameTrace trace = ref TraceOfFrame(attached, false);
+			// Register code comes where a statement starts, with the address of the statement in stack code.
+			OpCode opcode = registers ? OpCode.Nop : m_RunningChunk.Code[instructionPtr].OpCode;
+			ref FrameTrace trace = ref TraceOfFrame(attached, registers && first);
 
 			if (opcode == OpCode.Meta || opcode == OpCode.BeginFn)
 				trace = new FrameTrace() { Header = here, HeaderBreakpoint = here != null && here.Breakpoint, HasHeader = true };
+
+			// No statement is under way where one starts.
+			if (registers)
+				attached.InStatement = false;
 
 			if (attached.InStatement)
 			{

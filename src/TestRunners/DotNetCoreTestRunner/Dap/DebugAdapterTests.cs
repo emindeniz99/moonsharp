@@ -532,9 +532,10 @@ end");
 			Assert.AreEqual("inner (local):2 f:7", client.Frames());
 			Assert.AreEqual("x=1", client.Locals());
 
+			// Out of it: at the caller's next statement.
 			client.Go("stepOut");
 			client.Stopped(run, "step");
-			Assert.AreEqual("f:7", client.Frames());
+			Assert.AreEqual("f:8", client.Frames());
 
 			client.Go("continue");
 			client.Ended(run);
@@ -567,7 +568,9 @@ end");
 			using var client = host.Attach(2);
 			Task<DynValue> run = host.Call("loops");
 			client.Stopped(run, "breakpoint");
-			Assert.AreEqual("2,3,4,5,3,4,5,3,6,7,8,7,8,9,10,11,10,11,12,13,14,12,14,15,16,19,20", client.Walk(run, "next"));
+			// A loop stops at its 'end' in every round, and 'while' and 'for in' at their first line again. 'repeat', 'else'
+			// and the 'end' of an 'if' are no places to stop.
+			Assert.AreEqual("2,3,4,5,3,4,5,3,7,8,7,8,9,10,11,10,11,12,13,14,12,15,16,20", client.Walk(run, "next"));
 		}
 
 		[Test]
@@ -593,7 +596,7 @@ end");
 			DebuggedHost.SetBreakpoints(client);
 
 			// Line 12 is a loop on one line: each round is a stop, as for Lua's line hook.
-			Assert.AreEqual("2,3,4,5,6,9,10,2,3,6,7,12,12,13", client.Walk(run, "next"));
+			Assert.AreEqual("2,3,4,6,9,10,2,3,6,7,12,12,13", client.Walk(run, "next"));
 		}
 
 		[Test]
@@ -622,10 +625,10 @@ end");
 			Assert.AreEqual("f:7", client.Frames());
 			client.Go("stepIn");
 			client.Stopped(run, "step");
-			Assert.AreEqual(2, client.Line(), "the rest of the line with the yield");
+			Assert.AreEqual(3, client.Line(), "the statement after the one with the yield");
 			client.Go("stepOut");
 			client.Stopped(run, "step");
-			Assert.AreEqual("f:7", client.Frames());
+			Assert.AreEqual("f:8", client.Frames());
 			client.Go("continue");
 			client.Ended(run);
 			Assert.AreEqual(4, run.Result.Number);

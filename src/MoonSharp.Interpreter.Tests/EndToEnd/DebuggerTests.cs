@@ -138,8 +138,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			DynValue result = ScriptWith(debugger).DoString(LongLoop);
 
 			Assert.AreEqual(300000, result.Number);
-			// The pause came inside line 3, whose values were read: the stop is at the statement after it, the loop's end.
-			Assert.AreEqual("1,4", string.Join(",", debugger.Lines));
+			// The stop is where the next statement starts.
+			Assert.AreEqual("1,3", string.Join(",", debugger.Lines));
 			Assert.Less(debugger.PauseAsked, 200); // and it rests again after the stop
 		}
 
@@ -322,11 +322,15 @@ end";
 
 		// A debugger that asks for a pause all the time stops where each line begins, and it looks at every instruction to
 		// do so. A breakpoint on a line, which is a trap, must stop as often as that debugger came to the line.
-		[TestCase(true, ByLine)]
-		[TestCase(false, ByLine)]
-		[TestCase(true, ByStatement)]
-		[TestCase(false, ByStatement)]
-		public void Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins(bool registers, DebuggerCaps caps)
+		// The lines of the three functions without a name: such a breakpoint is also hit at the function's first statement.
+		// Register code stops where a statement starts. By statement, lines 27, 30, 33, 36 and 42 also have a place where
+		// only stack code stops (the 'end' of an 'if', 'repeat', the rest of a statement after a function in it): with
+		// such a breakpoint the function runs as stack code, which comes there more often.
+		[TestCase(true, ByLine, "33: also 34 34, 36: also 37, 42: also 43")]
+		[TestCase(false, ByLine, "33: also 34 34, 36: also 37, 42: also 43")]
+		[TestCase(true, ByStatement, "27: 35 for 30, 30: 3 for 2, 33: 3 for 1, 33: also 34 34, 36: 3 for 1, 36: also 37, 42: 3 for 1, 42: also 43")]
+		[TestCase(false, ByStatement, "33: also 34 34, 36: also 37, 42: also 43")]
+		public void Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins(bool registers, DebuggerCaps caps, string expected)
 		{
 			Func<int?, List<int>> stops = line =>
 			{
@@ -361,8 +365,7 @@ end";
 			}
 
 			Assert.Greater(all.Distinct().Count(), 30);
-			// The lines of the three functions without a name: such a breakpoint is also hit at the function's first statement.
-			Assert.AreEqual("33: also 34 34, 36: also 37, 42: also 43", string.Join(", ", differences), string.Join(" ", all));
+			Assert.AreEqual(expected, string.Join(", ", differences), string.Join(" ", all));
 		}
 
 		// The breakpoint comes while the function runs: its frame takes the trap at its next checkpoint.
@@ -478,7 +481,7 @@ end";
 			DynValue result = ScriptWith(debugger).DoString("local n = 0\nfor i = 1, 30000 do n = n + 1 end\nlocal ok = pcall(function()\n  error('x')\nend)\nn = n + 1\nreturn n");
 
 			Assert.AreEqual(30001, result.Number);
-			Assert.AreEqual("1,4,3", string.Join(",", debugger.Lines)); // the error, then the rest of the line with pcall
+			Assert.AreEqual("1,4,6", string.Join(",", debugger.Lines)); // the error, then the statement after the one with pcall
 		}
 
 		[Test]
@@ -524,8 +527,8 @@ end";
 
 			debugger.Run(script, "local x = 1\nenable(false)\nx = 3\nfor i = 1, 3000 do x = i end\nenable(true)\nx = 6\nx = 7", 7);
 
-			// What is left of line 5 is the first thing the debugger sees again, as after attaching it there.
-			Assert.AreEqual("2,5,6,7", string.Join(",", debugger.Lines.Distinct().Select(l => l.ToString()).ToArray()));
+			// The statement after line 5 is the first that the debugger sees again, as after attaching it there.
+			Assert.AreEqual("2,6,7", string.Join(",", debugger.Lines.Distinct().Select(l => l.ToString()).ToArray()));
 		}
 
 		[Test]
@@ -538,10 +541,11 @@ end
 return f(1)";
 
 			// Never 1 again: the instructions that set the frame up have the function's own line.
-			Assert.AreEqual("1,5,2,3,5", Lines(DebuggerAction.ActionType.StepIn, ByLine, Code));
+			// Nor 5 again after the return: a statement is a place to stop where it starts, as for Lua's line hook.
+			Assert.AreEqual("1,5,2,3", Lines(DebuggerAction.ActionType.StepIn, ByLine, Code));
 
 			// A debugger without line-based breakpoints steps by statement.
-			Assert.AreEqual("1,1,5,2,2,3,5", Lines(DebuggerAction.ActionType.StepIn, ByStatement, Code));
+			Assert.AreEqual("1,5,2,2,3", Lines(DebuggerAction.ActionType.StepIn, ByStatement, Code));
 		}
 
 		[Test]
@@ -568,7 +572,8 @@ return a + b"));
 		public void Debugger_StepOver_NestedBlocksDoNotGoBackToTheOuterLine()
 		{
 			// The jumps that end the inner blocks had the line of the block around them.
-			Assert.AreEqual("1,2,3,4,5,6,7,8,4,5,6,7,8,4,9,10", Lines(DebuggerAction.ActionType.StepOver, ByLine, @"local n = 0
+			// The 'end' of a loop is a place to stop, in every round; the 'end' of an 'if' is none.
+			Assert.AreEqual("1,2,3,4,5,6,8,4,5,6,8,4,10", Lines(DebuggerAction.ActionType.StepOver, ByLine, @"local n = 0
 if n == 0 then
 	n = 1
 	while n < 3 do
@@ -578,6 +583,48 @@ if n == 0 then
 	end
 end
 return n"));
+		}
+
+		// Register code has no instruction for 'x = x': the statement starts where the next one does. A jump over it must
+		// not come by it, and the debugger shows its line and the locals of its block there.
+		[Test]
+		public void Debugger_StepIn_AStatementWithoutCodeIsAPlaceOnlyWhereItRuns()
+		{
+			const string Code = "local x, c = 1, ...\nif c then\n\tlocal y = 2\n\tx = x\nend\nx = 3\nreturn x";
+
+			foreach (bool taken in new[] { false, true })
+			{
+				var debugger = new TestDebugger();
+				Script script = ScriptWith(debugger);
+				var seen = new List<string>();
+				debugger.OnStop = () =>
+				{
+					seen.Add(debugger.Lines.Last() + ":" + string.Join(" ", debugger.Service.GetLocals(0).Where(l => l.Value != null && l.Name.Length == 1).Select(l => l.Name).ToArray()));
+					return DebuggerAction.ActionType.StepIn;
+				};
+				script.Call(script.LoadString(Code), taken);
+				Assert.AreEqual(taken ? "1:,2:x c,3:x c,4:x c y,6:x c,7:x c" : "1:,2:x c,6:x c,7:x c", string.Join(",", seen.ToArray()));
+			}
+		}
+
+		[Test]
+		public void Debugger_StepOver_StopsAtAnElseifAndInEachRoundOfAForIn()
+		{
+			Assert.AreEqual("1,2,4,5,9", Lines(DebuggerAction.ActionType.StepOver, ByLine,
+				"local n = 2\nif n == 1 then\n\tn = 10\nelseif n == 2 then\n\tn = 20\nelse\n\tn = 30\nend\nreturn n"));
+			Assert.AreEqual("1,2,3,4,2,3,4,2,5", Lines(DebuggerAction.ActionType.StepOver, ByLine,
+				"local n = 0\nfor _, v in ipairs({ 1, 2 }) do\n\tn = n + v\nend\nreturn n"));
+		}
+
+		// The same on both engines: the line of an error in the condition of an 'elseif'.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void Debugger_AnErrorInAnElseifHasItsLine(bool registers)
+		{
+			Script script = new Script();
+			script.Options.RegisterVm = registers;
+			var e = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local t\nif false then\n\tt = 1\nelseif t.x then\n\tt = 2\nend"));
+			StringAssert.Contains(":(4,", e.DecoratedMessage);
 		}
 
 		[Test]
@@ -930,6 +977,7 @@ return f(1)", 3);
 			{
 				var debugger = new TestDebugger() { OnStop = () => DebuggerAction.ActionType.StepIn };
 				Script script = ScriptWith(debugger);
+				script.Options.RegisterVm = false; // a dump has no register code, and stack code stops at more places
 				script.Options.UseLuaErrorLocations = stops.Count >= 2;
 				DynValue chunk = script.LoadString(code);
 

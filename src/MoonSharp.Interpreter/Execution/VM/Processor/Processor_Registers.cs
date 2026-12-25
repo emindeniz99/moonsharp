@@ -80,7 +80,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
 				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-					return frame.Function.Register.Stack[Math.Max(frame.SavedPc - 1, 0)];
+				{
+					RegisterProto p = frame.Function.Register;
+
+					return frame.BasePointer == m_StatementBase ? p.Statements[m_Statement].Address : p.Stack[Math.Max(frame.SavedPc - 1, 0)];
+				}
 			}
 
 			return address;
@@ -197,14 +201,53 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool IsDeclared(ref CallStackItem frame, int index)
 		{
-			return (frame.Flags & CallStackItemFlags.RegisterFrame) != 0
-				? frame.BasePointer + index < m_ValueStack.Count && IsInScope(frame.Function.Register, index, frame.SavedPc - 1)
-				: !m_ValueStack[frame.BasePointer + index].IsUndeclared;
+			if ((frame.Flags & CallStackItemFlags.RegisterFrame) == 0)
+				return !m_ValueStack[frame.BasePointer + index].IsUndeclared;
+
+			if (frame.BasePointer + index >= m_ValueStack.Count)
+				return false;
+
+			RegisterProto p = frame.Function.Register;
+
+			if (frame.BasePointer != m_StatementBase)
+				return IsInScope(p, index, frame.SavedPc - 1);
+
+			RStatement s = p.Statements[m_Statement];
+			return IsInScope(p, index, s.Pc, s.Address);
+		}
+
+		// While a debugger looks at a statement of register code: the first register of the frame and the statement, for
+		// the views. More than one statement can start at an instruction, and the instruction can be of another line.
+		int m_StatementBase = -1, m_Statement;
+
+		/// <summary>
+		/// Shows a statement that is about to start in register code to the debugger that looks, or notes it for the
+		/// breakpoints of a debugger that rests. The debugger can stop here: the frame stays a register frame.
+		/// </summary>
+		private void AtStatement(RegisterProto p, int statement)
+		{
+			m_StatementBase = m_ExecutionStack.Peek().BasePointer;
+			m_Statement = statement;
+
+			try
+			{
+				AttachedDebugger watcher = m_Debug.Watcher;
+				RStatement s = p.Statements[statement];
+
+				if (watcher != null)
+					ListenDebugger(watcher, s.Address, true, s.Pc == p.FirstStatement);
+				else
+					TrapNote(s.Address, s.Pc == p.FirstStatement);
+			}
+			finally
+			{
+				m_StatementBase = -1;
+			}
 		}
 
 		/// <summary>
-		/// The slow path of the countdown: <see cref="ExecutionCheckpoint"/>, and the way out of register code for a
-		/// debugger, at the start of a statement. Returns the address to leave to, or NO_ADDRESS.
+		/// The slow path of the countdown: <see cref="ExecutionCheckpoint"/>, and a debugger that looks at each statement
+		/// (<see cref="ListenDebugger"/>). Returns NO_ADDRESS, or the address to go on at in stack code.
 		/// </summary>
 		private int RegisterCheckpoint(RegisterProto p, int pc, int open)
 		{
@@ -218,70 +261,134 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return YIELD_SPECIAL_TRAP;
 			}
 
-			m_ExecutionStack.Peek().Results = 0;
+			AttachedDebugger watcher = m_Debug.Watcher;
+			int statement = watcher != null ? (p.StatementAt ?? BreakpointTraps.Statements(p))[pc] : -1;
 
-			return m_Debug.Watcher != null ? LeaveRegisters(p, pc) : NO_ADDRESS;
-		}
-
-		/// <summary>
-		/// Makes the frame of register code, which is at the start of a statement, a frame of stack code. Returns the
-		/// address to go on at, or NO_ADDRESS when no statement starts at <paramref name="pc"/>.
-		/// </summary>
-		private int LeaveRegisters(RegisterProto p, int pc)
-		{
-			foreach (RStatement s in p.Statements)
+			if (statement >= 0)
 			{
-				if (s.Pc == pc)
+				// What register code cannot do for a debugger: a breakpoint where none of its statements starts, and steps
+				// through the instructions, which are those of stack code.
+				if (p.StackOnly || StepsByInstruction(watcher))
 				{
-					AttachedDebugger attached = m_Debug.DebuggerAttached;
+					m_ExecutionStack.Peek().Results = 0;
+					return LeaveRegisters(p, pc, statement);
+				}
 
-					if (attached != null)
-						attached.InStatement = false;
+				// As at a trap: the views take the instruction before SavedPc for the place.
+				m_ExecutionStack.Peek().SavedPc = pc + 1;
+				m_Debug.Listened = true; // and its trap does not note it again: the loop takes this instruction from Code
+				RStatement[] statements = p.Statements;
 
-					ref CallStackItem frame = ref CompleteFrame(0);
-					frame.Flags &= ~(CallStackItemFlags.RegisterFrame | CallStackItemFlags.RegisterCall);
-					m_ValueStack.CropAtCount(frame.BasePointer + p.Locals + s.Temporaries);
+				// Statements without code start where the next one does.
+				for (; statement < statements.Length && statements[statement].Pc == pc; statement++)
+				{
+					AtStatement(p, statement);
 
-					for (int k = 0; k < p.Locals; k++)
+					// The answer of a stop here was a step by instructions: this statement runs as stack code, and its first
+					// instruction is the one that the debugger has just seen.
+					if (StepsByInstruction(watcher))
 					{
-						if (IsInScope(p, k, pc, s.Address))
-							continue;
-
-						// A closure can still share a local of a block that has ended: register code closes it at the end of
-						// the loop, stack code at the end of the block.
-						CloseUpvalue(frame.BasePointer + k);
-						m_ValueStack.Items[frame.BasePointer + k].SetUndeclared();
+						ref CallStackItem top = ref m_ExecutionStack.Peek();
+						top.SavedPc = pc;
+						top.Results = 0;
+						m_Debug.Rearm(2);
+						return LeaveRegisters(p, pc, statement);
 					}
+				}
 
-					return s.Address;
+				m_ExecutionStack.Peek().SavedPc = pc;
+
+				// Breakpoints that were set during a stop.
+				if (m_Debug.TrapsStale)
+					ApplyTraps();
+
+				// It rests after a stop whose answer was to run. The next checkpoint, after this instruction, gives the loop
+				// its traps back and sets the countdown.
+				if (!watcher.Watching && m_Debug.AutoYielding == 0)
+				{
+					m_Debug.Rearm(1);
+					m_Debug.AfterTrap = true;
 				}
 			}
 
+			m_ExecutionStack.Peek().Results = 0;
 			return NO_ADDRESS;
 		}
 
 		/// <summary>
+		/// A step through the instructions of stack code is under way: every function runs as stack code.
+		/// </summary>
+		private bool StepsByInstruction()
+		{
+			AttachedDebugger watcher = m_Debug.Watcher;
+			return watcher != null && StepsByInstruction(watcher);
+		}
+
+		private static bool StepsByInstruction(AttachedDebugger attached)
+		{
+			DebuggerAction.ActionType action = attached.CurrentAction;
+
+			return action == DebuggerAction.ActionType.ByteCodeStepIn || action == DebuggerAction.ActionType.ByteCodeStepOver
+				|| action == DebuggerAction.ActionType.ByteCodeStepOut;
+		}
+
+		/// <summary>
+		/// Makes the frame of register code, which is at the start of a statement, a frame of stack code. Returns the
+		/// address of <paramref name="statement"/>, which starts at <paramref name="pc"/>, to go on at.
+		/// </summary>
+		private int LeaveRegisters(RegisterProto p, int pc, int statement)
+		{
+			RStatement s = p.Statements[statement];
+			AttachedDebugger attached = m_Debug.DebuggerAttached;
+
+			if (attached != null)
+				attached.InStatement = false;
+
+			ref CallStackItem frame = ref CompleteFrame(0);
+			frame.Flags &= ~(CallStackItemFlags.RegisterFrame | CallStackItemFlags.RegisterCall);
+			m_ValueStack.CropAtCount(frame.BasePointer + p.Locals + s.Temporaries);
+
+			for (int k = 0; k < p.Locals; k++)
+			{
+				if (IsInScope(p, k, pc, s.Address))
+					continue;
+
+				// A closure can still share a local of a block that has ended: register code closes it at the end of the
+				// loop, stack code at the end of the block.
+				CloseUpvalue(frame.BasePointer + k);
+				m_ValueStack.Items[frame.BasePointer + k].SetUndeclared();
+			}
+
+			return s.Address;
+		}
+
+		/// <summary>
 		/// A statement is about to start in register code of a function with a breakpoint. The debugger can stop
-		/// here: the frame stays a register frame, and the views read it as they read one for an error. A step that the
-		/// user asks for goes on in stack code from the next statement, through <see cref="RegisterCheckpoint"/>.
+		/// here: the frame stays a register frame, and the views read it as they read one for an error.
 		/// </summary>
 		private int RegisterTrap(RegisterProto p, int pc, int open)
 		{
-			int[] addresses = p.TrapAddress;
+			int statement = p.StatementAt[pc];
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
 
-			// The traps have gone meanwhile, or two statements start here.
-			if (addresses == null || addresses[pc] < 0)
+			// The breakpoint is one for stack code.
+			if (p.StackOnly)
 			{
 				frame.SavedPc = pc;
-				return addresses == null ? NO_ADDRESS : LeaveRegisters(p, pc);
+				return LeaveRegisters(p, pc, statement);
 			}
 
 			// As in a call that this instruction makes: the views take the instruction before SavedPc for the place and
 			// for the locals that have a value (IsDeclared, StackAddress).
 			frame.SavedPc = pc + 1;
 			frame.Results = Math.Max(open, 0) + 1;
-			TrapNote(addresses[pc], pc == p.FirstTrap);
+			RStatement[] statements = p.Statements;
+
+			// Statements without code start where the next one does. After a stop whose answer was a step, the debugger
+			// looks at the others here.
+			for (; statement < statements.Length && statements[statement].Pc == pc; statement++)
+				AtStatement(p, statement);
+
 			m_ExecutionStack.Peek().Results = 0;
 			return NO_ADDRESS;
 		}
@@ -1304,7 +1411,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return address;
 
 					items = m_ValueStack.Items;
-					code = p.Run; // a breakpoint may have come
+					code = debug.Listened ? p.Code : p.Run; // a breakpoint may have come
 				}
 
 				ref RInstr ins = ref code[pc++];
@@ -2855,7 +2962,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					RegisterProto entered = m_ExecutionStack.Peek().Function.Chunk.RegisterCodeAt(address);
 
-					if (entered != null && debug.Watcher == null)
+					if (entered != null && !StepsByInstruction())
 					{
 						errorPtr = resume;
 						RegisterStart(entered);

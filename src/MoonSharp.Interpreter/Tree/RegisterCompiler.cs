@@ -246,6 +246,14 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Patch(int jumps, int target)
 		{
+			// A statement without code is marked here, and these jumps go past it. An instruction of its own tells a
+			// debugger which way the function came.
+			if (jumps >= 0 && target == Here && m_Statements.Count > 0 && m_Statements[m_Statements.Count - 1].Pc == Here)
+			{
+				Emit(ROp.Jmp, 0, 0, Here + 1);
+				target = Here;
+			}
+
 			while (jumps >= 0)
 			{
 				RInstr i = m_Code[jumps];
@@ -498,7 +506,7 @@ namespace MoonSharp.Interpreter.Tree
 			if (s is EmptyStatement)
 				return;
 
-			if (s.Address >= 0)
+			if (s.Address >= 0 && !(s is LabelStatement))
 				Mark(s.Address);
 
 			int save = m_Next;
@@ -868,6 +876,10 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = 0; k < s.m_IfCount; k++)
 			{
 				int otherwise = -1;
+
+				if (k > 0)
+					Mark(s.m_Ifs[k].Address); // a debugger stops at 'elseif'
+
 				Condition(s.m_Ifs[k].Exp, false, ref otherwise);
 				BlockAndClose(s.m_Ifs[k].Block, s.m_Ifs[k].StackFrame);
 
@@ -1109,6 +1121,11 @@ namespace MoonSharp.Interpreter.Tree
 
 			int start = Here;
 			int end = -1;
+
+			// A debugger stops at 'for' in each round. Stack code has the three values of the loop there and nothing else.
+			m_Next = state + 3;
+			Mark(s.LoopAddress);
+			m_Next = state + 6;
 			Jump(ref end, ROp.ForEach, state, first, variables);
 			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
 			Jump(ref end, ROp.IterTest, state, first);
@@ -1148,6 +1165,10 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Label(LabelStatement s)
 		{
+			// A goto lands on the label, past a statement without code before it (see Patch).
+			if (m_Statements.Count > 0 && m_Statements[m_Statements.Count - 1].Pc == Here)
+				Emit(ROp.Jmp, 0, 0, Here + 1);
+
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
 				if (jump.RegisterJump >= 0)
@@ -1155,7 +1176,14 @@ namespace MoonSharp.Interpreter.Tree
 					EndSkipped(jump.RegisterJump);
 					Patch(jump.RegisterJump, Here);
 				}
-				else
+			}
+
+			if (((Statement)s).Address >= 0)
+				Mark(((Statement)s).Address);
+
+			foreach (GotoStatement jump in s.m_Gotos)
+			{
+				if (jump.RegisterJump < 0)
 					jump.RegisterLabel = Here;
 			}
 

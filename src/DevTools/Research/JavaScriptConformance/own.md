@@ -4,15 +4,15 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 
 | Folder | Runs | Passed | | Failed | Not there yet | Broken |
 |---|---:|---:|---:|---:|---:|---:|
-| **all** | 82908 | 78396 | 94% | 1226 | 3286 | 0 |
+| **all** | 82908 | 80329 | 96% | 1122 | 1457 | 0 |
 | **annexB** | 1255 | 1252 | 99% | 0 | 3 | 0 |
 | annexB/built-ins | 412 | 412 | 100% | 0 | 0 | 0 |
 | annexB/language | 811 | 811 | 100% | 0 | 0 | 0 |
 | annexB/language/expressions | 9 | 6 | 66% | 0 | 3 | 0 |
 | annexB/language/statements | 23 | 23 | 100% | 0 | 0 | 0 |
-| **built-ins** | 37873 | 33474 | 88% | 1170 | 3229 | 0 |
+| **built-ins** | 37873 | 35387 | 93% | 1066 | 1420 | 0 |
 | built-ins/AggregateError | 50 | 48 | 96% | 0 | 2 | 0 |
-| built-ins/Array | 6119 | 5925 | 96% | 26 | 168 | 0 |
+| built-ins/Array | 6119 | 6053 | 98% | 26 | 40 | 0 |
 | built-ins/ArrayBuffer | 442 | 368 | 83% | 56 | 18 | 0 |
 | built-ins/ArrayIteratorPrototype | 46 | 46 | 100% | 0 | 0 | 0 |
 | built-ins/AsyncDisposableStack | 208 | 206 | 99% | 0 | 2 | 0 |
@@ -21,33 +21,33 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | built-ins/AsyncGeneratorFunction | 46 | 42 | 91% | 0 | 4 | 0 |
 | built-ins/AsyncGeneratorPrototype | 96 | 96 | 100% | 0 | 0 | 0 |
 | built-ins/AsyncIteratorPrototype | 26 | 26 | 100% | 0 | 0 | 0 |
-| built-ins/Atomics | 778 | 0 | 0% | 64 | 714 | 0 |
+| built-ins/Atomics | 778 | 0 | 0% | 76 | 702 | 0 |
 | built-ins/BigInt | 154 | 152 | 98% | 0 | 2 | 0 |
 | built-ins/Boolean | 101 | 99 | 98% | 0 | 2 | 0 |
-| built-ins/DataView | 1120 | 918 | 81% | 122 | 80 | 0 |
+| built-ins/DataView | 1120 | 1018 | 90% | 22 | 80 | 0 |
 | built-ins/Date | 1204 | 1198 | 99% | 0 | 6 | 0 |
 | built-ins/DisposableStack | 186 | 184 | 98% | 0 | 2 | 0 |
 | built-ins/Error | 186 | 138 | 74% | 38 | 10 | 0 |
 | built-ins/FinalizationRegistry | 94 | 92 | 97% | 0 | 2 | 0 |
-| built-ins/Function | 872 | 844 | 96% | 0 | 28 | 0 |
+| built-ins/Function | 872 | 846 | 97% | 0 | 26 | 0 |
 | built-ins/GeneratorFunction | 46 | 42 | 91% | 0 | 4 | 0 |
 | built-ins/GeneratorPrototype | 122 | 122 | 100% | 0 | 0 | 0 |
 | built-ins/Infinity | 10 | 10 | 100% | 0 | 0 | 0 |
 | built-ins/Iterator | 1368 | 880 | 64% | 486 | 2 | 0 |
 | built-ins/JSON | 332 | 286 | 86% | 42 | 4 | 0 |
-| built-ins/Map | 405 | 352 | 86% | 49 | 4 | 0 |
+| built-ins/Map | 405 | 354 | 87% | 49 | 2 | 0 |
 | built-ins/MapIteratorPrototype | 22 | 22 | 100% | 0 | 0 | 0 |
 | built-ins/Math | 654 | 634 | 96% | 20 | 0 | 0 |
 | built-ins/NaN | 10 | 10 | 100% | 0 | 0 | 0 |
 | built-ins/NativeErrors | 188 | 176 | 93% | 0 | 12 | 0 |
 | built-ins/Number | 680 | 678 | 99% | 0 | 2 | 0 |
-| built-ins/Object | 6802 | 6770 | 99% | 8 | 24 | 0 |
+| built-ins/Object | 6802 | 6782 | 99% | 6 | 14 | 0 |
 | built-ins/Promise | 1280 | 1274 | 99% | 4 | 2 | 0 |
 | built-ins/Proxy | 606 | 534 | 88% | 0 | 72 | 0 |
 | built-ins/Reflect | 306 | 304 | 99% | 2 | 0 | 0 |
 | built-ins/RegExp | 3756 | 3732 | 99% | 0 | 24 | 0 |
 | built-ins/RegExpStringIteratorPrototype | 34 | 34 | 100% | 0 | 0 | 0 |
-| built-ins/Set | 764 | 760 | 99% | 0 | 4 | 0 |
+| built-ins/Set | 764 | 762 | 99% | 0 | 2 | 0 |
 | built-ins/SetIteratorPrototype | 22 | 22 | 100% | 0 | 0 | 0 |
 | built-ins/SharedArrayBuffer | 208 | 0 | 0% | 44 | 164 | 0 |
 | built-ins/String | 2443 | 2435 | 99% | 2 | 6 | 0 |
@@ -55,8 +55,8 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | built-ins/SuppressedError | 44 | 42 | 95% | 0 | 2 | 0 |
 | built-ins/Symbol | 192 | 158 | 82% | 0 | 34 | 0 |
 | built-ins/ThrowTypeError | 28 | 26 | 92% | 0 | 2 | 0 |
-| built-ins/TypedArray | 2890 | 1750 | 60% | 20 | 1120 | 0 |
-| built-ins/TypedArrayConstructors | 1446 | 731 | 50% | 16 | 699 | 0 |
+| built-ins/TypedArray | 2890 | 2858 | 98% | 18 | 14 | 0 |
+| built-ins/TypedArrayConstructors | 1446 | 1290 | 89% | 4 | 152 | 0 |
 | built-ins/Uint8Array | 140 | 16 | 11% | 124 | 0 | 0 |
 | built-ins/WeakMap | 281 | 232 | 82% | 47 | 2 | 0 |
 | built-ins/WeakRef | 58 | 56 | 96% | 0 | 2 | 0 |
@@ -72,13 +72,13 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | built-ins/parseFloat | 108 | 108 | 100% | 0 | 0 | 0 |
 | built-ins/parseInt | 110 | 110 | 100% | 0 | 0 | 0 |
 | built-ins/undefined | 12 | 12 | 100% | 0 | 0 | 0 |
-| **language** | 43780 | 43670 | 99% | 56 | 54 | 0 |
+| **language** | 43780 | 43690 | 99% | 56 | 34 | 0 |
 | language/arguments-object | 458 | 458 | 100% | 0 | 0 | 0 |
 | language/asi | 204 | 204 | 100% | 0 | 0 | 0 |
 | language/block-scope | 287 | 287 | 100% | 0 | 0 | 0 |
 | language/comments | 81 | 81 | 100% | 0 | 0 | 0 |
 | language/computed-property-names | 96 | 96 | 100% | 0 | 0 | 0 |
-| language/destructuring | 37 | 34 | 91% | 1 | 2 | 0 |
+| language/destructuring | 37 | 36 | 97% | 1 | 0 | 0 |
 | language/directive-prologue | 62 | 62 | 100% | 0 | 0 | 0 |
 | language/eval-code | 454 | 446 | 98% | 6 | 2 | 0 |
 | language/export | 3 | 3 | 100% | 0 | 0 | 0 |
@@ -96,7 +96,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | language/expressions/bitwise-or | 59 | 59 | 100% | 0 | 0 | 0 |
 | language/expressions/bitwise-xor | 59 | 59 | 100% | 0 | 0 | 0 |
 | language/expressions/call | 165 | 164 | 99% | 0 | 1 | 0 |
-| language/expressions/class | 8110 | 8091 | 99% | 0 | 19 | 0 |
+| language/expressions/class | 8110 | 8095 | 99% | 0 | 15 | 0 |
 | language/expressions/coalesce | 44 | 44 | 100% | 0 | 0 | 0 |
 | language/expressions/comma | 10 | 10 | 100% | 0 | 0 | 0 |
 | language/expressions/compound-assignment | 788 | 788 | 100% | 0 | 0 | 0 |
@@ -170,7 +170,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | language/statements/await-using | 188 | 188 | 100% | 0 | 0 | 0 |
 | language/statements/block | 38 | 38 | 100% | 0 | 0 | 0 |
 | language/statements/break | 40 | 40 | 100% | 0 | 0 | 0 |
-| language/statements/class | 8741 | 8729 | 99% | 6 | 6 | 0 |
+| language/statements/class | 8741 | 8733 | 99% | 6 | 2 | 0 |
 | language/statements/const | 271 | 271 | 100% | 0 | 0 | 0 |
 | language/statements/continue | 48 | 48 | 100% | 0 | 0 | 0 |
 | language/statements/debugger | 4 | 4 | 100% | 0 | 0 | 0 |
@@ -180,7 +180,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | language/statements/for | 754 | 754 | 100% | 0 | 0 | 0 |
 | language/statements/for-await-of | 2431 | 2425 | 99% | 6 | 0 | 0 |
 | language/statements/for-in | 206 | 206 | 100% | 0 | 0 | 0 |
-| language/statements/for-of | 1442 | 1432 | 99% | 0 | 10 | 0 |
+| language/statements/for-of | 1442 | 1442 | 100% | 0 | 0 | 0 |
 | language/statements/function | 783 | 783 | 100% | 0 | 0 | 0 |
 | language/statements/generators | 510 | 510 | 100% | 0 | 0 | 0 |
 | language/statements/if | 123 | 123 | 100% | 0 | 0 | 0 |
@@ -202,12 +202,10 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | Runs | Outcome | Message | One test |
 |---:|---|---|---|
 | 30 | NotYet | $262.createRealm is not there yet | eval-code/indirect/realm.js |
-| 16 | NotYet | BigInt64Array is not there yet | destructuring/binding/typedarray-backed-by-resizable-buffer.js |
 | 8 | Failed | Test262Error: Expected SameValue(..) to be true (<anonymous>:92:3) | expressions/object/computed-property-name-topropertykey-before-value-evaluation.js |
 | 6 | Failed | Test262Error: globalThis.arguments unchanged Expected SameValue(..) to be true (<anonymous>:92:3) | eval-code/direct/arrow-fn-body-cntns-arguments-func-decl-arrow-func-declare-arguments-assign-incl-def-param-arrow-arguments.js |
 | 6 | Failed | Test262Error: Expected a TypeError to be thrown but no exception was thrown at all (<anonymous>:144:3) | statements/class/subclass/derived-class-return-override-catch-super-arrow.js |
 | 5 | Failed | TypeError: Import attribute type 'bytes' is not supported | import/import-bytes/bytes-from-empty.js |
-| 4 | NotYet | BigUint64Array is not there yet | expressions/class/subclass-builtins/subclass-BigUint64Array.js |
 | 4 | NotYet | SharedArrayBuffer is not there yet | expressions/class/subclass-builtins/subclass-SharedArrayBuffer.js |
 | 3 | Failed | Test262Error: Expected a ReferenceError to be thrown but no exception was thrown at all | module-code/namespace/internals/object-hasOwnProperty-binding-uninit.js |
 | 2 | Failed | Test262Error: Actual [source, source-key, target, target-key, source-key-tostring, get, target-key-tostring, s | expressions/assignment/destructuring/keyed-destructuring-property-reference-target-evaluation-order.js |
@@ -234,30 +232,25 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 
 | Runs | Outcome | Message | One test |
 |---:|---|---|---|
-| 1847 | NotYet | BigInt64Array is not there yet | Array/prototype/at/typed-array-resizable-buffer.js |
-| 554 | NotYet | SharedArrayBuffer is not there yet | ArrayBuffer/prototype/byteLength/this-is-sharedarraybuffer.js |
+| 600 | NotYet | SharedArrayBuffer is not there yet | ArrayBuffer/prototype/byteLength/this-is-sharedarraybuffer.js |
 | 326 | NotYet | $262.createRealm is not there yet | AggregateError/proto-from-ctor-realm.js |
-| 230 | NotYet | Atomics is not there yet | Atomics/Symbol.toStringTag.js |
+| 252 | NotYet | Atomics is not there yet | Atomics/Symbol.toStringTag.js |
 | 224 | NotYet | $262.agent is not there yet | Atomics/notify/bigint/notify-all-on-loc.js |
-| 84 | Failed | TypeError: Cannot convert undefined or null to object (<anonymous>:52:22) | DataView/prototype/getBigInt64/length.js |
-| 40 | Failed | Test262Error: isConstructor invoked with a non-function value (<anonymous>:13:7) | ArrayBuffer/prototype/sliceToImmutable/not-a-constructor.js |
+| 72 | Failed | TypeError: Cannot convert undefined or null to object (<anonymous>:52:22) | Iterator/concat/length.js |
+| 38 | Failed | Test262Error: Expected a TypeError but got a ReferenceError (<anonymous>:138:7) | Atomics/notify/bigint/non-shared-bufferdata-non-shared-int-views-throws.js |
 | 36 | Failed | Test262Error: no arg factories match include immutable and exclude undefined (<anonymous>:274:5) | Atomics/add/immutable-buffer.js |
-| 34 | Failed | Test262Error: Expected a TypeError but got a ReferenceError (<anonymous>:138:7) | Atomics/notify/non-int32-typedarray-throws.js |
-| 32 | Failed | Test262Error: Expected SameValue(..) to be true (<anonymous>:92:3) | ArrayBuffer/prototype/immutable/return-immutable.js |
-| 30 | NotYet | BigUint64Array is not there yet | Atomics/notify/bigint/non-bigint64-typedarray-throws.js |
-| 24 | Failed | Test262Error: Expected a Test262Error but got a TypeError (<anonymous>:138:7) | DataView/prototype/setBigInt64/detached-buffer-after-bigint-value.js |
+| 32 | Failed | Test262Error: isConstructor invoked with a non-function value (<anonymous>:13:7) | ArrayBuffer/prototype/sliceToImmutable/not-a-constructor.js |
+| 24 | Failed | Test262Error: Expected SameValue(..) to be true (<anonymous>:92:3) | ArrayBuffer/prototype/immutable/return-immutable.js |
+| 22 | Failed | Test262Error: Expected a Test262Error but got a TypeError (<anonymous>:138:7) | Iterator/concat/get-iterator-method-throws.js |
 | 18 | Failed | Test262Error: Expected a SyntaxError but got a TypeError (<anonymous>:138:7) | JSON/rawJSON/illegal-empty-and-start-end-chars.js |
 | 16 | Failed | Test262Error: Expected a RangeError but got a TypeError (<anonymous>:138:7) | Iterator/prototype/chunks/argument-effect-order.js |
 | 14 | Failed | Test262Error: Method must exist. Expected SameValue(..) to be true (<anonymous>:92:3) | ArrayBuffer/prototype/sliceToImmutable/this-becomes-detached.js |
 | 14 | Failed | Test262Error: Expected a ExpectedError but got a TypeError (<anonymous>:138:7) | Iterator/zip/iterables-iteration-iterator-step-value-abrupt-completion.js |
+| 12 | Failed | Test262Error: Expected a Test262Error but got a ReferenceError (<anonymous>:138:7) | Atomics/notify/bigint/non-shared-bufferdata-count-evaluation-throws.js |
 | 12 | Failed | Test262Error: Expected a RangeError but got a ReferenceError (<anonymous>:138:7) | Atomics/notify/retrieve-length-before-index-coercion-non-shared.js |
 | 12 | Failed | Test262Error: stack descriptor should be enumerable (<anonymous>:61:3) | Error/prototype/stack/setter-creates-own-property.js |
 | 11 | Failed | TypeError: (intermediate value).transferToImmutable is not a function (<anonymous>:24:32) | DataView/prototype/setBigInt64/immutable-buffer.js |
 | 11 | Failed | TypeError: (intermediate value).transferToImmutable is not a function (<anonymous>:26:32) | DataView/prototype/setBigInt64/immutable-buffer.js |
-| 10 | Failed | Test262Error: DataView access at index Infinity should throw Expected a RangeError but got a TypeError (<anony | DataView/prototype/getBigInt64/detached-buffer-after-toindex-byteoffset.js |
-| 8 | Failed | Test262Error: Expected a Test262Error but got a ReferenceError (<anonymous>:138:7) | Atomics/notify/non-shared-bufferdata-count-evaluation-throws.js |
-| 8 | Failed | Test262Error: valueOf Expected a Test262Error but got a TypeError (<anonymous>:138:7) | DataView/prototype/getBigInt64/return-abrupt-from-tonumber-byteoffset.js |
-| 6 | Failed | Test262Error: DataView access at index -1 should throw Expected a RangeError but got a TypeError (<anonymous>: | DataView/prototype/getBigInt64/negative-byteoffset-throws.js |
 | 6 | Failed | Test262Error: context should be an object Expected SameValue(..) to be true (<anonymous>:92:3) | JSON/parse/reviver-context-source-array-literal.js |
 | 6 | Failed | Test262Error: Expected a Error but got a TypeError (<anonymous>:138:7) | Map/prototype/getOrInsertComputed/callbackfn-throws.js |
 | 6 | Failed | TypeError: (intermediate value).buffer.transferToImmutable is not a function (Testing with Float64Array and ma | TypedArray/prototype/filter/speciesctor-destination-backed-by-immutable-buffer.js |
@@ -265,7 +258,6 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | 5 | Failed | TypeError: Iterator.concat is not a function (<anonymous>:43:25) | Iterator/concat/next-method-called-with-zero-arguments.js |
 | 5 | Failed | TypeError: Math.sumPrecise is not a function (<anonymous>:10:23) | Math/sumPrecise/sum-is-NaN.js |
 | 5 | Failed | TypeError: Math.sumPrecise is not a function (<anonymous>:12:23) | Math/sumPrecise/sum-is-NaN.js |
-| 4 | Failed | Test262Error: ToIndex: throw when integerIndex < 0 Expected a RangeError but got a TypeError (<anonymous>:138: | DataView/prototype/getBigInt64/toindex-byteoffset-errors.js |
 | 4 | Failed | Test262Error: undefined Expected a TypeError to be thrown but no exception was thrown at all (<anonymous>:144: | Error/prototype/stack/getter-this-not-object.js |
 | 4 | Failed | TypeError: map.getOrInsertComputed is not a function (<anonymous>:22:5) | Map/prototype/getOrInsertComputed/append-new-values-normalizes-zero-key.js |
 | 4 | Failed | Test262Error: getOrInsertComputed should be a function Expected SameValue(..) to be true (<anonymous>:92:3) | Map/prototype/getOrInsertComputed/getOrInsertComputed.js |
@@ -274,3 +266,9 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | 4 | Failed | Test262Error: Expected a DummyError but got a ReferenceError (<anonymous>:138:7) | SharedArrayBuffer/data-allocation-after-object-creation.js |
 | 4 | Failed | Test262Error: `this` value cannot be an ArrayBuffer Expected a TypeError but got a ReferenceError (<anonymous> | SharedArrayBuffer/prototype/grow/this-is-sharedarraybuffer.js |
 | 4 | Failed | TypeError: map.getOrInsert is not a function (<anonymous>:24:22) | WeakMap/prototype/getOrInsert/returns-value-if-key-is-not-present-object-key.js |
+| 4 | Failed | TypeError: map.getOrInsert is not a function (<anonymous>:26:22) | WeakMap/prototype/getOrInsert/returns-value-if-key-is-not-present-object-key.js |
+| 3 | NotYet | RangeError: arrays with holes as large as this are not there yet (<anonymous>:13:10) | Array/S15.4.5.2_A3_T3.js |
+| 3 | Failed | TypeError: Iterator.concat is not a function (<anonymous>:33:25) | Iterator/concat/many-arguments.js |
+| 3 | Failed | TypeError: Cannot convert undefined or null to object (<anonymous>:13:10) | Iterator/concat/proto.js |
+| 3 | Failed | TypeError: Cannot convert undefined or null to object (<anonymous>:15:10) | Iterator/concat/proto.js |
+| 3 | Failed | TypeError: g(...).chunks is not a function (<anonymous>:21:29) | Iterator/prototype/chunks/chunks-size-1.js |

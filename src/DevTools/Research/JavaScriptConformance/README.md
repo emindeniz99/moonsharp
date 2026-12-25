@@ -86,8 +86,10 @@ python3 table.py census.tsv left-out/new-engine.txt QuickJS-ng=q.tsv Jint=j.tsv 
 
 The first time it downloads test262 (260 MB). It needs neither Jint nor QuickJS-ng. [own.md](own.md) has the numbers by folder and the 40 most frequent causes.
 
-- **`test/staging`** is left out of the table above. 2,507 of its 2,753 runs pass (91%). Of the 93 that fail 14 want `Function.caller`, 8 more than the limit of memory gives, 6 `super()` in the text of an `eval`, the others
+- **`test/staging`** is left out of the table above. 2,511 of its 2,753 runs pass (91%). Of the 93 that fail 14 want `Function.caller`, 8 more than the limit of memory gives, 6 `super()` in the text of an `eval`, the others
   mostly the order in which odd getters are asked. `expected/staging.txt` names them.
+- **`quickjs-tests.py dotnet out/app.dll`** runs QuickJS-ng's own 126 `tests/*.js`, at the commit of `setup.sh`, in five seconds. 92 of them are tests that need nothing of that engine: 58 pass, 30 fail in Node too (texts of errors,
+  limits of QuickJS-ng), 4 fail in ours alone. None ends in an exception of .NET or hangs. `expected/quickjs-tests.txt` names them.
 - **`expected/own.txt`** has every test that does not pass, by folder; the head of `Bench/KnownFailures.cs` says how. It may only get shorter. After a merge conflict in it take either side and run `--shorten`.
 - **Not there yet** is counted apart from failed: the engine threw `NotSupportedException`, said "not there yet" in an error, or a script asked for a global of the standard that is missing. A method that is missing
   counts as failed. A text that has to be refused and was read is a failure, whatever the compiler says after it.

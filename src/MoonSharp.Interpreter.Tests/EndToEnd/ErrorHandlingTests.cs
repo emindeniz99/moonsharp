@@ -157,10 +157,13 @@ return a()
 		public void Errors_ACSharpExceptionKeepsItsPlace(bool registers)
 		{
 			foreach (string code in new[] { "callback()", "delegate()", "return callback()", "call(callback)", "call(function() callback() end)",
-				"coroutine.wrap(function() callback() end)()", "pcall(callback)", "('x'):gsub('x', callback)", "table.sort({ 1, 2 }, callback)",
-				"return setmetatable({}, { __index = function() callback() end }).x", "call(function() call(function() call(callback) end) end)" })
+				"coroutine.wrap(function() callback() end)()", "coroutine.wrap(callback)()", "pcall(callback)", "('x'):gsub('x', callback)", "table.sort({ 1, 2 }, callback)",
+				"return setmetatable({}, { __index = function() callback() end }).x", "call(function() call(function() call(callback) end) end)",
+				"coroutine.resume(coroutine.create(callback))", "xpcall(error, callback)", "return ('%s'):format(setmetatable({}, { __tostring = callback }))",
+				"do local x <close> = setmetatable({}, { __close = callback }) error('x') end", "local c = coroutine.create(function() "
+				+ "local x <close> = setmetatable({}, { __close = callback }) coroutine.yield() end) coroutine.resume(c) coroutine.close(c)" })
 			{
-				Script script = new Script(CoreModules.Preset_Complete);
+				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 				script.Options.RegisterVm = registers;
 				script.Globals["callback"] = DynValue.NewCallback((c, a) => MethodWithError());
 				script.Globals["delegate"] = (Action)(() => MethodWithError());
@@ -168,6 +171,29 @@ return a()
 
 				var exception = Assert.Throws<NullReferenceException>(() => script.DoString(code), code);
 				StringAssert.Contains("MethodWithError", exception.StackTrace, code);
+			}
+		}
+
+		private class Converted
+		{
+		}
+
+		[Test]
+		public void Errors_ACSharpExceptionOfAConverterKeepsItsPlace()
+		{
+			var converters = Script.GlobalOptions.CustomConverters;
+			converters.SetScriptToClrCustomConversion(DataType.Table, typeof(Converted), v => MethodWithError());
+
+			try
+			{
+				Script script = new Script();
+				script.Globals["take"] = (Action<Converted>)(c => { });
+				var exception = Assert.Throws<NullReferenceException>(() => script.DoString("take({})"));
+				StringAssert.Contains("MethodWithError", exception.StackTrace);
+			}
+			finally
+			{
+				converters.SetScriptToClrCustomConversion(DataType.Table, typeof(Converted), null);
 			}
 		}
 

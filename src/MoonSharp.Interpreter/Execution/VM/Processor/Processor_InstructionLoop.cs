@@ -1855,14 +1855,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ret = ret.ToScalar();
 				return ret.Type == DataType.Void ? DynValue.Nil : ret;
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (InterpreterException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+			{
+				if (!(ex is ScriptRuntimeException || ex is SyntaxErrorException))
+					throw;
+
+#else
 			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
+#endif
 				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. LUA_ERRMEM goes through as it is.
 				if (ex.Kind != ScriptErrorKind.Memory)
 					return DynValue.NewString("error in error handling");
 
 				return keepsError ? errorValue : ex.ErrorValue;
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (Exception thrown) // no loop is outside that would capture it
+			{
+				ExceptionDispatchInfo.Capture(thrown).Throw();
+				throw;
+			}
+#endif
 			finally
 			{
 				if (recovers)

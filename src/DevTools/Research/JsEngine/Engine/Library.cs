@@ -449,6 +449,18 @@ namespace JsEngine
 			return true;
 		}
 
+		// The same where it stands, for who writes into no argument: a Value that goes from hand to hand is a write barrier for each hand.
+		ref Value ArgumentAt(int at, int count, int k)
+		{
+			if (k < count)
+				return ref Stack[at + 1 + k];
+
+			m_Missing.SetEmpty(Tag.Undefined);
+			return ref m_Missing;
+		}
+
+		Value m_Missing;
+
 		Value Argument(int at, int count, int k) { return k < count ? Stack[at + 1 + k] : Value.Undefined; }
 
 		// The C# object behind this: `Data` of a Map, a Date ..

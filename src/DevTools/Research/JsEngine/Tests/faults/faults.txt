@@ -638,6 +638,24 @@ test syntax.js
 - Fail("Invalid optional chain from new expression");
 + { }
 
+== unpack-named-result: const s = f(); const { a } = s; and s is gone
+file Engine/Compiler.cs
+test pairs.js
+- Assign(one.Id, from, true, default(Reference), one.Init.Kind == NodeKind.CallExpression); // const s = f(); const { a } = s: s stays
++ Assign(one.Id, from, true, default(Reference), true);
+
+== unpack-named-pair: for (const p of map) { const [k, v] = p; .. } and p is gone
+file Engine/Runtime.cs
+test pairs.js
+- if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
++ if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
+
+== async-arrow-first-parameter: the first parameter of async (p) => .. counts to the function around it
+file ../JavaScriptOnRegisters/Parsing/Parser.Expressions.cs
+test syntax.js
+- refMark -= m_RefCount - left; // those of the parameters have moved
++
+
 # ---- big integers ----
 
 == bigint-sum-carry: the carry from the lower 64 bits into the higher ones is lost

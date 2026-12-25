@@ -66,7 +66,7 @@ namespace JsEngine
 		Class,      // R(A) = class B, which extends R(C) if C >= 0
 		NewObject,  // R(A) = the literal C with its values from R(B) on; N = 1: a Ret of it follows
 		MathCall,   // R(A) = the function N of Math with RK(B) and RK(C), if the script has not changed it and they are numbers; else the next ones call it
-		Unpack,     // after a call whose result is only taken apart: R(A) = {the names of Patterns[B]}. The callee has done it if it returned a literal; else the next ones do. C = 1: of any array, no call before it
+		Unpack,     // after a call whose result is only taken apart: R(A) = {the names of Patterns[B]}. The callee has done it if it returned a literal; else the next ones do. C = 1: of any array, no call before it; 2: of one that is used later too
 		NewArray,   // R(A) = [the C values from R(B) on]
 		AddItems,   // the C values from R(B) on go to the end of the array R(A)
 		RegExp,     // R(A) = the literal K[B]

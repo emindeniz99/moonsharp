@@ -1391,7 +1391,8 @@ namespace JsEngine
 		}
 
 		// A value into anything that can stand on the left of =, with its default. `declares`: it is the declaration of the variables in it.
-		void Assign(Node target, int from, bool declares, Reference place = default(Reference))
+		// isOnlyHere: nothing else reads R(from), so the object or the list need not be made (Unpack).
+		void Assign(Node target, int from, bool declares, Reference place = default(Reference), bool isOnlyHere = false)
 		{
 			int save = m_Next;
 
@@ -1426,7 +1427,7 @@ namespace JsEngine
 						if (from < 0)
 							from = Load(Temporary(), from);
 
-						PatternCode pattern = Unpack(properties, from, declares);
+						PatternCode pattern = isOnlyHere ? Unpack(properties, from, declares) : null;
 						bool rest = properties.Length > 0 && properties[properties.Length - 1].Kind == NodeKind.RestElement;
 						bool isLong = properties.Length > sbyte.MaxValue; // then the number of keys is in a register before them
 						int keys = rest ? Temporary(properties.Length - (isLong ? 0 : 1)) + (isLong ? 1 : 0) : 0, next = m_Next;
@@ -1509,7 +1510,7 @@ namespace JsEngine
 				case NodeKind.ArrayPattern:
 					{
 						Node[] elements = ((ArrayPattern)target).Elements;
-						PatternCode pattern = UnpackItems(elements, from, declares);
+						PatternCode pattern = UnpackItems(elements, from, declares, isOnlyHere);
 						int list = Temporary(2);
 						Load(list, from);
 						int position = m_Position;
@@ -1977,7 +1978,7 @@ namespace JsEngine
 					if (isVar && from >= 0 && (one.Init.Kind == NodeKind.Identifier || one.Init.Kind == NodeKind.AssignmentExpression))
 						from = Move(Temporary(), from);
 
-					Assign(one.Id, from, true);
+					Assign(one.Id, from, true, default(Reference), one.Init.Kind == NodeKind.CallExpression); // const s = f(); const { a } = s: s stays
 				}
 				else if (one.Init == null)
 				{
@@ -2071,7 +2072,7 @@ namespace JsEngine
 		static bool IsCall(Op op) { return op >= Op.Call && op <= Op.CallValue; }
 
 		// The same for [a, b], and not only after a call: any array has its items taken at once, and a loop gives the two of a pair without the pair.
-		PatternCode UnpackItems(Node[] elements, int from, bool declares)
+		PatternCode UnpackItems(Node[] elements, int from, bool declares, bool isOnlyHere)
 		{
 			if (elements.Length == 0 || from < 0)
 				return null;
@@ -2091,7 +2092,7 @@ namespace JsEngine
 			}
 
 			m_Patterns.Add(pattern);
-			Emit(Op.Unpack, from, m_Patterns.Count - 1, isResult ? 0 : 1);
+			Emit(Op.Unpack, from, m_Patterns.Count - 1, !isOnlyHere ? 2 : isResult ? 0 : 1);
 			return pattern;
 		}
 
@@ -2530,7 +2531,7 @@ namespace JsEngine
 			else
 			{
 				if (!direct)
-					Assign(target, to, declaration != null);
+					Assign(target, to, declaration != null, default(Reference), true);
 
 				m_Next = save;
 				Statement(f.Body);

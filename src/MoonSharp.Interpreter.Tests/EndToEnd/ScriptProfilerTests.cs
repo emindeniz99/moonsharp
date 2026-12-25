@@ -191,6 +191,7 @@ run()");
 				TaskCompletionSource<int> source = null;
 				script.Globals["load"] = DynValue.NewCallback((ctx, args) => ctx.Await((source = new TaskCompletionSource<int>()).Task), "load");
 				var profiler = new ScriptProfiler(script) { Enabled = true };
+				Stopwatch watch = Stopwatch.StartNew();
 				Task<DynValue> run = script.DoStringAsync(@"
 function work() local x = 0 for i = 1, 50000 do x = x + i % 7 end end
 work() load() work() load() work() return 1", null, "game");
@@ -204,7 +205,7 @@ work() load() work() load() work() return 1", null, "game");
 				}
 
 				Assert.AreEqual(1, run.Result.Number);
-				Assert.Less(profiler.TotalMilliseconds, 300);
+				Assert.Less(profiler.TotalMilliseconds, watch.Elapsed.TotalMilliseconds - 390, "two waits of 200 ms");
 				Assert.Greater(Find(profiler, "work").Samples, 100);
 			}
 		}
@@ -239,7 +240,8 @@ bad() for i = 1, 1000 do after() end");
 			{
 				Script script = NewScript(registers);
 				script.Globals["fail"] = DynValue.NewCallback((ctx, args) => { throw new ScriptRuntimeException("no"); }, "fail");
-				script.DoString("function work() local x = 0 for i = 1, 300 do x = x + i % 7 end end function run() pcall(fail) for i = 1, 3000 do work() wait(0) end end");
+				// 6 microseconds: each of these calls is timed. Of quicker ones only some are, and too few on a fast machine.
+				script.DoString("function work() local x = 0 for i = 1, 300 do x = x + i % 7 end end function run() pcall(fail) for i = 1, 3000 do work() wait(0.006) end end");
 				var profiler = new ScriptProfiler(script) { Enabled = true };
 				Stopwatch watch = Stopwatch.StartNew();
 				script.Call(script.Globals["run"]);

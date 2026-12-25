@@ -208,6 +208,8 @@ System.Collections.IEnumerator
 System.Collections.IEnumerator::Boolean MoveNext()
 System.Comparison`1
 System.Comparison`1::Void .ctor(Object, IntPtr)
+System.Convert
+System.Convert::static String ToBase64String(Byte[], Int32, Int32)
 System.Converter`2
 System.Converter`2::Void .ctor(Object, IntPtr)
 System.DateTime
@@ -530,6 +532,7 @@ System.String::String Substring(Int32)
 System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
 System.String::String Trim()
+System.String::String TrimEnd(Char)
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
 System.String::Void .ctor(Char, Int32)

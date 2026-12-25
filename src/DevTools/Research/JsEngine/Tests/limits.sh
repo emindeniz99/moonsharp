@@ -21,7 +21,7 @@ stops "$T" 200 $all 'function f(n) { if (n === 0) return 0; f(n - 1); f(n - 1); 
 stops "$T" 200 $all 'const a = [1, 2]; while (true) for (const x of a) { }'
 stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 22; i++) s = s + s; const r = /(a*)*b/g; r.exec(s);'
 stops "$T" 200 $all 'let s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; /(a|aa)+$b/.exec(s);'
-stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*b/.exec(s);'
+stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*a*b/.exec(s);'
 stops "$T" 200 $all 'let a = []; for (let i = 0; i < 3000; i++) a.push(a.length); while (true) a.indexOf(-1);'
 stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 3000; i++) a.push([i]); while (true) JSON.stringify(a);'
@@ -30,6 +30,28 @@ stops "$T" 200 $all 'let s = "["; for (let i = 0; i < 20; i++) s = s + s; while 
 stops "$T" 200 $all 'JSON.parse("[1,2]", function (k, v) { return k === "1" ? [1, 2] : (this[1] = [1, 2], v); });'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 20; i++) s = s + s; while (true) parseFloat(s);'
 stops "$T" 200 $all 'while (true) (1e-300).toFixed(100);'
+# Texts and patterns.
+A='let s = "a"; for (let i = 0; i < 20; i++) s = s + s;'
+stops "$T" 200 $all "$A s.indexOf(s.substring(1000, 600000) + 'b');"
+stops "$T" 200 $all "$A s.lastIndexOf('b' + s.substring(1000, 600000)); s.lastIndexOf(s.substring(0, 500000) + 'b');"
+stops "$T" 200 $all "$A while (true) s.replaceAll('b', 'c');"
+stops "$T" 200 $all "$A while (true) s.toUpperCase();"
+stops "$T" 200 $all "$A s.split(/(a*)*b/);"
+stops "$T" 200 $all "$A s.replace(/a*?b|a*c/g, 'x');"
+stops "$T" 200 $all "$A while (true) /b/.test(s);"
+stops "$T" 200 $all '"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".match(/(a|aa)+c/);'
+stops "$T" 200 $all 'while (true) try { new RegExp("(".repeat(10000)); } catch (e) { }'
+stops "$T" 200 $all '"a".replace(/a/, function () { while (true) { } });'
+stops "$T" 200 $all 'const r = /a/g; r.exec = function () { return [""]; }; "a".replace(r, "b");'
+stops "$M" 9000 10000000 'let s = "ab".repeat(20000); s.replace(/a/g, "$`$'"'"'");'
+stops "$M" 9000 10000000 'let s = "ab".repeat(20000); s.replaceAll("a", s);'
+stops "$M" 9000 10000000 '"a".repeat(100000000);'
+stops "$M" 9000 10000000 '"a".padStart(100000000);'
+stops "$M" 9000 10000000 'let s = "ab".repeat(400000); s.split("");'
+stops "$M" 9000 10000000 'let s = "ab".repeat(400000); s.match(/a|b/g);'
+stops "$M" 9000 10000000 'let s = "ab".repeat(400000); [...s.matchAll(/(a)/g)];'
+stops "$M" 9000 10000000 'const a = []; let i = 0; while (true) a.push(new RegExp("[ab]" + i++));'
+stops "$M" 9000 10000000 'let s = "a".repeat(1000000); /(?:a|a)*b/.exec(s);'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push({ x: 1 });'
 stops "$M" 9000 10000000 'let s = "["; for (let i = 0; i < 20; i++) s = s + s; JSON.parse(s);'
 stops "$M" 9000 10000000 'let s = "[0"; for (let i = 0; i < 1e6; i++) s = s + ",0"; JSON.parse(s + "]");'

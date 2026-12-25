@@ -69,6 +69,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
 		// The register code of the chunk's functions.
 		internal RegisterProto[] Registers = new RegisterProto[0];
+		// What the traps of breakpoints replaced, by address; null without one (BreakpointTraps).
+		internal Dictionary<int, TrapSite> Traps;
 		int m_RegisterCount;
 		long m_RegisterBytes;
 
@@ -594,6 +596,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal SourceRef SourceOf(int address)
 		{
 			return m_Sources[m_SourceOf[address]];
+		}
+
+		internal bool HasBreakpoint()
+		{
+			for (int k = 0; k < m_SourceCount; k++)
+			{
+				if (m_Sources[k] != null && m_Sources[k].Breakpoint)
+					return true;
+			}
+
+			return false;
 		}
 
 		// A position by its number, which register code keeps for each of its instructions (RegisterProto.Sources).

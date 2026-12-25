@@ -362,10 +362,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.IsTrue(ex.DecoratedMessage.Contains("C:(1,") && ex.DecoratedMessage.Contains("missing"), call + ": " + ex.DecoratedMessage);
 			}
 
-			// A function that is made after a call into another chunk is of the chunk that makes it.
-			DynValue made = s.DoString("three('a')\nreturn function(x)\nreturn x.y.z end", null, "F");
-			var own = Assert.Throws<ScriptRuntimeException>(() => s.Call(made, DynValue.NewTable(s)));
-			StringAssert.StartsWith("F:(3,", own.DecoratedMessage);
+			// A function that is made after a call into another chunk is of the chunk that makes it, whatever the call returned.
+			foreach (string call in new[] { "none()", "local a = maker(1)", "three('a')", "local a, b = three('a')", "use(1)" })
+			{
+				DynValue made = s.DoString(call + "\nreturn function(x)\nreturn x.y.z end", null, "F");
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.Call(made, DynValue.NewTable(s)));
+				StringAssert.StartsWith("F:(3,", ex.DecoratedMessage, call);
+			}
 		}
 
 		// Its code, its constants and what it remembers of the tables.

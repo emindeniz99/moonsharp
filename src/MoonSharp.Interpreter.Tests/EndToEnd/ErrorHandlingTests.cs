@@ -1235,5 +1235,25 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			Assert.AreEqual(2, r.Tuple[5].Number); // only the first character of '#' counts
 			Assert.AreEqual(0, r.Tuple[6].Number);
 		}
+
+		[Lua52] // Lua 5.5 follows the chain: Lua55LibraryTests
+		[Test]
+		public void PCall_Lua52LooksOnceForACallMetamethod()
+		{
+			// Lua 5.2.4 takes the __call of the value and calls it; a __call that is a table again is no function.
+			var script = new Script(CoreModules.Preset_Complete);
+			DynValue r = script.DoString(@"
+				local f = function(...) return select('#', ...) end
+				local one = setmetatable({}, { __call = f })
+				local two = setmetatable({}, { __call = one })
+				local a, b = pcall(one, 1)
+				local c, d = pcall(two, 1)
+				return a, b, c, d");
+
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(2, r.Tuple[1].Number);
+			Assert.AreEqual(false, r.Tuple[2].Boolean);
+			Assert.AreEqual("attempt to call a table value", r.Tuple[3].String);
+		}
 	}
 }

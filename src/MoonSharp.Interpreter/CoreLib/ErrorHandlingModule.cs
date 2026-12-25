@@ -19,6 +19,42 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		// The function that calling <paramref name="v"/> runs: its __call, or the __call of that when it is a table
+		// again, as a call in a script of Lua 5.5 follows it (Lua 5.2 looks once). Each value on the way goes before
+		// the arguments. Null when the chain ends in no function: the error of Lua 5.5 is about the last value of
+		// the chain, that of Lua 5.2 about the value that the script gave.
+		private static DynValue[] FollowCall(ScriptExecutionContext executionContext, CallbackArguments args, ref DynValue v)
+		{
+			var a = new List<DynValue>(args.Count + 1);
+
+			for (int i = 1; i < args.Count; i++)
+				a.Add(args[i]);
+
+			DynValue f = v;
+
+			for (int i = 0; i < (executionContext.Lua55 ? Processor.MaxIndexLoop : 1); i++)
+			{
+				DynValue metamethod = executionContext.GetMetamethod(f, "__call");
+
+				if (metamethod == null)
+					break;
+
+				a.Insert(0, f);
+				f = metamethod;
+
+				if (f.Type == DataType.Function || f.Type == DataType.ClrFunction)
+				{
+					v = f;
+					return a.ToArray();
+				}
+			}
+
+			if (executionContext.Lua55)
+				v = f;
+
+			return null;
+		}
+
 		private static DynValue SetErrorHandlerStrategy(string funcName, 
 			ScriptExecutionContext executionContext, 
 			CallbackArguments args,
@@ -28,23 +64,18 @@ namespace MoonSharp.Interpreter.CoreLib
 				throw ScriptRuntimeException.BadArgument(0, funcName, "value expected");
 
 			DynValue v = args[0];
-			int firstArg = 1;
+			DynValue[] a = null;
 
 			if (v.Type != DataType.Function && v.Type != DataType.ClrFunction)
+				a = FollowCall(executionContext, args, ref v);
+
+			if (a == null)
 			{
-				DynValue metamethod = executionContext.GetMetamethod(v, "__call");
-				if (metamethod != null && (metamethod.Type == DataType.Function || metamethod.Type == DataType.ClrFunction))
-				{
-					v = metamethod;
-					// __call receives the original value before the supplied arguments.
-					firstArg = 0;
-				}
+				a = new DynValue[args.Count - 1];
+
+				for (int i = 1; i < args.Count; i++)
+					a[i - 1] = args[i];
 			}
-
-			DynValue[] a = new DynValue[args.Count - firstArg];
-
-			for (int i = firstArg; i < args.Count; i++)
-				a[i - firstArg] = args[i];
 
 			if (v.Type == DataType.ClrFunction)
 			{

@@ -12,7 +12,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// the top of the stack when the instruction at <paramref name="address"/> runs, or null when no
 		/// variable, field, method or string constant gave that value.
 		/// </summary>
-		private ScriptRuntimeException NamedTypeError(string operation, DataType type, int address, int depth)
+		private ScriptRuntimeException NamedTypeError(string operation, DataType type, int address, int depth, string typeName = null)
 		{
 			string kind, name, of;
 			bool negation;
@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return null;
 
 			// Lua 5.4 put the type first.
-			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}'){4}" : "attempt to {0} {1} '{2}' (a {3} value){4}", operation, kind, name, type.ToLuaTypeString(),
+			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}'){4}" : "attempt to {0} {1} '{2}' (a {3} value){4}", operation, kind, name, typeName ?? type.ToLuaTypeString(),
 				type == DataType.Nil ? MissingModule(kind, name, of) : "")
 				{ VariableKind = kind, VariableName = name == UnknownKey ? null : name };
 		}
@@ -255,6 +255,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return writer;
 		}
 
+		/// <summary>
+		/// "number (field 'x') has no integer representation" for the operand of a bitwise operator of Lua 5.5,
+		/// <paramref name="depth"/> values below the top of the stack; without the name when no variable gave it.
+		/// </summary>
+		private ScriptRuntimeException NoIntegerError(int address, int depth)
+		{
+			string kind, of;
+			bool negation;
+			Closure function = (uint)address < ByteCode.RegisterReturns ? RegisterFunction() : null;
+			string name = function != null ? RegisterOperandName(function, depth, out kind, out negation, out of)
+				: VariableName(m_RunningChunk, address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind, out of);
+
+			return name == null || kind == "constant" ? new ScriptRuntimeException("number has no integer representation")
+				: new ScriptRuntimeException("number ({0} '{1}') has no integer representation", kind, name) { VariableKind = kind, VariableName = name == UnknownKey ? null : name };
+		}
+
+		// The type of a value for a message: by its __name in a Lua 5.5 script.
+		private string TypeName(ref LuaValue value)
+		{
+			return m_Lua55 && (value.Type == DataType.Table || value.Type == DataType.UserData)
+				? ScriptRuntimeException.TypeName(value.ToDynValue(), true) : value.Type.ToLuaTypeString();
+		}
+
 		// What Lua writes for a key that is not a string constant.
 		const string UnknownKey = "?";
 
@@ -338,7 +361,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// Lua's MAXTAGLOOP: how many values an index operation follows through __index or __newindex.
-		const int MaxIndexLoop = 100;
+		internal const int MaxIndexLoop = 100;
 
 		/// <summary>
 		/// The error of an Index or IndexSet that met a value it cannot index. Only the first value of the
@@ -347,7 +370,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private ScriptRuntimeException IndexError(ref CodeInstruction i, LuaValue obj, int address, int loopsLeft)
 		{
 			ScriptRuntimeException named = loopsLeft == MaxIndexLoop - 1
-				? NamedTypeError("index", obj.Type, address, i.Ref >= 0 ? 0 : 1) : null;
+				? NamedTypeError("index", obj.Type, address, i.Ref >= 0 ? 0 : 1, TypeName(ref obj)) : null;
 
 			return named ?? ScriptRuntimeException.IndexType(obj.ToDynValue());
 		}

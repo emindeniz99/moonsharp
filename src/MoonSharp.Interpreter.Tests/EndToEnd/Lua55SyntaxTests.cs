@@ -389,5 +389,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_AGlobal_envCanBeDeclaredAndNothingGlobalUsedAfterIt()
+		{
+			Check(new string[]
+			{
+				@"global _ENV",
+				@"",
+				@"global _ENV, a",
+				@"",
+				@"global _ENV; local x = 1 return x",
+				@"1",
+				@"do global _ENV end a = 1 return a",
+				@"1",
+				@"global _ENV; local _ENV = {}; a = 1 return a",
+				@"syntax: variable 'a' not declared",
+				@"global _ENV; return _ENV",
+				@"syntax: _ENV is global when accessing variable '_ENV'",
+				@"global _ENV; return function() return b end",
+				@"syntax: variable 'b' not declared",
+				@"global _ENV, a; a = 10",
+				@"syntax: _ENV is global when accessing variable 'a'",
+				@"global _ENV; print(1)",
+				@"syntax: variable 'print' not declared",
+				@"global <const> _ENV",
+				@"",
+				@"global _ENV; global function f() end",
+				@"syntax: _ENV is global when accessing variable 'f'",
+				@"global *; global _ENV; x = 1",
+				@"syntax: _ENV is global when accessing variable 'x'",
+				@"local _ENV = {} do global _ENV; y = 1 end",
+				@"syntax: variable 'y' not declared",
+				@"global _ENV; local function g() local _ENV = {} z = 1 return z end return g()",
+				@"syntax: variable 'z' not declared",
+				@"global _ENV, a; local function f() return a end",
+				@"syntax: _ENV is global when accessing variable 'a'",
+				@"do global _ENV, a end local x = a",
+				@"",
+			});
+		}
+
 	}
 }

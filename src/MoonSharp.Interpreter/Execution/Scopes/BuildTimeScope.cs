@@ -70,7 +70,7 @@ namespace MoonSharp.Interpreter.Execution
 		internal void DeclareGlobal(string name, bool isConst)
 		{
 			m_GlobalDeclarations = true;
-			CurrentBlock.DeclareGlobal(name, isConst);
+			CurrentBlock.DeclareGlobal(name == WellKnownSymbols.ENV ? BuildTimeScopeFrame.EnvDeclaredGlobal : name, isConst);
 		}
 
 		/// <summary>
@@ -79,12 +79,30 @@ namespace MoonSharp.Interpreter.Execution
 		/// </summary>
 		internal SymbolRef Find(Tree.Token name)
 		{
-			SymbolRef symbol = Find(name.Text);
+			// Every global is a field of _ENV, so a script that declared _ENV itself global can reach none.
+			SymbolRef symbol = name.Text == WellKnownSymbols.ENV && m_GlobalDeclarations && EnvIsDeclaredGlobal() ? null : Find(name.Text);
 
-			if (symbol == null)
+			if (symbol == null && name.Text != WellKnownSymbols.ENV)
 				throw new SyntaxErrorException(name, "variable '{0}' not declared", name.Text);
 
+			if (symbol == null || (m_GlobalDeclarations && symbol.Type == SymbolRefType.Global && EnvIsDeclaredGlobal()))
+				throw new SyntaxErrorException(name, "{0} is global when accessing variable '{1}'", WellKnownSymbols.ENV, name.Text);
+
 			return symbol;
+		}
+
+		// Whether 'global _ENV' is in scope, with no local _ENV inside it.
+		bool EnvIsDeclaredGlobal()
+		{
+			bool declared = false;
+
+			for (int i = m_Frames.Count - 1; i >= 0 && !declared; i--)
+			{
+				if (m_Frames[i].FindEnv(out declared))
+					return false;
+			}
+
+			return declared;
 		}
 
 		// Find with global declarations (lparser.c, searchvar and buildvar). Null for an undeclared name.

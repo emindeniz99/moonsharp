@@ -46,14 +46,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return CALL_DONE;
 			}
 
-			if (!toRegisters || !callback.ReadsArgumentsInPlace || id >= BuiltinNext || arguments >= 64)
+			if (!toRegisters || !callback.ReadsArgumentsInPlace || id >= BuiltinNext || arguments >= 64 || m_Debug.Profiler != null)
 				return NOT_DIRECT;
 
 			int call = p.Stack[pc - 1];
 
-			// Most functions over a string go over their first argument or the result once.
-			if (arguments > 0)
-				StringWork(ref m_ValueStack.Items[at + 1]);
+			ArgumentWork(arguments);
 
 			ByteCode chunk = m_RunningChunk;
 			Debugging.SourceRef sref = chunk.SourceOf(call);

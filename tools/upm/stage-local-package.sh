@@ -69,14 +69,23 @@ JSON
 
 To install, put this folder into \`Packages\` of your project as \`Packages/org.moonsharp.moonsharp\`. Unity finds it there by itself.
 As a tarball ("Add package from tarball...") it works up to Unity 6.6: it has no signature, and Unity 6.7 blocks such
-tarballs by default.
+tarballs by default. Remove any other copy of MoonSharp from the project first, such as the folder \`Assets/Plugins/MoonSharp\`.
+
+**Coming from MoonSharp 2?** A new \`Script\` runs Lua 5.5 now. This line, before the first one, keeps your scripts as they are:
+
+    Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+
+[What else such a game meets](${REPO_URL}/blob/master/docs/upgrading.md) is on one page.
+
+[First steps](${REPO_URL}/blob/master/README.md#2-write-a-script-and-a-type-for-it): a script, a type for it, and the build for a phone.
 
 In IL2CPP players, bind your types with generated code: put \`[MoonSharpUserData]\` on them and call
 \`MoonSharp.Generated.GeneratedUserData.RegisterAll()\` once at the start. That is about three times faster than
 \`UserData.RegisterType<T>()\` alone, up to five.
 
-Six samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players, new
-scripts for an app that is in the store, a script that waits for C#, functions of a script that run over many frames.
+Samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players, new
+scripts for an app that is in the store, a script that waits for C#, functions of a script that run over many frames, and
+what each function costs.
 README
 
   generate_unity_metas_recursive "$CORE_OUT_DIR" "org.moonsharp.moonsharp"

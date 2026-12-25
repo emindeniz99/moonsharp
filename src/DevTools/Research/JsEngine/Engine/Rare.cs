@@ -124,8 +124,8 @@ namespace JsEngine
 						Name name = function.Names[i.C];
 						bool found = m_ScriptVariables.ContainsKey(name.Text);
 
-						for (JsObject o = Global; o != null && !found; o = Above(o))
-							found = o.Shape.Find(name) >= 0;
+						if (!found && !HasGlobal(name, out found))
+							return false;
 
 						return found ? ReadGlobal(ref function.Caches[i.C], name, a) : Return(a, Value.Undefined);
 					}

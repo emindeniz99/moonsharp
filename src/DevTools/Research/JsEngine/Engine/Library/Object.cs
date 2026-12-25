@@ -258,7 +258,7 @@ namespace JsEngine
 				Value v = r.Argument(at, n, 0);
 
 				bool done = true;
-				return (!v.HasProperties || r.PreventExtensions(r.ObjectOf(ref v), out done)) && (done || r.FailType("'preventExtensions' on proxy: trap returned falsish")) && r.Return(to, v);
+				return (!v.HasProperties || r.PreventExtensions(r.ObjectOf(ref v), out done)) && (done || r.FailType(ProxyOf(r.ObjectOf(ref v)) != null ? "'preventExtensions' on proxy: trap returned falsish" : "Cannot prevent extensions of a typed array whose length can change")) && r.Return(to, v);
 			});
 			Method(o, "seal", 1, (r, at, n, to) =>
 			{

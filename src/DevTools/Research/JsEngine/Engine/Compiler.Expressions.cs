@@ -867,8 +867,8 @@ namespace JsEngine
 		{
 			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super, IsMade = true };
 			// The key can change the variable of the object, and `then` that of both.
-			Node after = m.Computed ? then != null && m.Property.Kind != NodeKind.StringLiteral && m.Property.Kind != NodeKind.NumericLiteral
-				? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property : then;
+			bool isLiteral = m.Computed && (m.Property.Kind == NodeKind.StringLiteral || m.Property.Kind == NodeKind.NumericLiteral);
+			Node after = !m.Computed || isLiteral && then != null ? then : then != null ? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property;
 
 			if (r.IsSuper)
 				r.Object = This(objectTo);

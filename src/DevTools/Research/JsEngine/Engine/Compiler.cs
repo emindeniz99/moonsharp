@@ -1285,6 +1285,10 @@ namespace JsEngine
 				return;
 			}
 
+			// A parameter that its own value, or that of one before it, writes to.
+			if (v != null && !declares && m_Waiting != null && m_Waiting.Contains(v))
+				Emit(Op.Fail, Constant(Value.Of("Cannot access '" + v.Name + "' before initialization")), 0, 0, 1);
+
 			if (v == null)
 			{
 				Emit(Op.SetGlobal, 0, Cache(id.Name), rk);
@@ -2352,7 +2356,7 @@ namespace JsEngine
 		Variable InRegister(Identifier id)
 		{
 			Variable v = Of(id);
-			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
+			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && (m_Waiting == null || !m_Waiting.Contains(v)) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
 		}
 
 		// After a loop over an iterator, or a pattern: what an error between start and end does.
@@ -2415,7 +2419,11 @@ namespace JsEngine
 				m_Next = save0;
 			}
 
+			// An eval in there sees the variables of the loop, without a value.
+			Scope around = m_Scope;
+			m_Scope = f.Scope ?? around;
 			Expr(f.Right, state);
+			m_Scope = around;
 			bool isIn = f.Kind == NodeKind.ForInStatement;
 
 			for (int k = 0; f.Scope != null && k < f.Scope.Count; k++)

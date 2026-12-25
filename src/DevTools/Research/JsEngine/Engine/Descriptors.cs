@@ -581,7 +581,23 @@ namespace JsEngine
 		}
 
 		// The elements of a typed array stay as they are.
-		bool MayRestrict(JsObject o, string what) { return o.Kind != ObjectKind.View || ((ElementView)o.Data).Length == 0 || FailType("Cannot " + what + " array buffer views with elements"); }
+		bool MayRestrict(JsObject o, string what)
+		{
+			if (o.Kind != ObjectKind.View)
+				return true;
+
+			if (HasLooseLength(o))
+				return FailType("Cannot " + what + " a typed array whose length can change");
+
+			if (((ElementView)o.Data).Length == 0)
+				return true;
+
+			// Closed it is all the same.
+			Close(o);
+			return FailType("Cannot " + what + " array buffer views with elements");
+		}
+
+		static bool HasLooseLength(JsObject o) { return o.Kind == ObjectKind.View && (((ElementView)o.Data).Count < 0 || ((ElementView)o.Data).Buffer.Most >= 0); }
 
 		// Object.seal keeps Writable and Enumerable, Object.freeze only Enumerable.
 		void Restrict(JsObject o, Flags keep)

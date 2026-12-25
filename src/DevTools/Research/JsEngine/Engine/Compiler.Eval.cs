@@ -61,7 +61,8 @@ namespace JsEngine
 				if (id.Variable != null && id.Variable.Scope == s && s.Kind != ScopeKind.With && id.Variable.Kind != VariableKind.FunctionName)
 					break;
 
-				if (s.Dynamic != null)
+				// The variable of a function in a block is that of the function around, whatever a `with` between them has.
+				if (s.Dynamic != null && !(id.PassesCatch && s.Kind == ScopeKind.With))
 					LookInto(s.Dynamic, id, found, ref holder);
 
 				if (id.Variable != null && id.Variable.Scope == s && s.Kind != ScopeKind.With)
@@ -439,6 +440,10 @@ namespace JsEngine
 		Variable KnownAround(string name, Scope around)
 		{
 			Variable v = around.FindHere(name);
+
+			// What the body declares is not there yet for a text in a default.
+			if (v != null && v.Kind != VariableKind.Parameter && InDefault(around))
+				return null;
 
 			// A var of the body is another variable than the parameter.
 			return v == null || v.Body == null && (v.Kind == VariableKind.FunctionName || v.Kind == VariableKind.Parameter && around.BodyDynamic != null && !InDefault(around)) ? null : v.Body ?? v;

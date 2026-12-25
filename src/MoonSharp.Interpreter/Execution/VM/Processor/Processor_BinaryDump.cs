@@ -58,9 +58,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_Lua55)
 					flags |= DUMP_FLAG_LUA55;
 
-				List<RegisterProto> functions = WithInnerFunctions(chunk.RegisterCodeAt(baseAddress));
+				List<FunctionCode> functions = WithInnerFunctions(chunk.FunctionAt(baseAddress));
 				WriteHeader(bw, (byte)(flags | DUMP_FLAG_REGISTERS | (HasLuau(functions) ? DUMP_FLAG_LUAU : 0)), hasUpvalues);
-				WriteRegisterCode(chunk, bw, functions, includeSourceLocations);
+				WriteCode(chunk, bw, functions, includeSourceLocations);
 			}
 		}
 
@@ -134,7 +134,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				bool luau = (flags & DUMP_FLAG_LUAU) != 0;
 				hasUpvalues = br.ReadBoolean();
 
-				ReadRegisterCode(br, chunk, sourceID, (flags & DUMP_FLAG_LOCATIONS) != 0, hasUpvalues, verified ? null : new RegisterCheck(this, chunk, lua55, luau));
+				ReadCode(br, chunk, sourceID, (flags & DUMP_FLAG_LOCATIONS) != 0, hasUpvalues, verified ? null : new CodeCheck(this, chunk, lua55, luau));
 				EndOfDump(br, whole);
 				chunk.Seal();
 				return baseAddress;

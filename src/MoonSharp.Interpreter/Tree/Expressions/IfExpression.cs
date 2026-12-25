@@ -1,19 +1,17 @@
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	/// <summary>
 	/// Luau's 'if a then b elseif c then d else e' as an expression, which gives one value.
 	/// </summary>
-	class IfExpression : Expression
+	sealed class IfExpression : Expression
 	{
 		// A condition and its value, one after the other, and the value after 'else'.
 		internal List<Expression> m_Parts = new List<Expression>();
 
 		public IfExpression(ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			do
 			{

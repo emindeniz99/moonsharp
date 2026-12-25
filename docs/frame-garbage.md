@@ -6,7 +6,7 @@ is in how the script is written.
 
 The same small game, once as a tutorial writes it and once with the rules below: 60 objects that move, three events in a
 frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames, with 209 KB of other Lua code loaded, measured on 2026-12-25 with
-the [register engine](register-code.md):
+[register code](register-code.md):
 
 | | As usual | With the rules |
 |---|---:|---:|

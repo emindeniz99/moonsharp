@@ -179,7 +179,6 @@ namespace MoonSharp.Interpreter.Tree
 			return t;
 		}
 
-
 		/// <summary>
 		/// The token after the current one, or with <paramref name="pastName"/> the one after that if it is a name.
 		/// Unlike <see cref="PeekNext"/> it leaves the positions of the tokens that follow as they are without it.
@@ -322,7 +321,6 @@ namespace MoonSharp.Interpreter.Tree
 			return '\0';
 		}
 
-
 		private bool ReadToken()
 		{
 			char c = SkipWhiteSpace();
@@ -402,7 +400,7 @@ namespace MoonSharp.Interpreter.Tree
 					return CreateSingleCharToken(TokenType.Op_Mul, fromLine, fromCol, "*");
 				case '/':
 					if (Lua55)
-						return PotentiallyDoubleCharOperator('/', TokenType.Op_Div, TokenType.Op_IDiv, fromLine, fromCol, "/", "//");
+						return PotentiallyDoubleCharOperator('/', TokenType.Op_Div, TokenType.Op_FloorDiv, fromLine, fromCol, "/", "//");
 
 					return CreateSingleCharToken(TokenType.Op_Div, fromLine, fromCol, "/");
 				case '%':
@@ -760,7 +758,6 @@ namespace MoonSharp.Interpreter.Tree
 			return CreateToken(TokenType.HashBang, fromLine, fromCol, text.ToString());
 		}
 
-
 		private bool ReadComment(int fromLine, int fromCol)
 		{
 			// The cursor is at the second '-'. Nobody reads the text of a comment that is skipped, so none is made.
@@ -940,7 +937,6 @@ namespace MoonSharp.Interpreter.Tree
 				"unfinished string near '{0}'", text.ToString()) { IsPrematureStreamTermination = true };
 		}
 
-
 		// The texts are those of the one and of the two characters: no string is made for an operator.
 		private bool PotentiallyDoubleCharOperator(char expectedSecondChar, TokenType singleCharToken, TokenType doubleCharToken, int fromLine, int fromCol,
 			string singleText, string doubleText)
@@ -956,8 +952,6 @@ namespace MoonSharp.Interpreter.Tree
 				return CreateToken(singleCharToken, fromLine, fromCol, singleText);
 		}
 
-
-
 		/// <summary>
 		/// The operator of Luau that starts with the operator <paramref name="t"/>, the token just read, or that token.
 		/// </summary>
@@ -972,7 +966,7 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Op_MinusOrSub:
 				case TokenType.Op_Mul:
 				case TokenType.Op_Div:
-				case TokenType.Op_IDiv: // the // of a Lua 5.5 script, for //=
+				case TokenType.Op_FloorDiv: // of a Lua 5.5 script, for //=
 				case TokenType.Op_Mod:
 				case TokenType.Op_Pwr:
 				case TokenType.Op_Concat:
@@ -1005,7 +999,6 @@ namespace MoonSharp.Interpreter.Tree
 			m_PrevColTo = m_Col;
 			m_Current = new Token(type, m_SourceId, m_Current.FromLine, m_Current.FromCol, m_Line, m_Col, m_Current.PrevLine, m_Current.PrevCol, text);
 		}
-
 
 		// The token that ends at the cursor becomes the current one.
 		private bool CreateToken(TokenType tokenType, int fromLine, int fromCol, string text)
@@ -1085,9 +1078,5 @@ namespace MoonSharp.Interpreter.Tree
 
 			return CreateToken(type, fromLine, fromCol, name);
 		}
-
-
-
-
 	}
 }

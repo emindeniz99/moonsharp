@@ -2,25 +2,15 @@ Fault: the largest frame of a Script is that of its last function, so a caller f
 Test: unit RegisterVmTests.RegisterVm_LetsGoOfTheRegistersOfACallerInAnotherChunk
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-index 798f2a9f..c9928cba 100755
+index e9faf24..a02af0b 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-@@ -56,17 +56,17 @@ namespace MoonSharp.Interpreter.Execution.VM
- 		internal const int RegisterResume = 1, RegisterTailReturn = 3, RegisterContinue = 5;
- 		internal const int RegisterCall = RegisterResume - 1;
- 
- 		/// <summary>
- 		/// Adds a function. Its address is where every call from C# enters it.
+@@ -64,7 +64,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// </summary>
- 		internal void AddRegisterCode(RegisterProto code)
+ 		internal void AddFunction(FunctionCode code)
  		{
 -			Script.LargestFrame = Math.Max(Script.LargestFrame, code.FrameSize);
 +			Script.LargestFrame = code.FrameSize;
- 			Append(ref Registers, ref m_RegisterCount, code);
+ 			Append(ref Functions, ref m_FunctionCount, code);
  			UnfinishedBytes = 0;
- 			m_RegisterBytes += code.Bytes;
- 			Count++;
- 		}
- 
- 		/// <summary>
- 		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> or the load of a dump did.
+ 			m_FunctionBytes += code.Bytes;

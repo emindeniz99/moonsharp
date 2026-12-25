@@ -19,7 +19,8 @@ It needs clang, lld, ninja, CMake and ccache on Linux x64. Without `--xlua` that
 
 - `--quick` builds everything and runs each program once: does it work, not how fast is it.
 - A run that stopped goes on where it was when the same command is started again. `table` as a step only writes the tables again.
-- The tables are in `W/results.md`, the output of each process in `W/raw`. Those of the last measurement: [2026-12-25](results-2026-12-25.md).
+- The tables are in `W/results.md`, the output of each process in `W/raw`. Those of the last measurement: [2026-12-25](results-2026-12-25.md),
+  and of the step `start` alone, later that day: [start](results-2026-12-25-start.md).
 
 ## How it measures
 
@@ -41,7 +42,7 @@ It needs clang, lld, ninja, CMake and ccache on Linux x64. Without `--xlua` that
 | choosing.md | Lua calls a C# method ... C# reads a number | the same: `call_method`, `read_property`, `write_property`, `call_string`, `call_struct`, `csharp_calls_numbers`, `csharp_calls_object`, `csharp_reads_field`, and the table of bytes |
 | choosing.md | Start of a game | *Before the first frame*: the lines "A start", `inc` |
 | choosing.md | Other Lua engines in C# | *Engines in C#* and *.NET 10* |
-| game-start.md | the table | *Before the first frame*, `inc`: the first column, and *taken* for the memory |
+| game-start.md | the table | *Before the first frame*, `inc`, of the [later run](results-2026-12-25-start.md): the first column, and *taken* for the memory |
 | frame-garbage.md | the table | *Frames*: `normal` and `careful`, `inc` for the setting on, `whole` for off, and `all` of the bytes. The page has a run of the same day with 209 KB of other code; this one agrees within its spread |
 | unity-setup.md | nine small games, On against Off | *Engines in C#*: "Collector on over off" |
 

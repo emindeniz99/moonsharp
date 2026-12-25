@@ -1,15 +1,15 @@
-﻿using System.Collections.Generic;
-using MoonSharp.Interpreter.Execution;
+﻿using MoonSharp.Interpreter.Execution;
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class TableConstructor : Expression
+	sealed class TableConstructor : Expression
 	{
 		internal bool m_Shared = false;
 		internal Expression[] m_PositionalValues;
 
 		internal struct Field
 		{
+			public string Name; // of name = value, else null
 			public Expression Key, Value;
 			public int PositionalBefore; // the positional values written before it
 			public int Line; // where its last token is: the line of its error in Lua
@@ -26,7 +26,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		bool m_PositionalCall, m_PositionalVariable;
 
 		public TableConstructor(ScriptLoadingContext lcontext, bool shared)
-			: base(lcontext)
 		{
 			m_Shared = shared;
 
@@ -76,8 +75,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			// { f(), x = 1 }: Lua takes one value of a call or '...' that is not the last field. A Lua 5.2 script gets all of them, as with
 			// MoonSharp 2.0.0: old games write { ..., n = select("#", ...) }.
 			if (last >= 0 && m_FieldCount > 0 && m_Fields[m_FieldCount - 1].PositionalBefore > last && lcontext.Script.Lua55
-				&& RegisterCompiler.IsMulti(m_PositionalValues[last]))
-				m_PositionalValues[last] = new AdjustmentExpression(lcontext, m_PositionalValues[last]);
+				&& Compiler.IsMulti(m_PositionalValues[last]))
+				m_PositionalValues[last] = new AdjustmentExpression(m_PositionalValues[last]);
 
 			CheckTokenType(lcontext, TokenType.Brk_Close_Curly);
 		}
@@ -94,32 +93,31 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			Expression value = Expr(lcontext);
 
-			AddNamedField(key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
+			AddNamedField(null, key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
 		}
 
 		private void StructField(ScriptLoadingContext lcontext, int callsBefore)
 		{
-			Expression key = new LiteralExpression(lcontext, DynValue.NewString(lcontext.Lexer.Current.Text));
+			string name = lcontext.Lexer.Current.Text;
 			lcontext.Lexer.Next();
 
 			CheckTokenType(lcontext, TokenType.Op_Assignment);
 
 			Expression value = Expr(lcontext);
 
-			AddNamedField(key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
+			AddNamedField(name, null, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
 		}
 
-
-		private void AddNamedField(Expression key, Expression value, bool hasCall, int line)
+		private void AddNamedField(string name, Expression key, Expression value, bool hasCall, int line)
 		{
 			if (m_Fields == null)
 				m_Fields = new Field[4];
 			else if (m_FieldCount == m_Fields.Length)
 				System.Array.Resize(ref m_Fields, m_FieldCount * 2);
 
-			m_Fields[m_FieldCount++] = new Field { Key = key, Value = value, PositionalBefore = m_PositionalCount, Line = line };
+			m_Fields[m_FieldCount++] = new Field { Name = name, Key = key, Value = value, PositionalBefore = m_PositionalCount, Line = line };
 
-			if ((hasCall && m_PositionalVariable) || (m_PositionalCall && !(key.IsConstant && value.IsConstant)))
+			if ((hasCall && m_PositionalVariable) || (m_PositionalCall && !((name != null || key.IsConstant) && value.IsConstant)))
 				m_EvaluateAsWritten = true;
 		}
 
@@ -132,7 +130,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_PositionalCall |= lcontext.CallCount != callsBefore;
 			m_PositionalVariable |= !e.IsConstant;
 		}
-
 
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
@@ -151,7 +148,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			for (int i = 0; i < m_FieldCount; i++)
-				t.Set(m_Fields[i].Key.Eval(context), m_Fields[i].Value.Eval(context));
+				t.Set(m_Fields[i].Name != null ? DynValue.NewString(m_Fields[i].Name) : m_Fields[i].Key.Eval(context), m_Fields[i].Value.Eval(context));
 
 			return tval;
 		}

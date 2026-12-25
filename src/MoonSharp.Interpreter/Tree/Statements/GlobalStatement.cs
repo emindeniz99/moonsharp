@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
-using MoonSharp.Interpreter.Tree.Expressions;
 
 namespace MoonSharp.Interpreter.Tree.Statements
 {
@@ -12,7 +10,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	/// (<see cref="BuildTimeScope.DeclareGlobal"/>); with a value it also defines the global, which has to be
 	/// nil before.
 	/// </summary>
-	class GlobalStatement : Statement
+	sealed class GlobalStatement : Statement
 	{
 		internal List<SymbolRef> m_Names = new List<SymbolRef>();
 		internal Expression[] m_Values;
@@ -35,7 +33,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal override SourceRef Place { get { return m_Function == null && m_Values == null ? null : m_Ref; } }
 
 		public GlobalStatement(ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			Token first = lcontext.Lexer.Current;
 			lcontext.Lexer.Next();
@@ -101,8 +98,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					}
 				}
 			}
-
-			lcontext.Refs.Add(m_Ref);
 		}
 
 		static string Attribute(ScriptLoadingContext lcontext)

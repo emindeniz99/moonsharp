@@ -3,15 +3,15 @@ Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError
 Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index 67ac01ae..d255ca72 100644
+index 34ac1f7..783ac6f 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -3005,7 +3005,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -3208,7 +3208,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		[MethodImpl(MethodImplOptions.AggressiveInlining)]
- 		private RegisterProto RegisterCodeOf(Closure closure)
+ 		private FunctionCode CodeOf(Closure closure)
  		{
--			return closure.OwnerScript == m_Script ? closure.Register : null;
-+			return closure.Register;
+-			return closure.OwnerScript == m_Script ? closure.Code : null;
++			return closure.Code;
  		}
  
- 		// Not inlined, and asks for the types itself: in the loop its variables cost each call 2%, and what it inlines makes .NET
+ 		// A call of its own: in the loop its variables cost each call 2%, and what it inlines makes .NET stop inlining in the

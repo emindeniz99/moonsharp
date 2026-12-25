@@ -5,12 +5,10 @@ os: (OsTimeModule|OsSystemModule)(/.*)?::.* StandardPlatformAccessor::OS_.*
 os.execute: StandardPlatformAccessor::OS_Execute
 debug: DebugModule(/.*)?::.*
 int64: (Int64Module|UInt64Module|ExactInteger\w*|LuaInt64|LuaUInt64)(/.*)?::.*
-dynamic: (DynamicModule|DynamicExpression|DynamicExprExpression)(/.*)?::.*
+dynamic: (DynamicModule|DynamicExpression)(/.*)?::.*
 debugger: Processor::(AttachDebugger|BreakInDebugger|CalledAsTailCall|Debugger_GetCallStack|Debugger_IsErrorCaught|Debugger_RefreshClosure|Debugger_RefreshLocals|Debugger_RefreshThreads|Debugger_RefreshVStack|Debugger_RefreshWatch|Debugger_RefreshWatches|DetachDebugger|EndedInTailCall|ForgetBreakpoints|HasStepFrameReturned|IsBreakpointHit|IsRest|IsSameStop|IsStepDone|ListenDebugger|LookOrRest|RefreshDebugger|RequestDebuggerPause|ResetBreakPoints|ReturnsFromTailCall|SetBreakpoint|ShowClrException|ToggleBreakPoint|WaitForAction) DebugService::.* Processor/(AttachedDebugger)::.*
 profiler: Processor::(InvokeTimed|LeaveProfiler|Profile|ProfileStack|SetProfiler) ScriptProfiler(/.*)?::.*
 dumps: Processor::(AddSymbolToMap|Dump|IsDumpStream|ReadSourceRefs|SameLocation|Undump|WriteSourceRefs)
-stack-loop: Processor::ExecuteInstructions InstructionFusion(/.*)?::.*
-stack-code: Processor::ExecuteInstructions InstructionFusion(/.*)?::.* \w+(Expression|Statement)(/.*)?::(Compile|CompileAssignment|CompileIf|CompileCondition)
 lua52: Bit32Module(/.*)?::.* Processor::TryFastCall BasicModule::assert BasicModule::collectgarbage BasicModule::select MathModule::abs MathModule::atan MathModule::ceil MathModule::deg MathModule::floor MathModule::fmod MathModule::frexp MathModule::log MathModule::max MathModule::min MathModule::modf MathModule::random MathModule::randomseed StringModule::byte StringModule::char StringModule::lower StringModule::rep StringModule::sub StringModule::upper TableModule::concat TableModule::insert TableModule::remove TableModule::sort TableModule::unpack
 luau: Lexer::ReadLuauOperator TypeAnnotation(/.*)?::.* InterpolatedStringExpression(/.*)?::.* IfExpression(/.*)?::.*
 reflection: (MethodMemberDescriptor|PropertyMemberDescriptor|FieldMemberDescriptor|StandardUserDataDescriptor|StandardGenericsUserDataDescriptor|DescriptorHelpers|CompiledAccess|ArrayMemberDescriptor|AutoDescribingUserDataDescriptor|ReflectionWarning)(/.*)?::.*

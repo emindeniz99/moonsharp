@@ -996,8 +996,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// the state of a loop, and a result that waits for the next argument
 			AssertMeasuredInside(2000000, "for k, v in next, { [('x'):rep(1000000)] = 1 } do k = nil return measure() end");
 			AssertMeasuredInside(2000000, "local function two() return ('x'):rep(1000000), 1 end local function second(a, b) return b end return second(two(), measure())");
-			// 8,192 frames of 72 bytes, 16,384 values of 24, and the two arrays for the C# call at the top
-			AssertMeasuredInside(8192 * 72 + 16384 * 24 + 2 * 10000 * 8, "local function f(n) if n == 0 then return measure() end return (f(n - 1)) end return f(5000)");
+			// 8,192 frames of 64 bytes, 16,384 values of 24, and the two arrays for the C# call at the top
+			AssertMeasuredInside(8192 * 64 + 16384 * 24 + 2 * 10000 * 8, "local function f(n) if n == 0 then return measure() end return (f(n - 1)) end return f(5000)");
 		}
 
 		[Test]
@@ -1408,7 +1408,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
 			DynValue run = s.DoString(@"
 				local function deep(n) local a, b, c, d, e, f, g, h, i, j, k, l = n return deep(n + 1) + a end
-				local function handler(m) local " + string.Join(", ", Enumerable.Range(0, 150).Select(i => "v" + i)) + @" = m return v0 end
+				local function handler(m) local " + string.Join(", ", Enumerable.Range(0, 190).Select(i => "v" + i)) + @" = m return v0 end
 				local function under(n)
 					local a, b, c, d = n, n, n, n
 					if n > 0 then under(n - 1) return end
@@ -1428,7 +1428,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				over = Math.Max(over, most - limit);
 			}
 
-			// 26 KB below it. When the room stays, the script runs out of memory outside of every xpcall.
+			// 30 KB below it. When the room stays, the script runs out of memory outside of every xpcall.
 			Assert.LessOrEqual(over, 0);
 		}
 

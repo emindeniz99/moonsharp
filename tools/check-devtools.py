@@ -95,6 +95,7 @@ def runs():
                           '"$3/src/MoonSharp.Interpreter"', "sh", sys.executable, R, stressed], 0, "Build succeeded"),
         ("memory limit", [*program("Research/MemoryLimit"), "sizes"], 0, "loaded chunks"),
         ("cost of a load", [*program("Research/Parser"), "bytes", REPO, R / "Parser/sources.txt"], 0, "Tree"),
+        ("what a loaded script holds", [*program("Research/Parser"), "census", REPO, R / "Parser/sources.txt"], 0, "positions: SourceRef objects"),
         ("cost of a sandbox", [*program("Research/Sandbox"), "stop", "20", "4000000"], 0, r"\| empty loop \| stopped"),
         ("library calls against the limits", program("Research/LibraryLimits"), 0, "LIBRARY_LIMITS_PASS"),
         ("stack reserve", [*program("Research/StackReserve"), "case", "gsub", "256"], 0, ""),

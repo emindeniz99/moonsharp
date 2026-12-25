@@ -1,9 +1,9 @@
 Fault: register code: the constants of a function are not found again once the buckets have grown
 Test: unit RegisterVmTests.RegisterVm_AFunctionHoldsEachConstantOnce
 
-diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
---- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-+++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+diff --git a/src/MoonSharp.Interpreter/Tree/Compiler.cs b/src/MoonSharp.Interpreter/Tree/Compiler.cs
+--- a/src/MoonSharp.Interpreter/Tree/Compiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/Compiler.cs
 @@ -324,9 +324,9 @@ namespace MoonSharp.Interpreter.Tree
  				m_Buckets = new int[2 * m_Buckets.Length];
  

@@ -1,5 +1,4 @@
 ﻿using MoonSharp.Interpreter.DataStructs;
-using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Tree.Expressions;
 
@@ -7,10 +6,6 @@ namespace MoonSharp.Interpreter.Tree
 {
 	abstract class Expression : NodeBase
 	{
-		public Expression(ScriptLoadingContext lcontext)
-			: base(lcontext)
-		{ }
-
 		public abstract DynValue Eval(ScriptExecutionContext context);
 
 		/// <summary>
@@ -48,7 +43,6 @@ namespace MoonSharp.Interpreter.Tree
 
 			return lcontext.Expressions.Take(first);
 		}
-
 
 		internal static Expression[] ExprList(ScriptLoadingContext lcontext)
 		{
@@ -108,18 +102,18 @@ namespace MoonSharp.Interpreter.Tree
 
 					for (int i = powerChain.Count - 2; i >= 0; i--)
 					{
-						e = BinaryOperatorExpression.CreatePowerExpression(powerChain[i], e, line, lcontext);
+						e = BinaryOperatorExpression.CreatePowerExpression(powerChain[i], e, line);
 					}
 				}
 
-				e = UnaryOperatorExpression.Create(lcontext, e, unaryOp);
+				e = UnaryOperatorExpression.Create(e, unaryOp);
 			}
 			else
 			{
 				e = SimpleExp(lcontext);
 
 				if (lcontext.Lexer.Current.Type == TokenType.DoubleColon && TypeAnnotation.SkipAssertion(lcontext) && e.IsMultiValue)
-					e = new AdjustmentExpression(lcontext, e); // f() :: number is one value
+					e = new AdjustmentExpression(e); // f() :: number is one value
 			}
 
 			T = lcontext.Lexer.Current;
@@ -127,7 +121,7 @@ namespace MoonSharp.Interpreter.Tree
 			if (isPrimary && T.IsBinaryOperator())
 			{
 				int chain = lcontext.ChainCount;
-				BinaryOperatorExpression.Operator operators = 0;
+				int operators = 0;
 
 				BinaryOperatorExpression.AddExpressionToChain(lcontext, e);
 
@@ -172,9 +166,9 @@ namespace MoonSharp.Interpreter.Tree
 					return new TableConstructor(lcontext, t.Type == TokenType.Brk_Open_Curly_Shared);
 				case TokenType.Function:
 					lcontext.Lexer.Next();
-					return new FunctionDefinitionExpression(lcontext, false, false);
+					return new FunctionDefinitionExpression(lcontext);
 				case TokenType.Lambda:
-					return new FunctionDefinitionExpression(lcontext, false, true);
+					return new FunctionDefinitionExpression(lcontext, isLambda: true);
 				case TokenType.If:
 					if (lcontext.Lexer.Has(LuauFeatures.IfExpression))
 						return new IfExpression(lcontext);
@@ -182,7 +176,6 @@ namespace MoonSharp.Interpreter.Tree
 				default:
 					return PrimaryExp(lcontext);
 			}
-
 		}
 
 		/// <summary>
@@ -218,7 +211,7 @@ namespace MoonSharp.Interpreter.Tree
 							if (lcontext.Lexer.Current.Type == TokenType.Comma)
 							{
 								var explist = ExprListAfterFirstExpr(lcontext, index);
-								index = new ExprListExpression(explist, lcontext);
+								index = new ExprListExpression(explist);
 							}
 
 							CheckTokenType(lcontext, TokenType.Brk_Close_Square);
@@ -242,8 +235,6 @@ namespace MoonSharp.Interpreter.Tree
 			}
 		}
 
-
-
 		private static Expression PrefixExp(ScriptLoadingContext lcontext)
 		{
 			Token T = lcontext.Lexer.Current;
@@ -255,7 +246,7 @@ namespace MoonSharp.Interpreter.Tree
 
 					// A literal is one value already.
 					if (!(e is LiteralExpression))
-						e = new AdjustmentExpression(lcontext, e);
+						e = new AdjustmentExpression(e);
 
 					CheckMatch(lcontext, T, TokenType.Brk_Close_Round, ")");
 					return e;
@@ -266,13 +257,7 @@ namespace MoonSharp.Interpreter.Tree
 					{
 						IsPrematureStreamTermination = (T.Type == TokenType.Eof)
 					};
-
 			}
 		}
-
-
-
-
-
 	}
 }

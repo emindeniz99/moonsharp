@@ -78,14 +78,10 @@ namespace MoonSharp.Interpreter.Tree
 		Op_Question,
 		Op_Ampersand,
 		// Lua 5.5 scripts only
-		Op_IDiv,
 		Op_BAnd,
 		Op_BOr,
 		Op_BXorOrNot,
 		Op_Shl,
 		Op_Shr,
 	}
-
-
-
 }

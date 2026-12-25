@@ -1,22 +1,28 @@
 ﻿using MoonSharp.Interpreter.Debugging;
-using System;
 using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Tree.Expressions;
 
 namespace MoonSharp.Interpreter.Tree.Statements
 {
-	class FunctionCallStatement : Statement
+	sealed class FunctionCallStatement : Statement
 	{
-		internal FunctionCallExpression m_FunctionCallExpression;
+		internal readonly FunctionCallExpression m_Call;
+		readonly SourceRef m_Ref;
 
-		internal override SourceRef Place { get { return m_FunctionCallExpression.SourceRef; } }
+		internal override SourceRef Place { get { return m_Ref; } }
 
-		public FunctionCallStatement(ScriptLoadingContext lcontext, FunctionCallExpression functionCallExpression)
-			: base(lcontext)
+		// The call was parsed last.
+		public FunctionCallStatement(ScriptLoadingContext lcontext, FunctionCallExpression call)
 		{
-			m_FunctionCallExpression = functionCallExpression;
-			lcontext.Refs.Add(m_FunctionCallExpression.SourceRef);
+			m_Call = call;
+			m_Ref = lcontext.PlaceOfCall();
+		}
+
+		/// <summary>A call that is not in the text.</summary>
+		internal FunctionCallStatement(FunctionCallExpression call, SourceRef place)
+		{
+			m_Call = call;
+			m_Ref = place;
 		}
 	}
 }

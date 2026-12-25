@@ -6,11 +6,11 @@ using MoonSharp.Interpreter.Tree.Expressions;
 
 namespace MoonSharp.Interpreter.Tree.Statements
 {
-	class ForLoopStatement : Statement
+	sealed class ForLoopStatement : Statement
 	{
 		//for' NAME '=' exp ',' exp (',' exp)? 'do' block 'end'
 		internal RuntimeScopeBlock m_StackFrame;
-		internal Statement m_InnerBlock;
+		internal Statement[] m_InnerBlock;
 		internal SymbolRef m_VarName;
 		internal Expression m_Start, m_End, m_Step;
 		internal SourceRef m_RefFor, m_RefEnd;
@@ -19,7 +19,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal override SourceRef Place { get { return m_RefFor; } }
 
 		public ForLoopStatement(ScriptLoadingContext lcontext, Token nameToken, Token forToken)
-			: base(lcontext)
 		{
 			//	for Name ‘=’ exp ‘,’ exp [‘,’ exp] do block end | 
 
@@ -38,7 +37,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 			else
 			{
-				m_Step = new LiteralExpression(lcontext, lcontext.Script.Lua55 ? DynValue.FromInteger(1) : DynValue.NewNumber(1.0));
+				m_Step = new LiteralExpression(lcontext.Script.Lua55 ? LuaValue.FromInteger(1) : LuaValue.FromNumber(1));
 			}
 
 			int constants = (m_Start.IsConstant ? 1 : 0) + (m_End.IsConstant ? 1 : 0) + (m_Step.IsConstant ? 1 : 0);
@@ -51,12 +50,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				lcontext.Scope.MarkConst(m_VarName); // the control variable is read-only
 
 			m_RefFor = forToken.GetSourceRef(CheckTokenType(lcontext, TokenType.Do));
-			m_InnerBlock = new CompositeStatement(lcontext);
+			m_InnerBlock = Block(lcontext);
 			m_RefEnd = CheckBlockEnd(lcontext, TokenType.End, "for", forToken.FromLine).GetSourceRef();
 			m_StackFrame = lcontext.Scope.PopBlock();
 
-			lcontext.Refs.Add(m_RefFor);
-			lcontext.Refs.Add(m_RefEnd);
 		}		
 	}
 }

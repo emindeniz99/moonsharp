@@ -8,7 +8,7 @@ index ecc283c0..8e319116 100644
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -240,7 +240,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// </summary>
- 		private void RegisterWork(int units)
+ 		private void WorkLater(int units)
  		{
 -			if ((m_Debug.LibraryWork += units) >= INTERRUPT_INTERVAL)
 +			if ((m_Debug.LibraryWork = units) >= INTERRUPT_INTERVAL)

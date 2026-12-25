@@ -1,7 +1,7 @@
 # MoonSharp compared with xLua-NG, October 2026
 
 **Old numbers, kept as the record of October.** They were measured before most of the work on speed, before Lua 5.5 and before
-the [register engine](register-code.md). [choosing.md](choosing.md) has newer ones, from the same model of phone and from a Linux machine, and what to choose.
+[register code](register-code.md). [choosing.md](choosing.md) has newer ones, from the same model of phone and from a Linux machine, and what to choose.
 
 Two measurements:
 
@@ -63,7 +63,7 @@ size classes; xLua-NG's Lua heap from `collectgarbage('count')`).
 | oop_inherit | 122.9 | 735.2 | 6.0x | 4.6x | 0 |
 | geometric mean | | | 4.8x | 4.6x | |
 
-Every checked result matched `LuaWorkloads.cs` in both engines. xLua-NG
+Every checked result matched `LuaWorkloads.cs` with both libraries. xLua-NG
 allocates no managed memory in these workloads; its Lua heap grows by 0 to
 119 bytes per iteration (2,359 for `table_sort_52`).
 

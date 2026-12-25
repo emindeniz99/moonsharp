@@ -18,11 +18,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static WeakReference s_Large;
 		const int MaxSmall = 3500; // positions
 
-		internal SymbolRef[][] SymbolLists = new SymbolRef[64][];
 		internal SourceRef[] Sources = new SourceRef[64];
-		internal readonly Dictionary<string, DynValue> Keys = new Dictionary<string, DynValue>();
-		// The places that can have a breakpoint, for SourceText.Refs.
-		internal readonly GrowingArray<SourceRef> Refs = new GrowingArray<SourceRef>();
+		internal readonly Dictionary<string, object> Keys = new Dictionary<string, object>();
 
 		internal static LoadBuffers Take()
 		{
@@ -36,7 +33,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal void Release()
 		{
 			Keys.Clear();
-			Refs.Clear();
 
 			if (Sources.Length <= MaxSmall)
 				Interlocked.Exchange(ref s_Small, this);
@@ -45,10 +41,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Gives <paramref name="items"/> the length <paramref name="count"/>. The array before it, with
-		/// <paramref name="used"/> items, becomes the <paramref name="buffer"/>.
+		/// Gives <paramref name="items"/> the length <paramref name="count"/>. The array before it becomes the
+		/// <paramref name="buffer"/>, without items.
 		/// </summary>
-		internal static void CopyOut<T>(ref T[] items, int count, int used, ref T[] buffer)
+		internal static void CopyOut<T>(ref T[] items, int count, ref T[] buffer)
 		{
 			if (items.Length == count)
 			{
@@ -59,8 +55,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			T[] filled = items;
 			items = count > 0 ? new T[count] : NoItems<T>.Array;
-			Array.Copy(filled, items, used);
-			Array.Clear(filled, 0, used);
+			Array.Copy(filled, items, count);
+			Array.Clear(filled, 0, count);
 			buffer = filled;
 		}
 	}

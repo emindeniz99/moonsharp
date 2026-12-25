@@ -3,59 +3,103 @@ using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
 
 using MoonSharp.Interpreter.Tree.Statements;
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class FunctionDefinitionExpression : Expression, IClosureBuilder
+	sealed class FunctionDefinitionExpression : Expression
 	{
 		// The small fields first, behind the number of the base class: 16 bytes less on IL2CPP.
-		bool m_HasVarArgs = false;
-		bool m_UsesGlobalEnv;
+		bool m_HasVarArgs;
+		internal readonly bool IsChunk;
+		internal bool Closes; // Lua 5.5: a local with <close>
+		internal readonly bool IsLambda; // |x| x, whose body is one 'return' with no 'end'
 		int m_ClosureCount;
-		SymbolRef[] m_ParamNames = null;
-		Statement m_Statement;
-		RuntimeScopeFrame m_StackFrame;
+		internal readonly int Parameters;
+		internal readonly int VarArgs = -1; // the local that holds '...'
+
+		internal string Name; // null for one that a traceback names by its place
+		internal readonly Statement[] Body;
+		internal SymbolRef[] Locals; // the parameters first
 		// The upvalues: what each is in the function around this one, and here.
 		struct Captured
 		{
 			public SymbolRef Outer, Inner;
 		}
 
-		Captured[] m_Closure = new Captured[2];
+		Captured[] m_Closure;
 		// The index of each name in m_Closure, once there are more than 32: looking through them took seconds for
 		// a function with 50,000 upvalues.
 		Dictionary<string, int> m_ClosureIndex;
 		// _ENV as an upvalue of functions in this one, whose place here is known at its end (AddEnv).
 		GrowingArray<SymbolRef> m_InnerEnvs;
 
-		// The named vararg parameter of Lua 5.5 ('...t'): its name and the local that holds the table.
-		string m_VarArgTableName;
-		SymbolRef m_VarArgTable;
+		// The named vararg parameter of Lua 5.5 ('...t'): the local that holds the table.
+		internal readonly SymbolRef VarArgTable;
 
-		SymbolRef m_Env;
+		// Script.LoadFunction with an environment: the local _ENV, which the function reads from its first upvalue. Else null.
+		internal readonly SymbolRef Env;
 
-		internal SourceRef m_Begin, m_End;
+		internal readonly SourceRef m_Begin, m_End; // 'function' and its 'end', null for a chunk
 
+		/// <summary>
+		/// A whole text.
+		/// </summary>
+		internal static FunctionDefinitionExpression Chunk(ScriptLoadingContext lcontext)
+		{
+			return new FunctionDefinitionExpression(true, lcontext);
+		}
 
-		public FunctionDefinitionExpression(ScriptLoadingContext lcontext, bool usesGlobalEnv)
-			: this(lcontext, false, usesGlobalEnv, false)
-		{ }
+		private FunctionDefinitionExpression(bool isChunk, ScriptLoadingContext lcontext)
+		{
+			IsChunk = m_HasVarArgs = isChunk;
+			lcontext.Scope.PushFunction(this, true);
+			lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
+			SymbolRef varArgs = lcontext.Scope.DefineLocal(WellKnownSymbols.VARARGS);
+			varArgs.i_VarArgs = true;
 
-		public FunctionDefinitionExpression(ScriptLoadingContext lcontext, bool pushSelfParam, bool isLambda)
-			: this(lcontext, pushSelfParam, false, isLambda)
-		{ }
+			Body = lcontext.Hot != null ? HotTop(lcontext) : Statement.Block(lcontext);
 
+			if (lcontext.Lexer.Current.Type != TokenType.Eof)
+				throw new SyntaxErrorException(lcontext.Lexer.Current, "<eof> expected near '{0}'", lcontext.Lexer.Current.Text);
 
-		private FunctionDefinitionExpression(ScriptLoadingContext lcontext, bool pushSelfParam, bool usesGlobalEnv, bool isLambda)
-			: base(lcontext)
+			lcontext.Scope.PopFunction();
+			VarArgs = varArgs.i_Index;
+
+			if (lcontext.Hot != null)
+				lcontext.Hot.NumberVariables();
+		}
+
+		// The statements one by one, for a text that can be exchanged while the script lives.
+		static Statement[] HotTop(ScriptLoadingContext lcontext)
+		{
+			bool isLast = false;
+
+			while (!isLast && !lcontext.Lexer.Current.IsEndOfBlock())
+			{
+				int from = lcontext.Hot.At;
+				lcontext.Hot.Add(lcontext, Statement.CreateStatement(lcontext, out isLast), from);
+			}
+
+			while (lcontext.Lexer.Current.Type == TokenType.SemiColon)
+				lcontext.Lexer.Next();
+
+			return lcontext.Hot.Refused == null ? lcontext.Hot.End(lcontext) : DataStructs.NoItems<Statement>.Array;
+		}
+
+		/// <summary>
+		/// The lexer is behind 'function' and a name, at the '(' or the '|'. <paramref name="usesGlobalEnv"/>: at 'function' itself, for
+		/// Script.LoadFunction with an environment.
+		/// </summary>
+		public FunctionDefinitionExpression(ScriptLoadingContext lcontext, bool pushSelfParam = false, bool usesGlobalEnv = false, bool isLambda = false)
 		{
 			if (lcontext.IsDynamicExpression)
 				throw new DynamicExpressionException("Dynamic Expressions cannot define new functions.");
 
-			if (m_UsesGlobalEnv = usesGlobalEnv)
+			IsLambda = isLambda;
+
+			if (usesGlobalEnv)
 				CheckTokenType(lcontext, TokenType.Function);
 
 			int start = lcontext.Hot != null ? lcontext.Hot.At : 0;
@@ -67,7 +111,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			// The names of the parameters wait until the function has its scope.
 			int firstParam = lcontext.Names.Count;
-			BuildParamList(lcontext, pushSelfParam, openRound, isLambda);
+			string varArgTable = BuildParamList(lcontext, pushSelfParam, openRound, isLambda);
 
 			if (!isLambda)
 				TypeAnnotation.SkipAnnotation(lcontext, true);
@@ -77,70 +121,56 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_Begin = openRound.GetSourceRefUpTo(lcontext.Lexer.Current);
 
 			// A function with _ENV as a local (Script.LoadFunction) has none around it.
-			IClosureBuilder outer = null;
-			SymbolRef env = m_UsesGlobalEnv ? null : lcontext.Scope.FindLocalEnv(out outer);
+			FunctionDefinitionExpression outer = null;
+			SymbolRef env = usesGlobalEnv ? null : lcontext.Scope.FindLocalEnv(out outer);
 
 			// create scope
 			lcontext.Scope.PushFunction(this, m_HasVarArgs);
 
-			m_ParamNames = DefineArguments(firstParam, lcontext);
+			Parameters = DefineArguments(firstParam, lcontext, ref VarArgs);
 
 			// After the parameters: register code has an argument in the register of its position.
-			if (m_UsesGlobalEnv)
-				m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
+			if (usesGlobalEnv)
+				Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
 
-			if (m_VarArgTableName != null)
+			if (varArgTable != null)
 			{
-				m_VarArgTable = lcontext.Scope.DefineLocal(m_VarArgTableName);
-				lcontext.Scope.MarkConst(m_VarArgTable);
-				lcontext.Scope.CurrentVarArgTable = m_VarArgTable;
+				VarArgTable = lcontext.Scope.DefineLocal(varArgTable);
+				lcontext.Scope.MarkConst(VarArgTable);
+				lcontext.Scope.CurrentVarArgTable = VarArgTable;
 			}
 
 			int callCount = lcontext.CallCount;
 
-			if(isLambda)
-				m_Statement = CreateLambdaBody(lcontext);
+			if (isLambda)
+			{
+				Token first = lcontext.Lexer.Current;
+				Expression e = Expr(lcontext);
+				Body = new Statement[] { new ReturnStatement(lcontext, e, first.GetSourceRefUpTo(lcontext.Lexer.Current)) };
+			}
 			else
-				m_Statement = CreateBody(lcontext, openRound.FromLine);
+			{
+				Body = Statement.Block(lcontext);
+				m_End = CheckBlockEnd(lcontext, TokenType.End, "function", openRound.FromLine).GetSourceRef();
+			}
 
 			lcontext.CallCount = callCount;
 
-			m_StackFrame = lcontext.Scope.PopFunction();
+			lcontext.Scope.PopFunction();
 
-			if (!m_UsesGlobalEnv)
+			if (!usesGlobalEnv)
 				AddEnv(env, outer);
 
-			lcontext.Refs.Add(m_Begin);
-
 			if (m_End != null) // |x| x has no end
-				lcontext.Refs.Add(m_End);
 
 			if (lcontext.Hot != null)
 				lcontext.Hot.Function(this, start);
 		}
 
-
-		private Statement CreateLambdaBody(ScriptLoadingContext lcontext)
+		// Returns the name of the table of '...name', or null.
+		private string BuildParamList(ScriptLoadingContext lcontext, bool pushSelfParam, Token openBracketToken, bool isLambda)
 		{
-			Token start = lcontext.Lexer.Current;
-			Expression e = Expression.Expr(lcontext);
-			Token end = lcontext.Lexer.Current;
-			SourceRef sref = start.GetSourceRefUpTo(end);
-			Statement s = new ReturnStatement(lcontext, e, sref);
-			return s;
-		}
-
-
-		private Statement CreateBody(ScriptLoadingContext lcontext, int line)
-		{
-			Statement s = new CompositeStatement(lcontext);
-
-			m_End = CheckBlockEnd(lcontext, TokenType.End, "function", line).GetSourceRef();
-			return s;
-		}
-
-		private void BuildParamList(ScriptLoadingContext lcontext, bool pushSelfParam, Token openBracketToken, bool isLambda)
-		{
+			string varArgTable = null;
 			TokenType closeToken = isLambda ? TokenType.Lambda : TokenType.Brk_Close_Round;
 
 			// method decls with ':' must push an implicit 'self' param
@@ -164,7 +194,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					if (lcontext.Script.Lua55 && lcontext.Lexer.PeekNext().Type == TokenType.Name)
 					{
 						lcontext.Lexer.Next();
-						m_VarArgTableName = lcontext.Lexer.Current.Text;
+						varArgTable = lcontext.Lexer.Current.Text;
 					}
 				}
 				else
@@ -191,20 +221,21 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				else
 				{
 					CheckMatch(lcontext, openBracketToken, closeToken, isLambda ? "|" : ")");
-					return;
+					return varArgTable;
 				}
 			}
 
 			lcontext.Lexer.Next();
+			return varArgTable;
 		}
 
 		// More parameters than this are compared through a set of their names.
 		const int ComparedOneByOne = 8;
 
-		private SymbolRef[] DefineArguments(int firstParam, ScriptLoadingContext lcontext)
+		// Returns how many parameters there are, without the '...' at their end, whose place varArgs gets.
+		private static int DefineArguments(int firstParam, ScriptLoadingContext lcontext, ref int varArgs)
 		{
 			string[] paramnames = lcontext.Names.Take(firstParam);
-			SymbolRef[] ret = new SymbolRef[paramnames.Length];
 			var names = paramnames.Length > ComparedOneByOne ? new DataStructs.KeySet<string>() : null;
 
 			// A parameter that a later one of its name hides is "name@" and its number.
@@ -215,14 +246,19 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			// The first locals, in order: a call leaves the arguments where they are (Processor.StartFunction).
-			for (int i = 0; i < ret.Length; i++)
+			for (int i = 0; i < paramnames.Length; i++)
 			{
-				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
+				SymbolRef parameter = lcontext.Scope.DefineLocal(paramnames[i]);
+
 				// The parser's own name: no parameter of a script has it. In f(..., a), which Lua 5.2 here takes, it is one of them.
-				ret[i].i_VarArgs = i == ret.Length - 1 && paramnames[i] == WellKnownSymbols.VARARGS;
+				if (i == paramnames.Length - 1 && paramnames[i] == WellKnownSymbols.VARARGS)
+				{
+					parameter.i_VarArgs = true;
+					return varArgs = i;
+				}
 			}
 
-			return ret;
+			return paramnames.Length;
 		}
 
 		/// <summary>
@@ -230,19 +266,17 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		/// environment of their caller there. One that uses a global has it where Lua has it, at the first use. The place
 		/// in the function around it (<paramref name="outer"/>), unless _ENV is a local there, is known at the end of that one.
 		/// </summary>
-		void AddEnv(SymbolRef env, IClosureBuilder outer)
+		void AddEnv(SymbolRef env, FunctionDefinitionExpression outer)
 		{
 			SymbolRef symbol = env ?? SymbolRef.Upvalue(WellKnownSymbols.ENV, -1);
 			int index = CreateUpvalue(symbol).i_Index;
 
 			if (env == null && ReferenceEquals(m_Closure[index].Outer, symbol))
 			{
-				FunctionDefinitionExpression function = (FunctionDefinitionExpression)outer;
+				if (outer.m_InnerEnvs == null)
+					outer.m_InnerEnvs = new GrowingArray<SymbolRef>();
 
-				if (function.m_InnerEnvs == null)
-					function.m_InnerEnvs = new GrowingArray<SymbolRef>();
-
-				function.m_InnerEnvs.Add(symbol);
+				outer.m_InnerEnvs.Add(symbol);
 			}
 
 			if (m_InnerEnvs != null)
@@ -306,8 +340,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					IndexUpvalues(symbol.i_Name);
 			}
 
-			// The parser finds every variable, so Compile, which reads the list, comes later.
-			if (m_ClosureCount == m_Closure.Length)
+			if (m_Closure == null)
+				m_Closure = new Captured[2];
+			else if (m_ClosureCount == m_Closure.Length)
 				Array.Resize(ref m_Closure, 2 * m_ClosureCount);
 
 			m_Closure[m_ClosureCount].Outer = symbol;
@@ -330,31 +365,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				upvalues[i] = m_Closure[i].Outer;
 
 			return upvalues;
-		}
-
-		/// <summary>
-		/// For the compiler of register code.
-		/// </summary>
-		internal RegisterCandidate Candidate(string name)
-		{
-			int parameters = m_ParamNames.Length;
-
-			if (parameters > 0 && m_ParamNames[parameters - 1].i_VarArgs)
-				parameters--;
-
-			return new RegisterCandidate()
-			{
-				Body = m_Statement,
-				Locals = m_StackFrame.DebugSymbols,
-				Parameters = parameters,
-				VarArgs = parameters < m_ParamNames.Length ? parameters : -1,
-				Env = m_UsesGlobalEnv ? m_Env.i_Index : -1,
-				VarArgTable = m_VarArgTable,
-				Closes = m_StackFrame.HasToBeClosed,
-				Name = name,
-				Begin = m_Begin,
-				End = m_End,
-			};
 		}
 	}
 }

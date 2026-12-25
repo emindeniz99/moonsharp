@@ -10,9 +10,12 @@ Not run: a phone, ARM64, Unity itself.
 0.93 [C]: there the two cancel out, because other work of the same days made errors cheaper.
 
 Each error made a list of the calls that ran, and it made it twice: `error` made one to find the place for its message, and the loop
-that caught the exception made one for `InterpreterException.CallStack`. Since 23ebcc2f a function without a name keeps only its position, and its
+that caught the exception made one for `InterpreterException.CallStack`. Since 22226a51 a function without a name keeps only its position, and its
 text "&lt;main.lua:12&gt;" is made when somebody asks. That is right for a load, but both lists asked, for each such function on the stack [C]. It was no
 check worth a price: nobody can see either list when a `pcall` catches the error.
+
+`perf/error-names` (51d7a524), written at the same time, makes that text only once for each function. That is in the batch too and helps the errors that
+still get a list; the numbers below are without it.
 
 ## What was done
 

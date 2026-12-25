@@ -1,4 +1,4 @@
-// Decorators are not there: to leave one out without a word would be worse.
+// A decorator that nobody made.
 class Enemy {
   name = "orc";
   @saved health = 10;

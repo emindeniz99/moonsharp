@@ -1511,10 +1511,9 @@ namespace JsEngine
 
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
-		// `accessor x = 1` is a field that only the class sees, with a getter and a setter for it: they take its place in the body. The computed names, by field; null without one.
-		static Dictionary<PropertyDefinition, Tuple<Expression, Variable>> Accessors(ClassNode c)
+		// `accessor x = 1` is a field that only the class sees, with a getter and a setter for it: they take its place in the body.
+		static void Accessors(ClassNode c)
 		{
-			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> names = null;
 			List<Node> body = null;
 
 			for (int k = 0; k < c.Body.Length; k++)
@@ -1539,14 +1538,12 @@ namespace JsEngine
 
 				Expression key = p.Key;
 				var storage = new PrivateIdentifier { Name = "accessor " + p.Start, Start = p.Start, End = p.End };
-				var field = new PropertyDefinition { Key = storage, Value = p.Value, Scope = p.Scope, Static = p.Static, Start = p.Start, End = p.End };
+				var field = new PropertyDefinition { Key = storage, Value = p.Value, Scope = p.Scope, Static = p.Static, Decorators = p.Decorators, AccessorKey = key, Start = p.Start, End = p.End };
 
 				if (p.Computed)
 				{
-					var v = new Variable { Name = "a name of an accessor", Kind = VariableKind.Const, Captured = true };
-					key = new Identifier { Name = v.Name, Variable = v, Start = p.Start, End = p.End };
-					names = names ?? new Dictionary<PropertyDefinition, Tuple<Expression, Variable>>();
-					names.Add(field, new Tuple<Expression, Variable>(p.Key, v));
+					field.AccessorName = new Variable { Name = "a name of an accessor", Kind = VariableKind.Const, Captured = true };
+					key = new Identifier { Name = field.AccessorName.Name, Variable = field.AccessorName, Start = p.Start, End = p.End };
 				}
 
 				var value = new Variable { Name = "value", Kind = VariableKind.Parameter };
@@ -1560,8 +1557,6 @@ namespace JsEngine
 
 			if (body != null)
 				c.Body = body.ToArray();
-
-			return names;
 		}
 
 		static MethodDefinition AccessorMethod(PropertyDefinition p, Expression key, PropertyKind kind, Node[] parameters, Statement body, Variable parameter)
@@ -1581,12 +1576,6 @@ namespace JsEngine
 			return new MethodDefinition { Key = key, Computed = p.Computed, Static = p.Static, MethodKind = kind, Value = f, Start = p.Start, End = p.End };
 		}
 
-		void RefuseDecorators(Decorator[] all)
-		{
-			if (all != null && all.Length > 0)
-				Refuse("Decorators are not supported", all[0].Start, m_Source, m_SourceName);
-		}
-
 		static string Prefix(PropertyKind k) { return k == PropertyKind.Get ? "get " : k == PropertyKind.Set ? "set " : ""; }
 
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
@@ -1600,12 +1589,8 @@ namespace JsEngine
 
 		void Class(ClassNode c, string name, int to)
 		{
-			RefuseDecorators(c.Decorators);
-
-			foreach (Node member in c.Body)
-				RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
-
-			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> accessors = Accessors(c);
+			Accessors(c);
+			Decorated decorated = HasDecorators(c) ? Decorate(c) : null;
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
 			int made = Temporary(2), heritage = -1;
@@ -1658,26 +1643,42 @@ namespace JsEngine
 			foreach (Node n in c.Body)
 			{
 				var p = n as PropertyDefinition;
-				Tuple<Expression, Variable> named;
-				Variable key;
+				var m = n as MethodDefinition;
+				Expression computed = null;
+				Variable key = null;
 
-				if (p != null && accessors != null && accessors.TryGetValue(p, out named))
-					key = named.Item2;
-				else if (p != null && p.Computed)
+				if (p != null && p.AccessorName != null)
 				{
-					key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
-					named = new Tuple<Expression, Variable>(p.Key, key);
-					(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
+					key = p.AccessorName;
+					computed = p.AccessorKey;
 				}
-				else
-					continue;
+				else if (p != null && p.Computed || m != null && m.Computed && decorated != null)
+				{
+					key = new Variable { Name = "a name of a member", Kind = VariableKind.Const, Captured = true };
+					computed = p != null ? p.Key : m.Key;
 
-				key.Scope = m_Scope;
-				NewVariable(key);
-				int save = m_Next, value = Expr(named.Item1, Temporary());
-				Emit(Op.ToKey, value, 0, 0);
-				WriteVariable(key, value, true);
-				m_Next = save;
+					if (p != null)
+						(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
+					else
+						m.Key = new Identifier { Name = key.Name, Variable = key, Start = computed.Start, End = computed.End };
+				}
+
+				if (key != null)
+				{
+					key.Scope = m_Scope;
+					NewVariable(key);
+				}
+
+				if (decorated != null)
+				{
+					DecorateMember(decorated, n, computed, key);
+				}
+				else if (key != null)
+				{
+					int save = m_Next;
+					KeyInto(computed, key, Temporary());
+					m_Next = save;
+				}
 			}
 
 			var code = new ClassCode { Name = name };
@@ -1751,8 +1752,14 @@ namespace JsEngine
 				m_Next = save;
 			}
 
+			if (decorated != null)
+				DecorateObject(decorated, DecorateStep.Apply, made, own.Count > 0 ? made + 1 : -1);
+
 			if (c.Scope != null && c.Scope.Count > 0)
 				WriteVariable(c.Scope.Variables[0], made, true);
+
+			if (decorated != null && decorated.HasStaticMethods)
+				DecorateObject(decorated, DecorateStep.StaticMethods, made);
 
 			int init = code.Init = StaticFields(c);
 
@@ -1764,6 +1771,9 @@ namespace JsEngine
 				Move(f + 1, made);
 				Emit(Op.Call, f, f, 0, 0);
 			}
+
+			if (c.Decorators != null && c.Decorators.Length > 0)
+				DecorateObject(decorated, DecorateStep.Class, made);
 
 			Move(to, made);
 			m_Scope = outer;

@@ -138,6 +138,7 @@ namespace JsEngine
 		public Op Op;
 		public sbyte N;
 		public short A, B, C;
+		public int Target { get { return (ushort)C; } } // of a jump
 	}
 
 	// What an access with a name found the last time: Slot in the object itself (Holder null) or in the prototype Holder, -1 for nowhere. For an

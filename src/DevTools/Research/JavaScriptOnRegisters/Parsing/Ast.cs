@@ -143,10 +143,10 @@ namespace JsEngine.Parsing
 		public bool NeedsCheck;
 		/// <summary>Some code names it. TypeScript drops an import that has no use: it can be a type.</summary>
 		public bool Used;
-		/// <summary>For the compiler: it is in a cell that a script, a module or a debugger holds; or a property of the global object.</summary>
-		public bool IsExternal, IsGlobal;
 		/// <summary>TypeScript: import or import a = N.b, which can stand for a type and then stands beside a value of its name.</summary>
 		internal bool IsImport;
+		/// <summary>For the compiler: it is in a cell that a script, a module or a debugger holds; or a property of the global object.</summary>
+		public bool IsExternal, IsGlobal;
 		/// <summary>TypeScript: it is a property of the object in this variable: what a namespace exports, a member of an enum.</summary>
 		public Variable Holder;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>
@@ -721,6 +721,9 @@ namespace JsEngine.Parsing
 		public Expression Value;
 		public bool Computed, Static, Accessor;
 		public Decorator[] Decorators;
+		/// <summary>The compiler's, for the field behind `accessor x`: its name in the source, and the variable that gets it if it is computed.</summary>
+		public Expression AccessorKey;
+		public Variable AccessorName;
 		public Scope Scope;
 		public PropertyDefinition() : base(NodeKind.PropertyDefinition) { }
 	}

@@ -76,6 +76,9 @@ namespace MoonSharp.Interpreter
 		{
 			ValueStack m_Stack;
 			int m_First;
+			// Here because each argument asks: a static field costs a test of its class on IL2CPP.
+			// The options, not the converters, which a host can replace.
+			readonly ScriptGlobalOptions m_Options = Script.GlobalOptions;
 
 			internal StackArguments(ValueStack stack, int first, int slots, bool isMethodCall)
 				: base(isMethodCall)
@@ -155,6 +158,14 @@ namespace MoonSharp.Interpreter
 			internal void Clear()
 			{
 				System.Array.Clear(m_Stack.Items, 0, m_Stack.Items.Length);
+			}
+
+			/// <summary>
+			/// Whether there is an argument at <paramref name="index"/> and no custom converter for such values.
+			/// </summary>
+			internal bool Unconverted(int index, DataType type)
+			{
+				return index < m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
 			}
 
 			// The value where it lies, which may be a tuple.
@@ -420,6 +431,111 @@ namespace MoonSharp.Interpreter
 				throw Interop.Converters.IntegerConversions.BadArgument(this, index, parameter, Interop.Converters.IntegerConversions.OutOfRange(value, min, max));
 
 			return true;
+		}
+
+		// For the code of the source generator, which asks these first: the argument where it lies on the stack of the VM, with
+		// one test of its type. False or null when there is anything to convert, to check or to refuse, or when a custom
+		// converter takes values of that type: the code then goes the general way, which gives the same value for all others.
+
+		/// <summary>
+		/// For the code of the source generator: a number that is whole and fits.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public bool TryGetInt32(int index, out int value)
+		{
+			StackArguments stack = this as StackArguments;
+
+			if (stack != null && stack.Unconverted(index, DataType.Number))
+			{
+				ref LuaValue v = ref stack.Slot(index);
+
+				if (v.Type == LuaValue.IntegerType)
+				{
+					value = unchecked((int)v.Integer);
+					return value == v.Integer;
+				}
+
+				if (v.Type == DataType.Number)
+				{
+					value = unchecked((int)v.Number);
+					return value == v.Number;
+				}
+			}
+
+			value = 0;
+			return false;
+		}
+
+		/// <summary>
+		/// For the code of the source generator: an integer, or a float that is whole and below 2^53.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public bool TryGetInt64(int index, out long value)
+		{
+			StackArguments stack = this as StackArguments;
+
+			if (stack != null && stack.Unconverted(index, DataType.Number))
+			{
+				ref LuaValue v = ref stack.Slot(index);
+
+				if (v.Type == LuaValue.IntegerType)
+				{
+					value = v.Integer;
+					return true;
+				}
+
+				if (v.Type == DataType.Number)
+				{
+					double d = v.Number;
+					value = unchecked((long)d);
+					return value == d && d < 9007199254740992.0 && d > -9007199254740992.0;
+				}
+			}
+
+			value = 0;
+			return false;
+		}
+
+		/// <summary>
+		/// For the code of the source generator: a number.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public bool TryGetDouble(int index, out double value)
+		{
+			StackArguments stack = this as StackArguments;
+
+			if (stack != null && stack.Unconverted(index, DataType.Number))
+			{
+				ref LuaValue v = ref stack.Slot(index);
+
+				if (v.Type == DataType.Number || v.Type == LuaValue.IntegerType)
+				{
+					value = v.Type == DataType.Number ? v.Number : v.Integer;
+					return true;
+				}
+			}
+
+			value = 0;
+			return false;
+		}
+
+		/// <summary>
+		/// For the code of the source generator: the string, table, function or userdata of an argument of that type.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public object TryGetObject(int index, DataType type)
+		{
+			StackArguments stack = this as StackArguments;
+
+			if (stack != null && stack.Unconverted(index, type))
+			{
+				ref LuaValue v = ref stack.Slot(index);
+
+				if (v.Type == type)
+					return v.Object;
+			}
+
+			return null;
 		}
 
 		/// <summary>

@@ -149,6 +149,14 @@ namespace MoonSharp.Interpreter.Interop
 		}
 
 		/// <summary>
+		/// Whether there is a converter from a script type to any CLR type.
+		/// </summary>
+		internal bool ConvertsFrom(DataType from)
+		{
+			return m_Script2ClrCount > 0 && m_Script2Clr[(int)from].Count > 0;
+		}
+
+		/// <summary>
 		/// Whether there is a converter from a script type to <typeparamref name="T"/>. The type comes last: on
 		/// IL2CPP typeof is a lookup under a lock, about 300 instructions.
 		/// </summary>

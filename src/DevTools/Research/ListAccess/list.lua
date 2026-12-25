@@ -16,3 +16,4 @@ CASE("append_four", function(n) local t for i = 1, n do t = {} for k = 1, 4 do t
 CASE("append_twenty", function(n) local t for i = 1, n do t = {} for k = 1, 20 do t[#t + 1] = "d" end end return t end, N / 10)
 CASE("append_twenty_numbers", function(n) local t for i = 1, n do t = {} for k = 1, 20 do t[#t + 1] = k end end return t end, N / 10)
 CASE("fill_fields", function(n) local t for i = 1, n do t = {} t.x = 1 t.y = 2 end return t end, N)
+CASE("sum_numbers", function(n) local t, s = {}, 0 for i = 1, 64 do t[i] = i end for i = 1, n // 64 do for k = 1, #t do s = s + t[k] end end return s end, N)

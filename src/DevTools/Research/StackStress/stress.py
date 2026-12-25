@@ -133,8 +133,8 @@ edit("Execution/VM/ValueStack.cs",
 
 """, 1))
 edit("Execution/VM/Processor/Processor.cs",
-("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE) { Stress = true };\n", 1),
-("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit) { Stress = true };\n", 1))
+("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script) { Stress = true };\n", 1),
+("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script) { Stress = true };\n", 1))
 edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
 ("			while (true)\n			{\n				// One countdown, shared", "			while (true)\n			{\n				stack.NextInstruction(s_OpNames[(int)i.OpCode]);\n\n				// One countdown, shared", 1),
 ("		// Instructions between two calls of ScriptOptions.InterruptHandler", "		static readonly string[] s_OpNames = Enum.GetNames(typeof(OpCode)), s_RegisterOpNames = Enum.GetNames(typeof(ROp));\n\n		// Instructions between two calls of ScriptOptions.InterruptHandler", 1))

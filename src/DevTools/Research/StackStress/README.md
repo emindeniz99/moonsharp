@@ -12,7 +12,7 @@ with the instructions around it (`STACK STRESS: a write into an old array ...`).
 git worktree add --detach /tmp/stress && python3 src/DevTools/Research/StackStress/stress.py /tmp/stress
 cd /tmp/stress && dotnet build -c Release src/TestRunners/DotNetCoreTestRunner
 cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0
-REGISTER_VM=1 dotnet DotNetCoreTestRunner.dll /unit     # and 0; the tests that count bytes fail, because every push allocates
+REGISTER_VM=1 dotnet DotNetCoreTestRunner.dll /unit     # and 0; the tests that count bytes fail, because every push allocates, and those of the memory limit do not end: put them into SKIPLIST
 ```
 
 Random programs: build `../Lua52/msrun` and `../Lua55/programs/run` there and compare their output with that of a normal build.

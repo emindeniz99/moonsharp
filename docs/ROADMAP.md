@@ -228,8 +228,10 @@ suite](../src/DevTools/Research/Lua55/official-suite.md) 15 pass, and most of th
 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
-- **The debug library:** no hooks, no `getlocal` and `setlocal`; `getinfo` without the options `r` and `L`, without `extraargs`;
-  level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
+- **The debug library:** no hooks; `getinfo` without `activelines` (option `L`) and without `extraargs`: the lines of our instructions are
+  not those of Lua's (`else`, `end`, an expression over several lines), and the count of a chain of `__call` would need a field in
+  every frame; `getlocal` and `setlocal` list the named locals only, without Lua's `(for state)`, `(temporary)` and the varargs at negative
+  numbers; level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
   no metatable.
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
@@ -237,8 +239,8 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 - **Small, from the official tests**, each with its price in [the list of the
   stops](../src/DevTools/Research/Lua55/official-suite.md#what-is-behind-each-stop-and-what-a-repair-would-cost): `global _ENV = 1` is a syntax
   error ("_ENV is global when accessing variable '_ENV'") where Lua compiles it; a chain of more than 15 `__call` is not "too long" (100 are
-  followed); the message of a wrong argument says "userdata" for a file and not `FILE*`, and "table" without the `__name` where the library
-  reads the argument as a number or a string by itself (`("x"):rep(t)`); a call follows a chain of `__call` in a Lua 5.2 script too, where
+  followed); `coroutine.resume(t)` says "coroutine expected" where Lua 5.5 says "thread expected", and a method of a file called with
+  another value (`io.stdout.write(t)`) says what the method takes and not "FILE* expected"; a call follows a chain of `__call` in a Lua 5.2 script too, where
   Lua 5.2 looks once (`pcall` does as 5.2 does);
   `debug.getinfo` inside a `__close` handler after an error still sees the function that failed.
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.

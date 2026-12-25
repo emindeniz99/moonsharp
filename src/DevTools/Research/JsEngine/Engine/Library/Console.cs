@@ -11,8 +11,8 @@ namespace JsEngine
 	{
 		// Where console.log and the others go: one text for each call, which can have several lines. Nothing is printed, and no text made, without it.
 		public Action<ConsoleLevel, string> Console;
-		// How many characters one call prints before the rest becomes "...", and how deep the objects in it are shown.
-		public int ConsoleLength = 100000, ConsoleDepth = 2;
+		// How many characters one call prints before the rest becomes "...", how many of an object, and how deep the objects in it are shown.
+		public int ConsoleLength = 100000, ConsoleObjectLength = 10000, ConsoleDepth = 2;
 
 		readonly Dictionary<string, long> m_Timers = new Dictionary<string, long>();
 		readonly Dictionary<string, int> m_Counters = new Dictionary<string, int>();
@@ -63,6 +63,10 @@ namespace JsEngine
 					r.m_Counters.Clear();
 
 				r.m_Counters[label] = ++count;
+
+				if (r.Console == null)
+					return r.Return(to, Value.Undefined);
+
 				return r.Print(ConsoleLevel.Log, label + ": " + count, to);
 			});
 			Method(o, "countReset", 0, (r, at, n, to) =>
@@ -145,6 +149,14 @@ namespace JsEngine
 			if (!LabelArgument(at, count, out label))
 				return false;
 
+			if (Console == null)
+			{
+				if (method == "timeEnd")
+					m_Timers.Remove(label);
+
+				return Return(to, Value.Undefined);
+			}
+
 			if (!m_Timers.TryGetValue(label, out start))
 				return Print(ConsoleLevel.Warn, "Warning: No such label '" + label + "' for console." + method + "()", to);
 
@@ -205,7 +217,7 @@ namespace JsEngine
 					if (c != '%' && (next == end || "sdifjoOc".IndexOf(c) < 0))
 						continue;
 
-					b.Append(s, from, k - from);
+					Append(b, s, from, k);
 					from = k + 2;
 					k++;
 
@@ -215,7 +227,7 @@ namespace JsEngine
 						return false;
 				}
 
-				b.Append(s, from, s.Length - from);
+				Append(b, s, from, s.Length);
 
 				if (next < end)
 					b.Append(' ');
@@ -223,7 +235,8 @@ namespace JsEngine
 
 			for (; next < end && b.Length <= ConsoleLength; next++)
 			{
-				b.Append(Stack[next].IsText ? Rope.TextOf(Stack[next].Object) : new Inspector(this, ConsoleDepth).Show(Stack[next]));
+				string one = Stack[next].IsText ? Rope.TextOf(Stack[next].Object) : new Inspector(this, ConsoleDepth).Show(Stack[next]);
+				Append(b, one, 0, one.Length);
 
 				if (next + 1 < end)
 					b.Append(' ');
@@ -231,6 +244,12 @@ namespace JsEngine
 
 			text = b.ToString();
 			return Work(text.Length);
+		}
+
+		// Not much more than Print will show.
+		void Append(StringBuilder b, string s, int from, int end)
+		{
+			b.Append(s, from, Math.Max(0, Math.Min(end - from, ConsoleLength + 1 - b.Length)));
 		}
 
 		bool Directive(StringBuilder b, char c, ref Value v)
@@ -253,7 +272,7 @@ namespace JsEngine
 						else if (!ToText(ref self, out text))
 							return false;
 
-						b.Append(text);
+						Append(b, text, 0, text.Length);
 					}
 					else
 						b.Append(new Inspector(this, 0).Show(v));
@@ -329,7 +348,7 @@ namespace JsEngine
 				m_Depth = Math.Min(depth, Deepest);
 			}
 
-			bool IsFull { get { return m_Length > R.ConsoleLength; } }
+			bool IsFull { get { return m_Length > R.ConsoleObjectLength; } }
 
 			public string Show(Value v) { return Show(ref v, 0); }
 
@@ -414,6 +433,15 @@ namespace JsEngine
 
 			string Object(JsObject o, int depth)
 			{
+				// A proxy looks like what it stands for, and is not asked.
+				for (ProxyTarget p = ProxyOf(o); p != null; p = ProxyOf(o))
+				{
+					o = p.Target;
+
+					if (o == null)
+						return "<Revoked Proxy>";
+				}
+
 				if (o is JsFunction)
 					R.PropertiesOf((JsFunction)o);
 
@@ -426,10 +454,16 @@ namespace JsEngine
 				}
 
 				JsArray elements = ElementsOf(o);
-				bool isList = o.Kind == ObjectKind.Array;
+				var view = o.Data as ElementView;
+				var date = o.Data as DateData;
+				bool isList = o.Kind == ObjectKind.Array || view != null;
+
+				if (view != null)
+					elements = Start(view);
 				var table = o.Data as Table;
+				int total = view != null ? view.Length : isList ? elements.Length : 0;
 				string name = ClassName(o), front = "", tag = Tagged(o, name);
-				string prefix = (name ?? "[" + (isList ? "Array" : "Object") + (isList ? "(" + elements.Length + ")" : "") + ": null prototype]") + (name != null && isList ? "(" + elements.Length + ")" : table != null ? "(" + table.Count + ")" : "") + tag + " ";
+				string prefix = (name ?? "[" + (isList ? "Array" : "Object") + (isList ? "(" + total + ")" : "") + ": null prototype]") + (name != null && isList ? "(" + total + ")" : table != null ? "(" + table.Count + ")" : "") + tag + " ";
 				var keys = Keys(o);
 				var promise = o.Data as PromiseData;
 				Value self = Value.Of(o), inside = Unbox(self);
@@ -453,12 +487,14 @@ namespace JsEngine
 					string kind = inside.IsNumber ? "Number" : inside.IsText ? "String" : inside.IsBoolean ? "Boolean" : "Symbol";
 					front = "[" + kind + (name != null && name != kind ? " (" + name + ")" : "") + ": " + Show(ref inside, 0) + "]";
 				}
+				else if (date != null)
+					front = (name != "Date" ? prefix : "") + (double.IsNaN(date.Time) ? "Invalid Date" : R.IsoText(date.Time));
 				else
 					front = name == "Object" && tag.Length == 0 ? "" : prefix;
 
-				bool hasBase = isBox || o is JsFunction || o.Kind == ObjectKind.RegExp || o.Kind == ObjectKind.Error;
+				bool hasBase = isBox || date != null || o is JsFunction || o.Kind == ObjectKind.RegExp || o.Kind == ObjectKind.Error;
 
-				if (keys.Count == 0 && items == 0 && promise == null && (table == null || table.Count == 0) && !(o.Data is Weak))
+				if (keys.Count == 0 && items == 0 && promise == null && (table == null || table.Count == 0) && !(o.Data is Weak) && !(o.Data is ByteBuffer) && !(o.Data is DataView))
 				{
 					string text = hasBase ? front : front + (isList ? "[]" : "{}");
 					m_Length += text.Length;
@@ -474,12 +510,20 @@ namespace JsEngine
 				m_Open.Add(o);
 				m_Current = depth;
 				var output = new List<string>();
-				bool more = isList ? Items(elements, output, depth) : elements != null && Elements(elements, output, depth);
+				bool more = isList ? Items(elements, total, output, depth) : elements != null && Elements(elements, output, depth);
 
 				if (table != null)
 					Entries(table, output, depth);
 				else if (o.Data is Weak)
 					output.Add("<items unknown>");
+				else if (o.Data is ByteBuffer)
+					Bytes((ByteBuffer)o.Data, output);
+				else if (o.Data is DataView)
+				{
+					var data = (DataView)o.Data;
+					output.Add("[byteLength]: " + (data.IsOut ? 0 : data.Length));
+					output.Add("[byteOffset]: " + data.Offset);
+				}
 
 				if (promise != null)
 				{
@@ -493,7 +537,7 @@ namespace JsEngine
 					}
 				}
 
-				int left = keys.Count;
+				int left = keys.Count > R.ConsoleObjectLength / 3 ? o.Shape.Count : keys.Count;
 
 				foreach (int slot in keys)
 				{
@@ -505,6 +549,7 @@ namespace JsEngine
 
 					left--;
 					Name key = o.Shape.KeyOf(slot);
+					m_Length += key.Text != null ? key.Text.Length + 4 : 10;
 					string value = Property(o, slot, depth);
 					output.Add((key.Text == null ? "[" + key + "]" : o.Kind == ObjectKind.Error && key.Text == "cause" && (o.Shape.FlagsOf(slot) & Flags.Enumerable) == 0 ? "[cause]" : KeyOf(key.Text)) + ": " + value);
 				}
@@ -558,7 +603,7 @@ namespace JsEngine
 			}
 
 			// The elements of an array, holes together. True when not all of them are there.
-			bool Items(JsArray a, List<string> output, int depth)
+			bool Items(JsArray a, int total, List<string> output, int depth)
 			{
 				int k = 0;
 				m_Indentation += 2;
@@ -577,11 +622,37 @@ namespace JsEngine
 
 				m_Indentation -= 2;
 
-				if (k == a.Length)
+				if (k == total)
 					return false;
 
-				output.Add("... " + (a.Length - k) + " more item" + (a.Length - k > 1 ? "s" : ""));
+				output.Add("... " + (total - k) + " more item" + (total - k > 1 ? "s" : ""));
 				return true;
+			}
+
+			// As much of a typed array as is shown, as an array.
+			static JsArray Start(ElementView view)
+			{
+				var items = new Value[Math.Min(view.Length, MostItems)];
+
+				for (int k = 0; k < items.Length; k++)
+					items[k].SetNumber(view.Get(k));
+
+				return new JsArray(null, items, items.Length);
+			}
+
+			static void Bytes(ByteBuffer buffer, List<string> output)
+			{
+				var text = new StringBuilder("[Uint8Contents]: <");
+				int count = buffer.Bytes.Length, most = Math.Min(count, MostItems);
+
+				for (int k = 0; k < most; k++)
+					text.Append(k > 0 ? " " : "").Append(buffer.Bytes[k].ToString("x2"));
+
+				if (count > most)
+					text.Append(" ... ").Append(count - most).Append(" more byte").Append(count - most > 1 ? "s" : "");
+
+				output.Add(text.Append('>').ToString());
+				output.Add("[byteLength]: " + count);
 			}
 
 			void Entries(Table table, List<string> output, int depth)
@@ -690,12 +761,12 @@ namespace JsEngine
 			}
 
 			// The slots that are shown: the enumerable ones, symbols last.
-			static List<int> Keys(JsObject o)
+			List<int> Keys(JsObject o)
 			{
 				var keys = new List<int>();
 
 				for (int symbols = 0; symbols < 2; symbols++)
-					for (int k = 0; k < o.Shape.Count; k++)
+					for (int k = 0; k < o.Shape.Count && keys.Count <= R.ConsoleObjectLength / 3; k++) // each takes more than three characters
 						if ((o.Shape.FlagsOf(k) & Flags.Enumerable) != 0 && !o.Shape.KeyOf(k).IsPrivate && o.Shape.KeyOf(k).Text == null == (symbols == 1))
 							keys.Add(k);
 
@@ -742,7 +813,8 @@ namespace JsEngine
 
 			string Tagged(JsObject o, string name)
 			{
-				string tag = PlainText(o, R.SymbolToStringTag, "");
+				var view = o.Data as TypedView;
+				string tag = view != null ? view.Type + "Array" : PlainText(o, R.SymbolToStringTag, "");
 				return tag.Length > 0 && tag != name ? " [" + tag + "]" : "";
 			}
 

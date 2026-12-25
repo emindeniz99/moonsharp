@@ -87,7 +87,7 @@ static class App
 		if (args[0] == "error") // what C# gets for the error of a script
 		{
 			try { runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1])); }
-			catch (JsError e) { Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack); }
+			catch (JsError e) { Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack + "\n--- Unity\n" + e.StackTrace.Substring(0, e.StackTrace.IndexOf("   at JsEngine")) + JsError.WithLinks(e.ScriptStack)); }
 
 			return 0;
 		}
@@ -112,6 +112,41 @@ static class App
 				Console.WriteLine(path + "\t" + answer);
 			}
 
+			return 0;
+		}
+
+		if (args[0] == "log") // what console.log of each value of an object costs, with a host that does nothing with the text: the first time, the best of 20, and garbage
+		{
+			var values = (JsObject)runtime.Evaluate(File.ReadAllText(args[1])).Object;
+			var log = (JsFunction)runtime.Evaluate("(function (v) { console.log(v); })").Object;
+
+			for (int k = 0; k < values.Shape.Count; k++)
+			{
+				int characters = 0;
+				double first = 0, best = double.MaxValue;
+				long bytes = 0;
+				runtime.Console = (level, text) => characters = text.Length;
+
+				for (int r = 0; r < 21; r++)
+				{
+					bytes = GC.GetAllocatedBytesForCurrentThread();
+					long start = Stopwatch.GetTimestamp();
+					runtime.CallFunction(log, Value.Undefined, values.Slot(k));
+					double t = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
+					bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+					first = r == 0 ? t : first;
+					best = r == 0 ? best : Math.Min(best, t);
+				}
+
+				Console.WriteLine(values.Shape.KeyOf(k).Text.PadRight(16) + first.ToString("F3").PadLeft(9) + best.ToString("F3").PadLeft(9) + " ms" + (bytes / 1024).ToString().PadLeft(8) + " KB" + characters.ToString().PadLeft(8) + " characters");
+			}
+
+			var many = (JsFunction)runtime.Evaluate("(function (v) { const n = 1000; for (let k = 0; k < n; k++) { console.log('enemy', k, v); console.debug('%s has %d', 'x', k); console.error(v); console.count(); console.assert(false, v); console.table(v); console.group('g'); console.groupEnd(); console.dir(v); console.trace(v); console.time('t'); console.timeEnd('t'); } })").Object;
+			runtime.Console = null;
+			runtime.CallFunction(many, Value.Undefined, values.Slot(0));
+			long before = GC.GetAllocatedBytesForCurrentThread();
+			runtime.CallFunction(many, Value.Undefined, values.Slot(0));
+			Console.WriteLine("switched off: " + (GC.GetAllocatedBytesForCurrentThread() - before) + " bytes for 12,000 calls");
 			return 0;
 		}
 

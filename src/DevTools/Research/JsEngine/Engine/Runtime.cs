@@ -603,6 +603,9 @@ namespace JsEngine
 							stack[bp + i.A].Set(ref key);
 						}
 						continue;
+					case Op.GetValue:
+						stack[bp + i.A].Set(ref m_Frames[m_FrameCount - 1].Function.Values[i.B]);
+						continue;
 					case Op.GetUp:
 						{
 							ref Value v = ref cells[i.B].Value;

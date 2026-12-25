@@ -87,6 +87,9 @@ namespace JsEngine
 					Add(f.Home);
 					Add(f.Instance);
 
+					if (f.Values != null)
+						Add(f.Values, f.Values.Length);
+
 					if (f.Cells != null)
 						foreach (Cell cell in f.Cells)
 							Add(cell);

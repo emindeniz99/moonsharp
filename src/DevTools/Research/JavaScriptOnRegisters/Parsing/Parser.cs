@@ -386,7 +386,10 @@ namespace JsEngine.Parsing
 							v.Captured = true;
 
 						if (id.Written)
+						{
 							v.Assigned = true;
+							v.Writes++;
+						}
 
 						if (!v.NeedsCheck && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class || v.Kind == VariableKind.Parameter))
 						{

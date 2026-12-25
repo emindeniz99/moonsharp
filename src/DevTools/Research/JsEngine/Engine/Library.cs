@@ -193,6 +193,19 @@ namespace JsEngine
 				f.Cells = own;
 			}
 
+			captures = code.Values;
+
+			if (captures.Length > 0)
+			{
+				Charge(24 + 16 * captures.Length);
+				var values = new Value[captures.Length];
+
+				for (int k = 0; k < values.Length; k++)
+					values[k].Set(ref (captures[k].From == CaptureFrom.Value ? ref Stack[bp + captures[k].Index] : ref outer.Values[captures[k].Index]));
+
+				f.Values = values;
+			}
+
 			if (code.Kind == Parsing.FunctionKind.Arrow)
 				f.Home = outer.Home;
 

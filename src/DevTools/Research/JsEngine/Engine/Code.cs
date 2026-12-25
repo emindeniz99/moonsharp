@@ -9,6 +9,7 @@ namespace JsEngine
 		GetGlobal,  // R(A) = the global with the name of cache C
 		SetGlobal,  // the global with the name of cache B = RK(C)
 		ToKey,      // R(A) as a key, so that a key that is an object is asked once
+		GetValue,   // R(A) = the value B that the closure took with it: Values
 		GetUp,      // R(A) = the variable B of the closure, whose name is K[C]
 		SetUp,      // the variable A of the closure, whose name is K[B], = RK(C); N = 1: that declares it
 		GetCell,    // R(A) = the variable in the cell R(B), whose name is K[C]
@@ -176,6 +177,7 @@ namespace JsEngine
 		public int Start, End; // in the source
 		public FunctionCode[] Functions;
 		public Capture[] Captures;
+		public Capture[] Values; // Cells: a value of the function around it; Value: one of its registers
 		public ObjectLiteral[] Objects;
 		public PatternCode[] Patterns;
 		public ClassCode[] Classes;

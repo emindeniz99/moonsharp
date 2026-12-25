@@ -61,6 +61,8 @@ namespace JsEngine
 		readonly List<FunctionCode> m_Functions = new List<FunctionCode>();
 		readonly List<Capture> m_Captures = new List<Capture>();
 		readonly List<Variable> m_Captured = new List<Variable>();
+		readonly List<Capture> m_Taken = new List<Capture>();
+		readonly List<Variable> m_TakenVariables = new List<Variable>();
 		readonly List<ObjectLiteral> m_Objects = new List<ObjectLiteral>();
 		readonly List<PatternCode> m_Patterns = new List<PatternCode>();
 		readonly List<ClassCode> m_Classes = new List<ClassCode>();
@@ -273,7 +275,7 @@ namespace JsEngine
 				Variable v = p.Kind == NodeKind.Identifier ? Of((Identifier)p) : null;
 
 				// LastVar: a var of the same name writes it.
-				if (v != null && v.Kind == VariableKind.Parameter && !InCell(v) && !v.Assigned && v.LastVar < 0)
+				if (v != null && v.Kind == VariableKind.Parameter && !InCell(v) && !v.Captured && !v.Assigned && v.LastVar < 0)
 					m_Rest = m_IsAsync || m_IsGenerator ? null : v; // a frame that is saved has its arguments in itself
 			}
 
@@ -498,7 +500,7 @@ namespace JsEngine
 			return new FunctionCode
 			{
 				Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
-				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(),
+				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 			};
@@ -651,7 +653,15 @@ namespace JsEngine
 		// For the error when it is used too early.
 		int NameFor(Variable v) { return v.NeedsCheck || m_External != null && m_External.Contains(v) ? Constant(Value.Of(v.Name)) : 0; }
 
-		static bool InCell(Variable v) { return v.Captured || v.NeedsCheck; }
+		static bool InCell(Variable v) { return v.NeedsCheck || v.Captured && !ByValue(v); }
+
+		// Nobody assigns to it, or only i++ between two rounds of its loop, and each function that uses it is made after it has its value (NeedsCheck): they take the value with them. The variables of a script
+		// and of a module are seen from elsewhere, and the methods of a class are made before its name in it has its value.
+		static bool ByValue(Variable v)
+		{
+			return (!v.Assigned || v.PerRound) && !v.NeedsCheck && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Parameter && v.LastVar < 0)
+				&& v.Scope != null && v.Scope.Kind != ScopeKind.Script && v.Scope.Kind != ScopeKind.Module && v.Scope.Kind != ScopeKind.Class;
+		}
 
 		bool IsOwn(Variable v) { return (m_External == null || !m_External.Contains(v)) && m_Scopes.Contains(v.Scope.Function); }
 
@@ -746,6 +756,31 @@ namespace JsEngine
 			return m_Captured.Count - 1;
 		}
 
+		// The place among the values that this function takes with it.
+		int ValueOf(Variable v)
+		{
+			int k = m_TakenVariables.IndexOf(v);
+
+			if (k >= 0)
+				return k;
+
+			bool own = v == s_This ? m_Parent.m_Kind != FunctionKind.Arrow : m_Parent.IsOwn(v);
+			m_Taken.Add(own ? new Capture { From = CaptureFrom.Value, Index = v == s_This ? 0 : v.Slot } : new Capture { Index = m_Parent.ValueOf(v) });
+			m_TakenVariables.Add(v);
+			return m_TakenVariables.Count - 1;
+		}
+
+		// Whether the function whose this an arrow function has gets it only from super().
+		bool ThisIsInCell()
+		{
+			Compiler c = this;
+
+			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
+				c = c.m_Parent;
+
+			return c.m_ThisCell >= 0;
+		}
+
 		int This(int to)
 		{
 			if (m_Kind == FunctionKind.Arrow)
@@ -753,7 +788,11 @@ namespace JsEngine
 				if (to < 0)
 					to = Temporary();
 
-				Emit(Op.GetUp, to, CaptureOf(s_This), Constant(Value.Of("this")));
+				if (m_Parent != null && !ThisIsInCell())
+					Emit(Op.GetValue, to, ValueOf(s_This), 0);
+				else
+					Emit(Op.GetUp, to, CaptureOf(s_This), Constant(Value.Of("this")));
+
 				return to;
 			}
 
@@ -815,6 +854,8 @@ namespace JsEngine
 		{
 			if (IsOwn(v))
 				Emit(Op.GetCell, to, v.Slot, NameFor(v));
+			else if (ByValue(v))
+				Emit(Op.GetValue, to, ValueOf(v), 0);
 			else
 				Emit(Op.GetUp, to, CaptureOf(v), NameFor(v));
 
@@ -1424,6 +1465,12 @@ namespace JsEngine
 
 		void For(ForStatement f)
 		{
+			var step = f.Update as UnaryExpression;
+			var stepped = step != null && step.Kind == NodeKind.UpdateExpression ? step.Argument as Identifier : null;
+
+			if (stepped != null && stepped.Variable != null && stepped.Variable.Scope == f.Scope && stepped.Variable.Writes == 1)
+				stepped.Variable.PerRound = true;
+
 			EnterScope(f.Scope);
 			int save = m_Next;
 			var declaration = f.Init as VariableDeclaration;

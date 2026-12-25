@@ -152,6 +152,13 @@ namespace JsEngine
 			return ok;
 		}
 
+		// Without arguments, for Run, which has noted the place in m_Pc: one more there takes a register from the whole loop, 5% of the time of the smallest ones as IL2CPP code.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool InterruptInLoop() { return Interrupt(m_Pc); }
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool InterruptAfterCSharp() { return Interrupt(m_Pc, Check.AfterCSharp); }
+
 		// True: go on.
 		bool Interrupt()
 		{
@@ -1828,7 +1835,9 @@ namespace JsEngine
 									goto raise;
 								}
 
-								if (--m_Countdown <= 0 && !Interrupt(pc))
+								m_Pc = pc;
+
+								if (--m_Countdown <= 0 && !InterruptInLoop())
 									goto raise;
 
 								m_Frames[m_FrameCount - 1].Pc = pc;
@@ -1841,7 +1850,7 @@ namespace JsEngine
 
 							m_Pc = pc;
 
-							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !Interrupt(pc, Check.AfterCSharp))
+							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !InterruptAfterCSharp())
 								goto raise;
 
 							stack = Stack;
@@ -1879,7 +1888,7 @@ namespace JsEngine
 								continue;
 							}
 
-							if (--m_Countdown <= 0 && !Interrupt(pc))
+							if (--m_Countdown <= 0 && !InterruptInLoop())
 								goto raise;
 
 							if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
@@ -2074,7 +2083,7 @@ namespace JsEngine
 
 									if (pair != NoPair)
 									{
-										if (pair < 0 || --m_Countdown <= 0 && !Interrupt(pc))
+										if (pair < 0 || --m_Countdown <= 0 && !InterruptInLoop())
 											goto raise;
 
 										stack = Stack;
@@ -2086,7 +2095,7 @@ namespace JsEngine
 								Value last = stack[bp + i.B];
 								int step = StepIterator(bp + i.A, bp + i.B);
 
-								if (step < 0 || --m_Countdown <= 0 && !Interrupt(pc))
+								if (step < 0 || --m_Countdown <= 0 && !InterruptInLoop())
 									goto raise;
 
 								stack = Stack;
@@ -2108,6 +2117,8 @@ namespace JsEngine
 								at.Number = k + 1;
 								ref Value item = ref o.Items[k];
 
+								m_Pc = pc;
+
 								if (!item.IsHole)
 									stack[bp + i.B].Set(ref item);
 								else
@@ -2118,7 +2129,7 @@ namespace JsEngine
 									stack = Stack;
 								}
 
-								if (--m_Countdown <= 0 && !Interrupt(pc))
+								if (--m_Countdown <= 0 && !InterruptInLoop())
 									goto raise;
 							}
 							else

@@ -1131,14 +1131,14 @@ test pairs.js
 == speed-math-changed: Math.floor that the script has replaced
 file Engine/Library/Math.cs
 test mathcalls.js
-- if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0 || !ReferenceEquals(o.At(own.Slot).Object, m_MathFunctions[i.N]))
-+ if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0)
+- && Global.At(m_MathPlace).Object == m_Math && m_Math.At(m_MathPlaces[math]).Object == m_MathFunctions[math];
++ && Global.At(m_MathPlace).Object == m_Math;
 
 == speed-math-zero: Math.max(-0, 0)
 file Engine/Library/Math.cs
 test mathcalls.js
-- case 16: d = x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN; break;
-+ case 16: d = x > y ? x : y > x ? y : x == y ? x : double.NaN; break;
+- case 16: return x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN;
++ case 16: return x > y ? x : y > x ? y : x == y ? x : double.NaN;
 
 == speed-math-hypot: hypot with a number that is none and one without an end
 file Engine/Library/Math.cs
@@ -1205,8 +1205,8 @@ test iterators.js
 == speed-math-fround: Math.fround keeps all bits
 file Engine/Library/Math.cs
 test known-math.js
-- case 14: d = (float)x; break;
-+ case 14: d = x; break;
+- case 14: return (float)x;
++ case 14: return x;
 
 == speed-through-hole: a hole of the array in list[i].x or m[i][j]
 file Engine/Runtime.cs

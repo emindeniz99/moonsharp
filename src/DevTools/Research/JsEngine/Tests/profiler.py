@@ -41,7 +41,7 @@ function leaf(a, b) { return a * b + 1; }
 function heavy(n) { let s = 0; for (let i = 0; i < n; i++) { s += i * 2; s = s % 1000; s ^= 5; s += s * 3 - 1; } return s; }
 function callsLeaf(n) { let s = 0; for (let i = 0; i < n; i++) s += leaf(i, 2); return s; }
 function garbage(n) { let last; for (let i = 0; i < n; i++) last = { a: i, b: [i, i] }; return last; }
-function sums(n) { let s = 0; for (let i = 0; i < n; i++) s += Math.max(i, 3); return s; }
+function sums(n) { let s = 0; for (let i = 0; i < n; i++) s += Math.max(i, 3, 1); return s; }
 function joins(n) { let s = ''; for (let i = 0; i < n; i++) s = 'a' + i + s.length; return s; }
 function sorts(n) { let r; for (let i = 0; i < n; i++) r = [5, 3, 1, 4, 2, 9, 7].sort((a, b) => a - b); return r; }
 function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }

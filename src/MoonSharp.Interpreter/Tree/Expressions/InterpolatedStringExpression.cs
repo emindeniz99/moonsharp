@@ -12,14 +12,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	{
 		// Texts, which are never empty, and expressions.
 		internal List<Expression> m_Parts;
-		List<int> m_Lines = new List<int>(); // of each part, for the error of its __tostring
-		int m_Line;
+		internal List<int> m_Lines = new List<int>(); // of each part, for the error of its __tostring
+		internal int m_Line;
 
 		// A call in an expression after the first one: every expression is evaluated before the first __tostring
 		// runs, as in Luau.
 		internal bool m_ConvertLast;
-
-		internal int[] PartAddresses; // of the ToStr of each part
 
 		private InterpolatedStringExpression(ScriptLoadingContext lcontext)
 			: base(lcontext)
@@ -77,14 +75,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(ByteCode bc)
 		{
-			PartAddresses = new int[m_Parts.Count];
-
 			for (int i = 0; i < m_Parts.Count; i++)
 			{
 				m_Parts[i].CompileScalar(bc);
 
 				if (!m_ConvertLast && !IsText(m_Parts[i]))
-					PartAddresses[i] = EmitToStr(bc, 0, m_Lines[i]);
+					EmitToStr(bc, 0, m_Lines[i]);
 			}
 
 			for (int below = m_Parts.Count - 1; m_ConvertLast && below >= 0; below--)
@@ -95,18 +91,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					continue;
 
 				bc.Emit_Swap(0, below);
-				PartAddresses[i] = EmitToStr(bc, 0, m_Lines[i]);
+				EmitToStr(bc, 0, m_Lines[i]);
 				bc.Emit_Swap(0, below);
 			}
 
-			Address = EmitToStr(bc, m_Parts.Count, m_Line);
+			EmitToStr(bc, m_Parts.Count, m_Line);
 		}
 
-		int EmitToStr(ByteCode bc, int parts, int line)
+		static void EmitToStr(ByteCode bc, int parts, int line)
 		{
-			int address = bc.Emit_ToStr(parts);
-			bc.SetLuaLine(address, line);
-			return address;
+			bc.SetLuaLine(bc.Emit_ToStr(parts), line);
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

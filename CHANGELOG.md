@@ -126,9 +126,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
   No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
   where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
-- A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
-  memory for its code. `ScriptOptions.RegisterVm = false` turns it off ([docs/register-code.md](docs/register-code.md)).
-  Bytecode holds the register code too, which a load checks like the stack code before it runs.
+- A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. `ScriptOptions.RegisterVm = false`
+  turns it off ([docs/register-code.md](docs/register-code.md)). No stack code is made beside it: a load takes half the time that it took with
+  both, and code and bytecode half the room. Compile stored bytecode again: that of before is refused.
 - In a Lua 5.5 script a float and an integer together are nearly as fast as two of one kind: `hp > 0` with a float in `hp` took nine
   times the instructions. So are loops with a step other than 1.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions

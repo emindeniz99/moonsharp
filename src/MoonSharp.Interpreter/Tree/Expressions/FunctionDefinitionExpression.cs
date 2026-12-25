@@ -36,7 +36,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		SymbolRef m_Env;
 
-		SourceRef m_Begin, m_End;
+		internal SourceRef m_Begin, m_End;
 
 
 		public FunctionDefinitionExpression(ScriptLoadingContext lcontext, bool usesGlobalEnv)
@@ -303,6 +303,44 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			throw new DynamicExpressionException("Dynamic Expressions cannot define new functions.");
 		}
 
+		/// <summary>
+		/// The local or the upvalue of the function around this one that each of its upvalues is.
+		/// </summary>
+		internal SymbolRef[] Upvalues()
+		{
+			SymbolRef[] upvalues = m_ClosureCount > 0 ? new SymbolRef[m_ClosureCount] : DataStructs.NoItems<SymbolRef>.Array;
+
+			for (int i = 0; i < upvalues.Length; i++)
+				upvalues[i] = m_Closure[i].Outer;
+
+			return upvalues;
+		}
+
+		/// <summary>
+		/// For the compiler of register code.
+		/// </summary>
+		internal RegisterCandidate Candidate(string name)
+		{
+			int parameters = m_ParamNames.Length;
+
+			if (parameters > 0 && m_ParamNames[parameters - 1].i_VarArgs)
+				parameters--;
+
+			return new RegisterCandidate()
+			{
+				Body = m_Statement,
+				Locals = m_StackFrame.DebugSymbols,
+				Parameters = parameters,
+				VarArgs = parameters < m_ParamNames.Length ? parameters : -1,
+				Env = m_UsesGlobalEnv ? m_Env.i_Index : -1,
+				VarArgTable = m_VarArgTable,
+				Closes = m_StackFrame.HasToBeClosed,
+				Name = name,
+				Begin = m_Begin,
+				End = m_End,
+			};
+		}
+
 		public int CompileBody(ByteCode bc, string friendlyName)
 		{
 			bc.PushSourceRef(m_Begin);
@@ -313,39 +351,15 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.Emit_BeginFn(m_StackFrame);
 
-			RegisterCandidate candidate = null;
-
-			if (bc.Script.Options.RegisterVm)
-			{
-				int parameters = m_ParamNames.Length;
-
-				if (parameters > 0 && m_ParamNames[parameters - 1].i_VarArgs)
-					parameters--;
-
-				bc.RegisterCandidates.Add(candidate = new RegisterCandidate()
-				{
-					Body = m_Statement,
-					Parameters = parameters,
-					VarArgs = parameters < m_ParamNames.Length ? parameters : -1,
-					Env = m_UsesGlobalEnv ? m_Env.i_Index : -1,
-					VarArgTable = m_VarArgTable,
-					Closes = m_StackFrame.HasToBeClosed,
-					Address = meta,
-				});
-			}
-
 			bc.LoopTracker.Loops.Push(new LoopBoundary());
 
 			int entryPoint = bc.GetJumpPointForLastInstruction();
 
 			if (m_UsesGlobalEnv)
 			{
-				int load = bc.Emit_Load(SymbolRef.Upvalue(WellKnownSymbols.ENV, 0));
+				bc.Emit_Load(SymbolRef.Upvalue(WellKnownSymbols.ENV, 0));
 				bc.Emit_Store(m_Env, 0, 0);
 				bc.Emit_Pop();
-
-				if (candidate != null)
-					candidate.EnvAddress = load;
 			}
 
 			if (m_ParamNames.Length > 0)
@@ -354,11 +368,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (m_VarArgTable != null)
 			{
 				bc.Emit_Load(m_ParamNames[m_ParamNames.Length - 1]);
-				int pack = bc.Emit_VarArgTable(true);
-
-				if (candidate != null)
-					candidate.VarArgTableAddress = pack;
-
+				bc.Emit_VarArgTable(true);
 				bc.Emit_Store(m_VarArgTable, 0, 0);
 				bc.Emit_Pop();
 			}
@@ -391,12 +401,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			using (bc.EnterSource(m_Begin))
 			{
-				SymbolRef[] symbs = m_ClosureCount > 0 ? new SymbolRef[m_ClosureCount] : DataStructs.NoItems<SymbolRef>.Array;
-
-				for (int i = 0; i < symbs.Length; i++)
-					symbs[i] = m_Closure[i].Outer;
-
-				int closure = Address = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
+				int closure = bc.Emit_Closure(Upvalues(), bc.GetJumpPointForNextInstruction());
 				int ops = declaration != null ? declaration.CompileStore(bc) : 0;
 
 				bc.SetNumVal(closure, closure + 2 + ops);

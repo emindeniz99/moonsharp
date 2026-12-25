@@ -138,9 +138,8 @@ the days, the risk, and the cheapest experiment that could stop it.
 1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
    from source. The load is 0.7 of the one from source as IL2CPP code (209 KB of source: 20.9 ms of 29.4, the best of 30) before the reader took the dump in
    blocks; on NativeAOT that made it 0.81 instead of 0.93 (164 KB: 6.9 ms of 8.5), and 3.6 ms with `Script.LoadVerifiedDump`, which checks nothing.
-   The check of the stack code takes 1.3 ms there and the one of the register code 1.9. Next: a dump that holds
-   register code alone, which is half the file and one check. Of 6,378 functions in 28 libraries one has no register code, a call
-   with more than 120 arguments: such a function keeps its stack code in the dump. A game keeps the dump of a downloaded script
+   The check of the stack code takes 1.3 ms there and the one of the register code 1.9. Since then a dump holds
+   register code alone, 0.56 of the file, with one check. A game keeps the dump of a downloaded script
    ([script-updates.md](script-updates.md)) when that is there and measured.
 2. **Register against stack engine on real ARM64 processors**: measured on 2026-12-25 with `arm64.yml`
    ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and
@@ -149,9 +148,9 @@ the days, the risk, and the cheapest experiment that could stop it.
    In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
    and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
 4. **The call from register code into C#** without the way through the stack engine: on two branches, see above.
-5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register
-   code. Errors, the debugger and dumps read it today. It is 44% of what a script holds of its source, and other changes
-   take another fifth ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
+5. **No stack code at load**: done; a load takes half the time and its code holds half the memory
+   ([numbers](MIGRATING.md#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)). Other changes take another fifth of what a script holds of
+   its source ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
    text of a source after its load would save 1 KB for each KB of ASCII; it is not built, because then a debugger that attaches later, or a host
    that shows the line of an error, has no text.
 6. **Reading again on a phone**: `self.pos.x` as one instruction (branch `perf/register-paths`) takes 119 of the 405 write barriers out of

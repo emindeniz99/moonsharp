@@ -56,7 +56,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		static readonly string[] s_SystemFunctions = { "execute", "exit", "getenv", "remove", "rename", "setlocale", "tmpname" };
-		// The function of the register frame on top, as StackAddress finds it.
+		// The function of the register frame on top, as RegisterSource finds it.
 		private Closure RegisterFunction()
 		{
 			for (int level = 0; level < m_ExecutionStack.Count; level++)

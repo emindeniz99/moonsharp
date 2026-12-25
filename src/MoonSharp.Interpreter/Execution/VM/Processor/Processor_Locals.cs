@@ -47,13 +47,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>The name of the <paramref name="n"/>-th parameter of a function, null when it has fewer.</summary>
 		internal string ParameterName(Closure closure, int n)
 		{
-			ByteCode chunk = closure.Chunk;
-			CodeInstruction[] code = chunk.Code;
-			int meta = MetaAddress(closure);
 			bool isVarArg;
 
 			if (n < 1 || n > GetParameterCount(closure, out isVarArg))
 				return null;
+
+			ByteCode chunk = closure.Chunk;
+
+			if (closure.Register != null)
+				return chunk.SymbolLists[closure.Register.SymbolList][n - 1].i_Name;
+
+			CodeInstruction[] code = chunk.Code;
+			int meta = MetaAddress(closure);
 
 			for (int i = meta + 2; ; i++)
 			{

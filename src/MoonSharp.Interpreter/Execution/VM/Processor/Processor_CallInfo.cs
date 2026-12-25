@@ -100,7 +100,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if ((uint)(c.ReturnAddress - 1) < ByteCode.RegisterReturns && (callerFrame.Flags & CallStackItemFlags.RegisterFrame) != 0)
 							info.Name = RegisterCalleeName(callerFrame.Function, Math.Max(callerFrame.SavedPc - 1, 0), ref info.NameWhat);
 						else
-							info.Name = CalleeName(callerFrame.Function.Chunk, StackAddress(c.ReturnAddress - 1, i + 1), callerFrame.Debug_EntryPoint, ref info.NameWhat);
+							info.Name = CalleeName(callerFrame.Function.Chunk, c.ReturnAddress - 1, callerFrame.Debug_EntryPoint, ref info.NameWhat);
 					}
 
 					return true;
@@ -295,13 +295,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private ScriptRuntimeException MetamethodIsNoFunction(DataType type, int returnAddress)
 		{
-			int address = StackAddress(returnAddress - 1);
-			string kind = null;
+			int address = returnAddress - 1;
+			string kind = null, name;
 
 			if (!m_Lua55 || address < 0 || address >= m_RunningChunk.Count)
 				return null;
 
-			string name = CalleeName(m_RunningChunk, address, 0, ref kind);
+			if (address < ByteCode.RegisterReturns && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) != 0)
+				name = RegisterCalleeName(m_ExecutionStack.Peek().Function, Math.Max(m_ExecutionStack.Peek().SavedPc - 1, 0), ref kind);
+			else
+				name = CalleeName(m_RunningChunk, address, 0, ref kind);
 
 			return kind != "metamethod" ? null
 				: new ScriptRuntimeException("attempt to call a {0} value (metamethod '{1}')", type.ToErrorTypeString(), name.Substring(2));

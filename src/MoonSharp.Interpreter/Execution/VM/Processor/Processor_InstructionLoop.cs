@@ -1492,7 +1492,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (instructionPtr != ByteCode.RegisterContinue)
 				{
 					debug.Listened = true;
-					ListenDebugger(attached, instructionPtr);
+					ListenDebugger(attached, instructionPtr, instructionPtr);
 				}
 			}
 
@@ -4840,7 +4840,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool IsMethodCall(int address)
 		{
-			address = StackAddress(address);
 			var code = m_RunningChunk.Code;
 			return address > 0 && code[address - 1].OpCode == OpCode.Copy && code[address + 1].OpCode == OpCode.Swap;
 		}

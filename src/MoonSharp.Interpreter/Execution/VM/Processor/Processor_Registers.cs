@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The position of the register instruction that runs or waits for a call in the frame at <paramref name="level"/>
 		/// or the first register frame below, when <paramref name="address"/> is one of the return addresses of register
-		/// code or the one before it; else null. Nothing of the stack code is read for it.
+		/// code or the one before it; else null.
 		/// </summary>
 		private SourceRef RegisterSource(int address, int level = 0)
 		{
@@ -87,11 +87,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The address of the stack instruction that register code stands for at <paramref name="address"/>, when that
-		/// is one of the return addresses of register code (ByteCode.EmitRegisterReturns) or the one before it; else
-		/// <paramref name="address"/>. The frame is the one at <paramref name="level"/> or the first script function below.
+		/// An address for the position of the register instruction, or of the statement that a debugger looks at (ByteCode.AddressOfPosition),
+		/// when <paramref name="address"/> is one of the return addresses of register code (ByteCode.EmitRegisterReturns) or the one before
+		/// it; else <paramref name="address"/>. The frame is the one at <paramref name="level"/> or the first script function below.
 		/// </summary>
-		private int StackAddress(int address, int level = 0)
+		private int PlaceAddress(int address, int level = 0)
 		{
 			if ((uint)address >= ByteCode.RegisterReturns)
 				return address;
@@ -104,7 +104,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					RegisterProto p = frame.Function.Register;
 
-					return frame.BasePointer == m_StatementBase ? p.Statements[m_Statement].Address : p.Stack[Math.Max(frame.SavedPc - 1, 0)];
+					return ByteCode.AddressOfPosition(frame.BasePointer == m_StatementBase ? p.Statements[m_Statement].Source : p.SourceNumber(Math.Max(frame.SavedPc - 1, 0)));
 				}
 			}
 
@@ -126,7 +126,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// CallLocation looks at the frame on top for the address of register code.
 			if (frame.CallingSourceRef == null && (uint)frame.ReturnAddress < ByteCode.RegisterReturns)
-				frame.CallingSourceRef = RegisterSource(0, level + 1) ?? ChunkAt(level + 1).SourceOf(StackAddress(0, level + 1));
+				frame.CallingSourceRef = RegisterSource(0, level + 1) ?? ChunkAt(level + 1).SourceOf(PlaceAddress(0, level + 1));
 
 			return ref frame;
 		}
@@ -201,15 +201,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Whether the statement that starts at <paramref name="pc"/> and has the stack code at <paramref name="address"/>
-		/// can name the local.
+		/// Whether the statement with the number <paramref name="statement"/> can name the local.
 		/// </summary>
-		private static bool IsInScope(RegisterProto p, int local, int pc, int address)
+		private static bool CanName(RegisterProto p, int local, int statement)
 		{
+			int pc = p.Statements[statement].Pc;
+
 			foreach (RScope s in p.Scopes)
 			{
 				if (s.Local == local)
-					return (s.From < pc || (s.From == pc && s.FromAddress < address)) && (pc < s.To || (pc == s.To && address <= s.ToAddress));
+					return (s.From < pc || (s.From == pc && s.FromStatement < statement)) && (pc < s.To || (pc == s.To && statement <= s.ToStatement));
 			}
 
 			return false;
@@ -231,8 +232,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (frame.BasePointer != m_StatementBase)
 				return IsInScope(p, index, frame.SavedPc - 1);
 
-			RStatement s = p.Statements[m_Statement];
-			return IsInScope(p, index, s.Pc, s.Address);
+			return CanName(p, index, m_Statement);
 		}
 
 		// While a debugger looks at a statement of register code: the first register of the frame and the statement, for
@@ -254,9 +254,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RStatement s = p.Statements[statement];
 
 				if (watcher != null)
-					ListenDebugger(watcher, s.Address, true, s.Pc == p.FirstStatement);
+					ListenDebugger(watcher, ByteCode.AddressOfPosition(s.Source), statement, true, s.Pc == p.FirstStatement);
 				else
-					TrapNote(s.Address, s.Pc == p.FirstStatement);
+					TrapNote(ByteCode.AddressOfPosition(s.Source), statement, s.Pc == p.FirstStatement);
 			}
 			finally
 			{
@@ -322,7 +322,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
 
 			// As in a call that this instruction makes: the views take the instruction before SavedPc for the place and
-			// for the locals that have a value (IsDeclared, StackAddress).
+			// for the locals that have a value (IsDeclared, PlaceAddress).
 			frame.SavedPc = pc + 1;
 			frame.Results = Math.Max(open, 0) + 1;
 			RStatement[] statements = p.Statements;

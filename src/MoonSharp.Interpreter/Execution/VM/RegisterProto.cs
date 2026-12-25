@@ -1,9 +1,9 @@
 namespace MoonSharp.Interpreter.Execution.VM
 {
-	// Register code of a function, next to its stack code (ScriptOptions.RegisterVm). Tree/RegisterCompiler.cs makes
-	// it, Processor_Registers.cs runs it, docs/research/2026-12-24-register-engine-plan.md says where it goes.
+	// Register code of a function (ScriptOptions.RegisterVm). Tree/RegisterCompiler.cs makes it, Processor_Registers.cs runs it,
+	// docs/register-code.md explains it.
 	//
-	// R(x) is the slot base + x of the value stack. A local has the slot that the stack code gives it. RK(x) is R(x), or the constant
+	// R(x) is the slot base + x of the value stack. A local has the slot of its number. RK(x) is R(x), or the constant
 	// K[~x] when x < 0. A jump goes by C: that many instructions on from the one behind it, or back. A list that ends in a call
 	// or '...' has the count -1 - n, n being the values before it: the last call left the number of the others.
 	internal enum ROp : byte
@@ -84,7 +84,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		NewTable,   // R(A) = {} for B named and C positional values; N = 1: prime
 		InitField,  // R(A) [RK(B)] = RK(C), without metamethods
 		NewObject,  // R(A) = {}, N = 1: shared; with the names Names[C] and their values from R(B) on
-		InitName,   // R(A)[K[N]] = RK(C), a name, with the cache B
+		InitName,   // R(A) [name B] = RK(C), without metamethods
 		InitArray,  // the next C positional values of table R(A) from R(B); N = 1: the last ones
 		VarArg,     // C values of the '...' in R(B) into R(A) ..; C = -1: all
 		LastArgs,   // the last argument R(A) of the call that follows is the ... in R(B): C# functions read it in place
@@ -112,27 +112,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 	}
 
 	/// <summary>
-	/// The start of a statement: the register code address, the stack code address and the registers above the
-	/// locals that are in use.
+	/// The start of a statement: its first instruction, the number of its position, and the registers above the locals that are in use.
 	/// </summary>
 	internal struct RStatement
 	{
-		public int Pc, Address, Temporaries;
+		public int Pc, Source, Temporaries;
 	}
 
 	/// <summary>
 	/// The instructions between which a local is in scope, and the one after which it has its first value. From the
 	/// first, SavedPc is greater. A statement can have no instruction of its own, so that two start at one instruction:
-	/// FromAddress and ToAddress are the stack code addresses of the statement that declares the local and of the last
-	/// one that can name it.
+	/// FromStatement and ToStatement are the numbers of the statement that declares the local, -1 for a parameter, and of the last one that
+	/// can name it.
 	/// </summary>
 	internal struct RScope
 	{
-		public int Local, From, To, Written, FromAddress, ToAddress;
+		public int Local, From, To, Written, FromStatement, ToStatement;
 	}
 
 	/// <summary>
-	/// A function that is written inside another: where it starts in the stack code, the register code it has, and
+	/// A function that is written inside another: the address of its Meta, the register code it has, and
 	/// for each of its upvalues the local or the upvalue of the outer function that it takes.
 	/// </summary>
 	internal struct RFunction
@@ -164,13 +163,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int[] StatementAt;
 		// The first statement, where a breakpoint on the function's own line is hit.
 		public int FirstStatement;
-		// For each instruction, the address of the stack instruction that does the same.
-		public int[] Stack;
 		// For each instruction, its position in the source: a number for ByteCode.SourceAt. Its complement for one that is not the
 		// usual of its kind (IsFlagged).
 		public int[] Sources;
 		public LuaValue[] K;
-		// The caches of the names, null until an instruction runs, then shared with the stack instruction.
+		// The caches of the names, null until an instruction runs.
 		public FieldCache[] Caches;
 		// The key of each cache: what an error calls the field, the global or the method.
 		public string[] Keys;
@@ -216,12 +213,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			get
 			{
-				int names = 0;
+				int names = 0, upvalues = 0;
 
 				foreach (RNames n in Names)
 					names += 80 + 12 * n.Keys.Length;
 
-				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + (Functions == null ? 0 : 24 * Functions.Length) + 12 * Statements.Length + 24 * Scopes.Length;
+				for (int k = 0; Functions != null && k < Functions.Length; k++)
+					upvalues += 48 + 8 * Functions[k].Upvalues.Length;
+
+				return 256 + names + upvalues + MemoryMeter.SymbolBytes * Locals + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + 12 * Statements.Length + 24 * Scopes.Length;
 			}
 		}
 	}

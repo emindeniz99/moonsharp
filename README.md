@@ -266,7 +266,7 @@ Give the version another number each time you pack: NuGet keeps the first packag
   is an option.
 - **C# from Lua and Lua from C#** ([docs/csharp-types.md](docs/csharp-types.md)). Scripts reach the types that you name and
   nothing else ([docs/registration.md](docs/registration.md)).
-- **Register code**, a second form of bytecode that the scripts run as: about 0.6 of the time of the engine before it, as IL2CPP
+- **Register code**, the form of bytecode that the scripts run as: about 0.6 of the time of the engine before it, as IL2CPP
   code on Linux x64. One option turns it off ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).

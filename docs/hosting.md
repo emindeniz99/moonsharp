@@ -815,7 +815,7 @@ constants and names too, and one that does not compile leaves nothing behind. Th
 debugger or the host reads them. These sizes are constants, so a script counts
 almost the same on every runtime. Compiled code counts 36 bytes per instruction
 and what the instructions refer to: with its [register code](register-code.md) a chunk
-`a = 1` takes 2.6 KB and a function with two loops, 150 characters of source, 7 KB. Memory that the script no longer refers to does not count.
+`a = 1` takes 1.9 KB and a function with two loops, 150 characters of source, 4.4 KB. Memory that the script no longer refers to does not count.
 When a script has allocated as much as its limit leaves, MoonSharp walks over
 everything the script can reach, adds it up, and lets the script go on if that
 fits. A long-running script that only makes garbage is never stopped.

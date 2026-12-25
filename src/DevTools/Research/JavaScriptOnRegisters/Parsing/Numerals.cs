@@ -408,6 +408,10 @@ namespace JsEngine
 
 			Round(digits, ref count, ref point, point + most);
 
+			// 1.0001 with three decimals is 1.
+			while (count > 0 && digits[count - 1] == '0')
+				count--;
+
 			if (count == 0)
 				point = 0;
 

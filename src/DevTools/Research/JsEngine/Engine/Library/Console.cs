@@ -648,7 +648,7 @@ namespace JsEngine
 				var items = new Value[Math.Min(view.Length, MostItems)];
 
 				for (int k = 0; k < items.Length; k++)
-					items[k].SetNumber(view.Get(k));
+					view.Read(k, ref items[k]);
 
 				return new JsArray(null, items, items.Length);
 			}
@@ -751,7 +751,7 @@ namespace JsEngine
 				bool numbers = true;
 
 				for (int k = 0; k < output.Count; k++)
-					numbers &= k < values.Length && values.Items[k].IsNumber;
+					numbers &= k < values.Length && (values.Items[k].IsNumber || values.Items[k].Is(Tag.BigInt));
 
 				var lines = new List<string>();
 

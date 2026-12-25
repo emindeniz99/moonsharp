@@ -10,6 +10,7 @@ namespace JsEngine
 		const int MaxText = 1 << 28;
 
 		public BigIntRules BigInts;
+		internal System.Action WhenBigInts; // what another group adds as soon as they are there
 		JsObject m_BigIntProto;
 
 		public static string TypeOf(ref Value v)

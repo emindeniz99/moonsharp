@@ -13,7 +13,11 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		internal void InstallBigInts() { new BigIntLibrary(this).Setup(); }
+		internal void InstallBigInts()
+		{
+			if (BigInts == null)
+				new BigIntLibrary(this).Setup();
+		}
 
 		// What the core asks about big integers, and the functions of BigInt. The arithmetic is in BigIntMath.cs.
 		sealed partial class BigIntLibrary : BigIntRules
@@ -33,6 +37,7 @@ namespace JsEngine
 			{
 				JsObject proto = R.m_BigIntProto = R.NewProto();
 				R.BigInts = this;
+				R.WhenBigInts?.Invoke();
 
 				JsObject all = R.PropertiesOf(R.Constructor("BigInt", 1, proto, (r, at, n, to) =>
 				{

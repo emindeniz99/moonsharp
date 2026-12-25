@@ -25,6 +25,6 @@ map.set("me", map); console.log(map); console.log("%s", new Map([[1, 2]]));
 console.log(new Date(0), [new Date(NaN)], { d: new Date(5) }, new Uint8Array([1, 2, 3]), new Float32Array(0), new Float64Array([1.5, -0]), new ArrayBuffer(4), new ArrayBuffer(0), Object.assign(new Date(0), { x: 1 }), Object.assign(new Uint8Array(2), { x: 1 }), new Uint8Array(8).fill(200), new Uint8Array(150));
 console.log(new Proxy({ a: 1 }, { get() { throw 1; }, ownKeys() { throw 2; } }), new Proxy([1, 2], {}), new Proxy(function f() { }, {}), { a: { b: { c: new Uint8Array(2), d: new Uint8Array(0), e: new Date(0), f: new ArrayBuffer(1) } } });
 class D extends Date { } class U extends Uint8Array { } console.log(new D(0), new U(2), new ArrayBuffer(60)); console.log("%s", new Date(0));
-console.log(1n, [5n, -2n], { a: 0n }, Object(5n), Object.assign(Object(7n), { q: 1 }), new Map([[1n, 2n]])); console.log("%d|%i|%f|%s|%o|%j|%O", 5n, 6n, 7n, 8n, 9n, 10, 11n); console.log("" + 12n, `${13n}`);
+console.log(1n, [5n, -2n], { a: 0n }, Object(5n), Object.assign(Object(7n), { q: 1 }), new Map([[1n, 2n]])); console.log("%d|%i|%f|%s|%o|%j|%O", 5n, 6n, 7n, 8n, 9n, 10, 11n); console.log("" + 12n, `${13n}`); console.log([1n, 22n, 333n, 4n, 5n, 6n, 7n, 8n, 9n], new BigInt64Array([1n, -2n]), { a: new BigUint64Array(9) });
 return "end";
 })()

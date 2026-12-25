@@ -493,9 +493,23 @@ namespace JsEngine
 	{
 		public abstract int Length { get; } // 0 when the buffer is gone or too short now
 		public abstract bool IsOut { get; } // that one: iterators end with an error
+		public readonly BigIntRules Big; // whose elements are big integers, else null
 		public abstract double Get(int at);
-		public abstract void Set(int at, double value);
+		public abstract BigInt GetBig(int at);
+		public abstract bool Write(Runtime runtime, int at, ref Value value); // which becomes a number or a big integer first, and then there may be no such place; -1 is none
 		public abstract void Visit(MemoryMeter meter);
+
+		protected ElementView(BigIntRules big) { Big = big; }
+
+		// One that is there.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Read(int at, ref Value to)
+		{
+			if (Big == null)
+				to.SetNumber(Get(at));
+			else
+				to.SetObject(Tag.BigInt, GetBig(at));
+		}
 	}
 
 	// A big integer: a sign and a size, whose lowest 128 bits are in High and Low. Those are all of it as long as Long is null, as in nearly every program. It never changes.

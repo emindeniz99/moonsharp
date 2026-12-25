@@ -659,9 +659,13 @@ namespace JsEngine
 			if (from.Kind == ObjectKind.View)
 			{
 				var view = (ElementView)from.Data;
-				bool isThere = at < view.Length;
-				value = isThere ? Value.Of(view.Get(at)) : Value.Undefined;
-				return isThere;
+				value = Value.Undefined;
+
+				if (at >= view.Length)
+					return false;
+
+				view.Read(at, ref value);
+				return true;
 			}
 
 			JsArray o = ElementsOf(from);
@@ -732,21 +736,8 @@ namespace JsEngine
 			return null;
 		}
 
-		// at is -1 for a number that is no place. The value becomes a number first, which can run a script and change the length.
-		bool WriteView(JsObject o, int at, ref Value value)
-		{
-			double d;
-
-			if (!ToNumber(ref value, out d))
-				return false;
-
-			var view = (ElementView)o.Data;
-
-			if ((uint)at < (uint)view.Length)
-				view.Set(at, d);
-
-			return true;
-		}
+		// at is -1 for a number that is no place. Converting the value can run a script and change the length.
+		bool WriteView(JsObject o, int at, ref Value value) { return ((ElementView)o.Data).Write(this, at, ref value); }
 
 		public bool ReadElement(ref Value v, ref Value key, int to)
 		{
@@ -759,7 +750,7 @@ namespace JsEngine
 				at = (int)key.Number;
 
 				if (at == key.Number && (uint)at < (uint)view.Length)
-					Stack[to].SetNumber(view.Get(at));
+					view.Read(at, ref Stack[to]);
 				else
 					Stack[to].SetEmpty(Tag.Undefined);
 

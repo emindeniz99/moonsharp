@@ -11,9 +11,6 @@ Contents:
  - /vscodedebugger -> The DLL for the Visual Studio Code debugger facilities (plus the interpreter DLL itself).
                       Use this if you want to embed the intepreter in your application with vscode debugging enabled.
 
- - /remotedebugger -> The DLL for the remote debugger facilities (plus the interpreter DLL itself).
-                      Use this if you want to embed the intepreter in your application with remote debugging enabled.
-
  - /repl           -> The REPL interpreter. It's not really meant for production as much as to quickly test scripts,
                       or to compile bytecode, or for hardwiring.
 

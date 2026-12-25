@@ -9,7 +9,7 @@ namespace JsEngine
 	enum ResumeMode { Next, Throw, Return }
 
 	// The frame of a generator or an async function while it waits: a copy of its registers and the place in its code.
-	sealed class Generator : IHeld
+	sealed class Generator : Waiting, IHeld
 	{
 		public JsFunction Function;
 		public Value[] Registers;

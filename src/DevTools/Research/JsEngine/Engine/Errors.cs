@@ -267,32 +267,31 @@ namespace JsEngine
 
 			while (promise != null && count < limit)
 			{
-				List<Reaction> all = ((PromiseData)promise.Data).Reactions;
+				Waiting first = ((PromiseData)promise.Data).First;
 
-				if (all == null || all.Count != 1)
+				if (first == null || first.Next != null)
 					return;
 
-				Reaction next = all[0];
-				Generator g = next.Awaiter;
-				var combined = (next.OnFulfilled?.Data ?? next.OnRejected?.Data) as Combined ?? next.OnRejected?.Data as Combined;
+				var next = first as Reaction;
+				var g = first as Generator;
+				var combined = (next?.OnFulfilled?.Data ?? next?.OnRejected?.Data) as Combined ?? next?.OnRejected?.Data as Combined;
 
 				if (g != null || combined != null && combined.Kind != Combination.Race)
 					frames[count++] = g != null ? new TraceFrame { Function = g.Function, This = g.Registers?[0].Object, Pc = Math.Max(0, g.Pc - 1), Waits = true }
 						: new TraceFrame { This = combined, Pc = (next.OnFulfilled?.Data == combined ? next.OnFulfilled : next.OnRejected).InstanceSlots, Waits = true };
 
-				promise = combined != null ? combined.Target.Promise : PromiseBehind(next);
+				promise = combined != null ? combined.Target.Promise : PromiseBehind(first);
 			}
 		}
 
 		// The promise that is settled when what waits has run.
-		static JsObject PromiseBehind(Reaction r)
+		static JsObject PromiseBehind(Waiting one)
 		{
-			Generator g = r.Awaiter;
-
-			if (g != null)
+			if (one is Generator g)
 				return g.Requests == null ? g.Promise : g.Requests.Count > g.Requests.First ? g.Requests.Items[g.Requests.First].Promise : null;
 
 			// then(resolve, reject) with the functions of a promise: that one goes the same way.
+			var r = (Reaction)one;
 			var other = r.OnRejected != null ? r.OnRejected.Data as PlainObject : null;
 			return other != null && other.Data is PromiseData ? other : r.Target.Promise;
 		}

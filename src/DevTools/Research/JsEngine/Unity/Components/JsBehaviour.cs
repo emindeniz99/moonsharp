@@ -12,7 +12,7 @@ namespace JsEngine
 	public sealed partial class JsBehaviour : MonoBehaviour
 	{
 		[SerializeField, Tooltip("A .js or .ts file with an export default class")] JsFile script;
-		[SerializeField, Tooltip("Lets a code editor stop the scripts of the game at breakpoints, in the editor and in development builds. One component with it is enough.")] bool debugger;
+		[SerializeField, Tooltip("Lets a code editor stop the scripts of the game at breakpoints, in the editor and in development builds. One component with it is enough.")] bool debugger = false;
 		Engine m_Engine; // of the instance
 		JsValue m_Module, m_Instance;
 		bool m_IsWaiting, m_Updates;

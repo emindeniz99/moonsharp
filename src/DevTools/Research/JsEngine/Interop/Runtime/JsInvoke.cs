@@ -1,24 +1,22 @@
 using System;
-using System.ComponentModel;
 
-namespace JsEngine
+namespace JsEngine.Generated
 {
 	// A function of a script, held by C#.
-	[EditorBrowsable(EditorBrowsableState.Never)]
 	public sealed class JsFunctionHandle
 	{
-		public JsScript Script { get; }
+		public JsRegistry Registry { get; }
 		internal readonly Runtime Runtime;
 		internal readonly JsFunction Function;
 		Func<JsFunctionHandle, Delegate> m_Make;
 		Delegate m_Delegate;
 		JsFunctionHandle m_Next; // for another delegate type
 
-		internal JsFunctionHandle(JsScript script, JsFunction function)
+		internal JsFunctionHandle(JsRegistry registry, JsFunction function)
 		{
-			Script = script;
+			Registry = registry;
 			Function = function;
-			Runtime = script.Runtime;
+			Runtime = registry.Runtime;
 		}
 
 		// The same delegate for the same function, so that C# can remove what it added.
@@ -34,7 +32,7 @@ namespace JsEngine
 					h.m_Delegate = make(this);
 				}
 				else
-					h = h.m_Next ?? (h.m_Next = new JsFunctionHandle(Script, Function));
+					h = h.m_Next ?? (h.m_Next = new JsFunctionHandle(Registry, Function));
 			}
 
 			return h.m_Delegate;
@@ -42,18 +40,25 @@ namespace JsEngine
 	}
 
 	// A call from C# to a script, for generated code: the arguments, Run, one End. An error of the script is a JsException.
-	[EditorBrowsable(EditorBrowsableState.Never)]
 	public struct JsInvoke
 	{
 		readonly JsFunctionHandle m_Handle; // the only reference, as in JsCall
-		readonly int m_At, m_Count;
-		readonly bool m_Outermost;
+		readonly int m_Count;
+		Entry m_Entry;
+
+		int m_At { get { return m_Entry.At; } }
 
 		public JsInvoke(JsFunctionHandle f, int count)
 		{
 			m_Handle = f;
 			m_Count = count;
-			m_At = m_Handle.Runtime.Open(count, out m_Outermost);
+			Runtime r = f.Registry.Engine.Used;
+			m_Entry = r.Open();
+
+			if (!r.HasRoom(m_Entry.At + count + 2))
+				throw Failed();
+
+			r.Stack[m_Entry.At].SetEmpty(Tag.Undefined);
 		}
 
 		public void Set(int k, double value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(double.IsNaN(value) ? double.NaN : value); }
@@ -75,7 +80,7 @@ namespace JsEngine
 			if (value == null)
 				m_Handle.Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null);
 			else
-				m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, m_Handle.Script.ObjectOf(value));
+				m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, m_Handle.Registry.ObjectOf(value));
 		}
 
 		public JsFields SetStruct(int k, JsStruct s)
@@ -85,15 +90,39 @@ namespace JsEngine
 			return new JsFields(s, o);
 		}
 
-		internal void SetThis(Value value) { m_Handle.Runtime.Stack[m_At].Set(ref value); }
-
 		public void Run()
 		{
-			if (!m_Handle.Runtime.Call(m_Handle.Function, m_At, m_Count, m_At))
-				throw m_Handle.Runtime.Leave(m_At, m_Outermost);
+			Engine engine = m_Handle.Registry.Engine;
+			int before = engine.Enter();
+			bool ok, returned = false;
+
+			try
+			{
+				ok = m_Handle.Runtime.Call(m_Handle.Function, m_At, m_Count, m_At);
+				returned = true;
+			}
+			finally
+			{
+				engine.Leave(before);
+
+				// An exception of the host's console or loader: what was running is gone.
+				if (!returned)
+					m_Handle.Runtime.Abandon(ref m_Entry);
+			}
+
+			if (!ok)
+				throw Failed();
 		}
 
-		public void End() { m_Handle.Runtime.Close(m_At, m_Outermost); }
+		JsException Failed()
+		{
+			Runtime r = m_Handle.Runtime;
+			JsException e = r.ExceptionFor(m_Handle.Registry.Engine, r.Error, r.IsStopped);
+			r.Close(ref m_Entry);
+			return e;
+		}
+
+		public void End() { m_Handle.Runtime.Close(ref m_Entry); }
 
 		public double EndAsNumber()
 		{
@@ -133,20 +162,12 @@ namespace JsEngine
 			return v.IsObject ? new JsFields(s, (PlainObject)v.Object) : throw Wrong("a " + s.Name, v);
 		}
 
-		internal string EndAsText()
-		{
-			Value v = m_Handle.Runtime.Stack[m_At];
-			string text;
-
-			if (!m_Handle.Runtime.ToText(ref v, out text))
-				throw m_Handle.Runtime.Leave(m_At, m_Outermost);
-
-			End();
-			return text;
-		}
-
 		// For a result of another class than the delegate says, or an error in a field.
-		public JsException Wrong(string wanted) { return m_Handle.Runtime.WrongResult("the function " + m_Handle.Function.Name + " did not return " + wanted); }
+		public JsException Wrong(string wanted)
+		{
+			Runtime r = m_Handle.Runtime;
+			return r.ExceptionFor(m_Handle.Registry.Engine, r.NewTypeError("the function " + m_Handle.Function.Name + " did not return " + wanted), false);
+		}
 
 		JsException Wrong(string wanted, Value v)
 		{

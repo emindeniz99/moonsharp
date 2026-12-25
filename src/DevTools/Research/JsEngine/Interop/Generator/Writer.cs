@@ -52,11 +52,19 @@ namespace JsEngine.Generator
 				WriteClass(t, name, compilation);
 			}
 
+			Line("}");
+			Line();
+			Line("namespace JsEngine");
+			Line("{");
+			Line("using JsEngine.Generated;");
+			Line();
+			Line("/// <summary>What this assembly exports to scripts.</summary>");
 			Line("internal static class JsExports");
 			Line("{");
-			Line("// Gives a script everything that this assembly exports.");
-			Line("public static void AddTo(JsScript script)");
+			Line("/// <summary>Gives the scripts of an engine all types with [JsExport] in this assembly. Once for each engine, before its first script.</summary>");
+			Line("public static void AddTo(Engine engine)");
 			Line("{");
+			Line("JsRegistry script = JsRegistry.Of(engine);");
 
 			foreach (INamedTypeSymbol s in m_Types.Structs)
 				Line("script.Add(new JsStruct(" + Types.Quote(Types.NameOf(s)) + ", typeof(" + Types.Full(s) + ")" + string.Concat(Types.FieldsOf(s, out _).Select(f => ", " + Types.Quote(Types.NameOf(f)))) + "));");
@@ -133,7 +141,7 @@ namespace JsEngine.Generator
 			Line("{");
 
 			foreach (int s in structs)
-				Line("JsStruct s" + s + " = f.Script.StructOf(typeof(" + Types.Full(m_Types.Structs[s]) + "));");
+				Line("JsStruct s" + s + " = f.Registry.StructOf(typeof(" + Types.Full(m_Types.Structs[s]) + "));");
 
 			Line("return new " + Types.Full(d) + "((" + string.Join(", ", Enumerable.Range(0, count).Select(n => "a" + n)) + ") =>");
 			Line("{");
@@ -207,13 +215,13 @@ namespace JsEngine.Generator
 
 				foreach (INamedTypeSymbol o in outer)
 				{
-					Line("partial " + (o.TypeKind == TypeKind.Struct ? "struct " : "class ") + "@" + o.Name + (SymbolEqualityComparer.Default.Equals(o, t) ? " : global::JsEngine.IJsExported" : ""));
+					Line("partial " + (o.TypeKind == TypeKind.Struct ? "struct " : "class ") + "@" + o.Name + (SymbolEqualityComparer.Default.Equals(o, t) ? " : global::JsEngine.Generated.IJsExported" : ""));
 					Line("{");
 					open++;
 				}
 
 				Line("[global::System.NonSerialized] object m_JsObject;");
-				Line("object global::JsEngine.IJsExported.JsObject { get { return m_JsObject; } set { m_JsObject = value; } }");
+				Line("object global::JsEngine.Generated.IJsExported.JsObject { get { return m_JsObject; } set { m_JsObject = value; } }");
 
 				while (open-- > 0)
 					Line("}");
@@ -302,7 +310,7 @@ namespace JsEngine.Generator
 			Line("{");
 
 			foreach (int k in used)
-				Line("m_S" + k + " = m.Script.StructOf(typeof(" + Types.Full(m_Types.Structs[k]) + "));");
+				Line("m_S" + k + " = m.Registry.StructOf(typeof(" + Types.Full(m_Types.Structs[k]) + "));");
 
 			foreach (string s in m_Setup)
 				Line(s);

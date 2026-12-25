@@ -1,10 +1,8 @@
 using System;
-using System.ComponentModel;
 
-namespace JsEngine
+namespace JsEngine.Generated
 {
 	// A call from a script to a member in C#, for generated code: arguments from 0 on, then one Return. Each method that gives false has set the error.
-	[EditorBrowsable(EditorBrowsableState.Never)]
 	public struct JsCall
 	{
 		// The only reference: IL2CPP has a write barrier for each one that is stored, also in a struct on the stack.
@@ -160,7 +158,7 @@ namespace JsEngine
 			ref Value v = ref Runtime.Stack[m_At + 1 + k];
 
 			if (v.IsFunction)
-				value = Runtime.Script.Handle((JsFunction)v.Object).To(make);
+				value = m_Class.Registry.Handle((JsFunction)v.Object).To(make);
 
 			return true;
 		}
@@ -284,7 +282,7 @@ namespace JsEngine
 				Runtime.Stack[m_To].SetEmpty(Tag.Null);
 			else
 			{
-				PlainObject o = Runtime.Script.ObjectOf(value);
+				PlainObject o = m_Class.Registry.ObjectOf(value);
 
 				if (m_Extends)
 					o.IsClosed = false; // a class of the script extends this one: the engine gives it that prototype, and it may have fields
@@ -328,7 +326,6 @@ namespace JsEngine
 	}
 
 	// The fields of a struct in an object of a script, by their place in the struct.
-	[EditorBrowsable(EditorBrowsableState.Never)]
 	public struct JsFields
 	{
 		readonly JsStruct m_Struct;

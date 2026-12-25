@@ -24,7 +24,7 @@ namespace JsEngine.Generator
 		{
 			Compilation compilation = context.Compilation;
 
-			if (compilation.GetTypeByMetadataName("JsEngine.JsClass") == null)
+			if (compilation.GetTypeByMetadataName("JsEngine.Generated.JsClass") == null)
 				return;
 
 			var types = new Types();

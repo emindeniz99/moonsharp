@@ -75,13 +75,13 @@ static class Game
 		lua.Globals["u"] = unit;
 		lua.Globals["v"] = new Vec(1, 2, 3);
 		lua.DoString(Lua);
-		var js = new JsScript();
-		JsEngine.Generated.JsExports.AddTo(js);
-		js.Set("u", unit);
+		var js = new Engine();
+		JsExports.AddTo(js);
+		js.Global.Set("u", js.Export(unit));
 		js.Run(JavaScript);
 
 		Func<string, LoopFunction> ofLua = name => lua.Globals.Get(name).Function.ToDelegate<LoopFunction>();
-		Func<string, LoopFunction> ofJs = name => js.Function<LoopFunction>(name);
+		Func<string, LoopFunction> ofJs = name => js.Global.Get(name).To<LoopFunction>();
 
 		foreach (string name in new[] { "empty_loop", "call_method", "read_property", "write_property", "call_string", "call_struct", "read_struct_field" })
 			Row(name, ofLua(name), ofJs(name));
@@ -91,10 +91,10 @@ static class Game
 		var add = lua.Globals.Get("add").Function.ToDelegate<AddFunction>();
 		var hp = lua.Globals.Get("hp").Function.ToDelegate<UnitFunction>();
 		var text = lua.Globals.Get("text").Function.ToDelegate<TextFunction>();
-		var jsAdd = js.Function<AddFunction>("add");
-		var jsHp = js.Function<UnitFunction>("hp");
-		var jsPlain = js.Function<PlainFunction>("hp");
-		var jsText = js.Function<TextFunction>("text");
+		var jsAdd = js.Global.Get("add").To<AddFunction>();
+		var jsHp = js.Global.Get("hp").To<UnitFunction>();
+		var jsPlain = js.Global.Get("hp").To<PlainFunction>();
+		var jsText = js.Global.Get("text").To<TextFunction>();
 		Row("csharp_calls_numbers", n => { for (int i = 0; i < n; i++) add(i, 2); }, n => { for (int i = 0; i < n; i++) jsAdd(i, 2); });
 		Row("csharp_calls_object", n => { for (int i = 0; i < n; i++) hp(unit); }, n => { for (int i = 0; i < n; i++) jsHp(unit); });
 		Row("csharp_calls_object_not_partial", n => { for (int i = 0; i < n; i++) hp(unit); }, n => { for (int i = 0; i < n; i++) jsPlain(plain); });

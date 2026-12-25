@@ -3,17 +3,16 @@ using System.Linq;
 using Foreign;
 using Game;
 using JsEngine;
-using JsEngine.Generated;
 
 static class Program
 {
 	static int s_Bad, s_All;
 
-	static JsScript Make()
+	static Engine Make(int timeLimit = 0)
 	{
-		var script = new JsScript();
-		JsExports.AddTo(script);
-		return script;
+		var engine = new Engine(new EngineOptions { TimeLimitMs = timeLimit });
+		JsExports.AddTo(engine);
+		return engine;
 	}
 
 	static void Equal(string what, object got, object wanted)
@@ -27,13 +26,13 @@ static class Program
 		}
 	}
 
-	static JsScript s_Script;
+	static Engine s_Engine;
 
 	static void Js(string code, string wanted)
 	{
 		string got;
 
-		try { got = s_Script.Run(code); }
+		try { got = s_Engine.Run(code).ToString(); }
 		catch (JsException e) { got = "uncaught " + e.Message; }
 
 		Equal(code, got, wanted);
@@ -50,6 +49,23 @@ static class Program
 		try { a(); return "nothing"; }
 		catch (JsException e) { return e.Message; }
 		catch (Exception e) { return e.GetType().Name + ": " + e.Message; }
+	}
+
+	// What inside gives on another thread while the engine runs outside's.
+	static string OnThread(Func<int> before, Func<int> inside)
+	{
+		string got = null;
+		before();
+		s_Engine.Global.Set("elsewhere", s_Engine.NewFunction("elsewhere", a =>
+		{
+			var thread = new System.Threading.Thread(() => got = Thrown(() => inside()));
+			thread.Start();
+			thread.Join();
+			return default;
+		}));
+		s_Engine.Run("function through(a, b) { elsewhere(); return a }");
+		s_Engine.Run("through").To<Adder>()(1, 2);
+		return got;
 	}
 
 	static JsException Catch(Action a)
@@ -79,10 +95,10 @@ static class Program
 
 	static int Main()
 	{
-		s_Script = Make();
+		s_Engine = Make();
 		var enemy = new Enemy { Name = "orc" };
-		s_Script.Set("e", enemy);
-		s_Script.Set("u", new Unit());
+		s_Engine.Global.Set("e", s_Engine.Export(enemy));
+		s_Engine.Global.Set("u", s_Engine.Export(new Unit()));
 
 		// members
 		Js("e.hp", "100"); Js("e.hp = 90; e.hp", "90"); Js("e.name", "orc"); Js("e.name = null; e.name", "null");
@@ -102,7 +118,7 @@ static class Program
 		Js("e.target = n; e.target === n && e.target.target === null", "true");
 		Js("e.loose === e.loose && e.loose.n", "0"); Js("Enemy.boss = e; Enemy.boss === e", "true");
 		Js("Enemy.boss = null; Enemy.boss", "null");
-		s_Script.Set("h", new Hidden());
+		s_Engine.Global.Set("h", s_Engine.Export(new Hidden()));
 		Js("h instanceof Enemy && h.extra === undefined", "true"); // what is not exported looks like its base class
 
 		// overloads and defaults
@@ -158,57 +174,74 @@ static class Program
 		Js("let died = 0; const off = e.onDied(d => { died += d; }); e.hp = 1; e.strike(5); off(); e.strike(5); died", "5");
 
 		// from C#
-		s_Script.Run("add = function(a, b) { return a + b } ; move = function(v) { v.x += 1; return v } ; hp = function(e) { return e.hp } ; choose = function(a, b) { return b }"
+		s_Engine.Run("add = function(a, b) { return a + b } ; move = function(v) { v.x += 1; return v } ; hp = function(e) { return e.hp } ; choose = function(a, b) { return b }"
 			+ "; say = function(s) { return s + '!' } ; not = function(b) { return !b } ; fail = function() { throw new TypeError('from the script') } ; forever = function() { for (;;) {} } ; text = function() { return 'x' }"
 			+ "; deep = function(n) { return n === 0 ? 0 : 1 + e.ask(deep, n - 1) } ; calls = function(n) { for (let i = 0; i < n; i++) e.add(i, 2) } ; props = function(n) { for (let i = 0; i < n; i++) { e.hp = i; e.hp } }"
 			+ "; a1 = new Vector3(1, 2, 3); out = new Vector3(); vecs = function(n) { for (let i = 0; i < n; i++) e.move(a1) } ; vecsTo = function(n) { for (let i = 0; i < n; i++) e.move(a1, out) }");
-		var add = s_Script.Function<Adder>("add"); var hp = s_Script.Function<OfEnemy>("hp"); var move = s_Script.Function<Mover>("move");
+		var add = s_Engine.Run("add").To<Adder>(); var hp = s_Engine.Run("hp").To<OfEnemy>(); var move = s_Engine.Run("move").To<Mover>();
 		enemy.Hp = 7;
 		Equal("add", add(20, 22), 42); Equal("hp", hp(enemy), 7); Equal("move", move(new Vector3(1, 2, 3)).x, 2f);
 		var other = new Enemy();
-		Equal("choose", ReferenceEquals(s_Script.Function<Chooser>("choose")(enemy, other), other), true);
-		Equal("choose null", s_Script.Function<Chooser>("choose")(enemy, null), null);
-		Equal("say", s_Script.Function<Speaker>("say")("hi"), "hi!"); Equal("not", s_Script.Function<Judge>("not")(true), false);
-		Equal("fail", Thrown(() => s_Script.Function<Adder>("fail")(1, 2)).Split(" (")[0], "TypeError: from the script");
-		Equal("text", Thrown(() => s_Script.Function<Adder>("text")(1, 2)), "TypeError: the function text did not return a whole number from -2147483648 to 2147483647 but x");
-		Equal("no function", Thrown(() => s_Script.Function<Adder>("nothing")), "ArgumentException: no script has a function 'nothing' at its top");
-		Equal("same delegate", ReferenceEquals(s_Script.Function<Adder>("add"), add), true);
-		Equal("not exported", Thrown(() => s_Script.Set("bad", new NotExported())), "InvalidOperationException: Game.NotExported is not exported to scripts");
-		s_Script.TimeLimitMs = 50;
-		Equal("time", Thrown(() => s_Script.Function<Adder>("forever")(1, 2)).Contains("time"), true);
-		Equal("after the time", add(1, 1), 2);
-		s_Script.Run("sneaky = function() { try { e.each(1, () => { for (;;) {} }) } catch (x) { return 1 } }");
-		Equal("no catch of the time limit through C#", Thrown(() => s_Script.Function<Adder>("sneaky")(1, 2)).Contains("time"), true);
-		s_Script.TimeLimitMs = 0;
-		Equal("C# and scripts in turn", s_Script.Function<Runner>("calls") != null && s_Script.Run("deep(20)") == "20", true);
+		Equal("choose", ReferenceEquals(s_Engine.Run("choose").To<Chooser>()(enemy, other), other), true);
+		Equal("choose null", s_Engine.Run("choose").To<Chooser>()(enemy, null), null);
+		Equal("say", s_Engine.Run("say").To<Speaker>()("hi"), "hi!"); Equal("not", s_Engine.Run("not").To<Judge>()(true), false);
+		Equal("fail", Thrown(() => s_Engine.Run("fail").To<Adder>()(1, 2)).Split(" (")[0], "TypeError: from the script");
+		Equal("text", Thrown(() => s_Engine.Run("text").To<Adder>()(1, 2)), "TypeError: the function text did not return a whole number from -2147483648 to 2147483647 but x");
+		Equal("no function", Thrown(() => s_Engine.Global.Get("nothing").To<Adder>()), "InvalidCastException: the value is undefined and not a Adder");
+		Equal("no code for it", Thrown(() => s_Engine.Run("add").To<Predicate<int>>()).StartsWith("InvalidCastException"), true);
+		Equal("the object back", ReferenceEquals(s_Engine.Run("e").To<Enemy>(), enemy) && ReferenceEquals(s_Engine.Run("e").To<Unit>(), enemy), true);
+		Equal("another object", Thrown(() => s_Engine.Run("({})").To<Enemy>()).StartsWith("InvalidCastException"), true);
+		Equal("null", s_Engine.Run("null").To<Enemy>() == null && s_Engine.Export(null).IsNullish, true);
+		Equal("same delegate", ReferenceEquals(s_Engine.Run("add").To<Adder>(), add), true);
+		Equal("not exported", Thrown(() => s_Engine.Global.Set("bad", s_Engine.Export(new NotExported()))), "InvalidOperationException: Game.NotExported is not exported to scripts: [JsExport], and JsExports.AddTo(engine)");
+		Engine limited = Make(50);
+		limited.Global.Set("e", limited.Export(enemy));
+		limited.Run("function forever() { for (;;) {} } function sneaky() { try { e.each(1, () => { for (;;) {} }) } catch (x) { return 1 } } function add(a, b) { return a + b }");
+		JsException late = Catch(() => limited.Run("forever").To<Adder>()(1, 2));
+		Equal("time", late.IsLimit && late.Message.Contains("time"), true);
+		Equal("no catch of the time limit through C#", Catch(() => limited.Run("sneaky").To<Adder>()(1, 2)).IsLimit, true);
+		Equal("after the time", limited.Run("add").To<Adder>()(1, 1), 2);
+		Equal("C# and scripts in turn", s_Engine.Run("calls").To<Runner>() != null && s_Engine.Run("deep(20)").AsNumber() == 20, true);
 		Js("(() => { try { deep(100000); return 'no'; } catch (x) { return x.constructor.name; } })()", "RangeError");
 		Equal("after the depth", add(1, 1), 2);
 
 		// scripts and their tops
 		Js("function declared(a, b) { return a - b; } const arrow = (a, b) => a * b; let later = 0;", "undefined");
-		Equal("declared", s_Script.Function<Adder>("declared")(5, 3), 2); Equal("arrow", s_Script.Function<Adder>("arrow")(5, 3), 15);
-		Equal("syntax", Thrown(() => s_Script.Run("let let = ;")).StartsWith("SyntaxError"), true);
+		Equal("declared", s_Engine.Run("declared").To<Adder>()(5, 3), 2); Equal("arrow", s_Engine.Run("arrow").To<Adder>()(5, 3), 15);
+		Equal("syntax", Thrown(() => s_Engine.Run("let let = ;")).StartsWith("SyntaxError"), true);
 		Js("this === globalThis", "true");
-		s_Script.Run("(async () => { later = await Promise.resolve(3); e.hp = later; })();");
-		Js("later", "0"); s_Script.RunJobs(); Js("later + e.hp", "6");
+		s_Engine.Run("(async () => { later = await Promise.resolve(3); e.hp = later; })();");
+		Js("later", "0"); s_Engine.Tick(); Js("later + e.hp", "6");
 
 		// places
-		s_Script.Run("const boom = () => {\n  e.throw('from C#');\n};\nfunction placed(a, b) { boom(); }\nfunction inside(a, b) { e.each(1, () => {\n null.x; }); }", "game.js");
-		JsException error = Catch(() => s_Script.Function<Adder>("placed")(1, 2));
-		Equal("place", error.Text + "|" + error.Name + "|" + error.File + ":" + error.Line + ":" + error.Column, "Error: from C#|Error|game.js:2:5");
+		s_Engine.Run("const boom = () => {\n  e.throw('from C#');\n};\nfunction placed(a, b) { boom(); }\nfunction inside(a, b) { e.each(1, () => {\n null.x; }); }", "game.js");
+		JsException error = Catch(() => s_Engine.Run("placed").To<Adder>()(1, 2));
+		Equal("place", error.ErrorText + "|" + error.FileName + ":" + error.Line + ":" + error.Column, "Error: from C#|game.js:2:5");
 		Equal("message", error.Message, "Error: from C# (game.js:2:5)");
 		Equal("stack", error.ScriptStack.Contains("placed (game.js:4:") && !error.ScriptStack.Contains("System."), true);
-		error = Catch(() => s_Script.Function<Adder>("inside")(1, 2));
-		Equal("place through C#", error.Name + "|" + error.File + ":" + error.Line, "TypeError|game.js:6");
+		error = Catch(() => s_Engine.Run("inside").To<Adder>()(1, 2));
+		Equal("place through C#", error.ErrorText.Split(':')[0] + "|" + error.FileName + ":" + error.Line, "TypeError|game.js:6");
 		Js("(() => { try { boom(); } catch (x) { return x.stack.includes('game.js:2:5') + ',' + x.stack.includes('Enemy.cs'); } })()", "true,false");
-		error = Catch(() => s_Script.Run("let a = 1;\nlet = = 2;", "wrong.js"));
-		Equal("place of syntax", error.Name + "|" + error.File + ":" + error.Line, "SyntaxError|wrong.js:2");
-		error = Catch(() => s_Script.Run("\nthrow 5", "five.js"));
-		Equal("throw 5", error.Text + "|" + error.Name + "|" + error.Line, "5||2");
+		error = Catch(() => s_Engine.Run("let a = 1;\nlet = = 2;", "wrong.js"));
+		Equal("place of syntax", error.ErrorText.Split(':')[0] + "|" + error.FileName + ":" + error.Line, "SyntaxError|wrong.js:2");
+		error = Catch(() => s_Engine.Run("\nthrow 5", "five.js"));
+		Equal("throw 5", error.ErrorText + "|" + error.Line, "5|2");
+
+		Equal("the exception of C# is inside", Catch(() => s_Engine.Run("boom()")).InnerException is InvalidOperationException, true);
+
+		// the rules of an engine hold for delegates too
+		var loud = new Engine(new EngineOptions { Console = (level, text) => throw new NotSupportedException(text) });
+		JsExports.AddTo(loud);
+		var log = loud.Run("(a, b) => { if (a) console.log('no console'); return b }").To<Adder>();
+		Equal("an exception of the console", Thrown(() => log(1, 2)), "NotSupportedException: no console");
+		Equal("after it", log(0, 7), 7);
+		Equal("no other thread", OnThread(() => s_Engine.Run("add").To<Adder>()(1, 2), () => add(1, 2)), "InvalidOperationException: another thread is using this engine");
+		loud.Dispose();
+		Equal("after Dispose", Thrown(() => log(0, 7)).StartsWith("ObjectDisposedException"), true);
 
 		// TypeScript
-		s_Script.Set("ts", new Enemy("typed"));
-		Equal("TypeScript", s_Script.Run(@"
+		s_Engine.Global.Set("ts", s_Engine.Export(new Enemy("typed")));
+		Equal("TypeScript", s_Engine.Run(@"
 			interface Point { x: number; y: number; z: number }
 			declare const ts: Enemy;
 			enum Power { Low = 1, High = 3 }
@@ -220,17 +253,17 @@ static class Program
 			const captain = new Captain(Power.High);
 			const at: Point = { x: 1, y: 2, z: 3 };
 			captain.position = at as Vector3;
-			[captain.speak(), captain.order(ts, 12).hp, captain.position.z, captain.mood === Mood.Calm, captain instanceof Unit, captain.which(<number>1.5)].join()", "captain.ts"),
+			[captain.speak(), captain.order(ts, 12).hp, captain.position.z, captain.mood === Mood.Calm, captain instanceof Unit, captain.which(<number>1.5)].join()", "captain.ts").AsString(),
 			"captain of rank High: enemy speaks,12,3,true,true,double");
-		s_Script.Run("function typed(a: number, b: number): number { return a * b; }", "typed.ts");
-		Equal("TypeScript from C#", s_Script.Function<Adder>("typed")(6, 7), 42);
-		error = Catch(() => s_Script.Run("const wrong: number = 1;\n\n(ts as any).add('1', 2);", "wrong.ts"));
-		Equal("place in TypeScript", error.File + ":" + error.Line, "wrong.ts:3");
+		s_Engine.Run("function typed(a: number, b: number): number { return a * b; }", "typed.ts");
+		Equal("TypeScript from C#", s_Engine.Run("typed").To<Adder>()(6, 7), 42);
+		error = Catch(() => s_Engine.Run("const wrong: number = 1;\n\n(ts as any).add('1', 2);", "wrong.ts"));
+		Equal("place in TypeScript", error.FileName + ":" + error.Line, "wrong.ts:3");
 
 		// two scripts with one object
-		JsScript second = Make();
-		second.Set("e", enemy);
-		Equal("second", second.Run("e.hp = 5; e === e && e instanceof Enemy"), "True".ToLowerInvariant());
+		Engine second = Make();
+		second.Global.Set("e", second.Export(enemy));
+		Equal("second", second.Run("e.hp = 5; e === e && e instanceof Enemy").AsBoolean(), true);
 		Js("e.hp", "5"); Js("e instanceof Enemy", "true");
 
 		// a script that saw an object does not keep it
@@ -239,8 +272,8 @@ static class Program
 		Equal("an object goes after the call", seen.IsAlive, false);
 
 		// garbage
-		var calls = s_Script.Function<Runner>("calls"); var props = s_Script.Function<Runner>("props");
-		var vecs = s_Script.Function<Runner>("vecs"); var vecsTo = s_Script.Function<Runner>("vecsTo");
+		var calls = s_Engine.Run("calls").To<Runner>(); var props = s_Engine.Run("props").To<Runner>();
+		var vecs = s_Engine.Run("vecs").To<Runner>(); var vecsTo = s_Engine.Run("vecsTo").To<Runner>();
 		Allocates("10 method calls", () => calls(10), 0); Allocates("10 properties written and read", () => props(10), 0);
 		Allocates("C# calls with numbers", () => add(1, 2), 0); Allocates("C# calls with an object", () => hp(enemy), 0);
 		Allocates("10 structs, a new object for each", () => vecs(10), 1600); Allocates("10 structs into one", () => vecsTo(10), 0);

@@ -130,6 +130,26 @@ compiler itself.
   call has handlers; `IsMethodCall` and the question "written with brackets?" of the members of C# objects read the
   opcode of the stack instruction (`IndexN`, `IndexSetN`, `ThisCall`), so a site needs that bit beside its key.
 
+- A, on `feat/registers-own-caches` (2026-12-25), so far:
+  - A cache of a site is made from `RegisterProto.Keys`. Two things came out of it. The general way (`ExecIndex`,
+    `ExecIndexSet`) was still given the stack instruction and made a second cache at its site; now both take the
+    kind, the constant key and the place of the cache as arguments, the stack instruction is one caller and register
+    code the other (`RegisterVm_ASiteHasOneCache`). And two planted faults that leave the wrong chunk running were
+    no longer noticed, because their tests leaned on the cache of the stack code; the tests now ask for the position
+    of an error in a function that is made while the wrong chunk would run.
+  - "Written as a name" is N = 1 of `GetField`, `GetTabUp`, `SetField` and `SetTabUp`; "called with a colon" is one
+    bit for each instruction of a function that has such a call (`RegisterProto.Colon`). `ByteCode.KindOfAccess`
+    takes both from the stack opcode, for the compiler and for the load of a dump.
+  - What register code assumes of the stack instruction was compared with it at every call of the general way, over
+    the unit suite in Lua 5.2 and 5.5, the corpus from source and from bytecode and HostCheck. The first run found
+    what the plan had not: `t[1]` and `o[true]` have a constant key in the stack code that is no name, and a
+    userdata is asked with that constant, without garbage. Register code now hands over its own constant
+    (`RegisterProto.KeyValue`). The second run: no difference.
+- Left in A: the return to C# or to stack code (`RegisterReturn` hands the stack `Ret` to `ExecRet`);
+  `{ [k] = v }` with a text key, whose cache is the stack site's because the instruction has no operand for a
+  number; `global` and `<close>` of Lua 5.5 (`ExecDeclaration55`, `ExecClose`, the mark of `ToClose`); the address
+  after the preparation of a generic `for`.
+
 ## What C costs at a load
 
 C and A take reads away; they do not make a load shorter or a script smaller. Measured for C on 2026-12-25 [C]:

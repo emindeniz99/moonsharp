@@ -1594,6 +1594,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The general way of a read or a store, here through __index and __newindex, uses the cache of the register
+		// instruction. It made a second one at the stack instruction beside it when it was given that instruction.
+		[Test]
+		public void RegisterVm_ASiteHasOneCache()
+		{
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			Script s = new Script(CoreModules.Preset_Default);
+			s.Options.RegisterVm = true;
+			DynValue f = s.LoadString(@"local t = setmetatable({}, { __index = function(_, k) return k end, __newindex = function() end })
+				local n, text = 0, 'abc'
+				for i = 1, 3 do t.name = i n = n + #t.name + #text:upper() end
+				return n");
+			Assert.AreEqual(21, s.Call(f).Number);
+
+			object chunk = typeof(Closure).GetField("Chunk", any).GetValue(f.Function);
+			var sites = (Array)chunk.GetType().GetField("Fields", any).GetValue(chunk);
+			Assert.Greater(sites.Length, 3);
+
+			foreach (object site in sites)
+				Assert.IsNull(site.GetType().GetField("Cache", any).GetValue(site));
+		}
+
 		// Each instruction has the operands that the dump writes for it, and what is too large for its byte comes back as it was.
 		[Test]
 		public void RegisterVm_ADumpChangesNoInstruction()

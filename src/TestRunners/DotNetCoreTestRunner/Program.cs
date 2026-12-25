@@ -144,7 +144,7 @@ namespace DotNetCoreTestRunner
 			"RegisterVm_KeepsNoObjectAfterTheCall",
 			"RegisterVm_LetsGoOfObjectsWhileTheCallRuns", "RegisterVm_LetsGoOfWhatBlocksHeld", "RegisterVm_LetsGoOfTheRegistersOfTheCallerToo", "RegisterVm_LetsGoOfTheRegistersOfACallerFarAway", "RegisterVm_TheViewOfTheStackShowsWhatCallsLeft", "RegisterVm_AnIntegerAndAFloatNeedNoStackCode",
 			"RegisterVm_CompilesEveryConstruct",
-			"RegisterVm_ADumpHoldsTheRegisterCode", "RegisterVm_ADumpChangesNoInstruction",
+			"RegisterVm_ADumpHoldsTheRegisterCode", "RegisterVm_ADumpChangesNoInstruction", "RegisterVm_ASiteHasOneCache",
 			"RegisterVm_CompilesLua55",
 			"RegisterVm_TheFunctionsThatStayStackCode",
 			"MemoryLimit_PairsAndIpairsCountNoFunction",

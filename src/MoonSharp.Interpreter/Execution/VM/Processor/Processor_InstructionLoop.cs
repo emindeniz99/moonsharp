@@ -1897,8 +1897,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private LuaValue GetStoreValue(ref CodeInstruction i)
 		{
-			int stackofs = i.NumVal;
-			int tupleidx = i.NumVal2;
+			return GetStoreValue(i.NumVal, i.NumVal2);
+		}
+
+		private LuaValue GetStoreValue(int stackofs, int tupleidx)
+		{
 
 			ref LuaValue v = ref m_ValueStack.Peek(stackofs);
 
@@ -4545,16 +4548,33 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int ExecIndexSet(ref CodeInstruction i, int instructionPtr)
 		{
+			if (i.Ref < 0)
+			{
+				FieldCache none = null;
+				return ExecIndexSet(i.OpCode, null, ref none, i.NumVal, i.NumVal2, instructionPtr);
+			}
+
+			ref FieldSite site = ref m_RunningChunk.Fields[i.Ref];
+			return ExecIndexSet(i.OpCode, site.Key, ref site.Cache, i.NumVal, i.NumVal2, instructionPtr);
+		}
+
+		/// <summary>
+		/// A store of the kind <paramref name="op"/> (IndexSet, IndexSetN or IndexSetL), for the stack instruction and for
+		/// register code: the key when it is a constant, and the place of the cache of the site, which is filled here.
+		/// The value is <paramref name="valueAt"/> values below the table, part <paramref name="part"/> of it.
+		/// </summary>
+		private int ExecIndexSet(OpCode op, DynValue constantKey, ref FieldCache siteCache, int valueAt, int part, int instructionPtr)
+		{
 			int nestedMetaOps = MaxIndexLoop; // sanity check, to avoid potential infinite loop here
 
 			// stack: vals.. - base - index
 			// One value for a field or an array element that has a value already: it is replaced in place.
-			FieldCache fieldCache = i.Ref >= 0 ? m_RunningChunk.Fields[i.Ref].Cache : null;
+			FieldCache fieldCache = siteCache;
 
-			if (i.NumVal2 == 0 && (fieldCache != null || (i.Ref < 0 && i.OpCode != OpCode.IndexSetL)))
+			if (part == 0 && (fieldCache != null || (constantKey == null && op != OpCode.IndexSetL)))
 			{
 				int popped = (fieldCache != null) ? 1 : 2;
-				ref LuaValue stored = ref m_ValueStack.Peek(i.NumVal + popped);
+				ref LuaValue stored = ref m_ValueStack.Peek(valueAt + popped);
 				ref LuaValue table = ref m_ValueStack.Peek(popped - 1);
 
 				if (table.Type == DataType.Table && stored.IsSingle && stored.Type != DataType.Nil)
@@ -4609,14 +4629,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			bool isNameIndex = i.OpCode == OpCode.IndexSetN;
-			bool isMultiIndex = (i.OpCode == OpCode.IndexSetL);
+			bool isNameIndex = op == OpCode.IndexSetN;
+			bool isMultiIndex = (op == OpCode.IndexSetL);
 
-			DynValue constantKey = i.Ref >= 0 ? m_RunningChunk.Fields[i.Ref].Key : null;
 			LuaValue originalIdx = constantKey != null ? constantKey.ToLuaValue() : m_ValueStack.Pop();
 			LuaValue idx = originalIdx.ToScalar();
 			LuaValue obj = m_ValueStack.Pop().ToScalar();
-			LuaValue value = GetStoreValue(ref i);
+			LuaValue value = GetStoreValue(valueAt, part);
 			LuaValue h;
 
 			if (constantKey == null)
@@ -4627,7 +4646,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (obj.Type == DataType.Table && idx.Type == DataType.String && constantKey != null && !isMultiIndex && value.IsNotNil())
 			{
 				Table table = (Table)obj.Object;
-				FieldCache cache = CacheOf(i.Ref);
+				FieldCache cache = siteCache ?? (siteCache = new FieldCache(constantKey.String));
 
 				if (cache.TrySet(table, ref value))
 					return instructionPtr;
@@ -4686,7 +4705,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__newindex", MetaNewIndex, out h))
-						return Raise(IndexError(ref i, obj, instructionPtr - 1, nestedMetaOps));
+						return Raise(IndexError(constantKey != null, obj, instructionPtr - 1, nestedMetaOps));
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
@@ -5020,8 +5039,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int ExecIndex(ref CodeInstruction i, int instructionPtr)
 		{
+			if (i.Ref < 0)
+			{
+				FieldCache none = null;
+				return ExecIndex(i.OpCode, null, ref none, instructionPtr);
+			}
+
+			ref FieldSite site = ref m_RunningChunk.Fields[i.Ref];
+			return ExecIndex(i.OpCode, site.Key, ref site.Cache, instructionPtr);
+		}
+
+		/// <summary>
+		/// A read of the kind <paramref name="op"/> (Index, IndexN or IndexL), for the stack instruction and for register
+		/// code: the key when it is a constant, and the place of the cache of the site, which is filled here.
+		/// </summary>
+		private int ExecIndex(OpCode op, DynValue constantKey, ref FieldCache siteCache, int instructionPtr)
+		{
 			// A field read whose cache hits replaces the table on top of the stack with the value.
-			FieldCache fieldCache = i.Ref >= 0 ? m_RunningChunk.Fields[i.Ref].Cache : null;
+			FieldCache fieldCache = siteCache;
 
 			if (fieldCache != null)
 			{
@@ -5052,7 +5087,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 			}
-			else if (i.Ref < 0 && i.OpCode != OpCode.IndexL)
+			else if (constantKey == null && op != OpCode.IndexL)
 			{
 				// An array element read replaces the table below the index.
 				ref LuaValue key = ref m_ValueStack.Peek();
@@ -5076,11 +5111,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int nestedMetaOps = MaxIndexLoop; // sanity check, to avoid potential infinite loop here
 
 			// stack: base - index
-			bool isNameIndex = i.OpCode == OpCode.IndexN;
+			bool isNameIndex = op == OpCode.IndexN;
 
-			bool isMultiIndex = (i.OpCode == OpCode.IndexL);
+			bool isMultiIndex = (op == OpCode.IndexL);
 
-			DynValue constantKey = i.Ref >= 0 ? m_RunningChunk.Fields[i.Ref].Key : null;
 			LuaValue originalIdx = constantKey != null ? constantKey.ToLuaValue() : m_ValueStack.Pop();
 			LuaValue idx = originalIdx.ToScalar();
 			LuaValue obj = m_ValueStack.Pop().ToScalar();
@@ -5095,7 +5129,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if ((obj.Type == DataType.Table || obj.Type == DataType.String) && idx.Type == DataType.String && constantKey != null && !isMultiIndex)
 			{
 				Table table = (obj.Type == DataType.Table) ? (Table)obj.Object : StringIndexTable();
-				FieldCache cache = (table == null) ? null : CacheOf(i.Ref);
+				FieldCache cache = (table == null) ? null : siteCache ?? (siteCache = new FieldCache(constantKey.String));
 
 				if (cache != null && !cache.Disabled)
 				{
@@ -5114,7 +5148,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (obj.Type == DataType.UserData && isNameIndex && IsMethodCall(instructionPtr - 1))
 			{
 				var descriptor = ((UserData)obj.Object).Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-				FieldCache cache = CacheOf(i.Ref);
+				FieldCache cache = siteCache ?? (siteCache = new FieldCache(constantKey.String));
 				CallbackFunction method = descriptor != null ? cache.LookupMethod(descriptor) : null;
 
 				if (method != null)
@@ -5190,7 +5224,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__index", MetaIndex, out h))
-						return Raise(IndexError(ref i, obj, instructionPtr - 1, nestedMetaOps));
+						return Raise(IndexError(constantKey != null, obj, instructionPtr - 1, nestedMetaOps));
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)

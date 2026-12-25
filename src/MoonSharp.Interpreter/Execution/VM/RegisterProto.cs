@@ -144,7 +144,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// For each instruction, its position in the source: a number for ByteCode.SourceAt.
 		public int[] Sources;
 		public LuaValue[] K;
-		// The caches of the names, null until an instruction runs, then shared with the stack instruction.
+		// The constants that the general way of a read or a store took as a key, t[1] of what is no table: as it wants them.
+		DynValue[] m_KeyValues;
+
+		public DynValue KeyValue(int constant)
+		{
+			if (m_KeyValues == null)
+				m_KeyValues = new DynValue[K.Length];
+
+			return m_KeyValues[constant] ?? (m_KeyValues[constant] = K[constant].ToDynValue());
+		}
+
+		// The caches of the names, null until an instruction runs. The stack instruction beside one has its own.
 		public FieldCache[] Caches;
 		// The key of each cache: what an error calls the field, the global or the method.
 		public string[] Keys;

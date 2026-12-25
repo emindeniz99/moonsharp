@@ -540,28 +540,42 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int RegisterIndexSet(RegisterProto p, int pc, ref LuaValue table, ref LuaValue key, ref LuaValue value, int resume)
 		{
-			// The stack code can have it as one of several targets.
-			CodeInstruction i = m_RunningChunk.Code[p.Stack[pc - 1]];
-			i.NumVal = i.NumVal2 = 0;
+			ref RInstr ins = ref p.Code[pc - 1];
 			LuaValue k = key;
 			m_ValueStack.PushCopies(ref value, ref table);
 
-			if (i.Ref < 0)
-				m_ValueStack.Push(k);
+			if (ins.Op != ROp.SetField && ins.Op != ROp.SetTabUp)
+			{
+				// t[1] = v, o[true] = v: a key that is a constant goes as the value that a userdata is asked with.
+				bool constant = ins.B < 0 && ins.Op != ROp.SetTableM;
+				FieldCache none = null;
 
-			return ExecIndexSet(ref i, resume);
+				if (constant)
+					return ExecIndexSet(OpCode.IndexSet, p.KeyValue(~ins.B), ref none, 0, 0, resume);
+
+				m_ValueStack.Push(k);
+				return ExecIndexSet(OpCode.IndexSet, null, ref none, 0, 0, resume);
+			}
+
+			FieldCache cache = p.Caches[ins.B] ?? RegisterCache(p, pc, ins.B);
+			return ExecIndexSet(ins.N != 0 ? OpCode.IndexSetN : OpCode.IndexSet, cache.KeyValue, ref cache, 0, 0, resume);
 		}
 
 		private int RegisterIndex(RegisterProto p, int pc, ref LuaValue table, ref LuaValue key, int resume)
 		{
-			ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
+			// t[1], o[true]: a key that is a constant goes as the value that a userdata is asked with.
+			ref RInstr ins = ref p.Code[pc - 1];
+			bool constant = ins.C < 0 && ins.Op != ROp.GetTableM;
+			FieldCache none = null;
 
-			if (i.Ref < 0)
-				m_ValueStack.PushCopies(ref table, ref key);
-			else
+			if (constant)
+			{
 				m_ValueStack.PushCopy(ref table);
+				return ExecIndex(OpCode.Index, p.KeyValue(~ins.C), ref none, resume);
+			}
 
-			return ExecIndex(ref i, resume);
+			m_ValueStack.PushCopies(ref table, ref key);
+			return ExecIndex(OpCode.Index, null, ref none, resume);
 		}
 
 		// RegisterLoop holds no LuaValue of its own and passes none by value: .NET and Mono clear the room of every
@@ -569,8 +583,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int RegisterIndexField(RegisterProto p, int pc, ref LuaValue table, int resume)
 		{
-			LuaValue none = default(LuaValue);
-			return RegisterIndex(p, pc, ref table, ref none, resume);
+			// object:name(): the method's name is written as a name.
+			int site = p.Code[pc - 1].C;
+			FieldCache cache = p.Caches[site] ?? RegisterCache(p, pc, site);
+			m_ValueStack.PushCopy(ref table);
+			return ExecIndex(OpCode.IndexN, cache.KeyValue, ref cache, resume);
 		}
 
 		/// <summary>
@@ -591,7 +608,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int top = stack.Count;
 			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
-			int address = ExecIndex(ref m_RunningChunk.Code[p.Stack[pc - 1]], resume);
+			ref RInstr ins = ref p.Code[pc - 1];
+			FieldCache cache = p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C);
+			int address = ExecIndex(ins.N != 0 ? OpCode.IndexN : OpCode.Index, cache.KeyValue, ref cache, resume);
 
 			if (address != resume || stack.Count != top + 1)
 				return address;

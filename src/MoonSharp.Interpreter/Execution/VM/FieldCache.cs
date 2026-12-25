@@ -101,6 +101,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_Value;
 		}
 
+		// The key as the value that a userdata is asked with, made when the general way of a read or a store first needs it.
+		DynValue m_KeyValue;
+
+		internal DynValue KeyValue
+		{
+			get { return m_KeyValue ?? (m_KeyValue = DynValue.NewString(m_Key)); }
+		}
+
 		internal FieldCache(string key)
 		{
 			m_Key = m_EntryKey = key;

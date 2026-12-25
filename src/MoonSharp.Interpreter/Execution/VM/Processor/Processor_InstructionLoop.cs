@@ -4216,12 +4216,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		internal static double Power(double a, double b)
 		{
+			if (b == 2) // as real Lua does since 5.4: the square is what scripts ask for most
+				return a * a;
+
 			double p = Math.Pow(a, b);
 
 			if (p == 0)
 				return Math.Abs(b % 2) == 1 && (a < 0 || a == 0 && 1 / a < 0) ? -0.0 : p;
 
-			return p != p && (b == 0 || a == 1 || a == -1 && double.IsInfinity(b)) ? 1 : p;
+			return double.IsNaN(p) && (b == 0 || a == 1 || a == -1 && double.IsInfinity(b)) ? 1 : p;
 		}
 
 		/// <summary>

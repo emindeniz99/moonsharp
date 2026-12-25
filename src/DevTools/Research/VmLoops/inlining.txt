@@ -24,6 +24,7 @@ Processor:Internal_ExecCall 1
 Processor:MixedArithmetic 1
 Processor:NumberLess 2
 Processor:NumberLessEq 2
+Processor:Power 4
 Processor:RegisterCache 4
 Processor:RegisterCallable 1
 Processor:RegisterCheckpoint 1
@@ -68,7 +69,6 @@ Processor:SavePc 36
 Processor:SelectVarArgs 1
 Processor:StackArithmetic 1
 Processor:StackArithmeticOfIntegers 1
-Processor:StepsByInstruction 1
 Processor:ToFloat 2
 Processor:UseResults 1
 Table:CheckOwnership 2

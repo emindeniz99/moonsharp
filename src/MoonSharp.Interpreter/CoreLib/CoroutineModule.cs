@@ -50,7 +50,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					error = ex;
 				}
 
-				return WrapError(error, ctx.CallerPosition());
+				return WrapError(error, ctx.CallerPosition(), ctx.Lua55);
 			});
 			// it copies its arguments at once
 			c.Callback.ReadsArgumentsInPlace = true;
@@ -60,12 +60,13 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		// Lua 5.2 puts the position of the call in front of the message, which has the position in
-		// the coroutine already. Any other error value is propagated as it is.
-		private static DynValue WrapError(InterpreterException error, string callerPosition)
+		// the coroutine already. Any other error value is propagated as it is. For Lua 5.2 a number is a message too
+		// (lua_isstring) and becomes a string; Lua 5.5 asks for a string and passes error(111) on as the number.
+		private static DynValue WrapError(InterpreterException error, string callerPosition, bool lua55)
 		{
 			DynValue value = error.ErrorValue;
 
-			if (value.Type == DataType.String || value.Type == DataType.Number)
+			if (value.Type == DataType.String || (value.Type == DataType.Number && !lua55))
 				error.SetErrorValue(DynValue.NewString(callerPosition + value.CastToStringPlain()));
 
 			// after the catch block, as in Processor.Processing_Loop
@@ -122,7 +123,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					error = ex;
 				}
 
-				return m_Wrap ? WrapError(error, m_CallerPosition) : DynValue.NewTuple(DynValue.False, error.ErrorValue);
+				return m_Wrap ? WrapError(error, m_CallerPosition, script.Lua55) : DynValue.NewTuple(DynValue.False, error.ErrorValue);
 			}
 		}
 

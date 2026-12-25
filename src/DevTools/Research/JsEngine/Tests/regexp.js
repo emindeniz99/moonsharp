@@ -43,5 +43,15 @@
     out.push(thrown(() => RegExp.prototype[Symbol.split].call({ constructor: undefined, flags: "q" }, "a")), "".split(new Counted("a")).length, "".split(new Counted("")).length, "ab".split(new Counted("")).join("|"), "a1b".split(new Counted("(\\d)")).join("|"), "abc".split(new Counted("b"), 0).length);
     const before = RegExp.prototype.constructor; RegExp.prototype.constructor = Other; out.push("abcbd".split(/c/).join("|")); RegExp.prototype.constructor = before; out.push("abcbd".split(/c/).join("|"));
   }
+  {
+    const like = { constructor: Object, source: "a+", flags: "g", [Symbol.match]: true }, same = { constructor: RegExp, source: "x", [Symbol.match]: true };
+    out.push(RegExp(like), RegExp(like, "i"), RegExp(same) === same, new RegExp({ source: "b", flags: "", [Symbol.match]: true }), new RegExp({ source: "b" }).source);
+    const fixed = Object.freeze(/a/g); out.push(thrown(() => fixed.exec("a")), thrown(() => "a".replace(fixed, "b")), thrown(() => "a".match(fixed)), thrown(() => fixed.compile("b")));
+    const own = /a/; Object.defineProperty(own, "global", { value: true }); out.push(own.flags);
+    let asked = 0; const odd = /a/; odd.lastIndex = { valueOf() { asked++; return 5; } }; out.push(odd.test("ba"), asked);
+    const get = Object.getOwnPropertyDescriptor(RegExp.prototype, "flags").get; out.push(get.call({ global: 1, sticky: "x" }), thrown(() => get.call(1)));
+    const match = RegExp.prototype[Symbol.match]; RegExp.prototype[Symbol.match] = function (s) { return this.source + s; }; out.push("x".match("y")); RegExp.prototype[Symbol.match] = match;
+    out.push(String.raw({ raw: { length: 0.5, 0: "a" } }), Object(Symbol("s")).toString(), Object(Symbol("s")).description, Object.prototype.toString.call(String.prototype), String.prototype.length, Number.prototype.valueOf());
+  }
   return out.map(function (x) { return "" + x; }).join("\n");
 })()

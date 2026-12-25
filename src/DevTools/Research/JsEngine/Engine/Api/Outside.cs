@@ -38,6 +38,7 @@ namespace JsEngine
 
 			if (entry.IsOutermost)
 			{
+				m_HeldBytes = 0;
 				m_Kept.Clear();
 				StartClock();
 

@@ -16,9 +16,10 @@ namespace JsEngine
 
 		void SetupString()
 		{
-			// It is a text itself, an empty one.
-			((PlainObject)StringProto).Data = new Boxed { Value = Value.Of("") };
+			// It is a text itself.
+			((PlainObject)StringProto).Data = new JsArray(ArrayShape, new Value[0], 0) { Odd = new OddItems { Rest = Flags.Enumerable, Text = new Boxed { Value = Value.Of("") } } };
 			Define(StringProto, NameLength, Flags.None, Value.Of(0.0));
+
 			JsFunction constructor = Constructor("String", 1, StringProto, (r, at, n, to) =>
 			{
 				string s = "";
@@ -529,6 +530,11 @@ namespace JsEngine
 
 			if (!r.Get(ref raw, r.NameLength, c) || !r.ToNumber(ref r.Stack[c], out length))
 				return false;
+
+			length = length >= 1 ? Math.Floor(length) : 0;
+
+			if (length == 0)
+				return r.Return(to, Value.Of(""));
 
 			StringBuilder all = r.TakeBuilder();
 

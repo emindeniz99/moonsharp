@@ -92,13 +92,13 @@ namespace JsEngine
 
 						JsObject from = self.Home.Shape.Proto;
 
-						if (!KeyOf(ref c, false, out at, out name))
+						if (!KeyOf(ref c, true, out at, out name))
 							return false;
 
 						if (from == null)
-							return FailType("Cannot read properties of null (reading '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+							return FailType("Cannot read properties of null (reading '" + KeyText(at, name) + "')");
 
-						return GetFrom(from, b, at >= 0 ? NameOf(NumberText(at), false) : name, a);
+						return at >= 0 ? GetKey(from, at, null, b, a) : GetFrom(from, b, name, a);
 					}
 				case Op.SetSuper:
 					{
@@ -112,9 +112,9 @@ namespace JsEngine
 							return false;
 
 						if (from == null)
-							return FailType("Cannot set properties of null (setting '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+							return FailType("Cannot set properties of null (setting '" + KeyText(at, name) + "')");
 
-						return SetWithReceiver(from, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + (at >= 0 ? NumberText(at) : name.ToString()) + "' of object"));
+						return SetWithReceiver(from, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + KeyText(at, name) + "' of object"));
 					}
 				case Op.CheckResult:
 					return b.HasProperties || b.IsUndefined || FailType("Derived constructors may only return object or undefined");
@@ -234,12 +234,12 @@ namespace JsEngine
 				case Op.RestProperties:
 					{
 						var but = new HashSet<object>();
-						int at;
+						int at, first = bp + i.C, count = i.N >= 0 ? i.N : (int)Stack[first++].Number;
 						Name name;
 
-						for (int k = 0; k < i.N; k++)
+						for (int k = 0; k < count; k++)
 						{
-							if (!KeyOf(ref Stack[bp + i.C + k], true, out at, out name))
+							if (!KeyOf(ref Stack[first + k], true, out at, out name))
 								return false;
 
 							but.Add(at >= 0 ? NameOf(NumberText(at), true) : name);

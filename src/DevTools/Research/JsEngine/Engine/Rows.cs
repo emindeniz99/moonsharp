@@ -35,8 +35,17 @@ namespace JsEngine
 			return item;
 		}
 
+		public void Clear()
+		{
+			Array.Clear(Items, 0, Count);
+			Count = First = 0;
+		}
+
 		public T[] ToArray()
 		{
+			if (Count == 0)
+				return Array.Empty<T>();
+
 			var all = new T[Count];
 			Array.Copy(Items, all, Count);
 			return all;

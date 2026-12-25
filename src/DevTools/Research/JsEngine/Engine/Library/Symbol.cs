@@ -37,7 +37,7 @@ namespace JsEngine
 				string key = "undefined";
 				Name found;
 
-				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out key))
+				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out key) || !r.Work(key.Length >> 3))
 					return false;
 
 				if (!r.m_SymbolsByKey.TryGetValue(key, out found))

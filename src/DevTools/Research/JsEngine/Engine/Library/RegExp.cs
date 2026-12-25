@@ -667,7 +667,9 @@ namespace JsEngine
 			}
 
 			JsArray all = null;
-			o.Slot(0).SetNumber(0);
+
+			if (!SetLastIndex(o, 0))
+				return false;
 
 			for (int from = 0; ; )
 			{
@@ -883,15 +885,18 @@ namespace JsEngine
 			int from = 0, last = 0, groups = program.GroupCount, c = 0;
 
 			if (global)
-				o.Slot(0).SetNumber(0);
+			{
+				if (!SetLastIndex(o, 0))
+					return false;
+			}
 			else if (p.Moves && !LastIndex(o, s, out from))
 				return false;
 
 			if (!Match(program, s, from, out found))
 				return false;
 
-			if (p.Moves && !global)
-				o.Slot(0).SetNumber(found ? m_Matcher.End(0) : 0);
+			if (p.Moves && !global && !SetLastIndex(o, found ? m_Matcher.End(0) : 0))
+				return false;
 
 			if (!found)
 				return Return(to, Value.Of(s));
@@ -1292,6 +1297,14 @@ namespace JsEngine
 
 		bool ReplaceSlow(int at, string s, JsFunction f, string template, int to)
 		{
+			long held = m_HeldBytes;
+			bool ok = ReplaceByResults(at, s, f, template, to);
+			m_HeldBytes = held;
+			return ok;
+		}
+
+		bool ReplaceByResults(int at, string s, JsFunction f, string template, int to)
+		{
 			int c, last = 0;
 			string flags, matched;
 
@@ -1329,9 +1342,11 @@ namespace JsEngine
 
 			StringBuilder b = TakeBuilder();
 			int top = m_NativeTop;
+			long held = m_HeldBytes;
 
 			for (int n = 0; n < results.Length; n++)
 			{
+				m_HeldBytes = held;
 				double length, position;
 				string text = null;
 				Stack[c + 1].Set(ref results.Items[n]);
@@ -1348,7 +1363,7 @@ namespace JsEngine
 				var texts = new string[groups];
 
 				for (int k = 0; k < groups; k++)
-					if (!GetItemText(c + 1, k + 1, c + 2, out texts[k]))
+					if (!GetItemText(c + 1, k + 1, c + 2, out texts[k]) || texts[k] != null && !HoldText(texts[k]))
 						return false;
 
 				Value result = Stack[c + 1];

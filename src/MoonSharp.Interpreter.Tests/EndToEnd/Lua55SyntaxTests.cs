@@ -447,5 +447,53 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_SeveralValuesThatANamedFieldFollowsAreOne()
+		{
+			Check(new string[]
+			{
+				@"local function two() return 1, 2 end local t = {two(), x = 3} return #t, t[1], t[2], t.x",
+				@"1 1 nil 3",
+				@"local function two() return 1, 2 end local t = {two(), x = 3,} return #t, t[1], t[2], t.x",
+				@"1 1 nil 3",
+				@"local function two() return 1, 2 end local t = {two(); [5] = 3;} return t[1], t[2], t[5]",
+				@"1 nil 3",
+				@"local function two() return 1, 2 end local t = {two(), [2] = 9} return t[1], t[2]",
+				@"1 9",
+				@"local function two() return 1, 2 end local t = {two(), [1] = 9} return t[1], t[2]",
+				@"1 nil",
+				@"local function two() return 1, 2 end local t = {two(), [2] = two(), [3] = two()} return t[1], t[2], t[3], t[4]",
+				@"1 1 1 nil",
+				@"local function two() return 1, 2 end local t = {7, two(), two(), x = two(), y = two()} return #t, t[1], t[2], t[3], t[4], t.x, t.y",
+				@"3 7 1 1 nil 1 1",
+				@"local function two() return 1, 2 end local t = {two(), x = 3, two()} return #t, t[1], t[2], t[3], t[4], t.x",
+				@"3 1 1 2 nil 3",
+				@"local function two() return 1, 2 end local t = {x = 3, two()} return #t, t[1], t[2], t.x",
+				@"2 1 2 3",
+				@"local function two() return 1, 2 end local t = {two(), {two(), x = 3}, y = {two()}} return #t, t[1], #t[2], t[2].x, #t.y",
+				@"2 1 1 3 2",
+				@"local function two() return 1, 2 end local t = {(two()), x = 3} return #t, t[1], t[2], t.x",
+				@"1 1 nil 3",
+				@"local function none() end local t = {none(), x = 3} return #t, t[1], t.x",
+				@"0 nil 3",
+				@"local function none() end local t = {5, none(), x = none()} return #t, t[1], t[2], t.x",
+				@"1 5 nil nil",
+				@"local function f(...) return {..., n = select('#', ...)} end local t = f(4, nil, 6) return #t, t[1], t[2], t[3], t.n",
+				@"1 4 nil nil 3",
+				@"local function f(...) return {..., n = select('#', ...)} end local t = f() return #t, t[1], t.n",
+				@"0 nil 0",
+				@"local function f(...) return {n = select('#', ...), ...} end local t = f(4, 5, 6) return #t, t[1], t[2], t[3], t.n",
+				@"3 4 5 6 3",
+				@"local function f(...) return {..., [...] = ...} end local t = f(4, 5) return #t, t[1], t[2], t[4]",
+				@"1 4 nil 4",
+				@"local s = 'a,b' local t = {s:gsub(',', ';'), x = 1} return #t, t[1], t[2], t.x",
+				@"1 a;b nil 1",
+				@"local t = {table.unpack({1, 2, 3}), x = 1} return #t, t[1], t[2], t.x",
+				@"1 1 nil 1",
+				@"local log = '' local function f(x) log = log .. x return x, x end local t = {f('a'), x = f('b'), f('c'), [f('d')] = f('e')} return log, #t, t[1], t[2], t[3], t.x, t.d",
+				@"abcde 2 a c nil b e",
+			});
+		}
+
 	}
 }

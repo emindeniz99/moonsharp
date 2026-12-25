@@ -981,7 +981,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// { f(), x = g() }: all the values of f have to wait while g runs, as one (ROp.Pack).
+		// { f(), x = g() } in Lua 5.2: all the values of f have to wait while g runs, as one (ROp.Pack).
 		[TestCase(true)]
 		[TestCase(false)]
 		[EveryLuaVersion]
@@ -997,24 +997,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				function note(x, ...) log = log .. x return ... end
 				function show(t) local keys = {} for k, v in pairs(t) do keys[#keys + 1] = tostring(k) .. '=' .. tostring(v) end return #t .. ' ' .. table.concat(keys, ' ') end";
 
-			AssertRuns(registers, before, new[]
+			// The source, and what a Lua 5.2 script gets: all the values, as with MoonSharp 2.0.0. A Lua 5.5 script gets one, the third text,
+			// as Lua 5.5.1 gives.
+			string[][] cases =
 			{
 				new[] { "return show({ none(), x = one() })", "0 x=1" },
 				new[] { "return show({ one(), x = one() })", "1 x=1 1=1" },
-				new[] { "return show({ two(), x = two() })", "2 x=1 1=1 2=2" },
-				new[] { "local t = { many(), x = two() } return #t, t[1], t[50], t[100], t.x", "100, 1, 50, 100, 1" },
-				new[] { "return show({ 7, 8, two(), x = two() })", "4 x=1 1=7 2=8 3=1 4=2" },
-				new[] { "return show({ two(), two(), 9, two(), x = two() })", "5 x=1 1=1 2=1 3=9 4=1 5=2" },
-				new[] { "return show({ x = two(), two(), [one()] = 'no', y = two() })", "2 x=1 1=1 y=1 2=2" },
-				new[] { "return show({ two(), [2] = one(), [3] = two() })", "3 2=2 3=1 1=1" },
+				new[] { "return show({ two(), x = two() })", "2 x=1 1=1 2=2", "1 x=1 1=1" },
+				new[] { "local t = { many(), x = two() } return #t, t[1], t[50], t[100], t.x", "100, 1, 50, 100, 1", "1, 1, nil, nil, 1" },
+				new[] { "return show({ 7, 8, two(), x = two() })", "4 x=1 1=7 2=8 3=1 4=2", "3 x=1 1=7 2=8 3=1" },
+				new[] { "return show({ two(), two(), 9, two(), x = two() })", "5 x=1 1=1 2=1 3=9 4=1 5=2", "4 x=1 1=1 2=1 3=9 4=1" },
+				new[] { "return show({ x = two(), two(), [one()] = 'no', y = two() })", "2 x=1 1=1 y=1 2=2", "1 x=1 1=1 y=1" },
+				new[] { "return show({ two(), [2] = one(), [3] = two() })", "3 2=2 3=1 1=1", "3 2=1 3=1 1=1" },
 				new[] { "return show({ 5, none(), x = one() })", "1 x=1 1=5" },
-				new[] { "local function f(...) return show({ ..., x = one() }) end return f(4, nil, 6) .. ' ' .. f() .. ' ' .. f(3)", "3 x=1 1=4 3=6 0 x=1 1 x=1 1=3" },
-				new[] { "return show({ ({ two(), x = one() })[2], two(), y = ({ two(), x = one() }).x })", "3 y=1 1=2 2=1 3=2" },
-				new[] { "log = '' local t = { note('a', 1), note('b', 1, 2), x = note('c', 3), [note('d', 'y')] = note('e', 4) } return log, show(t)", "abcde, 3 x=3 y=4 1=1 2=1 3=2" },
+				new[] { "local function f(...) return show({ ..., x = one() }) end return f(4, nil, 6) .. ' ' .. f() .. ' ' .. f(3)", "3 x=1 1=4 3=6 0 x=1 1 x=1 1=3", "1 x=1 1=4 0 x=1 1 x=1 1=3" },
+				new[] { "return show({ ({ two(), x = one() })[2], two(), y = ({ two(), x = one() }).x })", "3 y=1 1=2 2=1 3=2", "2 y=1 2=1" },
+				new[] { "log = '' local t = { note('a', 1), note('b', 1, 2), x = note('c', 3), [note('d', 'y')] = note('e', 4) } return log, show(t)", "abcde, 3 x=3 y=4 1=1 2=1 3=2", "abcde, 2 x=3 y=4 1=1 2=1" },
 				// The table goes to a local that the fields can see, and the call yields while the values wait.
-				new[] { "local t = { 5, 6 } t = { table.unpack(t), x = #t, y = t[1] } return show(t)", "2 x=2 y=5 1=5 2=6" },
-				new[] { "local co = coroutine.wrap(function() return show({ two(), x = coroutine.yield(1), y = coroutine.yield(2) }) end) co() co(8) return co(9)", "2 x=8 y=9 1=1 2=2" },
-			});
+				new[] { "local t = { 5, 6 } t = { table.unpack(t), x = #t, y = t[1] } return show(t)", "2 x=2 y=5 1=5 2=6", "1 x=2 y=5 1=5" },
+				new[] { "local co = coroutine.wrap(function() return show({ two(), x = coroutine.yield(1), y = coroutine.yield(2) }) end) co() co(8) return co(9)", "2 x=8 y=9 1=1 2=2", "1 x=8 y=9 1=1" },
+			};
+
+			bool one = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55;
+			AssertRuns(registers, before, cases.Select(c => new[] { c[0], one && c.Length > 2 ? c[2] : c[1] }));
 		}
 
 		// Says which indexes it got.
@@ -1196,7 +1201,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						log = (int)((log * 31L + k) % 1000003 * 31 + k + 5) % 1000003;
 					}
 
-					int more = last == "" || last == "none()" ? 0 : last == "7" ? 1 : 2;
+					int more = last == "" || last == "none()" ? 0 : last == "7" || (last.EndsWith("f(9)") && Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55) ? 1 : 2;
 
 					if (last.EndsWith("f(9)"))
 						log = (int)((log * 31L + 9) % 1000003);

@@ -857,16 +857,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string[] forms =
 			{
 				"local t = { ... }", "local t = { x = 1, 1, ... }", "local t = { ready() }", "local t = { select(2, ...) }", "local t = { pcall(ready) }",
-				"local t = { t = { ... } }", "local t = { ..., x = none() }", "local t = { ready(), x = none() }", "local v = object[...]", "local v = object[ready()]", "local v = math.max(...)", "local v = indexed[ready()]", "local t = { back(...) }",
+				"local t = { t = { ... } }", "local v = object[...]", "local v = object[ready()]", "local v = math.max(...)", "local v = indexed[ready()]", "local t = { back(...) }",
 			};
 			// '...' of a named list is read out of its table, and the script sets its length.
 			string[] forms55 = { "local v = named()", "named()", "local v = many(...)" };
+			// A Lua 5.5 script takes one value there and copies no list.
+			string[] forms52 = { "local t = { ..., x = none() }", "local t = { ready(), x = none() }" };
 
 			UserData.RegisterType<ManyIndexes>();
 
 			foreach (bool registers in new[] { true, false })
 				foreach (string line in new[] { "", "local z = { none(), x = none() } " })
-					foreach (string form in Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? forms.Concat(forms55) : forms)
+					foreach (string form in forms.Concat(Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? forms55 : forms52))
 					{
 						Script s = new Script(CoreModules.Preset_Complete);
 						bool armed = false;

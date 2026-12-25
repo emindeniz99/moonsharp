@@ -19,7 +19,7 @@ for name in "$@"; do
   case "$name" in
     empty) size empty ;;
     regex) main regex 'var r = new System.Text.RegularExpressions.Regex(a.Length > 0 ? a[0] : "(b)", System.Text.RegularExpressions.RegexOptions.IgnoreCase); if (r.Match("abab").Groups[1].Index != 1) return;'
-      mkdir -p "$out/none"; LIBRARY="$out/none" size regex "$out/regex.cs" ;;
+      echo 'static class Nothing { }' > "$out/Nothing.cs"; library "$out/none" "$out/Nothing.cs"; LIBRARY="$out/none" size regex "$out/regex.cs" ;;
     engine) library "$out/dll" "${core[@]}"; main engine "$use"; LIBRARY="$out/dll" size engine "$out/engine.cs" ;;
     engine-unicode) library "$out/dll-unicode" "$here"/Engine/*.cs; main engine-unicode "JavaScriptRegExp.RegExpUnicode.Use(); $use"; LIBRARY="$out/dll-unicode" size engine-unicode "$out/engine-unicode.cs" ;;
     speed) library "$out/dll-unicode" "$here"/Engine/*.cs; LIBRARY="$out/dll-unicode" size speed "$here/Speed.cs"

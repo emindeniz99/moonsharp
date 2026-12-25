@@ -135,7 +135,7 @@ namespace JavaScriptRegExp
 				return CharSet.Newlines().With(CharSet.End, CharSet.End);
 			bool transparent;
 			CharSet first = node.First(out transparent);
-			return !transparent ? first : follow == null ? null : first.Union(follow);
+			return !transparent ? first : follow == null ? null : first.UnionOrAll(follow);
 		}
 
 		// The way out of a loop or to the next alternative: returns where its target goes.
@@ -160,6 +160,11 @@ namespace JavaScriptRegExp
 		{
 			if (node is CharNode)
 				EmitSet(((CharNode)node).Set);
+			else if (node is RunNode)
+			{
+				Emit(Op.GreedyOnly, Place(((RunNode)node).Set), 1);
+				Emit(int.MaxValue);
+			}
 			else if (node is SequenceNode)
 				EmitSequence(((SequenceNode)node).Items, follow);
 			else if (node is ChoiceNode)
@@ -250,7 +255,7 @@ namespace JavaScriptRegExp
 			for (int i = items.Count - 2; i > 0; i--)
 			{
 				CharSet own = Follow(items[i], follow);
-				rest[i] = own == null || rest[i + 1] == null ? null : own.Union(rest[i + 1]);
+				rest[i] = own == null || rest[i + 1] == null ? null : own.UnionOrAll(rest[i + 1]);
 			}
 			IntList ends = new IntList();
 			for (int i = 0; i < items.Count - 1; i++)
@@ -284,7 +289,7 @@ namespace JavaScriptRegExp
 				return;
 			}
 			bool transparent, clears = repeat.FirstGroup <= repeat.LastGroup;
-			CharSet first = body.First(out transparent), again = max == 1 ? follow : follow == null ? null : first.Union(follow);
+			CharSet first = body.First(out transparent), again = max == 1 ? follow : follow == null ? null : first.UnionOrAll(follow);
 			int exit, start = m_Code.Count;
 			if (min > 1 || (max != int.MaxValue && max != 1) || (min == 1 && transparent))
 			{
@@ -303,6 +308,8 @@ namespace JavaScriptRegExp
 				Here(exit);
 				return;
 			}
+			if (max == int.MaxValue)
+				body = WithRuns(body, follow);
 			if (min == 1)
 			{
 				if (clears)
@@ -328,6 +335,27 @@ namespace JavaScriptRegExp
 			if (max != 1)
 				Emit(Op.Jump, start);
 			Here(exit);
+		}
+
+		// (?:[^"\\]|\\.)*" reads all that [^"\\] takes at once, when neither the other alternatives nor what follows can begin with it.
+		Node WithRuns(Node body, CharSet follow)
+		{
+			ChoiceNode choice = body as ChoiceNode;
+			if (choice == null || follow == null || m_Behind)
+				return body;
+			ChoiceNode result = new ChoiceNode();
+			for (int i = 0; i < choice.Items.Count; i++)
+			{
+				CharNode item = choice.Items[i] as CharNode;
+				bool alone = item != null && !item.Set.Overlaps(follow);
+				for (int k = 0; k < choice.Items.Count && alone; k++)
+				{
+					bool transparent;
+					alone = k == i || !choice.Items[k].First(out transparent).Overlaps(item.Set);
+				}
+				result.Items.Add(alone ? new RunNode(item.Set) : choice.Items[i]);
+			}
+			return result;
 		}
 
 		void EmitSimple(CharSet set, int min, int max, bool lazy, CharSet follow)
@@ -385,6 +413,15 @@ namespace JavaScriptRegExp
 
 		void EmitStrings(StringsNode strings, CharSet follow)
 		{
+			// The tree is as deep as its longest string.
+			bool deep = false;
+			foreach (CharSet[] s in strings.Strings)
+				deep |= s.Length > 64;
+			if (deep)
+			{
+				EmitInOrder(strings, follow);
+				return;
+			}
 			Branch root = new Branch();
 			Dictionary<Branch, Dictionary<int, Branch>> index = new Dictionary<Branch, Dictionary<int, Branch>>();
 			foreach (CharSet[] s in strings.Strings)
@@ -408,6 +445,25 @@ namespace JavaScriptRegExp
 				tree = choice;
 			}
 			Emit(tree, follow);
+		}
+
+		void EmitInOrder(StringsNode strings, CharSet follow)
+		{
+			List<CharSet[]> ordered = new List<CharSet[]>(strings.Strings);
+			ordered.Sort((a, b) => b.Length.CompareTo(a.Length));
+			ChoiceNode choice = new ChoiceNode();
+			foreach (CharSet[] s in ordered)
+			{
+				if (s.Length == 0)
+					choice.Items.Add(new CharNode(strings.Chars));
+				SequenceNode sequence = new SequenceNode();
+				foreach (CharSet set in s)
+					sequence.Items.Add(new CharNode(set));
+				choice.Items.Add(sequence);
+			}
+			if (ordered[ordered.Count - 1].Length != 0)
+				choice.Items.Add(new CharNode(strings.Chars));
+			Emit(choice, follow);
 		}
 
 		static Branch Child(Dictionary<Branch, Dictionary<int, Branch>> index, Branch at, CharSet set)

@@ -1,4 +1,4 @@
-// node cases.mjs random COUNT SEED | rules   > FILE
+// node cases.mjs random|loops COUNT SEED | rules   > FILE
 // Writes patterns and inputs with the answers of the V8 of Playwright's Chromium, for "check" of Program.cs. rules: the patterns of rules.mjs, written from the standard.
 import { createRequire } from 'node:module';
 import { rules } from './rules.mjs';
@@ -80,6 +80,14 @@ function near(pattern) {
 }
 
 if (kind === 'rules') for (const [pattern, flags, ...inputs] of rules) for (const f of flags.split(' ')) cases(pattern, f.replace('-', ''), inputs);
+else if (kind === 'loops') for (let i = 0; i < +count; i++) {
+  // Few letters, many loops of alternatives and ends of lines: what the compiler does about ways back that cannot help.
+  const set = () => pick(['a', 'b', 'c', '[ab]', '[^a]', '[^ab]', '[bc]', '.', '\\w', '[^c\\n]', '\\n', '😀', '[a😀]', '(a)', '(?:)', '(?=b)', '\\b', '(?<=a)']);
+  const word = () => Array.from({ length: 1 + next(3) }, () => set() + (next(3) ? '' : pick(['*', '+', '?', '*?', '+?', '{1,2}', '{2}', '{0,2}?']))).join('');
+  const loop = d => `(${pick(['?:', '?:', ''])}${Array.from({ length: 1 + next(4) }, () => next(5) || !d ? (next(2) ? set() : word()) : loop(d - 1)).join('|')})${pick(['*', '+', '*?', '+?', '{1,}', '{0,3}', '{2,}', ''])}`;
+  const pattern = pick(['', '^', '', 'a']) + (next(3) ? '' : word()) + loop(2) + pick(['', '$', 'b', 'a', 'c$', '\\n', '$|b', '[^a]', '\\1', '(?=c)', '\\b']) + (next(3) ? '' : loop(1) + pick(['', '$', 'c']));
+  cases(pattern, pick(['', 'u', 'v']) + pick(['', 'm', 's', 'i', 'y']), Array.from({ length: 5 }, () => Array.from({ length: next(8) }, () => pick(['a', 'a', 'b', 'b', 'c', '\n', 'A', '😀', ' '])).join('')));
+}
 else for (let i = 0; i < +count; i++) {
   const mode = next(3);
   unicode = mode > 0; sets = mode === 2; named = []; groups = 0;
@@ -90,11 +98,11 @@ else for (let i = 0; i < +count; i++) {
 }
 let browser = await chromium.launch(), page = await browser.newPage(), lost = 0;
 console.error('Chromium ' + browser.version());
-for (let i = 0; i < patterns.length; i += 250) {
-  const part = patterns.slice(i, i + 250), out = [];
+for (let i = 0; i < patterns.length; i += 100) {
+  const part = patterns.slice(i, i + 100), out = [];
   let answers, timer;
   try {
-    answers = await Promise.race([page.evaluate(judge, part), new Promise((_, no) => { timer = setTimeout(() => no(new Error('slow')), 20000); })]);
+    answers = await Promise.race([page.evaluate(judge, part), new Promise((_, no) => { timer = setTimeout(() => no(new Error('slow')), 4000); })]);
   } catch { // a pattern that takes V8 for ever
     lost += part.length;
     await browser.close();

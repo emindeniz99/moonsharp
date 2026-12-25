@@ -27,6 +27,14 @@ namespace JavaScriptRegExp
 		protected override CharSet FindFirst(out bool transparent) { transparent = false; return Set; }
 	}
 
+	/// <summary>All that come of a set, at least one. The compiler makes it where giving some back cannot help.</summary>
+	sealed class RunNode : Node
+	{
+		internal readonly CharSet Set;
+		internal RunNode(CharSet set) { Set = set; }
+		protected override CharSet FindFirst(out bool transparent) { transparent = false; return Set; }
+	}
+
 	/// <summary>Strings of the flag v: the longest that fits goes first.</summary>
 	sealed class StringsNode : Node
 	{
@@ -43,7 +51,7 @@ namespace JavaScriptRegExp
 				if (s.Length == 0)
 					transparent = true;
 				else
-					first = first.Union(s[0]);
+					first = first.UnionOrAll(s[0]);
 			}
 			return first;
 		}
@@ -58,7 +66,7 @@ namespace JavaScriptRegExp
 			CharSet first = new CharSet();
 			transparent = true;
 			for (int i = 0; i < Items.Count && transparent; i++)
-				first = first.Union(Items[i].First(out transparent));
+				first = first.UnionOrAll(Items[i].First(out transparent));
 			return first;
 		}
 	}
@@ -74,7 +82,7 @@ namespace JavaScriptRegExp
 			foreach (Node item in Items)
 			{
 				bool empty;
-				first = first.Union(item.First(out empty));
+				first = first.UnionOrAll(item.First(out empty));
 				transparent |= empty;
 			}
 			return first;

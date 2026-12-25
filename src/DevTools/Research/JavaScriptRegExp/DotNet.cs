@@ -34,6 +34,8 @@ namespace JavaScriptRegExp
 							flags = parts[2];
 							mode = flags.Contains("v") ? 2 : flags.Contains("u") ? 1 : 0;
 							regex = null;
+							if (Environment.GetEnvironmentVariable("TRACE") != null)
+								Console.Error.WriteLine(line);
 							try { regex = Make(pattern, flags, option); }
 							catch (ArgumentException) { }
 							good = (regex != null) == (parts[3] == "ok");

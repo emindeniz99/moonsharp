@@ -17,7 +17,8 @@ namespace JavaScriptRegExp
 	/// <summary>Patterns of ECMAScript 2025 with Annex B, as nodes.</summary>
 	sealed class Parser
 	{
-		const int MaxDepth = 1000;
+		// A level takes about 450 bytes of the stack on .NET 10.
+		const int MaxDepth = 250;
 		const string Reserved = "&-!#%,:;<=>@`~", Doubles = "&!#$%*+,.:;<=>?@^`~", Syntax = "^$\\.*+?()[]{}|/";
 
 		/// <summary>What a class of the flag v can hold.</summary>

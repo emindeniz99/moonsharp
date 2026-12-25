@@ -19,7 +19,7 @@ namespace JavaScriptRegExp
 		static readonly string s_Names = Repeat("Éva Żaneta met Łukasz and Ömer in İstanbul, 東京 and Zürich 😀. ", 10);
 
 		// name, pattern, flags, text
-		static readonly string[][] s_Cases =
+		internal static readonly string[][] s_Cases =
 		{
 			new[] { "words", "\\w+", "", s_Prose },
 			new[] { "literal", "return", "", s_Prose },

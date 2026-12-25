@@ -5,9 +5,11 @@ using System.Text;
 
 namespace JavaScriptRegExp
 {
-	/// <summary>check FILE...: the cases of cases.mjs, which has V8's answers. dotnet FILE...: the same with .NET's Regex. speed: see Speed.cs.</summary>
+	/// <summary>check FILE...: the cases of cases.mjs, which has V8's answers. dotnet FILE...: the same with .NET's Regex. STEPS=n is their limit. speed: see Speed.cs. limits: see Limits.cs.</summary>
 	static class Program
 	{
+		static readonly long s_Steps = long.Parse(Environment.GetEnvironmentVariable("STEPS") ?? "100000000");
+
 		static int Main(string[] arguments)
 		{
 			RegExpUnicode.Use();
@@ -20,7 +22,19 @@ namespace JavaScriptRegExp
 				Speed.Run(arguments[1], arguments[2], int.Parse(arguments[3]));
 				return 0;
 			}
-			Console.Error.WriteLine("check FILE... | dotnet FILE... | speed ours|dotnet|compiled match|compile ROUNDS");
+			if (arguments.Length > 1 && arguments[0] == "tables")
+				return Tables.Run(arguments[1]);
+			if (arguments.Length > 0 && arguments[0] == "limits")
+				return Limits.Run();
+#if OTHERS
+			if (arguments.Length > 1 && arguments[0] == "jint")
+				return Others.CheckJint(arguments);
+			if (arguments.Length > 0 && arguments[0] == "jint-speed")
+				return Others.JintSpeed();
+			if (arguments.Length > 0 && arguments[0] == "lua")
+				return Others.Lua();
+#endif
+			Console.Error.WriteLine("check FILE... | dotnet FILE... | speed ours|dotnet|compiled match|compile ROUNDS | tables FILE | limits");
 			return 2;
 		}
 
@@ -42,7 +56,7 @@ namespace JavaScriptRegExp
 
 		static string Answer(RegExpMatcher matcher, RegExpProgram program, string input, int index)
 		{
-			matcher.Steps = 100000000;
+			matcher.Steps = s_Steps;
 			RegExpResult result = matcher.Execute(program, input, index);
 			if (result != RegExpResult.Match)
 				return result == RegExpResult.NoMatch ? "N" : result.ToString();
@@ -99,7 +113,7 @@ namespace JavaScriptRegExp
 					if (wrong <= 40)
 						Console.WriteLine("/" + pattern + "/" + flags + (parts[0] == "P" ? "" : " on \"" + parts[2] + "\" at " + parts[1]) + ": " + actual + ", V8 " + expected + (error == null ? "" : " (" + error + ")"));
 				}
-			Console.WriteLine((wrong == 0 ? "OK " : "FAIL ") + cases + " answers, " + wrong + " different, " + unfinished + " not finished in 100,000,000 steps");
+			Console.WriteLine((wrong == 0 ? "OK " : "FAIL ") + cases + " answers, " + wrong + " different, " + unfinished + " not finished in " + s_Steps + " steps");
 			return wrong == 0 ? 0 : 1;
 		}
 	}

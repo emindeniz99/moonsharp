@@ -30,8 +30,6 @@ namespace JavaScriptRegExp
 		{
 			if (m_Registers.Length < program.Registers)
 				m_Registers = new int[program.Registers + 16];
-			for (int i = 0; i < program.Registers; i++)
-				m_Registers[i] = -1;
 			if (index > input.Length)
 				return RegExpResult.NoMatch;
 			bool unicode = program.Unicode;
@@ -64,6 +62,8 @@ namespace JavaScriptRegExp
 					if (index > input.Length)
 						return RegExpResult.NoMatch;
 				}
+				for (int i = 0; i < program.Registers; i++)
+					m_Registers[i] = -1;
 				RegExpResult result = Run(program, input, index);
 				if (result != RegExpResult.NoMatch)
 				{
@@ -418,9 +418,13 @@ namespace JavaScriptRegExp
 					case Op.Save:
 					{
 						int register = code[pc + 1];
-						stack[top] = ~register;
-						stack[top + 1] = registers[register];
-						top += 3;
+						// With an empty stack there is no way back, so nothing to put back either.
+						if (top != 0)
+						{
+							stack[top] = ~register;
+							stack[top + 1] = registers[register];
+							top += 3;
+						}
 						registers[register] = at;
 						pc += 2;
 						continue;
@@ -440,6 +444,11 @@ namespace JavaScriptRegExp
 						{
 							if (registers[register] < 0)
 								continue;
+							if (top == 0)
+							{
+								registers[register] = -1;
+								continue;
+							}
 							if (top + 12 > stack.Length)
 							{
 								if (!Grow())
@@ -466,9 +475,12 @@ namespace JavaScriptRegExp
 					case Op.Zero:
 					{
 						int register = code[pc + 1];
-						stack[top] = ~register;
-						stack[top + 1] = registers[register];
-						top += 3;
+						if (top != 0)
+						{
+							stack[top] = ~register;
+							stack[top + 1] = registers[register];
+							top += 3;
+						}
 						registers[register] = 0;
 						pc += 2;
 						continue;
@@ -504,11 +516,14 @@ namespace JavaScriptRegExp
 					case Op.Enter:
 					{
 						int register = code[pc + 1];
-						stack[top] = ~register;
-						stack[top + 1] = registers[register];
-						stack[top + 3] = ~(register + 1);
-						stack[top + 4] = registers[register + 1];
-						top += 6;
+						if (top != 0)
+						{
+							stack[top] = ~register;
+							stack[top + 1] = registers[register];
+							stack[top + 3] = ~(register + 1);
+							stack[top + 4] = registers[register + 1];
+							top += 6;
+						}
 						// Stays where it is at 2147483647, which stands for no end.
 						if (registers[register] != int.MaxValue)
 							registers[register]++;

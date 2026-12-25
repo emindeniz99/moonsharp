@@ -9,4 +9,14 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
+  <!-- With -p:Others=true, for Others.cs: Jint and this repository's Lua patterns. -->
+  <PropertyGroup Condition="'$(Others)' == 'true'">
+    <DefineConstants>$(DefineConstants);OTHERS</DefineConstants>
+    <OutputPath>bin/others/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Others)' == 'true'">
+    <PackageReference Include="Jint" Version="4.18.2" />
+    <ProjectReference Include="../../../MoonSharp.Interpreter/MoonSharp.Interpreter.csproj" />
+  </ItemGroup>
 </Project>

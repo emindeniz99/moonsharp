@@ -120,6 +120,13 @@ namespace JavaScriptRegExp
 
 		internal bool Overlaps(CharSet other) { return !Intersect(other).IsEmpty; }
 
+		/// <summary>For what can come first: a union that grows with the pattern becomes every character, or a long pattern takes time by its square.</summary>
+		internal CharSet UnionOrAll(CharSet other)
+		{
+			CharSet set = Union(other);
+			return set.Edges.Count <= 2000 ? set : Range(0, End);
+		}
+
 		// how: 1 in one of them, 2 in both, 3 in exactly one
 		static CharSet Combine(CharSet a, CharSet b, int how)
 		{

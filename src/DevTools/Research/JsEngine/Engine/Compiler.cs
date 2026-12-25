@@ -880,10 +880,50 @@ namespace JsEngine
 						v = Value.Of(-((NumericLiteral)u.Argument).Value);
 						return true;
 					}
+				case NodeKind.BinaryExpression:
+					{
+						double number;
+
+						if (!IsNumber(e, 0, out number))
+							return false;
+
+						v = Value.Of(number);
+						return true;
+					}
 				case NodeKind.MemberExpression: return IsConstEnumMember((MemberExpression)e, out v);
 			}
 
 			return false;
+		}
+
+		// A number, or what comes out of a few with their operators: 9.8 * 0.016, 1 << 3. A look at a whole long sum from each of its parts would take too long.
+		static bool IsNumber(Node e, int depth, out double number)
+		{
+			number = 0;
+
+			if (e.Kind == NodeKind.NumericLiteral)
+			{
+				number = ((NumericLiteral)e).Value;
+				return true;
+			}
+
+			var u = e as UnaryExpression;
+
+			if (u != null && u.Operator == Operator.Minus && u.Argument.Kind == NodeKind.NumericLiteral)
+			{
+				number = -((NumericLiteral)u.Argument).Value;
+				return true;
+			}
+
+			var b = e.Kind == NodeKind.BinaryExpression && depth < 3 ? (BinaryExpression)e : null;
+			double left, right;
+			Value v;
+
+			if (b == null || !IsNumber(b.Left, depth + 1, out left) || !IsNumber(b.Right, depth + 1, out right) || !Calculate(b.Operator, left, right, out v))
+				return false;
+
+			number = v.Number;
+			return true;
 		}
 
 		Value BigIntOf(BigIntLiteral e)

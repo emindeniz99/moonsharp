@@ -778,8 +778,10 @@ namespace MoonSharp.Interpreter
 		/// check of its code: the load is faster by what the check takes. Only for bytes that are proved to be what this
 		/// version of MoonSharp wrote, by a signature or by a hash that came on a way no player can write to. Code that
 		/// somebody changed runs here as it is: it can read and write the values of the host and of other scripts, fail with
-		/// any exception and go around the limits of the Script. A file beside the game is not verified, and neither is one
-		/// that came over HTTPS alone. Every other load checks a dump; nothing turns the check off for them.
+		/// any exception and go around the limits of the Script, and one wrong byte can end the process, not only the script.
+		/// Bytes from a download are verified only after the check of the signature: a hash that came with them proves
+		/// nothing. A file beside the game is not verified, and neither is one that came over HTTPS alone. Every other load
+		/// checks a dump; nothing turns the check off for them.
 		/// Source is refused, and so is every dump while <see cref="ScriptOptions.BinaryChunks"/> is
 		/// <see cref="BinaryChunks.Refused"/>. This will not close the stream.
 		/// </summary>

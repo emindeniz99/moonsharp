@@ -7,14 +7,20 @@ namespace JsEngine
 	// Where a text can be divided, by https://www.unicode.org/reports/tr29/ : segments.txt, whose form README.md describes. Script/segmenter.ts is the same.
 	sealed class TextBreaks
 	{
-		readonly int[] m_Starts; // the first character of each range
-		readonly byte[] m_Letters, m_Words; // the class of each range, a letter of the file
-		public int Bytes { get { return 6 * m_Starts.Length + 100; } }
+		readonly byte[][] m_Pages = new byte[0x1100][]; // the kind of each character, by the upper and the lower part of its code
+		readonly string[] m_Kinds; // the two classes, by the kind
+		public int Bytes { get; private set; }
 
 		public TextBreaks(string text)
 		{
-			var ranges = new List<long>(); // the start, the end and the two classes, to sort them by the start
 			string[] lines = text.Split('\n');
+			m_Kinds = new string[lines.Length];
+			m_Kinds[0] = "--";
+			var none = new byte[256];
+			Bytes = 40000;
+
+			for (int k = 0; k < m_Pages.Length; k++)
+				m_Pages[k] = none;
 
 			for (int n = 3; n < lines.Length; n++)
 			{
@@ -23,63 +29,55 @@ namespace JsEngine
 				if (line.Length == 0)
 					continue;
 
+				m_Kinds[n] = line;
+				byte[] all = null; // one page for all that have only this kind
+
 				foreach (string range in line.Substring(3).Split(' '))
 				{
-					int dash = range.IndexOf('-');
-					long first = Code(dash < 0 ? range : range.Substring(0, dash)), last = dash < 0 ? first : Code(range.Substring(dash + 1));
-					ranges.Add(first << 40 | last << 16 | (long)line[0] << 8 | line[1]);
+					int dash = range.IndexOf('-'), c = Code(dash < 0 ? range : range.Substring(0, dash)), last = dash < 0 ? c : Code(range.Substring(dash + 1));
+
+					while (c <= last)
+					{
+						ref byte[] page = ref m_Pages[c >> 8];
+
+						if ((c & 255) == 0 && last >= c + 255)
+						{
+							page = all = all ?? Filled((byte)n);
+							c += 256;
+							continue;
+						}
+
+						if (page == none)
+							page = Filled(0);
+
+						page[c++ & 255] = (byte)n;
+					}
 				}
 			}
+		}
 
-			ranges.Sort();
-			var starts = new Rows<int>();
-			var letters = new Rows<byte>();
-			var words = new Rows<byte>();
-			int end = 0;
+		byte[] Filled(byte kind)
+		{
+			var page = new byte[256];
+			Bytes += 280;
 
-			foreach (long range in ranges)
-			{
-				int first = (int)(range >> 40);
+			for (int k = 0; k < 256; k++)
+				page[k] = kind;
 
-				if (first > end) // characters of no class
-				{
-					starts.Add(end);
-					letters.Add((byte)'-');
-					words.Add((byte)'-');
-				}
-
-				starts.Add(first);
-				letters.Add((byte)(range >> 8));
-				words.Add((byte)range);
-				end = (int)(range >> 16 & 0xffffff) + 1;
-			}
-
-			starts.Add(end);
-			letters.Add((byte)'-');
-			words.Add((byte)'-');
-			m_Starts = starts.Items;
-			Array.Resize(ref m_Starts, starts.Count);
-			m_Letters = letters.Items;
-			m_Words = words.Items;
+			return page;
 		}
 
 		static int Code(string hex) { return int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture); }
-
-		int RangeOf(int c)
-		{
-			int at = Array.BinarySearch(m_Starts, c);
-			return at < 0 ? ~at - 1 : at;
-		}
 
 		char LetterOf(int c)
 		{
 			if (c >= 0xac00 && c < 0xd7a4) // syllables of Hangul: with a last sound, and without
 				return (c - 0xac00) % 28 > 0 ? 't' : 'v';
 
-			return c >= ' ' && c < 127 ? '-' : (char)m_Letters[RangeOf(c)];
+			return c >= ' ' && c < 127 ? '-' : m_Kinds[m_Pages[c >> 8][c & 255]][0];
 		}
 
-		char WordOf(int c) { return (c | 32) >= 'a' && (c | 32) <= 'z' ? 'A' : (char)m_Words[RangeOf(c)]; }
+		char WordOf(int c) { return (c | 32) >= 'a' && (c | 32) <= 'z' ? 'A' : m_Kinds[m_Pages[c >> 8][c & 255]][1]; }
 
 		static int Next(string s, ref int at)
 		{
@@ -285,7 +283,7 @@ namespace JsEngine
 
 				if (m_Breaks == null)
 				{
-					if (!R.Work(20000) || !R.Room(50000))
+					if (!R.Work(20000) || !R.Room(150000))
 						return false;
 
 					m_Breaks = new TextBreaks(m_Languages.Segments);

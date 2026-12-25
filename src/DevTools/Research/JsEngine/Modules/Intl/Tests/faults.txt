@@ -521,8 +521,8 @@ test segments
 == segment-range: the last character of a range has no class
 file Segmenter.cs
 test segments
-- end = (int)(range >> 16 & 0xffffff) + 1;
-+ end = (int)(range >> 16 & 0xffffff);
+- while (c <= last)
++ while (c < last)
 
 == script-segment-india: a sign that joins letters of India joins none
 file Script/segmenter.ts

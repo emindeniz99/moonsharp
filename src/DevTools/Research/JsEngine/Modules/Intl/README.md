@@ -21,7 +21,7 @@ JsIntl.For("tr-TR", JsZones.Read(zones), "Europe/Istanbul", tr)   // and time zo
 **To write a text letter by letter,** as in a dialog, a game adds `segments.txt`: `for (const { segment } of new Intl.Segmenter().segment(text))` gives `👨‍👩‍👧`, `🇹🇷` and `é` whole, and with `{ granularity: "word" }` words. **Left out until a user asks:** the Islamic, Hebrew,
 Chinese and other calendars, and the order of Chinese and Japanese characters.
 
-There are two kinds: this one in C#, and one in TypeScript, a text for games that want the smallest first download or add `Intl` to an app that is in the store already. It has all that this one has and takes 1.1 to 12 times as long.
+There are two kinds: this one in C#, and one in TypeScript, a text for games that want the smallest first download or add `Intl` to an app that is in the store already. It has all that this one has and takes 1.4 to 16 times as long.
 [Script/README.md](Script/README.md) says how a game uses it and has the measurements.
 
 ## The data

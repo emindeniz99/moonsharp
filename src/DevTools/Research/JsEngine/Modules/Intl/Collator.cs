@@ -15,7 +15,6 @@ namespace JsEngine
 			public bool IsSearch, IgnoresMarks, IsNumeric;
 			public int Sensitivity, CaseFirst; // the places in the lists below
 			public LetterOrder Order;
-			public JsFunction Bound;
 
 			// The function that the getter compare gives. It is one of this object, so that the meter finds the object behind it.
 			public bool Compare(Runtime r, int at, int n, int to)

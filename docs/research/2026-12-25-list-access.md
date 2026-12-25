@@ -54,30 +54,38 @@ NativeAOT, in instructions, said 0.991, 0.997 and 0.991 for the games, and calls
 il2cpp writes `Table` and `Processor` into different C++ files, so clang has to call where .NET inlines or calls cheaply [U]. **A method of another class that the loop runs in every instruction is a
 candidate for `AggressiveInlining`; NativeAOT does not show it.**
 
+The strict reading of C found two things to know. The `long` forms of `TryGetArrayValue` and `TrySetArrayValue` also serve callers that converted the key to a double before: the stack engine, the
+slow ways of the register engine and `TableModule`. Both forms agree for every key. And `TryAppend` clears `LengthOpenFlag` where the general way sets it: sound, because `m_Count == 0` says that no key is above
+the new one.
+
+The whole batch with C against the engine before it (`next`), IL2CPP [S]: the games 0.858, the text programs 0.601 (csv 0.44, parse 0.51, find 0.52, json 0.57), `t[#t + 1] = v` with numbers 0.49.
+
 ## After C
 
-Two candidates on top of it, not timed as IL2CPP code yet. Machine instructions, NativeAOT, x64, without the loop around [S], against `d83276e2`:
+Three candidates on top of it. Machine instructions, NativeAOT, x64, without the loop around [S]; `d83276e2` for the first two, `2659a404` for the last:
 
-| | with C | `perf/list-numbers` | `perf/list-access-d` |
-|---|---:|---:|---:|
-| read, 8-byte list | 109 | **93** | 109 |
-| read, array | 119 | 116 | 119 |
-| `t = {} t[1] = "text"` | 1,089 | 1,093 | **909** |
-| `t = {} t[1] = 5` | 929 | 933 | **806** |
-| a new table with 4 texts | 2,548 | 2,564 | **2,359** |
-| a new table with 20 texts, by `t[#t + 1]` | 14,657 | 14,737 | **13,686** |
-| one append with room, array | 754 | 758 | 734 |
-| one append with room, 8-byte list | 636 | 640 | 653 |
+| | with C | `perf/list-numbers` | `perf/list-access-d` | `perf/list-access-f` |
+|---|---:|---:|---:|---:|
+| read, 8-byte list | 109 | **93** | 109 | 109 |
+| read, array | 119 | 116 | 119 | 119 |
+| `t = {} t[1] = "text"` | 1,089 | 1,093 | 909 | **915** |
+| `t = {} t[1] = 5` | 929 | 933 | 806 | **783** |
+| a new table with 4 texts | 2,548 | 2,564 | 2,359 | **2,379** |
+| a new table with 20 texts, by `t[#t + 1]` | 14,657 | 14,737 | 13,686 | 14,444 |
+| one append with room, array | 754 | 758 | 734 | 755 |
+| one append with room, 8-byte list | 636 | 640 | 653 | 637 |
 
 - **`perf/list-numbers`**: the read of an 8-byte list is part of the loop too. 22 of the 109 instructions were in the called method. The array is asked for first, so its read does not pay.
+  Not timed as IL2CPP code yet.
 - **`perf/list-access-d`**: `TryAppend` starts and grows the list itself. Before, the first value of a new table went through it (38 instructions and 10 for the call), found no room, and took the general way
-  as well. That is `write_new`.
+  as well. As IL2CPP code on top of C [S]: `write_new` 0.96, `write_append_tables` and `write_tables` 0.97, but `write_append`, which adds numbers, 1.08, and the games 1.009. **Left out.**
+- **`perf/list-access-f`**: only the first value takes the new way, in a method of its own; an append with room keeps its two lines. Not timed as IL2CPP code yet.
 
 ## Proof
 
 - `RegisterVm_AppendsLikeTheStackVm`: appends with holes, removed keys, other keys, read-only tables, `__newindex`, `__len`, on both engines. It notices a table with other keys that counts as a list, a removed key
   that is forgotten, and a list of numbers that goes on with a text in it.
-- 32,000 random programs with tables (`numbers.py`, `keys,tables,steps,strs`) print the same as the build before, A and C; 40,000 for D.
+- 32,000 random programs with tables (`numbers.py`, `keys,tables,steps,strs`) print the same as the build before, A and C; 40,000 for D, 32,000 for F.
 - The unit suite as NativeAOT code on `d83276e2`: 2,619 passed, 0 failed, 22 skipped. On the build that moves the stack, 2,400 random programs print the same as on a normal build of it, without a report.
 
 ## Found on the way

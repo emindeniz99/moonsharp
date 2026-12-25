@@ -147,7 +147,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`require` names the module that does not compile](#require-names-the-module-that-does-not-compile)
 
 </details>
-<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (34)</summary>
+<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (35)</summary>
 
 - [string.format: the C sprintf port is gone from LuaBase](#stringformat-the-c-sprintf-port-is-gone-from-luabase)
 - [Script.Call finishes a tail call returned by a C# function](#scriptcall-finishes-a-tail-call-returned-by-a-c-function)
@@ -183,6 +183,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A metatable of another script is refused](#a-metatable-of-another-script-is-refused)
 - [`Table`, `Closure`, `Coroutine` and `UserData` are sealed](#table-closure-coroutine-and-userdata-are-sealed)
 - [The continuation of a tail call can end in a tail call](#the-continuation-of-a-tail-call-can-end-in-a-tail-call)
+- [An exception keeps 200 calls of a deep stack](#an-exception-keeps-200-calls-of-a-deep-stack)
 
 </details>
 <details><summary><b>Coroutines and tasks</b> (13)</summary>
@@ -5771,6 +5772,18 @@ lost: the handler of a recursion that had reached `Script.MemoryLimit` mostly ha
 time in a `Script`, until they return. When that is not enough, `xpcall` gives the error that the handler was called for.
 
 **Affected:** scripts and hosts that compare the message of such an error. A handler that fails in another way still gives "error in error handling".
+
+## An exception keeps 200 calls of a deep stack
+
+**Before:** `InterpreterException.CallStack` and `ScriptStack` had an item for every call that ran. After an endless recursion that was 131,072
+items: 10 MB for as long as the host kept the exception, 20 MB once `ScriptStack` was read, and no `MemoryLimit` counted them.
+
+**After:** of more than 200 calls they have the first 100 and the last 100, and between them one item for the others: in `CallStack` one with the
+name "... 130872 more" and no location, in `ScriptStack` one whose `Omitted` is 130872. The exception keeps 17 KB. The message and
+`StackTrace` are as before, and so is the JSON of the hosts. The same holds for the calls in the `Data` of an exception of C#. A debugger, `debug.traceback` and
+`Coroutine.GetStackTrace` still see every call.
+
+**Affected:** hosts that count the items of `CallStack` to know the depth, or that expect a `Location` or a function in each.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

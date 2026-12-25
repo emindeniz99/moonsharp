@@ -412,7 +412,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(0, missed.Count, string.Join("; ", missed.ToArray()));
 		}
 
-		// Errors caught deep in a recursion cost a stack trace each: a second of them fits between two looks.
+		// Each caught error counts 1,000 steps and the calls it keeps, at most 201, so ten of them bring the next look.
 		[Test]
 		public void Interrupt_CountsTheStackTracesOfCaughtErrors()
 		{
@@ -430,7 +430,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				deep(20000)"));
 
-			Assert.Less(s.Globals.Get("errors").Number, 5);
+			Assert.Less(s.Globals.Get("errors").Number, 11);
 		}
 
 		// A traceback has 21 lines at most, but it walks the whole stack.

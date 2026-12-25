@@ -305,7 +305,11 @@ time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 **
 | `String(a)` and `BigInt("..")` with 19 digits | 210, 133 |
 | 10,000 decimal digits: `*` by as many, `/` by 5,000, to a text, from a text | 385,000, 525,000, 2,500,000, 480,000 |
 
-**Size.** NativeAOT, x64: 25 KB of machine code more for a program that calls `Install`, and 3.7 KB in the core without it. JsEngine.dll has 600 KB instead of 586.
+**Size.** ARM64 code of IL2CPP, `-Os`, stripping High (`UnityLocal/size.sh`): a program that calls `Install` has 20,340 bytes of machine code more, 15,625 to download, and without the call 3,088 and 2,327
+stay in the core. NativeAOT, x64: 25 KB and 3.7 KB. JsEngine.dll has 600 KB instead of 586.
+
+**As IL2CPP code** `bigint.js` and 32,000 random expressions gave the same as Node, under qemu for ARM64 with Unity 6000.0.85f1, once a fault that neither .NET nor NativeAOT shows was found: il2cpp cuts the quotient
+of two `ulong` to 32 bits when it is one side of a `?:`. So write such a division as a statement of its own.
 
 **Judged** by Node: `bigint.js` has 664 lines, among them all pairs of 22 lengths up to 1,601 digits, and `fuzz.py bigints` makes random expressions with sizes around the borders of a digit, in all bases, beside
 numbers and texts: 900,000 agree. Of 24 faults planted in the arithmetic the two find 23, and the last one changes no result. test262 (`own.sh` of `research/javascript-conformance`): 152 of the 154 runs under

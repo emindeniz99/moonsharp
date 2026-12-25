@@ -23,6 +23,11 @@
       "displayName": "Update",
       "description": "New scripts for a game that players have already, kept for its next start, and the way back when they fail: add UpdateSample to an empty object.",
       "path": "Samples~/Update"
+    },
+    {
+      "displayName": "Web",
+      "description": "fetch with UnityWebRequest, WebSocket, URL and the other parts that packages of npm ask for: tick Web in Project Settings > JavaScript Engine, then add WebSample to an empty object.",
+      "path": "Samples~/Web"
     }
   ]
 }

@@ -46,6 +46,12 @@ namespace JsEngine
 #if JSENGINE_PACKAGES
 				s_Packages.Library,
 #endif
+#if JSENGINE_ATOMICS
+				JsAtomics.Library,
+#endif
+#if JSENGINE_DETERMINISTICMATH
+				JsDeterministicMath.Library,
+#endif
 			}
 		};
 

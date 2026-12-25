@@ -289,10 +289,11 @@ namespace JsEngine
 			return options;
 		}
 
-		// Its functions can wait until somebody calls them. Not those in a file with JSX: its reader is there only once.
+		// Its functions can wait until somebody calls them. Not those in a file with JSX, whose reader is there only once, and not those of a package, whose finished code
+		// is looked through before it runs (Modules/Package/Originals.cs).
 		static void MayBeLate(ParserOptions options, Runtime runtime, string source)
 		{
-			options.Late = runtime.Debugger == null && runtime.HasMuchText(source) && !HasJsx(options);
+			options.Late = runtime.Debugger == null && runtime.HasMuchText(source) && !runtime.IsPackage && !HasJsx(options);
 			options.Room = options.Late ? runtime.TakeParserRoom() : null;
 		}
 

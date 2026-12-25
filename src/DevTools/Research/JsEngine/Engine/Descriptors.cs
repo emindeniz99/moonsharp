@@ -233,6 +233,9 @@ namespace JsEngine
 
 				if (o.IsClosed || array != null && at >= array.Length && array.Odd != null && array.Odd.LengthIsFixed)
 					return !mustDo || FailType("Cannot define property " + KeyText(at, name) + ", object is not extensible");
+
+				if (o.Kind == ObjectKind.Array && at < 0 && Names.IsFar(name.Text))
+					return TooManyHoles();
 			}
 			else if ((old.Flags & Flags.Configurable) == 0)
 			{
@@ -476,6 +479,8 @@ namespace JsEngine
 				return true;
 			}
 
+			List<int> far = texts ? FarNames(o) : null;
+
 			if (texts)
 			{
 				var places = new List<int>();
@@ -486,6 +491,9 @@ namespace JsEngine
 				foreach (int at in places)
 					keys.Add(Value.Of(NumberText(at)));
 
+				for (int k = 0; far != null && k < far.Count; k++)
+					keys.Add(Value.Of(o.Shape.KeyOf(far[k]).Text));
+
 				if (o.Kind == ObjectKind.Array)
 					keys.Add(Value.Of(NameLength.Text));
 			}
@@ -495,7 +503,7 @@ namespace JsEngine
 				{
 					Name name = o.Shape.KeyOf(k);
 
-					if (!name.IsPrivate && (name.Text != null) == (pass == 0))
+					if (!name.IsPrivate && (name.Text != null) == (pass == 0) && (far == null || !Names.IsFar(name.Text)))
 						keys.Add(name.Text != null ? Value.Of(name.Text) : Value.Of(Tag.Symbol, name));
 				}
 
@@ -651,7 +659,7 @@ namespace JsEngine
 		bool PutKey(Value v, Value key, Value value) { return WriteElement(ref v, ref key, ref value); }
 
 		// ToObject.
-		bool ToObject(Value v, out JsObject o)
+		public bool ToObject(Value v, out JsObject o)
 		{
 			o = ObjectOf(ref v);
 

@@ -168,9 +168,10 @@ positions of errors.
 
 ### Changed
 
-- A script with a debugger attached runs as fast as without while there is nothing to look for: no breakpoint, no step,
-  no pause. It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register
-  code. `DebugService.RequestPause()` is new, for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
+- A script with a debugger attached runs as fast as without while there is nothing to look for: no step and no pause.
+  It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
+  breakpoint slows only the function that it is in. `DebugService.RequestPause()` is new, for a debugger of your own
+  that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text

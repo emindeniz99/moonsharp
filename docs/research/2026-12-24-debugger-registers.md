@@ -29,7 +29,7 @@ engine? Base: batch 2026-12-24-y (45cdabe2) with `perf/debugger-idle` (f9549bcd)
 [C] Neither sets `CanDebugByteCode`, so the `ByteCodeStep*` actions have no user. All of it goes through frames, `SourceRef`s and
 symbols: nothing in a server knows which engine runs.
 
-## The proof (this branch)
+## The proof (branch `research/debugger-registers`)
 
 `ROp.Trap` and `RegisterProto.Run`: the loop runs `Run`, which is `Code`, or a copy of it with `Trap` at the first
 instruction of each statement that has a breakpoint (`SetRegisterTraps`, `Processor_Registers.cs:268`). `Trap` asks the
@@ -48,9 +48,53 @@ condition, stops in the debugger (`RegisterTrap`, `:242`), then runs the instruc
   2,498 of 2,499: the failure is the base's (`Error_LevelsStepOverTailCalls`). Not run: the suite on Mono, IL2CPP, the corpus.
 - [C] Found on the way: the views take `SavedPc` as in a call, so `RegisterTrap` sets `pc + 1`, or the last local has no value.
 
+## Step 1 as built
+
+Branch `feat/debugger-traps`, 2026-12-25, on batch 2026-12-25-c. The switch and the reflection of the proof are gone.
+
+- [C] **The trap alone was not enough.** A breakpoint is hit where its line begins: where the frame comes from another line, or by a
+  jump back (`ListenDebugger`). A trap at the first instruction of a line stops twice at the start of every `while` and `for in`,
+  whose condition is reached by a jump from the same line, and 15 times instead of 10 in a loop on one line. Where the frame comes
+  from is known only when it runs. So a function with a breakpoint gets a trap wherever a line can begin, and each keeps the
+  record of the frame that a looking debugger keeps (`TrapNote`, `Processor_Debugger.cs`; `FrameTrace`). A flag on the frame
+  (`CallStackItemFlags.Traced`) says that the record at the frame's depth is this frame's.
+- [C] **Stack code:** `OpCode.Trap` as the fused opcode of each instruction that follows one of another statement or that a jump
+  comes to (`BreakpointTraps.Function`). The function runs unfused meanwhile, because a fused instruction and a followed jump
+  pass instructions. `OpCode` stays, so `string.dump` writes no trap.
+- [C] **Register code:** `ROp.Trap` at each statement of `Run`. A breakpoint whose line can begin where no statement starts
+  (`elseif`, `else`, `end`, a `for in` that goes round) cannot be stopped at: `BreakpointTraps` sees it when it sets the traps
+  and lets the function leave register code at its next statement, so it runs as stack code while it has that breakpoint.
+- [C] **Two statements at one instruction**, when the first has no code of its own (`x = x`): the frame leaves register code
+  there. `RScope` now has the stack addresses of the statements that open and close it, so the locals of a block that ends at
+  that instruction are still there for the first statement; a debugger that attached there lost them before.
+- [C] **When traps are set:** by the script's thread only, since the loop writes fused opcodes: at the next checkpoint (the
+  countdown is set to 0), when a call of the host begins, after a stop, when a chunk has been loaded, on attach and detach.
+  A frame of register code reads `Run` again at each checkpoint, call and return.
+- [C] **Equal to the looking debugger:** `Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins` runs a program with every kind of
+  statement under a debugger that asks for a pause all the time, then sets a breakpoint on each of its 39 lines in turn: the
+  same number of stops, on both engines, by line and by statement. The planted fault `debugger-trap-line` is noticed.
+- [C] **Cost** (`cost.py`, 5 to 15 rounds, ratio to no debug server, geometric mean of loop, calls and tables; rows without a
+  debugger differ by 0.2 on this machine): a breakpoint in another file 0.97, 1.03 and 1.16 as NativeAOT code and 1.04 on Mono
+  6.8; one in the hot file, in a function that does not run, 0.79, 0.86 and 1.23, and 1.02. Both were 7.8 by looking. A loop of
+  three statements with a breakpoint on a line that is not reached: 4.6 times its time as register code (36 ns per statement),
+  6.0 as stack code, 5.7 as register code on Mono: what every function paid before. A condition that is never true in each hot
+  loop: 18 and 23, where looking gave 26: that is the evaluation of the condition, about a microsecond.
+- [C] **A script without a debugger** pays for the shape of the trap in the loop of register code. As a case of its own that
+  jumps back into the switch to run the instruction of `Code`: `SumLoop` 1.05 to 1.07 and `Fib20` 1.03 to 1.07 on .NET 10 (41
+  rounds of 40 calls, old against new, several runs; old against old 0.99 to 1.01). As a case without the jump back: 1.02 to
+  1.04. In the `default` case, without a jump back: `SumLoop` 1.020 and 1.025, `Fib20` 1.005 and 1.037, where old against old
+  gave 0.998 and 1.007, 0.991 and 1.026; the stack engine 1.013 and 1.012, 1.019 and 1.017 (0.999 and 1.060, 1.000 and 0.994).
+  So the trap is in `default`, sets the loop's code to `Code` for one instruction, and the countdown brings the checkpoint
+  after it, which reads `Run` again (`DebugContext.PassTrap`).
+- [C] **Not charged:** `Run` and the table of what the traps replaced are the debugger's; `Script.MeasureMemory` is the same
+  with and without a breakpoint (`Debugger_ABreakpoint_IsSeenByNothingButTheLoop`).
+- [C] **Accepted:** a step out of a function stops at the caller's next statement when the caller is register code, as Lua's
+  line hook does. Three tests of the Debug Adapter Protocol say so now.
+- [U] Not run: Unity, IL2CPP.
+
 ## Steps to a debugger without the stack engine
 
-1. **Traps for good** (3 to 4 days). The same trap in stack code (the fused opcode, step 1 of the earlier note [S]), so that a
+1. **Traps for good** (3 to 4 days; done, see above). The same trap in stack code (the fused opcode, step 1 of the earlier note [S]), so that a
    breakpoint never makes the debugger look and the switch can go. Traps for code loaded after the breakpoint was set
    (`AddRegisterCode`), removal on detach. Conditions, hit counts and logpoints already run in `BreakpointFilter` at the stop.
 2. **Steps and pause in register code** (4 to 6 days). While a step or a pause is under way the countdown is 0 and

@@ -1,13 +1,13 @@
 # A second reader for the JavaScript engine
 
-Date: 2026-12-25. Branch: `research/javascript-review`, with the core branch `research/javascript-on-registers` merged up to b0ddcb80. x64 Linux, 4 cores
+Date: 2026-12-25. Branch: `research/javascript-review`, with the core branch `research/javascript-on-registers` merged up to 3fcbf243. x64 Linux, 4 cores
 (Xeon, 2.1 GHz), .NET 10, Node 22. Marks: [C] ran or read in the code, [S] secondary, [U] not tried.
 
 Several sessions wrote [the engine](../../src/DevTools/Research/JsEngine/README.md) at the same time on one day, and nobody else had read it. The questions here: where does
 a script get a wrong result without an error, what can a hostile script do to the game around it, what costs much as IL2CPP code, and what
 will be hard to change later?
 
-**Answer.** The core is sound: 32,000 random programs and later 13,400 more gave what Node gives [C]. The faults were in what is rare, and where the work of two
+**Answer.** The core is sound: 32,000 random programs and later 15,400 more gave what Node gives [C]. The faults were in what is rare, and where the work of two
 sessions met. 25 groups of faults are repaired, each with a test. Before the repairs a script of one to three lines could end the process, run
 for more than a minute under a limit of 200 ms, or take gigabytes under a limit of 30 MB. After them no program tried here does [C]. What is left is under
 [Not repaired](#not-repaired); the first four of these should be decided before a game uses the engine.
@@ -68,7 +68,7 @@ Counts of the tree at the end, unless a commit stands there [C].
 | What | Result |
 |---|---|
 | The engine's own checks (`check.sh`, `limits.sh`, `Tests/Api`, `debugger.py`, `chains.sh`, `hostile.py`) | all pass; `limits.sh` has 286 scripts, `chains.sh` 12 recursions more, 34 tests of the API; new are `review.js` (34 lines) and about 100 of the limits |
-| Random programs against Node: closures, loops, `try`, generators, destructuring, classes | 32,000, and 13,400 while the last repairs and merges went on, 0 different |
+| Random programs against Node: closures, loops, `try`, generators, destructuring, classes | 32,000, and 15,400 while the last repairs and merges went on, 0 different |
 | 145 programs by hand against Node, about what the assignment names, and direct `eval` and `with` | the differences left are V8's own (it reads `global` where the language says `flags`), texts of messages, and rows below |
 | Patterns: the checks of `JavaScriptRegExp` against Chromium, 186,000 random ones against Node | 0 wrong; one bug of V8 (`/\B/u` inside a pair) |
 | 132,000 scripts with changed words and characters, compiled here and in Node | 0 different |

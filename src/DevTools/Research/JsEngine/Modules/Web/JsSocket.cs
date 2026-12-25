@@ -46,7 +46,7 @@ namespace JsEngine
 			if (bytes == null)
 				throw new ArgumentNullException(nameof(bytes));
 
-			R.ViewBytes(new ArraySegment<byte>(bytes), out view);
+			R.ViewBytes(bytes, 0, bytes.Length, out view);
 			Tell(Value.Of("message"), view);
 		}
 

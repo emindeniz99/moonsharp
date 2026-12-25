@@ -71,7 +71,8 @@ namespace JsEngine
 				GiveUtf8(r);
 				JsPackage.Give(r, "nativeFetch", (x, at, n, to) =>
 				{
-					ArraySegment<byte> body;
+					byte[] body;
+					int offset, count;
 					string method, url, redirect;
 					string[] headers;
 
@@ -81,8 +82,8 @@ namespace JsEngine
 					JsObject promise = x.NewPromise();
 					var request = new JsRequest(x, promise) { Method = method, Url = url, Redirect = redirect, Headers = headers };
 
-					if (Runtime.BytesOf(x.Argument(at, n, 4), out body))
-						request.Body = body.Array;
+					if (Runtime.BytesOf(x.Argument(at, n, 4), out body, out offset, out count))
+						request.Body = body;
 
 					try { send(request); }
 					catch (Exception e) { request.Fail(e.Message); }
@@ -129,7 +130,8 @@ namespace JsEngine
 		// send(text), send(bytes) or send(code, reason).
 		static bool Send(Runtime r, JsSocket socket, int at, int n, int to)
 		{
-			ArraySegment<byte> bytes;
+			byte[] bytes;
+			int offset, count;
 			Value v = r.Argument(at, n, 0);
 
 			try
@@ -138,8 +140,8 @@ namespace JsEngine
 					socket.Close?.Invoke((int)v.Number, Rope.TextOf(r.Argument(at, n, 1).Object));
 				else if (v.IsText)
 					socket.SendText?.Invoke(Rope.TextOf(v.Object));
-				else if (Runtime.BytesOf(v, out bytes))
-					socket.SendBytes?.Invoke(bytes.Array);
+				else if (Runtime.BytesOf(v, out bytes, out offset, out count))
+					socket.SendBytes?.Invoke(bytes);
 			}
 			catch (Exception)
 			{
@@ -239,22 +241,23 @@ namespace JsEngine
 		{
 			var buffer = (ByteBuffer)((PlainObject)r.Argument(at, n, 0).Object).Data;
 			Value view;
-			r.ViewBytes(new ArraySegment<byte>(buffer.Bytes), out view);
+			r.ViewBytes(buffer.Bytes, 0, buffer.Bytes.Length, out view);
 			((TypedView)((PlainObject)view.Object).Data).Buffer.Most = buffer.Most;
 			return r.Return(to, view);
 		}
 
 		static bool Fill(Runtime r, int at, int n, int to)
 		{
-			ArraySegment<byte> bytes;
+			byte[] bytes;
+			int offset, count;
 
-			if (!Runtime.BytesOf(r.Argument(at, n, 0), out bytes))
+			if (!Runtime.BytesOf(r.Argument(at, n, 0), out bytes, out offset, out count))
 				return r.FailType("There are no bytes");
 
 			using (RandomNumberGenerator random = RandomNumberGenerator.Create())
-				random.GetBytes(bytes.Array, bytes.Offset, bytes.Count);
+				random.GetBytes(bytes, offset, count);
 
-			return r.Work(bytes.Count >> 4) && r.Return(to, Value.Undefined);
+			return r.Work(count >> 4) && r.Return(to, Value.Undefined);
 		}
 
 		// ---- UTF-8 ----
@@ -310,7 +313,7 @@ namespace JsEngine
 			}
 
 			Value view;
-			return r.ViewBytes(new ArraySegment<byte>(bytes), out view) ? r.Return(to, view) : r.FailType("There are no typed arrays");
+			return r.ViewBytes(bytes, 0, count, out view) ? r.Return(to, view) : r.FailType("There are no typed arrays");
 		}
 
 		static bool IsPair(string s, int at) { return (s[at] & 0xFC00) == 0xD800 && at + 1 < s.Length && (s[at + 1] & 0xFC00) == 0xDC00; }
@@ -318,13 +321,13 @@ namespace JsEngine
 		// decode(bytes, count, fatal): the text of the first bytes, or undefined if there is a mistake and fatal. A mistake is one U+FFFD for as many bytes as could begin a character.
 		static bool Decode(Runtime r, int at, int n, int to)
 		{
-			ArraySegment<byte> all;
+			byte[] bytes;
+			int k, count;
 
-			if (!Runtime.BytesOf(r.Argument(at, n, 0), out all))
+			if (!Runtime.BytesOf(r.Argument(at, n, 0), out bytes, out k, out count))
 				return r.Return(to, "");
 
-			byte[] bytes = all.Array;
-			int k = all.Offset, end = k + Math.Min(all.Count, (int)r.Argument(at, n, 1).Number), length = 0;
+			int end = k + Math.Min(count, (int)r.Argument(at, n, 1).Number), length = 0;
 			bool fatal = r.Argument(at, n, 2).Truthy;
 
 			if (!r.RoomForText(end - k) || !r.Work(end - k >> 3))

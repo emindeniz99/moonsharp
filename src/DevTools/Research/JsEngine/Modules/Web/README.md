@@ -32,6 +32,8 @@ Libraries =
 | `JsWeb.DOMException` | `DOMException` | the title of its stack | 3.1, 1.4 | |
 
 All together 88.5 KB, 30.7 with gzip; made smaller by a minifier 51.5 and 21.0. The errors are of the class `DOMException` when that part is there, else an `Error` with the same `name`. `setTimeout` is in the engine.
+In a Unity game that leaves parts of JavaScript out (*Small* on the settings' page) the tick *Web* keeps the typed arrays and `WeakRef`. `Url`, `Encoding`, `Crypto`, `Fetch` and `WebSocket` have
+regular expressions in their texts, which *Small* keeps too: a game without them gets an error that names their tick.
 
 ## Your network
 
@@ -89,13 +91,24 @@ So UTF-8 is C#, 20 to 40 times as fast. `DOMException` and the encoding can do w
 
 ## What it costs
 
-SIZES
+ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, measured by `../size.sh`; the texts are assets and come on top: the table above.
+
+| | machine code, High | download | machine code, Minimal | download |
+|---|---:|---:|---:|---:|
+| Package, which all need | 13,272 | 8,735 | 17,540 | 11,548 |
+| all ten parts | 24,136 | 17,340 | 21,464 | 18,069 |
+| **together** | **37,408** | **26,075** | **39,004** | **29,617** |
+
+At High a game pays for the parts that it names. On top of Package: `Events`, `Url` and `Base64` nothing, `DOMException` 1.7 KB of code, `Performance` 1.8, `StructuredClone` 3.5, `Encoding` 4.3, `Crypto` 5.2, `Fetch` 8.6 and
+`WebSocket` 9.9, both with the encoding in it. The first 1.7 are the same in all of them. `UnityWebRequest` and its handlers are the game's own and not in the numbers.
+
+A game without the tick has nothing of it: at High the same bytes as before.
 
 ## Tests
 
 `Tests/check.sh` runs them all; `check.sh PROGRAM` takes a finished program, such as one of IL2CPP.
 
-- **[Web Platform Tests](https://github.com/web-platform-tests/wpt)**, those of the browsers, at the commit in `Tests/wpt-commit.txt`: 236 files with their variants, 10,412 tests. WPTPASS pass; `Tests/expected.txt` has the others with
+- **[Web Platform Tests](https://github.com/web-platform-tests/wpt)**, those of the browsers, at the commit in `Tests/wpt-commit.txt`: 236 files with their variants, 10,412 tests. 9,986 pass; `Tests/expected.txt` has the others with
   what they said. They ask for the encodings, streams and `crypto.subtle` that are not there, for the rules of a page, or for names of hosts that browsers refuse and `toASCII` of the standard takes (245). IL2CPP has 26
   more: Unity's `Normalize` leaves letters above U+FFFF as they are, `expected-unity.txt`.
 - **Node 24**, line by line: 40,000 random addresses, 3,000 random values for `structuredClone`, 666 lines of encodings, and `parts.js`, which also compares which members each class has.

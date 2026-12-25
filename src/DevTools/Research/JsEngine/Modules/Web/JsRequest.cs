@@ -45,7 +45,8 @@ namespace JsEngine
 			m_IsDone = true;
 			Entry entry = R.Open();
 			Value view;
-			R.ViewBytes(new ArraySegment<byte>(body ?? new byte[0]), out view);
+			body = body ?? new byte[0];
+			R.ViewBytes(body, 0, body.Length, out view);
 			R.ResolvePromise(m_Promise, JsWeb.ListOf(R, Value.Of((double)status), Value.Of(statusText ?? ""), url != null ? Value.Of(url) : Value.Undefined, JsWeb.ListOf(R, headers ?? new string[0]), view));
 			R.Close(ref entry);
 		}

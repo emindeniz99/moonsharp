@@ -212,29 +212,42 @@ namespace JsEngine
 		}
 
 		// A Uint8Array over bytes of C#. False: this runtime has no typed arrays.
-		public bool ViewBytes(ArraySegment<byte> bytes, out Value view)
+		// (No ArraySegment<byte> inside of the engine: it is 4 KB in a game of IL2CPP.)
+		public bool ViewBytes(byte[] bytes, int offset, int count, out Value view)
 		{
-			view = m_Buffers == null ? Value.Undefined : m_Buffers.ViewBytes(this, bytes);
+			view = m_Buffers == null ? Value.Undefined : m_Buffers.ViewBytes(this, bytes, offset, count);
 			return m_Buffers != null;
 		}
 
 		// The bytes behind an ArrayBuffer, a typed array or a DataView.
-		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
+		public static bool BytesOf(Value v, out byte[] bytes, out int offset, out int count)
 		{
 			object data = v.IsObject ? ((PlainObject)v.Object).Data : null;
 			var buffer = data as ByteBuffer;
 			var array = data as TypedView;
 			var part = data as DataView;
-			bytes = default(ArraySegment<byte>);
+			bytes = null;
+			offset = count = 0;
 
 			if (buffer != null && !buffer.IsDetached)
-				bytes = new ArraySegment<byte>(buffer.Bytes);
+			{
+				bytes = buffer.Bytes;
+				count = bytes.Length;
+			}
 			else if (array != null && !array.IsOut)
-				bytes = new ArraySegment<byte>(array.Buffer.Bytes, array.Offset, array.Length << array.Shift);
+			{
+				bytes = array.Buffer.Bytes;
+				offset = array.Offset;
+				count = array.Length << array.Shift;
+			}
 			else if (part != null && !part.IsOut)
-				bytes = new ArraySegment<byte>(part.Buffer.Bytes, part.Offset, part.Length);
+			{
+				bytes = part.Buffer.Bytes;
+				offset = part.Offset;
+				count = part.Length;
+			}
 
-			return bytes.Array != null;
+			return bytes != null;
 		}
 
 		internal static int WholeOf(double d) { return ToInt32(d); }
@@ -398,10 +411,10 @@ namespace JsEngine
 				return Value.Of(buffer.Object);
 			}
 
-			public Value ViewBytes(Runtime r, ArraySegment<byte> bytes)
+			public Value ViewBytes(Runtime r, byte[] bytes, int offset, int count)
 			{
-				r.Charge(ByteBuffer.Size + bytes.Array.Length);
-				return Wrap(r, new TypedView(r, ElementType.Uint8, new ByteBuffer { Bytes = bytes.Array }, bytes.Offset, bytes.Count));
+				r.Charge(ByteBuffer.Size + bytes.Length);
+				return Wrap(r, new TypedView(r, ElementType.Uint8, new ByteBuffer { Bytes = bytes }, offset, count));
 			}
 
 			Value Wrap(Runtime r, TypedView view)
@@ -1740,11 +1753,12 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		public bool ViewBytes(ArraySegment<byte> bytes, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array", LeftOut.TypedArrays)); }
+		public bool ViewBytes(byte[] bytes, int offset, int count, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array", LeftOut.TypedArrays)); }
 
-		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
+		public static bool BytesOf(Value v, out byte[] bytes, out int offset, out int count)
 		{
-			bytes = default(ArraySegment<byte>);
+			bytes = null;
+			offset = count = 0;
 			return false;
 		}
 	}

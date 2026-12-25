@@ -1,6 +1,6 @@
 Fault: register code: a parameter without an argument has a value of an earlier call
-Test: unit CallPathTests.CallPath_FewerAndMoreArgumentsThanParameters REGISTER_VM=1
-Test: unit CallPathTests.CallPath_FewerAndMoreArgumentsThanParameters REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit CallPathTests.CallPath_FewerAndMoreArgumentsThanParameters
+Test: unit CallPathTests.CallPath_FewerAndMoreArgumentsThanParameters MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..d7020314 100644

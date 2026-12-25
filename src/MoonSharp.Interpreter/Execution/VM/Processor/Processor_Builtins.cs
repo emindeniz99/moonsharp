@@ -22,15 +22,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int BuiltinType = 11, BuiltinInsert = 12, BuiltinSetMetatable = 13;
 
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
-		internal const int BuiltinNext = 20, BuiltinNextIndex = 21, BuiltinInOrder = 22;
+		internal const int BuiltinNext = 40, BuiltinNextIndex = 41, BuiltinInOrder = 42;
 
-		// RegisterLibrary does these, for stack code the first three. The last one is an iterator of gmatch (RegisterForEach).
+		// RegisterLibrary does these. The last one is an iterator of gmatch (RegisterForEach).
 		internal const int BuiltinLen = 14, BuiltinSub = 15, BuiltinByte = 16, BuiltinFind = 17, BuiltinMatch = 18, BuiltinToNumber = 19,
-			BuiltinGMatch = 23;
+			BuiltinToString = 20, BuiltinChar = 21, BuiltinUpper = 22, BuiltinLower = 23, BuiltinFormat = 24, BuiltinGMatch = 43;
 
 		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
-		internal const int BuiltinProtectedCall = 24, BuiltinProtectedCallWithMessageHandler = 25;
+		internal const int BuiltinProtectedCall = 46, BuiltinProtectedCallWithMessageHandler = 47;
+
+		// pairs and ipairs of a table without a metatable, where a call names the registers for their results (RegisterLoopStart).
+		internal const int BuiltinPairs = 44, BuiltinIndexPairs = 45;
 
 		/// <summary>
 		/// <see cref="CallbackFunction.MovesValues"/> of library function <paramref name="name"/> of module
@@ -61,63 +64,40 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal static int BuiltinId(Type module, string name)
 		{
-			if (module == typeof(MathModule))
+			// The name first: every start asks for each function of the library, and typeof is a search on IL2CPP.
+			switch (name)
 			{
-				switch (name)
-				{
-					case "abs": return BuiltinAbs;
-					case "ceil": return BuiltinCeil;
-					case "floor": return BuiltinFloor;
-					case "sqrt": return BuiltinSqrt;
-					case "sin": return BuiltinSin;
-					case "cos": return BuiltinCos;
-					case "exp": return BuiltinExp;
-					case "max": return BuiltinMax;
-					case "min": return BuiltinMin;
-				}
+				case "abs": return module == typeof(MathModule) ? BuiltinAbs : 0;
+				case "ceil": return module == typeof(MathModule) ? BuiltinCeil : 0;
+				case "floor": return module == typeof(MathModule) ? BuiltinFloor : 0;
+				case "sqrt": return module == typeof(MathModule) ? BuiltinSqrt : 0;
+				case "sin": return module == typeof(MathModule) ? BuiltinSin : 0;
+				case "cos": return module == typeof(MathModule) ? BuiltinCos : 0;
+				case "exp": return module == typeof(MathModule) ? BuiltinExp : 0;
+				case "max": return module == typeof(MathModule) ? BuiltinMax : 0;
+				case "min": return module == typeof(MathModule) ? BuiltinMin : 0;
+				case "len": return module == typeof(StringModule) ? BuiltinLen : 0;
+				case "sub": return module == typeof(StringModule) ? BuiltinSub : 0;
+				case "byte": return module == typeof(StringModule) ? BuiltinByte : 0;
+				case "find": return module == typeof(StringModule) ? BuiltinFind : 0;
+				case "match": return module == typeof(StringModule) ? BuiltinMatch : 0;
+				case "char": return module == typeof(StringModule) ? BuiltinChar : 0;
+				case "upper": return module == typeof(StringModule) ? BuiltinUpper : 0;
+				case "lower": return module == typeof(StringModule) ? BuiltinLower : 0;
+				case "format": return module == typeof(StringModule) ? BuiltinFormat : 0;
+				case "tostring": return module == typeof(BasicModule) ? BuiltinToString : 0;
+				case "type": return module == typeof(BasicModule) ? BuiltinType : 0;
+				case "select": return module == typeof(BasicModule) ? BuiltinSelect : 0;
+				case "tonumber": return module == typeof(BasicModule) ? BuiltinToNumber : 0;
+				case "insert": return module == typeof(TableModule) ? BuiltinInsert : 0;
+				case "setmetatable": return module == typeof(MetaTableModule) ? BuiltinSetMetatable : 0;
+				case "next": return module == typeof(TableIteratorsModule) ? BuiltinNext : 0;
+				case "pairs": return module == typeof(TableIteratorsModule) ? BuiltinPairs : 0;
+				case "ipairs": return module == typeof(TableIteratorsModule) ? BuiltinIndexPairs : 0;
+				case "pcall": return module == typeof(ErrorHandlingModule) ? BuiltinProtectedCall : 0;
+				case "xpcall": return module == typeof(ErrorHandlingModule) ? BuiltinProtectedCallWithMessageHandler : 0;
+				default: return 0;
 			}
-			else if (module == typeof(StringModule))
-			{
-				switch (name)
-				{
-					case "len": return BuiltinLen;
-					case "sub": return BuiltinSub;
-					case "byte": return BuiltinByte;
-					case "find": return BuiltinFind;
-					case "match": return BuiltinMatch;
-				}
-			}
-			else if (module == typeof(BasicModule))
-			{
-				switch (name)
-				{
-					case "type": return BuiltinType;
-					case "select": return BuiltinSelect;
-					case "tonumber": return BuiltinToNumber;
-				}
-			}
-			else if (module == typeof(TableModule) && name == "insert")
-			{
-				return BuiltinInsert;
-			}
-			else if (module == typeof(MetaTableModule) && name == "setmetatable")
-			{
-				return BuiltinSetMetatable;
-			}
-			else if (module == typeof(TableIteratorsModule) && name == "next")
-			{
-				return BuiltinNext;
-			}
-			else if (module == typeof(ErrorHandlingModule))
-			{
-				switch (name)
-				{
-					case "pcall": return BuiltinProtectedCall;
-					case "xpcall": return BuiltinProtectedCallWithMessageHandler;
-				}
-			}
-
-			return 0;
 		}
 
 		/// <summary>
@@ -201,6 +181,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case BuiltinLen:
 				case BuiltinSub:
 				case BuiltinByte:
+				case BuiltinToString:
+				case BuiltinChar:
+				case BuiltinUpper:
+				case BuiltinLower:
+				case BuiltinFormat:
 					if (!RegisterLibrary(id, first, argc, first - 1, -1))
 						return false;
 
@@ -244,77 +229,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				default:
 					return false;
 			}
-		}
-
-		/// <summary>
-		/// One step of a generic for over next (<c>pairs</c>), over the iterator of <c>ipairs</c> or over Luau's,
-		/// where the loop calls it: with more than two variables, or under a debugger. The key and the value are left
-		/// as the results of the call (RESULTS_TRAP), so a step allocates nothing. NOT_FUSED, with nothing changed, for
-		/// what the library reports: not a table, or a key that is not in it.
-		/// </summary>
-		private int IteratorStep(int id, int argc, int instructionPtr)
-		{
-			if (argc != 2)
-				return NOT_FUSED;
-
-			// stack: f, s, var, the function, s, var
-			LuaValue[] st = m_ValueStack.Items;
-			int first = m_ValueStack.Count - argc;
-
-			if (st[first].Type != DataType.Table)
-				return NOT_FUSED;
-
-			Table table = (Table)st[first].Object;
-			LuaValue key = default(LuaValue), value = default(LuaValue);
-
-			if (id == BuiltinNext)
-			{
-				int steps;
-
-				if (!table.Next(st[first + 1], ref key, ref value, out steps, ref NextPosition))
-					return NOT_FUSED;
-
-				if (steps >= 64)
-					LibraryWork(steps);
-
-				if (m_Lua55)
-					Table.ToIntegerKey(ref key);
-			}
-			else if (id == BuiltinInOrder)
-			{
-				// The loop's own slot of the iterator holds where the walk stands: three below the copy that is called.
-				// Code from a damaged binary chunk can call it from anywhere.
-				if (first < 4 || st[first - 4].Object != st[first - 1].Object || !StepInOrder(st, first - 4, ref key, ref value))
-					return NOT_FUSED;
-			}
-			else
-			{
-				if (id != BuiltinNextIndex || st[first + 1].Type != DataType.Number)
-					return NOT_FUSED;
-
-				int index = (int)st[first + 1].Number + 1;
-
-				// From the second value on the index is 2 or more, and the plain cast is exact. Below that it can be
-				// a number of the script's own (f(t, 0/0), "for i, v in f, t, 2^31"), which each processor casts its way.
-				if (index <= 1)
-					index = Interop.Converters.NumericConversions.TruncateToInt32(st[first + 1].Number) + 1;
-
-				value = table.RawGetValue(index);
-				key = value.Type == DataType.Nil ? LuaValue.Nil : LuaValue.FromNumber(index);
-			}
-
-			if (key.Type == DataType.Nil)
-			{
-				FastResult(argc, LuaValue.Nil);
-				return instructionPtr;
-			}
-
-			st[first].Set(ref key);
-			st[first + 1].Set(ref value);
-			m_FirstResult = first;
-			m_ResultsFunction = first - 1;
-			m_ResultsAddress = instructionPtr;
-			return RESULTS_TRAP;
 		}
 
 		/// <summary>

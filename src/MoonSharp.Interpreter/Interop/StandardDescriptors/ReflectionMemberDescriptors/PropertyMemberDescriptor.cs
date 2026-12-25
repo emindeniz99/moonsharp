@@ -53,6 +53,7 @@ namespace MoonSharp.Interpreter.Interop
 		private readonly bool m_IsSubclass; // which may have a GetValue or SetValue of its own
 		private readonly Type m_Type; // of the property: Mono finds PropertyInfo.PropertyType again at every read
 		Func<object, object> m_OptimizedGetter = null;
+		int m_Reads, m_Writes; // before they are compiled (CompiledAccess.IsDue)
 		Func<Script, object, LuaValue> m_UnboxedGetter = null; // instead, for the types of CompiledAccess
 		Func<object, LuaValue, bool> m_UnboxedSetter = null; // for these types, before m_OptimizedSetter
 		Action<object, object> m_OptimizedSetter = null;
@@ -186,7 +187,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		private bool HasUnboxedGetter()
 		{
-			if (m_UnboxedGetter == null && m_OptimizedGetter == null && AccessMode == InteropAccessMode.LazyOptimized)
+			if (m_UnboxedGetter == null && m_OptimizedGetter == null && AccessMode == InteropAccessMode.LazyOptimized && CompiledAccess.IsDue(ref m_Reads))
 				OptimizeGetter();
 
 			return m_UnboxedGetter != null;
@@ -205,7 +206,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (m_Getter == null)
 				throw new ScriptRuntimeException("userdata property '{0}.{1}' cannot be read from.", this.PropertyInfo.DeclaringType.Name, this.Name);
 
-			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedGetter == null)
+			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedGetter == null && CompiledAccess.IsDue(ref m_Reads))
 				OptimizeGetter();
 
 			if (m_OptimizedGetter != null)
@@ -310,7 +311,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			if (m_UnboxedSetter == null)
 			{
-				if (AccessMode != InteropAccessMode.LazyOptimized || !CompiledAccess.IsUnboxed(m_Type))
+				if (AccessMode != InteropAccessMode.LazyOptimized || !CompiledAccess.IsUnboxed(m_Type) || !CompiledAccess.IsDue(ref m_Writes))
 					return false;
 
 				OptimizeUnboxedSetter();
@@ -341,7 +342,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (value is double)
 				value = NumericConversions.DoubleToType(m_Type, (double)value);
 
-			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null)
+			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null && CompiledAccess.IsDue(ref m_Writes))
 				OptimizeSetter();
 
 			// A value of the wrong type is a script error; what the setter itself throws goes to the host as it

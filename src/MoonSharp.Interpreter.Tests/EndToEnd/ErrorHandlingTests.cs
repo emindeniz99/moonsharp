@@ -152,9 +152,8 @@ return a()
 
 		// The place of a C# error in the log of a game, on each way out of a script. il2cpp of Unity 2021.3 and 2022.3 loses it
 		// where an exception filter says no.
-		[TestCase(true)]
-		[TestCase(false)]
-		public void Errors_ACSharpExceptionKeepsItsPlace(bool registers)
+		[Test]
+		public void Errors_ACSharpExceptionKeepsItsPlace()
 		{
 			foreach (string code in new[] { "callback()", "delegate()", "return callback()", "call(callback)", "call(function() callback() end)",
 				"coroutine.wrap(function() callback() end)()", "coroutine.wrap(callback)()", "pcall(callback)", "('x'):gsub('x', callback)", "table.sort({ 1, 2 }, callback)",
@@ -164,7 +163,6 @@ return a()
 				+ "local x <close> = setmetatable({}, { __close = callback }) coroutine.yield() end) coroutine.resume(c) coroutine.close(c)" })
 			{
 				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				script.Options.RegisterVm = registers;
 				script.Globals["callback"] = DynValue.NewCallback((c, a) => MethodWithError());
 				script.Globals["delegate"] = (Action)(() => MethodWithError());
 				script.Globals["call"] = DynValue.NewCallback((c, a) => c.Call(a[0]));
@@ -398,7 +396,8 @@ return a()
 				return pcall(f)");
 
 			Assert.IsFalse(res.Tuple[0].Boolean);
-			Assert.AreEqual("mod:(1,0-500): stack overflow", res.Tuple[1].String);
+			// A function gets its registers in the call, as in Lua, so the position is that of the call.
+			Assert.AreEqual("chunk_1:(5,17-45): stack overflow", res.Tuple[1].String);
 		}
 
 		// pcall of a Lua function is set up by the VM (Processor.ProtectedCallOfLuaFunction) instead of by

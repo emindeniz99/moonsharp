@@ -13,12 +13,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			expression = exp;
 		}
 
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			expression.Compile(bc);
-			bc.Emit_Scalar();
-		}
-
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
 			return expression.Eval(context).ToScalar();

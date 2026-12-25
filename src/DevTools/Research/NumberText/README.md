@@ -10,7 +10,17 @@ What a number costs on its way to a text, and whether the text is the one Lua wr
 | `real.lua` | The same lines from the real Lua: `lua5.2 real.lua d.bin`, and with Lua 5.5 |
 | `build.sh` | The interpreter of the checkout and the harness for .NET 8 and Mono, with `aot` also as NativeAOT code |
 | `prove.sh` | Generates, runs all of them and compares |
+| `check.sh` | Builds, gets Lua 5.5.1 and runs `prove.sh`: the one command |
 | `count.sh` | x86-64 instructions for one conversion of each way (callgrind) |
+
+One command, for a branch that touches the text of numbers or `string.format`; it fails when a text differs:
+
+```sh
+mise exec -- src/DevTools/Research/NumberText/check.sh            # 400,000 doubles, a minute
+mise exec -- src/DevTools/Research/NumberText/check.sh 4000000 7  # count and seed
+```
+
+The steps one by one:
 
 ```sh
 export WORK=$(mktemp -d)

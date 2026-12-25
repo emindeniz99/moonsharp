@@ -422,14 +422,12 @@ return y;
 			Assert.AreEqual(2.5, divide.Function.Call(5, 2).Number);
 		}
 
-		// A dump without locations, for size-sensitive assets, is the dump with locations without the
-		// location table at its end and without the flag that names it.
+		// A dump without locations, for size-sensitive assets, is what a dump of the one with locations gives when it leaves them out.
 		[Lua52]
 		[Test]
 		public void BinDump_WithoutLocationsLeavesOutTheLocationTable()
 		{
 			Script s1 = new Script();
-			s1.Options.RegisterVm = false; // the bytes of the stack code
 			DynValue func = s1.DoString(DivideSource);
 
 			using (MemoryStream withLocations = new MemoryStream())
@@ -442,16 +440,19 @@ return y;
 				byte[] wo = without.ToArray();
 
 				// The version follows the 8-byte magic as a marker byte (0x7F) and a 16-bit value, and the flags follow it.
-				Assert.AreEqual(0x171, (int)BitConverter.ToInt16(w, 9));
-				Assert.AreEqual(0x171, (int)BitConverter.ToInt16(wo, 9));
-				Assert.AreEqual(1, w[11], "source locations");
-				Assert.AreEqual(0, wo[11]);
+				Assert.AreEqual(0x172, (int)BitConverter.ToInt16(w, 9));
+				Assert.AreEqual(0x172, (int)BitConverter.ToInt16(wo, 9));
+				Assert.AreEqual(9, w[11], "register code with source locations");
+				Assert.AreEqual(8, wo[11]);
 				Assert.Greater(w.Length, wo.Length);
 
-				for (int i = 12; i < wo.Length; i++)
-					Assert.AreEqual(w[i], wo[i], "byte " + i);
+				MemoryStream again = new MemoryStream();
+				s1.Dump(s1.LoadStream(new MemoryStream(w)), again, false);
+				Assert.AreEqual(wo, again.ToArray());
 
-				Assert.AreEqual(2.5, new Script().LoadStream(new MemoryStream(wo)).Function.Call(5, 2).Number);
+				DynValue divide = s1.LoadStream(new MemoryStream(wo), null, "divide.lua");
+				Assert.AreEqual(2.5, divide.Function.Call(5, 2).Number);
+				StringAssert.StartsWith("divide.lua:(0,0): ", Assert.Throws<ScriptRuntimeException>(() => divide.Function.Call(1, 0)).DecoratedMessage);
 			}
 		}
 
@@ -464,7 +465,7 @@ return y;
 		[Test]
 		public void BinDump_RefusesTheDumpsOfOtherVersions()
 		{
-			const string message = "bad binary format (the chunk was made by another version of MoonSharp: compile it again)";
+			const string message = "bad binary format (the chunk was made by another version of MoonSharp: make this bytecode again with this version)";
 
 			foreach (string old in new[] { DivideDump0x151, DivideDump0x154 })
 			{
@@ -476,12 +477,12 @@ return y;
 			var stream = new MemoryStream();
 			s.Dump(s.DoString(DivideSource), stream);
 			byte[] dump = stream.ToArray();
-			Assert.AreEqual(0x171, (int)BitConverter.ToInt16(dump, 9), "the version of today");
+			Assert.AreEqual(0x172, (int)BitConverter.ToInt16(dump, 9), "the version of today");
 			Assert.AreEqual(2.5, new Script().LoadStream(new MemoryStream(dump)).Function.Call(5, 2).Number);
 
-			for (int version = 0x151; version <= 0x172; version++)
+			for (int version = 0x151; version <= 0x173; version++)
 			{
-				if (version == 0x171)
+				if (version == 0x172)
 					continue;
 
 				dump[9] = (byte)version;
@@ -515,7 +516,7 @@ return y;
 			other[version]++;
 			Assert.IsFalse(s.CanLoadDump(new MemoryStream(other)));
 			var ex = Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(other)));
-			Assert.AreEqual("bad binary format (the chunk was made by another version of MoonSharp: compile it again)", ex.Message);
+			Assert.AreEqual("bad binary format (the chunk was made by another version of MoonSharp: make this bytecode again with this version)", ex.Message);
 
 			for (int length = 0; length < version + Script.VERSION.Length; length++)
 				Assert.IsFalse(s.CanLoadDump(new MemoryStream(dump, 0, length)), "cut at " + length);
@@ -524,19 +525,18 @@ return y;
 		}
 
 		// A dump holds instructions as numbers. Whoever adds, removes or moves one has to change the number of the format too
-		// (DUMP_CHUNK_VERSION, for register code REGISTER_CODE_VERSION), and then the line here. Trap is the last of each
-		// list and never in a dump: it came without a new number.
+		// (DUMP_CHUNK_VERSION), and then the line here. Trap is the last of each list and never in a dump: it came without a
+		// new number.
 		[Test]
 		public void BinDump_TheFormatHasANewNumberWhenTheInstructionsChange()
 		{
-			AssertFormat("OpCode", "369 B8C0E2D7");
-			AssertFormat("ROp", "1 6B5EE71A");
+			AssertFormat("ROp", "370 CB0A0E65");
 		}
 
 		private static void AssertFormat(string type, string expected)
 		{
 			System.Type processor = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor");
-			string constant = type == "ROp" ? "REGISTER_CODE_VERSION" : "DUMP_CHUNK_VERSION";
+			const string constant = "DUMP_CHUNK_VERSION";
 			System.Reflection.FieldInfo field = processor.GetField(constant, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
 
 			// Nothing reads a constant at run time, so Unity's linker removes it at the level High.
@@ -552,97 +552,34 @@ return y;
 			Assert.AreEqual(expected, format + " " + hash.ToString("X8"), "change " + constant + ", then this");
 		}
 
-		// The byte after the version says what the dump holds. A flag that this version does not know is refused, and
-		// so is a block of more bytes than are there. A block that fits is passed over.
+		// The byte after the version says what the dump holds. A flag that this version does not know is refused, and so is a dump that
+		// does not say that it has register code: a script with RegisterVm = false wrote such dumps, and the message says what to do.
 		[Test]
 		public void BinDump_TheFlagsSayWhatADumpHolds()
 		{
-			Script s = WithoutRegisterCode(); // with it a dump has the block of register code, and a load reads it
-			var stream = new MemoryStream();
-			s.Dump(s.DoString(DivideSource), stream);
-			byte[] dump = stream.ToArray();
-			Assert.AreEqual(1, dump[11], "source locations and nothing else");
-
-			foreach (byte unknown in new byte[] { 0x11, 0x21, 0x41, 0x81 })
-			{
-				byte[] changed = (byte[])dump.Clone();
-				changed[11] = unknown;
-				var ex = Assert.Throws<SyntaxErrorException>(() => WithoutRegisterCode().LoadStream(new MemoryStream(changed)));
-				Assert.AreEqual("bad binary format (Invalid flags)", ex.Message);
-			}
-
-			// One more block of three bytes, with its length in front. A script without register code goes over it; one with
-			// it reads the block, which these bytes are not (CheckedRegisterCodeTests.cs).
-			byte[] block = new byte[dump.Length + 4];
-			dump.CopyTo(block, 0);
-			block[11] |= 8;
-			block[dump.Length] = 3;
-			Script loader = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
-			loader.Options.RegisterVm = false;
-			Assert.AreEqual(2.5, loader.LoadStream(new MemoryStream(block)).Function.Call(5, 2).Number);
-			loader.Options.RegisterVm = true;
-			Assert.AreEqual("bad binary format (Invalid register code)", Assert.Throws<SyntaxErrorException>(() => loader.LoadStream(new MemoryStream(block))).Message);
-
-			block[dump.Length] = 4;
-			var tooLong = Assert.Throws<SyntaxErrorException>(() => WithoutRegisterCode().LoadStream(new MemoryStream(block)));
-			Assert.AreEqual("bad binary format (Invalid block length)", tooLong.Message);
-		}
-
-		private static Script WithoutRegisterCode()
-		{
-			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
-			s.Options.RegisterVm = false;
-			return s;
-		}
-
-		[Test]
-		public void BinDump_DamagedJumpsEndTheLoadAndLeaveTheScriptUsable()
-		{
-			// Fusing follows the jumps of a dump. One that goes back to itself or out of the code must end with
-			// an error or a chunk, and what the script loads next must not run what is left of it.
-			Script s = new Script();
-			var stream = new MemoryStream();
-			s.Dump(s.LoadString("local a, b, c = 1, 2 while a and b or c do if not (a and b) then goto out end a = nil end ::out:: return a"), stream);
-			byte[] dump = stream.ToArray();
-			int refused = 0, loaded = 0;
-
-			for (int p = 0; p + 4 <= dump.Length; p++)
-			{
-				byte original = dump[p];
-
-				// The low byte of a small number: an operand or a length.
-				if (original > 60 || dump[p + 1] != 0 || dump[p + 2] != 0 || dump[p + 3] != 0)
-					continue;
-
-				for (int v = 0; v <= 60; v++)
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (bool locations in new[] { true, false })
 				{
-					dump[p] = (byte)v;
+					Script s = new Script(CoreModules.Preset_Complete, version);
+					var stream = new MemoryStream();
+					s.Dump(s.DoString(DivideSource), stream, locations);
+					byte[] dump = stream.ToArray();
+					Assert.AreEqual(8 + (locations ? 1 : 0) + (version == LuaVersion.Lua55 ? 4 : 0), dump[11]);
+					Assert.IsTrue(s.CanLoadDump(new MemoryStream(dump)));
+					Assert.AreEqual(2.5, s.LoadStream(new MemoryStream(dump)).Function.Call(5, 2).Number);
 
-					try
+					foreach (byte unknown in new byte[] { 0x10, 0x20, 0x40, 0x80 })
 					{
-						s.LoadStream(new MemoryStream(dump));
-						loaded++;
+						byte[] changed = (byte[])dump.Clone();
+						changed[11] |= unknown;
+						Assert.AreEqual("bad binary format (Invalid flags)", Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(changed))).Message);
 					}
-					catch (SyntaxErrorException)
-					{
-						refused++;
-					}
+
+					dump[11] ^= 8;
+					Assert.IsFalse(s.CanLoadDump(new MemoryStream(dump)));
+					Assert.AreEqual("bad binary format (the chunk has no register code: make this bytecode again with this version)",
+						Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(dump))).Message);
 				}
-
-				// A negative number.
-				dump[p] = dump[p + 1] = dump[p + 2] = dump[p + 3] = 255;
-				Exception ignored = null;
-
-				try { s.LoadStream(new MemoryStream(dump)); }
-				catch (SyntaxErrorException ex) { ignored = ex; refused++; }
-
-				dump[p] = original;
-				dump[p + 1] = dump[p + 2] = dump[p + 3] = 0;
-				Assert.AreEqual(3, s.DoString("local t = { 1, 2 } return t[1] + t[2]").Number, "after damage at " + p + " " + ignored);
-			}
-
-			Assert.Greater(refused, 100);
-			Assert.Greater(loaded, 100);
 		}
 
 		// Gives every file name the same dump.
@@ -797,7 +734,6 @@ return y;
 		static byte[] DumpOf(string source, bool locations = true)
 		{
 			Script s = new Script();
-			s.Options.RegisterVm = false;
 			var stream = new MemoryStream();
 			s.Dump(s.LoadString(source), stream, locations);
 			return stream.ToArray();
@@ -819,70 +755,72 @@ return y;
 			}
 		}
 
-		// The only position where two dumps of the same length differ.
-		static int Difference(byte[] a, byte[] b)
-		{
-			Assert.AreEqual(a.Length, b.Length);
-			return Enumerable.Range(0, a.Length).Single(i => a[i] != b[i]);
-		}
-
 		// The reader checks everything that the VM later uses without looking: a dump built for the purpose must not
 		// get in with a null or a wrong value there. Each check has its own damage, as another one can hide it.
 		[Test]
 		public void BinDump_EachCheckOfTheReaderRefusesItsDamage()
 		{
 			Script s = new Script();
-
-			// The number of the local that is read, counted from the start of the symbol table.
-			byte[] dump = DumpOf("local a, b = 1, 2 return a", false);
-			int symbol = Difference(dump, DumpOf("local a, b = 1, 2 return b", false));
-			Assert.AreEqual("loaded", LoadError(s, dump, symbol, dump[symbol]));
-
-			foreach (byte index in new byte[] { 40, 100, 0x7D })
-				Assert.AreEqual("bad binary format (" + new IndexOutOfRangeException().Message + ")", LoadError(s, dump, symbol, index), "symbol " + index);
+			const string invalid = "bad binary format (Invalid register code)";
 
 			// A constant: its type, then the number of its string and, the first time, the string.
-			dump = DumpOf("return 'qqq'", false);
+			byte[] dump = DumpOf("return 'qqq'", false);
 			int text = Enumerable.Range(0, dump.Length - 3).Single(i => dump[i] == 3 && dump[i + 1] == 'q' && dump[i + 2] == 'q' && dump[i + 3] == 'q');
-			Assert.AreEqual((byte)DataType.String, dump[text - 2]);
+			Assert.AreEqual("loaded", LoadError(s, dump, text - 2, 7), "a string");
 
-			foreach (DataType type in new[] { DataType.Function, DataType.ClrFunction, DataType.UserData, DataType.Thread, (DataType)99 })
-				Assert.AreEqual("bad binary format (Unsupported type in chunk dump : " + type + ")", LoadError(s, dump, text - 2, (byte)type));
+			foreach (byte type in new byte[] { 8, 9, 99, 255 })
+				Assert.AreEqual(invalid, LoadError(s, dump, text - 2, type), "type " + type);
 
 			Assert.AreEqual("bad binary format (string map failure)", LoadError(s, dump, text - 1, 90));
 
-			// The location of the first instruction follows the last instruction.
-			int locations = dump.Length;
-			dump = DumpOf("return 'qqq'");
+			// What a function says of itself comes first: how many parameters, locals, registers, instructions, statements and scopes. After the
+			// mark (8 bytes), the format (3), the flags, the version of the library, hasUpvalues, the number of the functions and a byte.
+			dump = DumpOf("local a = 1 return a", false);
+			int function = 12 + Script.VERSION.Length + 4;
 
-			foreach (byte marker in new byte[] { 20, 29, 0xF4 }) // more instructions have it than there are
-				Assert.AreEqual("bad binary format (Invalid source location in dump)", LoadError(s, dump, locations, marker), "marker " + marker);
+			for (int count = 0; count < 6; count++)
+				foreach (byte wrong in count == 2 ? new byte[] { 0x80, 0xFF } : new byte[] { 0x80, 0xFF, 0x7D }) // -128, -1, and more than there are
+					StringAssert.StartsWith("bad binary format (", LoadError(s, dump, function + count, wrong), "count " + count + " is " + wrong);
+
+			foreach (byte wrong in new byte[] { 0, 2, 0xFF }) // how many functions
+				StringAssert.StartsWith("bad binary format (", LoadError(s, dump, function - 2, wrong), wrong + " functions");
+
+			// The positions, and all else: a byte that is changed gives another program or a refusal in the library's own words.
+			dump = DumpOf("local a = 1 return a");
+
+			for (int k = function; k < dump.Length; k++)
+				foreach (byte wrong in new byte[] { 0x7D, 0x80, 0xFF })
+				{
+					string error = LoadError(s, dump, k, wrong);
+					Assert.IsTrue(error == "loaded" || error == invalid || error.StartsWith("bad binary format (register code: ") || error.EndsWith("(string map failure)")
+						|| error.EndsWith("(the chunk ends too early)") || error.EndsWith("(the chunk is damaged)"), k + ": " + error);
+				}
 		}
 
-		// A dump with a wrong number of instructions loaded, and then the call or Script.Dump raised IndexOutOfRangeException.
+		// Mono, IL2CPP and .NET have other texts for the exceptions of their readers: a refusal has the library's own.
 		[Test]
-		public void BinDump_AWrongInstructionCountIsRefused()
+		public void BinDump_ADumpThatIsCutSaysSo()
 		{
 			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString("local a, t = 1, { x = 'text' } return function(b) return a + b + t.x end"), stream);
+			byte[] dump = stream.ToArray();
+			var refusals = new HashSet<string>();
 
-			foreach (bool locations in new[] { true, false })
-			{
-				byte[] dump = DumpOf("local a = 1 return a", locations);
-				// After the mark (8 bytes), the format (3), the flags, the version of the library and hasUpvalues.
-				int count = Enumerable.Range(12 + Script.VERSION.Length + 1, 6).First(i => LoadError(s, dump, i, (byte)(dump[i] - 1)) == "bad binary format (Invalid instruction count)");
-				Assert.AreEqual("loaded", LoadError(s, dump, count, dump[count]));
+			for (int length = 8; length < dump.Length; length++)
+				refusals.Add(Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(dump, 0, length)), length + " bytes").Message);
 
-				foreach (sbyte wrong in new sbyte[] { 0, 1, (sbyte)(dump[count] - 2), (sbyte)(dump[count] - 1), -1, -100 })
-					Assert.AreEqual("bad binary format (Invalid instruction count)", LoadError(s, dump, count, (byte)wrong), "count " + wrong);
+			refusals.ExceptWith(new[] { "bad binary format (the chunk ends too early)", "bad binary format (Invalid register code)",
+				"bad binary format (Invalid instruction count)", "bad binary format (Invalid symbol count)" });
+			Assert.AreEqual("", string.Join("\n", refusals.ToArray()));
+			Assert.AreEqual("bad binary format (the chunk ends too early)",
+				Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(dump, 0, dump.Length - 1))).Message);
 
-				StringAssert.StartsWith("bad binary format (", LoadError(s, dump, count, (byte)(dump[count] + 1)));
-
-				// What follows a dump in its stream is not part of it.
-				var stream = new MemoryStream(dump.Concat(dump).ToArray());
-				Assert.AreEqual(1, s.Call(s.LoadStream(stream)).Number);
-				Assert.AreEqual(dump.Length, stream.Position);
-				Assert.AreEqual(1, s.Call(s.LoadStream(stream)).Number);
-			}
+			// The length of the first string, in more bytes than a number has.
+			int name = Enumerable.Range(0, dump.Length).First(i => dump[i] == 4 && dump[i + 1] == '_' && dump[i + 2] == 'E');
+			dump = dump.Take(name).Concat(Enumerable.Repeat((byte)255, 6)).Concat(dump.Skip(name + 1)).ToArray();
+			Assert.AreEqual("bad binary format (the chunk is damaged)", Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(dump))).Message);
+			Assert.AreEqual("bad binary format (the chunk is damaged)", Assert.Throws<SyntaxErrorException>(() => s.AllowingDumps().LoadString("MoonSharp_dump_b64::!!")).Message);
 		}
 
 		sealed class ForwardStream : MemoryStream
@@ -910,6 +848,7 @@ return y;
 			Script s = new Script();
 			byte[] dump = DumpOf("local t = {} " + string.Concat(Enumerable.Repeat("t.x = 1 ", 1000)), false);
 			byte[] cut = dump.Take(dump.Length - 1).ToArray();
+			Assert.IsTrue(s.CanLoadDump(new MemoryStream(cut)), "the start is not what is wrong");
 			Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(cut)));
 			long before = s.MeasureMemory();
 
@@ -919,7 +858,7 @@ return y;
 			Assert.Less(s.MeasureMemory() - before, 20 * 1000);
 		}
 
-		// Bytecode is no slower way to run a script: it gets the fused instructions that its source would.
+		// Bytecode is no slower way to run a script: it has the instructions that its source would get.
 		[Test]
 		public void BinDump_RunsAsManyInstructionsAsItsSource()
 		{
@@ -929,7 +868,6 @@ return y;
 			foreach (bool dumped in new[] { false, true })
 			{
 				Script s = new Script();
-				s.Options.RegisterVm = false; // a dump has no register code
 				long last = 0;
 				s.Options.InterruptHandler = n => { last = n; return false; };
 				DynValue chunk = dumped ? s.LoadStream(new MemoryStream(DumpOf(source))) : s.LoadString(source);
@@ -1035,7 +973,7 @@ return y;
 		}
 
 		// The reader takes 4096 bytes at once. Texts of every length around that lie across two of them and more, and the
-		// stream is where the dump ends after each load, with register code read, or gone over by a script without it.
+		// stream is where the dump ends after each load.
 		[Test]
 		public void BinDump_ManyDumpsInOneStream()
 		{
@@ -1043,10 +981,8 @@ return y;
 				length => string.Concat(System.Linq.Enumerable.Repeat("\u20ac", length)) + length);
 
 			foreach (int most in new[] { 1, 7, 4095, 4096, int.MaxValue })
-			foreach (bool registers in new[] { false, true })
 			{
 				Script compiler = new Script(CoreModules.None);
-				compiler.Options.RegisterVm = true;
 				MemoryStream all = new MemoryStream();
 				List<long> ends = new List<long>();
 
@@ -1060,7 +996,6 @@ return y;
 
 				all.WriteByte(42);
 				Script script = new Script(CoreModules.None);
-				script.Options.RegisterVm = registers;
 				SlowStream stream = new SlowStream(all.ToArray(), most);
 
 				for (int i = 0; i < texts.Length; i++)

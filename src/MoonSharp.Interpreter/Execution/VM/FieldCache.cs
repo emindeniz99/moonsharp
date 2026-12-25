@@ -3,6 +3,10 @@ using MoonSharp.Interpreter.Interop.BasicDescriptors;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
+	// How an access names its key: t[k] and t["name"], t.name, or t[a, b], which only an object takes. A type with an indexer of
+	// strings tells the first two apart.
+	internal enum IndexKind : byte { Value, Name, Several }
+
 	/// <summary>
 	/// The inline cache of one instruction that reads or writes a field or global with a constant string
 	/// key: the path the last lookup took, so the next one skips the hash lookups. It is keyed by layout,
@@ -112,12 +116,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			get { return m_Key; }
 		}
 
-		/// <summary>
-		/// Whether <paramref name="key"/> is the string this cache was made for, the same object.
-		/// </summary>
-		internal bool IsFor(object key)
+		DynValue m_KeyValue;
+
+		// The key as a C# object gets it, made when the first one does.
+		internal DynValue KeyValue
 		{
-			return ReferenceEquals(m_Key, key);
+			get { return m_KeyValue ?? (m_KeyValue = DynValue.NewString(m_Key)); }
 		}
 
 		/// <summary>

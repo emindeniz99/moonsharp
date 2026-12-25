@@ -24,62 +24,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The error a coroutine died of, until coroutine.close takes it.
 		DynValue m_DeathError;
 
-		private void ExecToClose(ref CodeInstruction i, int basePointer)
-		{
-			LuaValue value;
-
-			if (i.NumVal2 >= 0)
-			{
-				value = m_ValueStack.Items[basePointer + i.NumVal2];
-			}
-			else if (i.NumVal2 == -2)
-			{
-				// The fourth value of a generic for, written out.
-				value = m_ValueStack.Pop();
-			}
-			else
-			{
-				// The values of a generic for as one value, before IterPrep takes the first three.
-				LuaValue values = m_ValueStack.Peek();
-
-				if (values.Type != DataType.Tuple)
-					return;
-
-				ValueStack list = values.Object as ValueStack;
-
-				if (list != null)
-				{
-					// '...', which stays where the call put it, or results in a list of their own (TakeResultList)
-					if (ValueStack.VarArgsCount(values.Number) < 4)
-						return;
-
-					value = list.Items[ValueStack.VarArgsStart(values.Number) + 3];
-				}
-				else
-				{
-					DynValue[] tuple = values.TupleValue.Tuple;
-
-					if (tuple.Length < 4)
-						return;
-
-					value = tuple[3].ToLuaValue();
-				}
-			}
-
-			AddPendingClose(ref i, value);
-		}
-
-		// i: the ToClose instruction, which has the key and the name.
 		const int PendingCloseBytes = MemoryMeter.ValueBytes + 8;
 
-		private void AddPendingClose(ref CodeInstruction i, LuaValue value)
+		private void AddPendingClose(int key, ref LuaValue value)
 		{
 			// nil and false are not closed.
 			if (!value.CastToBool())
 				return;
 
 			if (GetMetamethod(value, "__close") == null)
-				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", m_RunningChunk.NameOf(ref i));
+			{
+				ref CallStackItem frame = ref CompleteFrame(0);
+				string name = (key & 1) == 0 ? "(for state)" : m_RunningChunk.SymbolLists[frame.Debug_Symbols - 1][key >> 1].i_Name;
+				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", name);
+			}
 
 			if (m_PendingCloses == null)
 			{
@@ -92,7 +50,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Array.Resize(ref m_PendingCloses, m_PendingCloseCount * 2);
 			}
 
-			m_PendingCloses[m_PendingCloseCount++] = new PendingClose { Depth = m_ExecutionStack.Count, Key = i.NumVal, Value = value };
+			m_PendingCloses[m_PendingCloseCount++] = new PendingClose { Depth = m_ExecutionStack.Count, Key = key, Value = value };
 		}
 
 		/// <summary>

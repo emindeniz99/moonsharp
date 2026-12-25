@@ -10,7 +10,6 @@ BasicModule.cs StringToNumberInBase: for (; i < s.Length; i++) | one pass over a
 BasicModule.cs TryParseLuaNumber: for (; LexerUtils.CharIsDigit(c); c = ++i < n ? s[i] : '\0') | one pass over a numeral, which is an argument or an operand that the VM has counted by its length
 BasicModule.cs TryParseLuaNumber: for (; i < n; c = ++i < n ? s[i] : '\0') | one pass over a numeral, which is an argument or an operand that the VM has counted by its length
 BasicModule.cs TryParseLuaNumber: while (IsLuaSpace(c)) | one pass over a numeral, which is an argument or an operand that the VM has counted by its length
-BasicModule.cs error: for (int i = 1; i <= frame && i < stacktrace.Length; i++) | one pass over the frames, which error has just reported
 BinaryEncoding.cs GetBytes: for (int i = 0; i < charCount; i++) | files only: a script that has io is trusted (docs/safe-scripts.md)
 BinaryEncoding.cs GetChars: for (int i = 0; i < byteCount; i++) | files only: a script that has io is trusted (docs/safe-scripts.md)
 CoroutineModule.cs ResumeResults: for (int i = 0; i < ret.Tuple.Length; i++) | values that the VM has counted as arguments or results
@@ -60,8 +59,11 @@ LuaFormatter.cs DigitBuffer: new char[Math.Max(length, 64)] | at most the 99 dig
 LuaFormatter.cs Format: new string(buffer, 0, written) | at most the 224 characters of the script's JoinBuffer
 LuaFormatter.cs FormatInto: for (; i < n; i++) | one pass over the format in all: a conversion that is longer than C allows ends the call
 LuaFormatter.cs FormatInto: for (int d = 0; d < 2 && i < n && IsDigit(fmt[i]); d++, i++) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs FormatLine: new string(buffer, 0, written) | at most the 224 characters of the script's JoinBuffer
 LuaFormatter.cs FormatShort: for (i = 0; i < fmt.Length && at <= last; i++) | each turn writes to the script's JoinBuffer of 224 characters or takes an argument
 LuaFormatter.cs FormatShort: for (int d = 0; d < 2 && IsDigit(c) && (d > 0 || c != '0'); d++) | two digits
+LuaFormatter.cs FormatShort: for (int p = left ? end : at, stop = p + pad; p < stop; p++) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs FormatShort: while (left && at - begin < width) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs IsPowerOfTen: for (int k = 1; k < count; k++) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs Scratch: new char[Math.Max(length, 128)] | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs SignificantDigits: for (int attempt = 0; ; attempt++) | at most the 99 digits of a width or a precision, or the digits of one number
@@ -88,6 +90,7 @@ LuaPatterns.cs GMatchState.Next: for (s = Pos; s <= ms.m_SrcEnd; s++) | at most 
 LuaPatterns.cs GetCaptures: for (int i = 0; i < m_Level; i++) | at most 32 captures
 LuaPatterns.cs IndexOfPlain: while (other > 0 && p[other] == p[0]) | one pass over the pattern, which StringWork has counted
 LuaPatterns.cs Match: while (text < stop && s < m_SrcEnd && m_Src[s] == literal[text]) | at most 4,096 characters, which the loop around it reports
+LuaPatterns.cs Skip: while (s < near && src[s] != first) | four characters
 LuaPatterns.cs Skip: while (s < stop && (src[s] == first) == want) | at most 4,096 characters, which the loop around it reports
 LuaPatterns.cs Skip: while (s < stop) | at most 4,096 characters, which the loop around it reports; a look through a set reports itself
 LuaState.cs Discard: for (int i = 0; i < nargs; i++) | values that the VM has counted as arguments or results

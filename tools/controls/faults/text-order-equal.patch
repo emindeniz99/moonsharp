@@ -1,0 +1,20 @@
+Fault: <= of two equal texts is false in register code
+Test: unit TextFunctionTests.TextFunction_TextsInOrder
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ec45c4c34..4b9370d34 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2934,11 +2934,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					// One place for the eight instructions keeps this method small.
+ 					int op = ins.Op - (ins.Op <= ROp.LeIJt ? ROp.LtIJf : ROp.LtJf);
+ 
+ 					if (l.Type == DataType.String && r.Type == DataType.String)
+ 					{
+-						if (CompareTexts((string)l.Object, (string)r.Object, op >= 2) == ((op & 1) != 0))
++						if (CompareTexts((string)l.Object, (string)r.Object, op > 2) == ((op & 1) != 0))
+ 							pc += ins.C;
+ 
+ 						continue;
+ 					}
+ 

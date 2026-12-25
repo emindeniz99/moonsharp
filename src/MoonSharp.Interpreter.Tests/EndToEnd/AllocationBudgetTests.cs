@@ -473,6 +473,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 176); // 168 before Closure.Register
 		}
 
+		// Nobody sees the exception of an error that pcall catches: it gets no list of the calls, which grew with the depth of the
+		// stack and gave each function without a name its text. The rest is the exception, the message and the results.
+		[Test]
+		public void AllocationBudget_ACaughtErrorListsNoCalls()
+		{
+			const string loop = "\nreturn function(n) local s = 0 for i = 1, n do local ok, m = pcall(f) s = s + #m end return s end";
+			AssertLuaBudget("pcall_error", "local pcall, error = pcall, error\nreturn function(n) local s = 0 for i = 1, n do local ok, m = pcall(error, 'x') s = s + #m end return s end", 400); // 984 before
+			AssertLuaBudget("pcall_function_error", "local function f() error('x') end" + loop, 850); // 2,528 before
+			AssertLuaBudget("pcall_deep_error", "local function g(k) if k == 0 then error('x') end g(k - 1) return 1 end local function f() g(50) end" + loop, 850); // 12,624 before
+			AssertLuaBudget("pcall_nil_index", "local t = {} local function f() return t.x.y end" + loop, 1050); // 1,712 before
+		}
+
 		[Test]
 		public void AllocationBudget_CoroutineSwitch()
 		{
@@ -835,7 +847,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					sources[n] = source = new System.Text.StringBuilder().Insert(0, line, (int)n).ToString();
 
 				Script s = new Script(CoreModules.None);
-				s.Options.RegisterVm = false;
 				s.LoadString(source);
 			};
 		}
@@ -870,7 +881,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			SkipUnlessMeasurable();
 			Script s = new Script(CoreModules.None);
-			s.Options.RegisterVm = false;
 			string source = new System.Text.StringBuilder().Insert(0, "v = f.g(v, 12, 'text')\n", 200).ToString();
 			AssertBudget("load_again", n => { for (long i = 0; i < n; i++) s.LoadString(source); }, 100, 505000);
 		}

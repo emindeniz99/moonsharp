@@ -31,7 +31,7 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 
 | Script | Lua 5.2 | Here |
 |---|---|---|
-| `{..., n = 3}`, with `a, b, c` as `...` | `a` only: a named field after `...` cuts it to one value | `a`, `b` and `c` |
+| `{..., n = 3}`, with `a, b, c` as `...`, and the same with a call, `{f(), n = 3}` | `a` only: a named field after `...` cuts it to one value | `a`, `b` and `c` in a Lua 5.2 script, as with MoonSharp 2.0.0; `a` only in a Lua 5.5 script |
 | `out[#out + 1] = f()`, where `f` appends to `out` too | the index is computed before the call, so the value of `f` overwrites what `f` appended | the index is computed after the call, so both stay |
 | `{o.x, k = u.x}`, where `__index` can tell which is read first | as written | `u.x` first, then `o.x`: named fields come first, but function calls run as written |
 | `{[k] = 1, {f()}, ["n" .. k] = 2}`, where `k` is nil | "table index is nil", and `f` does not run: each field is stored before the next is read | `f` runs, and the error is the one of `"n" .. k`: with a call between the values, all are computed before they are stored |
@@ -53,8 +53,8 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 | A cache in a weak table that never asks for a collection, under a memory limit | the entries go before memory runs out | they count in full: "not enough memory" (Lua 5.5 and 5.2). Call `collectgarbage()` where the cache may shrink |
 | `mt["__mo" .. "de"] = "k"` after `setmetatable(t, mt)` | `t` is weak from then on | `t` keeps its entries. The word `__mode` has to be in the code of the script as one text, or in `mt` when `setmetatable` gets it |
 
-The first two rows stay as they are for now: the results here lose no values, and scripts written for this
-interpreter may rely on them. To get the same result everywhere, write the script like this:
+The first two rows stay as they are for now, the first one for Lua 5.2 scripts: the results here lose no values, and
+scripts written for this interpreter may rely on them. To get the same result everywhere, write the script like this:
 
 ```lua
 local t = {...}           -- instead of {..., n = select("#", ...)}

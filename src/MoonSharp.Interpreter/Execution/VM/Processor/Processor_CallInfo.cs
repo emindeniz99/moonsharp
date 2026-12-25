@@ -97,10 +97,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						ref CallStackItem callerFrame = ref m_ExecutionStack.Peek(i + 1);
 
-						if ((uint)(c.ReturnAddress - 1) < ByteCode.RegisterReturns && (callerFrame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+						if ((callerFrame.Flags & CallStackItemFlags.RegisterFrame) != 0)
 							info.Name = RegisterCalleeName(callerFrame.Function, Math.Max(callerFrame.SavedPc - 1, 0), ref info.NameWhat);
-						else
-							info.Name = CalleeName(callerFrame.Function.Chunk, StackAddress(c.ReturnAddress - 1, i + 1), callerFrame.Debug_EntryPoint, ref info.NameWhat);
 					}
 
 					return true;
@@ -147,65 +145,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				levels += m_ExecutionStack.Peek(i).Continuation != null ? 2 : 1;
 
 			return levels;
-		}
-
-		/// <summary>
-		/// The name of the function that the instruction at <paramref name="address"/> of <paramref name="chunk"/> called, or null; Lua's
-		/// getfuncname.
-		/// </summary>
-		private string CalleeName(ByteCode chunk, int address, int entryPoint, ref string kind)
-		{
-			CodeInstruction[] code = chunk.Code;
-			string metamethod;
-
-			switch (code[address].OpCode)
-			{
-				case OpCode.IterCall:
-					return kind = "for iterator";
-				case OpCode.Call:
-				case OpCode.ThisCall:
-					string nameKind;
-					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind, out _);
-
-					if (name != null)
-						kind = nameKind;
-
-					return name;
-				case OpCode.Index:
-				case OpCode.IndexN:
-				case OpCode.IndexL:
-					metamethod = "__index";
-					break;
-				case OpCode.IndexSet:
-				case OpCode.IndexSetN:
-				case OpCode.IndexSetL:
-					metamethod = "__newindex";
-					break;
-				case OpCode.Eq: metamethod = "__eq"; break;
-				case OpCode.Less: metamethod = "__lt"; break;
-				case OpCode.LessEq: metamethod = "__le"; break;
-				case OpCode.Add: metamethod = "__add"; break;
-				case OpCode.Sub: metamethod = "__sub"; break;
-				case OpCode.Mul: metamethod = "__mul"; break;
-				case OpCode.Div: metamethod = "__div"; break;
-				case OpCode.Mod: case OpCode.Mod55: metamethod = "__mod"; break;
-				case OpCode.IDiv: case OpCode.FloorDiv: metamethod = "__idiv"; break;
-				case OpCode.BAnd: metamethod = "__band"; break;
-				case OpCode.BOr: metamethod = "__bor"; break;
-				case OpCode.BXor: metamethod = "__bxor"; break;
-				case OpCode.Shl: metamethod = "__shl"; break;
-				case OpCode.Shr: metamethod = "__shr"; break;
-				case OpCode.BNot: metamethod = "__bnot"; break;
-				case OpCode.Power: metamethod = "__pow"; break;
-				case OpCode.Neg: metamethod = "__unm"; break;
-				case OpCode.Len: metamethod = "__len"; break;
-				case OpCode.Concat: metamethod = "__concat"; break;
-				case OpCode.ToStr: metamethod = "__tostring"; break;
-				default: return null;
-			}
-
-			kind = "metamethod";
-			return metamethod;
 		}
 
 		// In the order of AddRR .. FloorDivRR; no array, a static field costs every method of this class a check on il2cpp.
@@ -295,35 +234,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private ScriptRuntimeException MetamethodIsNoFunction(DataType type, int returnAddress)
 		{
-			int address = StackAddress(returnAddress - 1);
-			string kind = null;
+			int address = returnAddress - 1;
+			string kind = null, name;
 
-			if (!m_Lua55 || address < 0 || address >= m_RunningChunk.Count)
+			if (!m_Lua55 || (uint)address >= ByteCode.RegisterReturns || (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) == 0)
 				return null;
 
-			string name = CalleeName(m_RunningChunk, address, 0, ref kind);
+			name = RegisterCalleeName(m_ExecutionStack.Peek().Function, Math.Max(m_ExecutionStack.Peek().SavedPc - 1, 0), ref kind);
 
 			return kind != "metamethod" ? null
 				: new ScriptRuntimeException("attempt to call a {0} value (metamethod '{1}')", type.ToErrorTypeString(), name.Substring(2));
-		}
-
-		// The address of the Meta instruction of a closure's function. Closures start at it, or at the Nop
-		// before it for a chunk; the ones Script.LoadFunction makes start at the BeginFn after it.
-		private int MetaAddress(Closure closure)
-		{
-			if (closure.OwnerScript != m_Script)
-				throw FunctionOfAnotherScript();
-
-			int address = closure.EntryPointByteCodeLocation;
-			return closure.Chunk.FindMeta(ref address) ? address : address - 1;
 		}
 
 		internal FunctionSource GetFunctionSource(Closure closure)
 		{
 			RegisterProto p = closure.Register;
 
-			// A function with register code knows where it stands; the stack code of the others is read.
-			if (p != null)
 			{
 				if (closure.OwnerScript != m_Script)
 					throw FunctionOfAnotherScript();
@@ -340,26 +266,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				};
 			}
 
-			ByteCode chunk = closure.Chunk;
-			CodeInstruction[] code = chunk.Code;
-			int first = MetaAddress(closure);
-			int last = first + code[first].NumVal;
-			bool main = code[first].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint;
-			SourceRef begin = chunk.SourceOf(first);
-			SourceRef end = chunk.SourceOf(last);
-
-			// A chunk's own instructions have no location, those of its statements do.
-			for (int i = first; begin == null && i < last; i++)
-				begin = chunk.SourceOf(i);
-
-			return new FunctionSource()
-			{
-				What = main ? "main" : "Lua",
-				Name = begin != null ? m_Script.GetSourceCode(begin.SourceIdx).Name : "=?",
-				Begin = begin,
-				FirstLine = main ? 0 : LineOf(begin),
-				LastLine = main ? 0 : LineOf(end),
-			};
 		}
 
 		// -1, Lua's "no line", in C# and in bytecode dumped without locations, which loads as line 0.
@@ -370,7 +276,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal int GetParameterCount(Closure closure, out bool isVarArg)
 		{
-			if (closure.Register != null)
 			{
 				if (closure.OwnerScript != m_Script)
 					throw FunctionOfAnotherScript();
@@ -380,24 +285,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 
-			ByteCode chunk = closure.Chunk;
-			CodeInstruction[] code = chunk.Code;
-			int meta = MetaAddress(closure);
-			isVarArg = false;
-
-			// Args follows BeginFn, after the three instructions that load _ENV in a function that
-			// Script.LoadFunction compiled; a function without parameters has none.
-			for (int i = meta + 2; i <= meta + 5 && i < meta + code[meta].NumVal; i++)
-			{
-				if (code[i].OpCode == OpCode.Args)
-				{
-					SymbolRef[] symbols = chunk.SymbolLists[code[i].Ref];
-					isVarArg = symbols[symbols.Length - 1].i_VarArgs;
-					return isVarArg ? symbols.Length - 1 : symbols.Length;
-				}
-			}
-
-			return 0;
 		}
 	}
 }

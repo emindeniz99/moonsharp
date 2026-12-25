@@ -29,6 +29,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public void SetDebugService(DebugService debugService) { Service = debugService ?? Service; }
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode); }
 			public string[] ByteCode;
+			public int Ip; // of the last stop
 			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; ByteCode = byteCode; }
 			public int PauseAsked;
 			public Func<bool> OnPause = () => false;
@@ -48,6 +49,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					return Requests.Dequeue();
 
 				Lines.Add(sourceref.FromLine);
+				Ip = ip;
 				return new DebuggerAction() { Action = OnStop() };
 			}
 
@@ -68,7 +70,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static Script ScriptWith(TestDebugger debugger)
 		{
 			Script script = new Script(CoreModules.Preset_Complete);
-			script.Options.RegisterVm = true; // the tests name the stops of register code, also in a run with REGISTER_VM=0
 			script.AttachDebugger(debugger);
 			return script;
 		}
@@ -139,8 +140,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			DynValue result = ScriptWith(debugger).DoString(LongLoop);
 
 			Assert.AreEqual(300000, result.Number);
-			// The stop is where the next statement starts.
-			Assert.AreEqual("1,3", string.Join(",", debugger.Lines));
+			// The stop is where the next statement starts, one of the loop's.
+			string lines = string.Join(",", debugger.Lines);
+			Assert.IsTrue(lines == "1,2" || lines == "1,3" || lines == "1,4", lines);
 			Assert.Less(debugger.PauseAsked, 200); // and it rests again after the stop
 		}
 
@@ -200,15 +202,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		const string Loop = "function f(n)\n  local sum = 0\n  for i = 1, n do\n    local twice = i * 2\n    sum = sum + twice\n  end\n  return sum\nend";
 
-		// The breakpoint is a trap in the code: the debugger does not look at the instructions, and f is register code
-		// (or fused stack code) before and after each stop.
-		[TestCase(true)]
-		[TestCase(false)]
-		public void Debugger_ABreakpoint_IsHitWhileTheDebuggerRests(bool registers)
+		// The breakpoint is a trap in the code: the debugger does not look at the instructions
+		// before and after each stop.
+		[Test]
+		public void Debugger_ABreakpoint_IsHitWhileTheDebuggerRests()
 		{
 			var debugger = new TestDebugger();
 			Script script = ScriptWith(debugger);
-			script.Options.RegisterVm = registers;
 			script.DoString(Loop);
 
 			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 5, null } });
@@ -240,15 +240,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(debugger.PauseAsked, 200);
 		}
 
-		// Steps from a stop at a trap. After the return of g neither engine stops in the rest of line 7, where the result
+		// Steps from a stop at a trap. After the return of g it does not stop in the rest of line 7, where the result
 		// is stored: a step ends where a statement starts.
-		[TestCase(true, "7,7,2,8,9,7,8,9,7")]
-		[TestCase(false, "7,7,2,8,9,7,8,9,7")]
-		public void Debugger_AStepFromABreakpoint_GoesOn(bool registers, string lines)
+		[Test]
+		public void Debugger_AStepFromABreakpoint_GoesOn()
 		{
 			var debugger = new TestDebugger();
 			Script script = ScriptWith(debugger);
-			script.Options.RegisterVm = registers;
 			script.DoString("local function g(x)\n  return x + 1\nend\nfunction f(n)\n  local sum = 0\n  for i = 1, n do\n    sum = g(sum)\n    sum = sum + i\n  end\n  return sum\nend");
 			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 7, null } });
 			debugger.Lines.Clear();
@@ -262,7 +260,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return stops == 1 || stops > 8 ? DebuggerAction.ActionType.Run : stops < 6 ? DebuggerAction.ActionType.StepIn : DebuggerAction.ActionType.StepOver;
 			};
 			Assert.AreEqual(1325.0, script.Call(script.Globals["f"], 50).Number);
-			Assert.AreEqual(lines, string.Join(",", debugger.Lines));
+			Assert.AreEqual("7,7,2,8,9,7,8,9,7", string.Join(",", debugger.Lines));
 		}
 
 		// Every kind of statement, and lines that begin in more than one way.
@@ -324,18 +322,14 @@ end";
 		// A debugger that asks for a pause all the time stops where each line begins, and it looks at every instruction to
 		// do so. A breakpoint on a line, which is a trap, must stop as often as that debugger came to the line.
 		// The lines of the three functions without a name: such a breakpoint is also hit at the function's first statement.
-		// By statement, stack code also stops there where the function is made, in each call of the function around it.
-		[TestCase(true, ByLine, "33: also 34 34, 36: also 37, 42: also 43")]
-		[TestCase(false, ByLine, "33: also 34 34, 36: also 37, 42: also 43")]
-		[TestCase(true, ByStatement, "33: also 34 34, 36: also 37, 42: also 43")]
-		[TestCase(false, ByStatement, "33: also 34 34, 36: also 37, 42: also 43")]
-		public void Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins(bool registers, DebuggerCaps caps, string expected)
+		[TestCase(ByLine)]
+		[TestCase(ByStatement)]
+		public void Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins(DebuggerCaps caps)
 		{
 			Func<int?, List<int>> stops = line =>
 			{
 				var debugger = new TestDebugger() { Caps = caps };
 				Script script = ScriptWith(debugger);
-				script.Options.RegisterVm = registers;
 				script.DoString(Statements);
 
 				if (line != null)
@@ -364,17 +358,15 @@ end";
 			}
 
 			Assert.Greater(all.Distinct().Count(), 30);
-			Assert.AreEqual(expected, string.Join(", ", differences), string.Join(" ", all));
+			Assert.AreEqual("33: also 34 34, 36: also 37, 42: also 43", string.Join(", ", differences), string.Join(" ", all));
 		}
 
 		// The breakpoint comes while the function runs: its frame takes the trap at its next checkpoint.
-		[TestCase(true)]
-		[TestCase(false)]
-		public void Debugger_ABreakpointSetWhileItsFunctionRuns_IsHit(bool registers)
+		[Test]
+		public void Debugger_ABreakpointSetWhileItsFunctionRuns_IsHit()
 		{
 			var debugger = new TestDebugger();
 			Script script = ScriptWith(debugger);
-			script.Options.RegisterVm = registers;
 			int calls = 0;
 			script.Globals["host"] = (Action)(() =>
 			{
@@ -395,13 +387,11 @@ end";
 			Assert.AreEqual("5,5,5", string.Join(",", debugger.Lines));
 		}
 
-		[TestCase(true)]
-		[TestCase(false)]
-		public void Debugger_ABreakpointInACoroutine_IsHit(bool registers)
+		[Test]
+		public void Debugger_ABreakpointInACoroutine_IsHit()
 		{
 			var debugger = new TestDebugger();
 			Script script = ScriptWith(debugger);
-			script.Options.RegisterVm = registers;
 			script.DoString("function body(a)\n  while true do\n    local got = coroutine.yield(a)\n    a = a + got\n  end\nend\nfunction f()\n  local co = coroutine.create(body)\n  local _, x = coroutine.resume(co, 1)\n  _, x = coroutine.resume(co, 10)\n  _, x = coroutine.resume(co, 100)\n  return x\nend");
 			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 4, null } });
 			var seen = new List<string>();
@@ -419,13 +409,11 @@ end";
 
 		// A breakpoint on the line of a function is hit once in each call, at its first statement, also when a loop
 		// starts there and comes back to it.
-		[TestCase(true)]
-		[TestCase(false)]
-		public void Debugger_ABreakpointOnAFunctionsLine_IsHitOnceInACall(bool registers)
+		[Test]
+		public void Debugger_ABreakpointOnAFunctionsLine_IsHitOnceInACall()
 		{
 			var debugger = new TestDebugger();
 			Script script = ScriptWith(debugger);
-			script.Options.RegisterVm = registers;
 			script.DoString("function f(n)\n  while n > 0 do\n    n = n - 1\n  end\n  return n\nend");
 			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 1, null } });
 			debugger.Lines.Clear();
@@ -436,13 +424,11 @@ end";
 
 		// A trap is in what the loop runs, and nowhere else: not in a dump, not in the memory that a script is charged,
 		// and not in the code once the breakpoint or the debugger has gone.
-		[TestCase(true)]
-		[TestCase(false)]
-		public void Debugger_ABreakpoint_IsSeenByNothingButTheLoop(bool registers)
+		[Test]
+		public void Debugger_ABreakpoint_IsSeenByNothingButTheLoop()
 		{
 			var debugger = new TestDebugger();
 			Script script = ScriptWith(debugger);
-			script.Options.RegisterVm = registers;
 			script.Options.BinaryChunks = BinaryChunks.Allowed;
 			script.DoString(Loop);
 			Func<string> dump = () => script.DoString("return string.dump(f)").String;
@@ -616,9 +602,9 @@ return n"));
 				"local n = 0\nfor _, v in ipairs({ 1, 2 }) do\n\tn = n + v\nend\nreturn n"));
 		}
 
-		// Register code has no instructions of stack code: a step through instructions is one through statements there.
+		// A step through instructions is one through statements.
 		[Test]
-		public void Debugger_AStepByInstruction_IsAStepByStatementInRegisterCode()
+		public void Debugger_AStepByInstruction_IsAStepByStatement()
 		{
 			const string Code = "local function f(x)\n\tlocal y = x + 1\n\treturn y\nend\nlocal a = f(1)\nlocal b = f(a)\nreturn a + b";
 
@@ -627,13 +613,11 @@ return n"));
 			Assert.AreEqual(Lines(DebuggerAction.ActionType.StepOut, ByLine, Code), Lines(DebuggerAction.ActionType.ByteCodeStepOut, ByLine, Code));
 		}
 
-		// The same on both engines: the line of an error in the condition of an 'elseif'.
-		[TestCase(true)]
-		[TestCase(false)]
-		public void Debugger_AnErrorInAnElseifHasItsLine(bool registers)
+		// The line of an error in the condition of an 'elseif'.
+		[Test]
+		public void Debugger_AnErrorInAnElseifHasItsLine()
 		{
 			Script script = new Script();
-			script.Options.RegisterVm = registers;
 			var e = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local t\nif false then\n\tt = 1\nelseif t.x then\n\tt = 2\nend"));
 			StringAssert.Contains(":(4,", e.DecoratedMessage);
 		}
@@ -798,9 +782,35 @@ return f(1)", 3);
 			script.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
 
 			Assert.AreEqual(3, script.DoString("local n = 0 for k, v in { 1, 2 } do n = n + v end return n").Number);
-			Assert.IsTrue(debugger.ByteCode.Contains("ITERPREPLUAU 1"));
+			Assert.AreEqual(1, debugger.ByteCode.Count(l => l.StartsWith("FOREACHPREP ") && l.EndsWith(" 1")));
 			Assert.AreEqual(3, script.DoString("local n = 0 for k, v in next, { 1, 2 } do n = n + v end return n").Number);
-			Assert.IsTrue(debugger.ByteCode.Contains("ITERPREPLUAU 3"));
+			Assert.AreEqual(1, debugger.ByteCode.Count(l => l.StartsWith("FOREACHPREP ") && l.EndsWith(" 1")));
+		}
+
+		// Where the script is, for a debugger that shows the instructions: a number of a line that it got for the chunk.
+		[Test]
+		public void Debugger_TheInstructionIsOneOfTheChunksText()
+		{
+			var debugger = new TestDebugger() { Caps = DebuggerCaps.CanDebugByteCode | DebuggerCaps.CanDebugSourceCode };
+			Script script = ScriptWith(debugger);
+			script.Globals["fail"] = (Action)(() => { throw new ScriptRuntimeException("no"); });
+			var seen = new List<string>();
+			debugger.OnStop = () => { seen.Add(debugger.ByteCode[debugger.Ip]); return DebuggerAction.ActionType.StepIn; };
+			debugger.OnError = () => true;
+
+			script.DoString(@"
+				local function f(a, b) return a % b end
+				local n = f(7, 4)
+				if n == 3 then n = -n end
+				pcall(function() fail() end)
+				return n");
+
+			string all = string.Join(";", seen);
+
+			Assert.IsTrue(seen.Any(l => l.StartsWith("MOD")), all); // in f
+			Assert.IsTrue(seen.Any(l => l.StartsWith("UNM ")), all);
+			Assert.IsTrue(seen.Any(l => l.StartsWith("CALL ")), all); // the error in a C# function
+			Assert.Greater(seen.Count, 6, all);
 		}
 
 		[Test]

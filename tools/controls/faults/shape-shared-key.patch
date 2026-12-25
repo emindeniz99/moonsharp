@@ -1,0 +1,15 @@
+Fault: tables of one constructor that got different keys still count as alike
+Test: unit FieldCacheTests.FieldCache_TablesOfOneConstructorGetOtherKeys
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -1470,7 +1470,7 @@ namespace MoonSharp.Interpreter
+ 
+ 		void NewShape()
+ 		{
+-			Shape = Shape < 0 ? 0 : Shape + 1;
++			Shape++;
+ 		}
+ 
+ 		bool IsLive(ref Entry e)

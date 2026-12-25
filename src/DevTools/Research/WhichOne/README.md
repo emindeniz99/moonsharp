@@ -26,57 +26,20 @@ Each builds in 2 to 3 minutes with four jobs and runs once. To repeat a run, sta
 script prints the command. For LuaJIT put its `libxlua.so` (`build/make_linux64_luajit.sh`) and `libxlua_host.so` into one
 folder and name it in `LD_LIBRARY_PATH`. `BENCH_LUA="jit.off()"` turns its compiler off.
 
-## Result, 2026-12-24
+## Result
 
-MoonSharp `a92c9969`, xLua-NG `dcca5e2a`, both built with Unity 6000.0.85f1's tools, stripping Minimal, clang 18, on a shared
-virtual machine (Xeon, 2.1 GHz, Linux x64). 25 runs of each in turn, on one core, while other programs used the other three. A
-cell is the best of the 25. MoonSharp's medians are 3 to 7% higher, for `csharp_reads_field` 20%.
+The numbers of 2026-12-25, with today's engine, Lua 5.5 in both libraries and Unity's collector in both settings:
+[PageNumbers](../PageNumbers/results-2026-12-25.md), which builds and runs `Bench.cs` as well. Those of the day before, with MoonSharp's stack engine and
+Lua 5.2, are in the history of this file.
 
-Nanoseconds per step:
-
-| Program | MoonSharp | xLua-NG, Lua 5.5.1 | LuaJIT | LuaJIT, compiler off |
-|---|---:|---:|---:|---:|
-| `game_entities` | 10,754 | 3,247 | 310 | 2,325 |
-| `game_vectors` | 1,543 | 464 | 1.6 | 243 |
-| `game_particles` | 6,960 | 2,181 | 168 | 1,657 |
-| `game_path` | 229,562 | 69,778 | 24,222 | 38,498 |
-| `game_events` | 912 | 197 | 9.6 | 111 |
-| `game_inventory` | 16,196 | 6,554 | 2,275 | 3,161 |
-| `game_results` | 282 | 98.5 | 5.0 | 40.1 |
-| `game_behaviour` | 754 | 223 | 77.2 | 141 |
-| `game_parse` | 5,238 | 1,370 | 659 | 720 |
-
-All of this is without the incremental collector, which Unity has on by default. With it MoonSharp's programs take about 1.3 times as
-long ([write barriers](../../../../docs/research/2026-12-24-collection-length.md#implemented-write-barriers)). xLua-NG runs
-Lua in native code, which has no such barriers; it was not measured in that mode.
-
-LuaJIT's compiler leaves out work whose result nothing reads, so 1.6 ns for `game_vectors` is not the cost of that work.
-docs/choosing.md leaves that program out of its LuaJIT range.
-
-Calls, against Lua 5.5.1:
-
-| Call | MoonSharp, ns | xLua-NG, ns | MoonSharp, bytes | xLua-NG, bytes |
-|---|---:|---:|---:|---:|
-| `call_method` | 266 | 73.1 | 0 | 0 |
-| `read_property` | 173 | 70.4 | 0 | 0 |
-| `write_property` | 176 | 66.3 | 0 | 0 |
-| `call_string` | 213 | 167 | 0 | 64 |
-| `call_struct` | 369 | 192 | 96 | 0 |
-| `csharp_calls_numbers` | 163 | 55.0 | 0 | 0 |
-| `csharp_calls_object` | 192 | 96.0 | 64 | 0 |
-| `csharp_calls_string` | 118 | 137 | 0 | 64 |
-| `csharp_reads_field` | 30.7 | 82.4 | 0 | 0 |
-
-- **Compare the columns, not this table with an older one.** On the morning of the same day the machine was faster: the medians
-  of the LuaJIT column are 1.34 times what they were then, those of MoonSharp's programs 1.31 times.
-- Against xLua-NG, MoonSharp's calls got faster since that morning (`155419a`, `2464ffe`): a Lua function with two numbers took
-  6.5 times as long and takes 3.0 now, one with an object 13.5 and 2.0, a struct there and back 4.4 and 1.9.
-  [What was cut](../../../../docs/research/2026-12-24-host-calls.md).
+- **Compare columns, not tables of different days.** The machine changes its speed by up to a third.
+- LuaJIT's compiler leaves out work whose result nothing reads, so 1.4 ns for `game_vectors` is not the cost of that work.
+  docs/choosing.md leaves that program out of its LuaJIT range.
 - MoonSharp's bytes are a `UserData` for each object from C#, and for a struct its box as well. The first
   version of this program collected before every round. New objects then filled holes in old blocks, the heap grew less, and it
   showed 44 bytes for the 64 of a `UserData`.
-- xLua-NG makes a C# string for each Lua string that reaches C#. Structs and objects stay in Lua's own memory, which the
-  byte columns do not count.
+- xLua-NG makes a C# string for a Lua string that reaches C#, unless it is short and came before. Structs and objects stay in Lua's own memory,
+  which the byte columns do not count.
 
 ## Generated bindings against reflection
 

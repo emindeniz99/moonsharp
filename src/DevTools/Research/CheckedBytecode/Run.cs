@@ -135,18 +135,16 @@ static class Attack
 	public static int Main2(string[] argv)
 	{
 		string mode = argv[1]; int first = int.Parse(argv[2]), count = int.Parse(argv[3]); string progress = argv[4];
-		var seeds = new List<KeyValuePair<LuaVersion, byte[]>>(); var names = new List<string>(); var luau = new List<bool>(); var blockAt = new List<int>();
+		var seeds = new List<KeyValuePair<LuaVersion, byte[]>>(); var names = new List<string>(); var luau = new List<bool>();
 		foreach (string file in argv.Skip(5))
 			foreach (string chunk in File.ReadAllText(file).Split(new[] { "\n----\n" }, StringSplitOptions.None))
 				foreach (LuaVersion v in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 				{
 					var s = new Script(CoreModules.Preset_Complete, v); if (chunk.StartsWith("--luau")) s.Options.LuauFeatures = LuauFeatures.All; DynValue fn; try { fn = s.LoadString(chunk, null, "seed"); } catch (Exception ex) { if (mode == "plain") Console.WriteLine("no seed (" + v + "): " + ex.Message + "  " + chunk.Substring(0, Math.Min(50, chunk.Length))); continue; }
-					// With REGISTER_VM=1 a dump ends with the block of register code: it starts where the same dump of a Script without that option ends.
-					var stack = new Script(CoreModules.Preset_Complete, v); stack.Options.RegisterVm = false; stack.Options.LuauFeatures = s.Options.LuauFeatures; DynValue plain = stack.LoadString(chunk, null, "seed");
 					foreach (bool locations in new[] { true, false })
 					{
-						var ms = new MemoryStream(); s.Dump(fn, ms, locations); var short_ = new MemoryStream(); stack.Dump(plain, short_, locations);
-						seeds.Add(new KeyValuePair<LuaVersion, byte[]>(v, ms.ToArray())); blockAt.Add(ms.Length > short_.Length ? (int)short_.Length : -1); luau.Add(chunk.StartsWith("--luau")); names.Add(Path.GetFileName(file) + "#" + seeds.Count);
+						var ms = new MemoryStream(); s.Dump(fn, ms, locations);
+						seeds.Add(new KeyValuePair<LuaVersion, byte[]>(v, ms.ToArray())); luau.Add(chunk.StartsWith("--luau")); names.Add(Path.GetFileName(file) + "#" + seeds.Count);
 					}
 				}
 		// A dump of Luau's syntax loads where the script has that syntax: those seeds have arenas of their own.
@@ -160,7 +158,7 @@ static class Attack
 			// With HANDOVER every seed also runs with a checkpoint after every 1 to 12 instructions, measured, and with a debugger from the first to the 40th on.
 			if (handover) for (int k = 0; k < seeds.Count; k++) for (int n = 0; n < 96; n++) { Arena a = arena(k); a.Interval = 1 + n % 12; a.Measure = (n / 12 & 1) != 0; a.AttachAt = n / 24 == 0 ? 0 : 1 + (n * 7 + n / 24 * 13) % 40; a.Steps = (n / 48 & 1) != 0; string o = a.Try(seeds[k].Value); if (o != "ran" && o != "interrupted") Console.WriteLine(names[k] + " " + seeds[k].Key + " every " + a.Interval + (a.Measure ? " measured" : "") + " debugger at " + a.AttachAt + (a.Steps ? " stepping" : "") + ": " + o); Tally(tally, "handover " + o.Split(' ')[0]); a.Interval = 10000; a.Measure = false; a.AttachAt = 0; }
 			// The dump as it is, and written again from its parts: both run.
-			for (int k = 0; k < seeds.Count; k++) { string o = arena(k).Try(seeds[k].Value); string again = arena(k).Try(Model.Parse(seeds[k].Value, blockAt[k]).Write()); if (again != o) o = "!REWRITTEN " + again + " and not " + o; if (blockAt[k] >= 0) Tally(tally, "with a block"); if (o != "ran") Console.WriteLine(names[k] + " " + seeds[k].Key + ": " + o + "  " + arena(k).TouchedBy); Tally(tally, o); }
+			for (int k = 0; k < seeds.Count; k++) { string o = arena(k).Try(seeds[k].Value); string again = arena(k).Try(Model.Parse(seeds[k].Value).Write()); if (again != o) o = "!REWRITTEN " + again + " and not " + o; if ((seeds[k].Value[11] & 8) != 0) Tally(tally, "of register code"); if (o != "ran") Console.WriteLine(names[k] + " " + seeds[k].Key + ": " + o + "  " + arena(k).TouchedBy); Tally(tally, o); }
 		}
 		else for (int seed = first; seed < first + count; seed++)
 		{
@@ -172,44 +170,21 @@ static class Attack
 			}
 			else
 			{
-				// "format" changes the stack code, "block" the register code, "both" one of them each time.
-				Model m = Model.Parse(seeds[which].Value, blockAt[which]).Clone(); int changes = 1 + (r.Next(4) == 0 ? r.Next(3) : 0); what = "";
-				if (mode != "format" && m.Block == null) { Tally(tally, "no block"); continue; }
-				for (int c = 0; c < changes; c++) what += (mode == "block" || (mode == "both" && r.Next(2) == 0) ? MutateBlock.One(r, m) : Mutate.One(r, m)) + "; ";
+				// "format" changes a field.
+				Model m = Model.Parse(seeds[which].Value).Clone(); int changes = 1 + (r.Next(4) == 0 ? r.Next(3) : 0); what = "";
+				for (int c = 0; c < changes; c++) what += MutateBlock.One(r, m) + "; ";
 				try { dump = m.Write(); } catch (Exception) { Tally(tally, "not written"); continue; }
 			}
-			if (Environment.GetEnvironmentVariable("SHOW") != null) { Model sm = Model.Parse(dump); Type opt = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.OpCode"); for (int k = 0; k < sm.Code.Count; k++) { Ins x = sm.Code[k]; Console.WriteLine(k + "  " + Enum.GetName(opt, x.Op) + " " + x.N1 + " " + x.N2 + " " + x.N3 + (x.Name != "" ? " '" + x.Name + "'" : "") + (x.HasValue ? " =" + x.Value : "") + (x.Sym >= 0 && x.Sym < sm.Syms.Count ? " sym " + sm.Syms[x.Sym].Type + ":" + sm.Syms[x.Sym].Index + ":" + sm.Syms[x.Sym].Name : "") + (x.Syms.Length > 0 ? " [" + string.Join(",", x.Syms.Select(q => q >= 0 && q < sm.Syms.Count ? sm.Syms[q].Type + ":" + sm.Syms[q].Index + ":" + sm.Syms[q].Name : "?")) + "]" : "")); } }
+			if (Environment.GetEnvironmentVariable("SHOW") != null) { Model sm = Model.Parse(dump); foreach (RFn f in sm.Block.Fns) { Console.WriteLine("function " + f.Name + " locals " + string.Join(" ", f.LocalNames) + " frame " + f.FrameSize + " inner " + string.Join(" | ", f.Inner.Select(u => string.Join(" ", u)))); for (int k = 0; k < f.Code.Count; k++) { RIns x = f.Code[k]; Console.WriteLine("  " + k + " " + Block.OpNames[x.Op] + " " + x.A + " " + x.B + " " + x.C + " " + x.N + (x.Flagged ? " flagged" : "")); } } }
 			if ((seed & 1023) == 0) File.WriteAllText(progress, seed.ToString());
 			File.WriteAllText(progress + ".now", seed + " " + names[which] + " " + what);
-			long differed = Trace.Failures;
 			if (handover) { var h = new Random(seed * 31 + 7); Arena a = arena(which); a.Interval = 1 + h.Next(12); a.Measure = h.Next(2) == 0; a.AttachAt = h.Next(3) == 0 ? 0 : 1 + h.Next(40); a.Steps = h.Next(2) == 0; what += "every " + a.Interval + (a.Measure ? " measured" : "") + (a.AttachAt != 0 ? " debugger at " + a.AttachAt + (a.Steps ? " stepping" : "") : ""); }
 			string o = arena(which).Try(dump);
-			if (Trace.Failures != differed && o[0] != '!') { o = "!TRACE " + Trace.First; Trace.Clear(); }
 			if (o[0] == '!') { failures++; if (failures <= 400) Console.WriteLine("seed " + seed + " " + names[which] + " " + seeds[which].Key + " [" + what.Trim() + "]: " + o); o = o.Split(' ')[0]; }
 			Tally(tally, o);
 		}
 		Console.WriteLine(string.Join(", ", tally.Select(p => p.Key + " " + p.Value)));
-		Trace.Report();
 		return failures == 0 ? 0 : 1;
 	}
 	static void Tally(SortedDictionary<string, int> t, string o) { int n; t.TryGetValue(o, out n); t[o] = n + 1; }
-}
-
-// What a build with research.patch counts: the depth of the value stack before every instruction of a dump
-// against the depth that the check worked out. Without the patch there is nothing to read.
-static class Trace
-{
-	static readonly Type s_Check = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.DumpCheck");
-	static readonly System.Reflection.FieldInfo s_Hits = s_Check.GetField("TraceHits"), s_Failures = s_Check.GetField("TraceFailures"), s_First = s_Check.GetField("TraceFirst"), s_Shapes = s_Check.GetField("TraceShapes");
-
-	public static long Failures { get { return s_Failures == null ? 0 : (long)s_Failures.GetValue(null); } }
-	public static string First { get { return (string)s_First.GetValue(null); } }
-	public static void Clear() { s_First.SetValue(null, null); }
-
-	public static void Report()
-	{
-		if (s_Hits != null)
-			Console.WriteLine("trace: " + s_Hits.GetValue(null) + " instructions compared, " + Failures + " differ" + (First == null ? "" : "; first: " + First)
-				+ "; at most " + ((double)s_Shapes.GetValue(null)).ToString("F2") + " shapes of the stack for an instruction of a dump");
-	}
 }

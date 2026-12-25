@@ -18,7 +18,7 @@ notes from before that change have numbers of Lua 5.2.
 | [LuaCSharp](LuaCSharp/README.md) | MoonSharp against Lua-CSharp on the fork's workloads, Lua-CSharp versions against each other, Lua-CSharp's own BenchmarkDotNet suites | lua-csharp-measured.md, lua-csharp-own-bench.md, wattlescript-measured.md, PLAN.md |
 | [UpgradeFrom2](UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet, then on this library: what differs | [docs/upgrading.md](../../../docs/upgrading.md) |
 | [PageNumbers](PageNumbers/README.md) | One command that measures the speeds of the pages again, with WhichOne, Rivals, GameStart and FrameGarbage: MoonSharp, xLua-NG and Lua-CSharp | choosing.md, frame-garbage.md, game-start.md, unity-setup.md |
-| [Rivals](Rivals/README.md) | MoonSharp with both engines, Lua-CSharp, Lunil and NovaSharp in one program, as IL2CPP code and on .NET | its README |
+| [Rivals](Rivals/README.md) | MoonSharp, Lua-CSharp, Lunil and NovaSharp in one program, as IL2CPP code and on .NET | its README |
 | [CompileBisect](CompileBisect/README.md) | `Script.LoadString` time and GCs per build; the bisect to `a700bca` | lua-csharp-own-bench.md |
 | [OtherEngines](OtherEngines/README.md) | MoonSharp fork and upstream builds against WattleScript and its history | wattlescript-measured.md, other-managed.md |
 | [RegisterVm](RegisterVm/README.md) | The register VM spike on .NET, NativeAOT and Unity's Mono; instruction counts and coverage | register-vm-spike.md |
@@ -32,6 +32,7 @@ notes from before that change have numbers of Lua 5.2.
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
 | [VmLoops](VmLoops/README.md) | 82 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8 and Mono | 2026-12-23-values-in-place.md |
 | [KnownNumbers](KnownNumbers/README.md) | How many number instructions have operands that one function proves to be integers or floats | 2026-12-24-known-numbers.md |
+| [ListAccess](ListAccess/README.md) | Which way reads and writes of lists go: in the array, a list of numbers, an append, a key of the hash part | 2026-12-25-list-access.md |
 | [Lua55](Lua55/README.md) | Lua 5.5 mode: the cases of the number model with what Lua 5.5.1 gives, and the generator of their unit tests | 2026-12-24-lua-5.5.md |
 | [GameStart](GameStart/README.md) | The first `new Script`, 50 registered types and 200 KB of Lua from source and bytecode, in time, garbage and kept memory, on IL2CPP, NativeAOT, .NET 8 and Mono | 2026-12-24-game-start.md |
 | [CollectionLength](CollectionLength/README.md) | The time of a full collection by kind of object and for the heap of a game, a census of that heap, and the steps of the incremental collector | 2026-12-24-collection-length.md |
@@ -41,7 +42,7 @@ notes from before that change have numbers of Lua 5.2.
 | [Parser](Parser/README.md) | What a load costs per KB of source: instructions by phase, bytes by type, time against Lua 5.2; and the dumps and errors of whole and damaged sources, to compare two builds | 2026-12-24-parser.md |
 | [Debugger](Debugger/README.md) | The debug servers from another process: scenarios, random requests, and every test and program with a debugger attached | 2026-12-24-debuggers.md |
 | [ClrInterop](ClrInterop/README.md) | Random C# classes and the scripts that use them, compared between the binding modes, .NET and Mono, and with C# | 2026-12-23-clr-interop-hunt.md |
-| [LibraryLimits](LibraryLimits/README.md) | Library calls of a hostile script: how long a time limit waits and what one call allocates, on both engines | its README |
+| [LibraryLimits](LibraryLimits/README.md) | Library calls of a hostile script: how long a time limit waits and what one call allocates | its README |
 | [Sandbox](Sandbox/README.md) | What the defaults of `Script.CreateSandboxed` cost, when they stop a script, and the memory of the process until then | docs/safe-scripts.md |
 | [AotExceptions](AotExceptions/README.md) | Whether a method keeps its locals across a caught exception in NativeAOT code; on ARM64 with .NET 8 it loses doubles | 2026-12-24-nativeaot-arm64-doubles.md |
 | [MemoryLimit](MemoryLimit/README.md) | `Script.MeasureMemory` against the managed heap, and the time a memory limit costs | 2026-12-23-memory-limit.md |

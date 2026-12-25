@@ -56,10 +56,14 @@ namespace MoonSharp.Interpreter.Execution
 		public Script Script { get; private set; }
 		public BuildTimeScope Scope { get; set; }
 		// The places that can have a breakpoint: SourceText.Refs gets them when the source is parsed.
-		public System.Collections.Generic.List<SourceRef> Refs { get; set; }
+		public DataStructs.GrowingArray<SourceRef> Refs { get; set; }
+		// The first 'break' that no loop is around.
+		public SourceRef BreakOutsideLoop;
 		public bool Anonymous { get; set; }
 		public bool IsDynamicExpression { get; set; }
 		public Lexer Lexer { get; set; }
+		// For a text that can be exchanged while the script lives (ScriptOptions.HotReload); else null.
+		public Reload.HotSource Hot;
 
 		// Nesting of the expressions and blocks being parsed. After an error the context is dropped, so nothing
 		// needs to leave its level.
@@ -72,11 +76,6 @@ namespace MoonSharp.Interpreter.Execution
 		// The lowest level since the last probe. The stack was longer then than it is at that level now, so only
 		// the levels above it are new. Before a first probe at level 8: as if there was one 16 levels below.
 		int m_LowestLevel = 8 - LevelsPerProbe;
-
-		// Values the loops around the statement being parsed keep on the value stack, within the current
-		// function: 3 per numeric for (limit, step, counter), 1 per generic for (its iterator state). A goto
-		// that leaves loops pops the difference (GotoStatement).
-		public int LoopStackValues;
 
 		// The operands and operators of the chains that are being parsed (BinaryOperatorExpression.ChainItem).
 		internal Tree.Expressions.BinaryOperatorExpression.ChainItem[] Chain;
@@ -116,6 +115,17 @@ namespace MoonSharp.Interpreter.Execution
 		public void CountFailure()
 		{
 			Script.MainProcessor.CountLoadWork(1000 + 50 * m_SyntaxDepth);
+		}
+
+		/// <summary>The variable of a local statement.</summary>
+		public SymbolRef DefineVariable(string name)
+		{
+			SymbolRef variable = Scope.TryDefineLocal(name);
+
+			if (Hot != null && Scope.IsAtTop)
+				Hot.Define(variable);
+
+			return variable;
 		}
 
 		public ScriptLoadingContext(Script s)

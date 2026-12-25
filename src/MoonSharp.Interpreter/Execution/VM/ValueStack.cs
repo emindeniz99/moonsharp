@@ -133,24 +133,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Adds <paramref name="size"/> undeclared slots, the locals of a function.
-		/// </summary>
-		public void PushUndeclared(int size)
-		{
-			int head = Count;
-
-			if (size > Items.Length - head)
-				Grow(head + size);
-
-			LuaValue[] items = Items;
-
-			for (int i = head; i < head + size; i++)
-				items[i].SetUndeclared();
-
-			Count = head + size;
-		}
-
-		/// <summary>
 		/// Makes <paramref name="count"/> the number of values. New slots hold the remains of popped values: the
 		/// caller writes all of them.
 		/// </summary>

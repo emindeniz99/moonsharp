@@ -13,6 +13,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	{
 		SourceRef m_Ref;
 
+		internal override SourceRef Place { get { return m_Ref; } }
+
 		public ContinueStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
@@ -46,12 +48,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				default:
 					return true;
 			}
-		}
-
-		public override void Compile(ByteCode bc)
-		{
-			using (bc.EnterSource(m_Ref))
-				bc.LoopTracker.Loops.Peek().CompileContinue(bc);
 		}
 	}
 }

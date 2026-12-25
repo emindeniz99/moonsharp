@@ -113,6 +113,7 @@ namespace DocSamples
 				Output = "True\nfree",
 				Port = "41912",
 			},
+			["script-reload.md csharp 1"] = new Context { Output = "enemy.lua: 0 functions, 1 statement and 0 fields changed\n8" },
 			["profiling.md csharp 1"] = new Context { Output = "near (game.lua:2)" },
 			["await.md csharp 1"] = new Context { Output = "32" },
 			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },
@@ -354,7 +355,7 @@ namespace DocSamples
 				After = "var script = new Script(); script.Globals[\"p\"] = new Player(); Console.WriteLine(script.DoString(\"return p:Twice(21)\"));",
 				Output = "42",
 			},
-			["source-generator.md csharp 3"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public int Add(int a, int b) { return a + b; } }" },
+			["source-generator.md csharp 3"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public int Add(int a, int b) { return a + b; } public void Reset() { } }" },
 			["source-generator.md csharp 4"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public void Each(System.Action<int> f) { f(1); } }" },
 			["registration.md csharp 2"] = new Context
 			{

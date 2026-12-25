@@ -95,48 +95,8 @@ namespace DotNetCoreTestRunner
 			"Substitutions_StubOnlyMembersThatExist",
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
-			// They change dumps one field at a time, and read which fields an instruction has from the interpreter's
-			// internal types. Checked_AChangedByteIsALoadErrorAScriptErrorOrAProgram, which needs none, runs everywhere.
-			"Checked_OneChangedByteDoesNotLeaveTheSandbox",
-			"Checked_OnlyTheHostsVerifiedBytesGoUnchecked",
-			"Checked_VarArgsDoNotOutliveTheirFunction",
-			"Checked_JumpsStayInTheirFunction",
-			"Checked_OperandsExist",
-			"Checked_ConstantsAreWhatAScriptWrites",
-			"Checked_TheStackIsTheSameOnEveryWay",
-			"Checked_ValuesAreOfTheKindAnInstructionChangesInPlace",
-			"Checked_WhatIsKnownByItsMarkOrPlaceIsWhereTheCompilerPutsIt",
-			"Checked_NamesHaveNoMeaning",
-			"Checked_InstructionsBelongToTheFormatOfTheDump",
-			"Checked_Lua55",
-			"Checked_CountsAreNotBelievedBeforeTheyAreUsed",
-			"Checked_WhatWaitsToBeClosedCountsAsMemory",
-			"Checked_AFunctionInsideManyIsLookedAtOnce",
-			"Checked_TheCheckAsksTheInterruptHandler",
-			"Checked_TheCheckTakesNoMoreMemoryThanTheCodeIsLong",
-			"Checked_TheTableOfSymbolsCountsAsMemory",
-			"Checked_AFunctionClosesWhatItMadeWait",
-			"Checked_FusedInstructionsDoWhatTheirPartsDo",
-			"Checked_WhatTheEngineTakesForGrantedOfAFunctionsStartAndEnd",
-			"Checked_OnlyItsLoopHasTheIteratorOfATable",
-			"Checked_ADumpIsTheWholeStream",
-			"CheckedRegisters_ADumpWrittenAgainRunsAsItsSource",
-			"CheckedRegisters_CodeOfTheCompilerKeepsTheRules",
-			"CheckedRegisters_AGenericForCallsItsIterator",
-			"CheckedRegisters_AJoinOfConcatsIsOneJoin",
-			"CheckedRegisters_AFunctionTooCostlyToCheckIsRefused",
-			"CheckedRegisters_ALocalIsReadInItsScope",
-			"CheckedRegisters_ARegisterHasAValueBeforeItIsRead",
-			"CheckedRegisters_ARegisterIsInTheFrame",
-			"CheckedRegisters_AStatementStartsAsTheStackCodeDoes",
-			"CheckedRegisters_AValueThatWaitsIsClosed",
-			"CheckedRegisters_AllValuesGoToTheNextInstruction",
-			"CheckedRegisters_ConstantsAndUpvaluesExist",
-			"CheckedRegisters_OnlyANewTableIsFilledAsOne",
-			"CheckedRegisters_TheCodeStaysInside",
-			"CheckedRegisters_TheStackCodeDoesTheSame",
-			"CheckedRegisters_VarArgsStayWhatTheyAre",
-			"CheckedRegisters_WhatIsReadAsANumberIsOne",
+			// It asks when a member is compiled, and nothing is compiled here.
+			"Interop_LazyOptimizedCompilesWhatIsUsedOften",
 			// They read or call private members of the interpreter by reflection.
 			"Weak_ATableIsListedOnce",
 			"Weak_TheListStaysInProportion",
@@ -149,7 +109,6 @@ namespace DotNetCoreTestRunner
 			"RegisterVm_CompilesEveryConstruct",
 			"RegisterVm_ADumpHoldsTheRegisterCode", "RegisterVm_ADumpChangesNoInstruction",
 			"RegisterVm_CompilesLua55",
-			"RegisterVm_TheFunctionsThatStayStackCode",
 			"MemoryLimit_PairsAndIpairsCountNoFunction",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
@@ -177,11 +136,12 @@ namespace DotNetCoreTestRunner
 
 		static int Main(string[] args)
 		{
-			// REGISTER_VM=1 or 0 runs everything with register code or without (ScriptOptions.RegisterVm).
-			string registerVm = System.Environment.GetEnvironmentVariable("REGISTER_VM");
-
-			if (!string.IsNullOrEmpty(registerVm))
-				Script.DefaultOptions.RegisterVm = registerVm == "1";
+			// Not silence for a job that still asks for the stack engine. This can go with ScriptOptions.RegisterVm.
+			if (System.Environment.GetEnvironmentVariable("REGISTER_VM") == "0")
+			{
+				Console.Error.WriteLine("REGISTER_VM=0 chose the stack engine, which is gone: everything runs as register code. Take the variable out.");
+				return 2;
+			}
 
 			if (args.Length == 2 && args[0] == "/recursions")
 			{

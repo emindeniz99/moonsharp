@@ -60,10 +60,9 @@ Player Settings > Other Settings > "Use incremental GC" is on in a new project. 
 C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux x64, not on a phone; the
 first row on 2026-12-25 with the [register engine](register-code.md), the others before it ([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
 
-
 | | On | Off |
 |---|---|---|
-| Lua code, nine small games | takes 1.18 times as long; 0.97 to 1.40 for each | |
+| Lua code, nine small games | takes 1.24 times as long; 0.93 to 1.48 for each | |
 | A full collection of a made-up game of 27 MB | the longest step 0.2 to 1.4 ms | one pause of 5 ms |
 | Managed memory of a made-up game with 76 MB of live objects ([measured](research/2026-12-24-incremental-collector.md#memory)) | 114 MB | 92 MB |
 
@@ -88,6 +87,17 @@ MoonSharp's ([measured](research/2026-12-24-il2cpp-older-unity.md)):
 - **2021.3: a delegate compiled from an expression tree over value types**, such as `Expression.Lambda<Func<int, int>>(...).Compile()`,
   throws `ExecutionEngineException` when it is called, from a script or from C#. One over reference types works. Write the
   function in C# instead.
+
+And two things about speed, measured as IL2CPP code on Linux x64, not on a phone ([numbers](research/2026-12-24-il2cpp-older-unity.md#speed-20223-against-60000)):
+
+| 2022.3.62f3 against 6000.0.85f1 | Time |
+|---|---:|
+| Nine small games in Lua, incremental collector on | the same, 0.99 to 1.02 for each |
+| `pcall` around `error`, `assert`, or a script's own mistake | the same |
+| `pcall` around a library function that throws, such as `string.rep()` without an argument | 1.9 times as long |
+
+The last one is Unity's, and a C# method that throws goes the same way: 2022.3 searches its table of symbols for every method on the stack of an exception, on Linux and Android. So check arguments before the call where a script
+would otherwise catch such errors in every frame.
 
 ## Scripts on a thread with a small stack
 
@@ -136,6 +146,8 @@ script.DoFile("main.lua");   // main.lua may call require 'util'
 - When you rename a script from `.txt` to `.lua`, rename its `.meta` file with it, and
   assign the `TextAsset` fields that point to it again: Unity is expected to give the
   imported script another ID inside the file (not checked in an editor).
+- A script that you save in Play mode goes on in the running game: [script-reload.md](script-reload.md). For that a script that you load from a `TextAsset`
+  needs its name: `script.DoString(asset.text, null, asset.name)`.
 - While a player is built, the files can be bytecode: [game-start.md](game-start.md#compile-the-scripts-when-you-build).
 - Unity copies files in [`StreamingAssets`](https://docs.unity3d.com/2021.3/Documentation/Manual/StreamingAssets.html)
   as they are. A `.lua` file there is not a `TextAsset`; read it with `File` or, on Android

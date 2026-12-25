@@ -15,13 +15,14 @@ namespace MoonSharp.Interpreter
 		internal SymbolRefType i_Type;
 		internal SymbolRef i_Env;
 		internal int i_Index;
-		// Where ByteCode.Symbols has it, when it does.
-		internal int i_CodeIndex;
 		internal string i_Name;
 		// Register code: a local that a closure captures.
 		internal bool i_Captured;
 		// The '...' of a function, which holds any number of values. The compiler says so; the name is for people.
 		internal bool i_VarArgs;
+		// While its chunk is compiled: the script cannot assign to it (Lua 5.4's <const> and <close>, the control variable of
+		// a loop in Lua 5.5). It takes no memory beside the two above.
+		internal bool i_Const;
 
 		/// <summary>
 		/// Gets the type of this symbol reference
@@ -96,53 +97,6 @@ namespace MoonSharp.Interpreter
 				return string.Format("{2} : {0} / {1}", i_Type, i_Env, i_Name);
 			else
 				return string.Format("{2} : {0}[{1}]", i_Type, i_Index, i_Name);
-		}
-
-		/// <summary>
-		/// Writes this instance to a binary stream
-		/// </summary>
-		// In a dump, with the type of the symbol in one byte.
-		const int VARARGS_BIT = 0x80;
-
-		internal void WriteBinary(BinaryWriter bw)
-		{
-			bw.Write((byte)((int)i_Type | (i_VarArgs ? VARARGS_BIT : 0)));
-			bw.Write(i_Index);
-			bw.Write(i_Name);
-		}
-
-		/// <summary>
-		/// Reads a symbolref from a binary stream 
-		/// </summary>
-		internal static SymbolRef ReadBinary(BinDumpBinaryReader br)
-		{
-			SymbolRef that = new SymbolRef();
-			int type = br.ReadByte();
-			that.i_VarArgs = (type & VARARGS_BIT) != 0;
-			that.i_Type = (SymbolRefType)(type & ~VARARGS_BIT);
-
-			if (that.i_VarArgs && that.i_Type != SymbolRefType.Local)
-				throw new System.ArgumentException("Invalid symbol");
-
-			that.i_Index = br.ReadInt32();
-			that.i_Name = br.ReadString();
-			return that;
-		}
-
-		internal void WriteBinaryEnv(BinaryWriter bw, Dictionary<SymbolRef, int> symbolMap)
-		{
-			if (this.i_Env != null)
-				bw.Write(symbolMap[i_Env]);
-			else
-				bw.Write(-1);
-		}
-
-		internal void ReadBinaryEnv(BinDumpBinaryReader br, SymbolRef[] symbolRefs)
-		{
-			int idx = br.ReadInt32();
-
-			if (idx >= 0)
-				i_Env = symbolRefs[idx];
 		}
 	}
 }

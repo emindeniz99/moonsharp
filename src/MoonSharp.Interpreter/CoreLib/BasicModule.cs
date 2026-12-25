@@ -148,30 +148,13 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			DynValue message = args.AsType(0, "error", DataType.String, false);
 
-			Coroutine cor = executionContext.GetCallingCoroutine();
-
-			WatchItem[] stacktrace = cor.GetStackTrace(0, executionContext.CallingLocation);
-			executionContext.LibraryWork(stacktrace.Length);
-
 			var e = new ScriptRuntimeException(message.String);
 
 			// The frame of the level. pcall calls error without a frame, so level 1, the caller, is on top then.
-			int frame = level - (executionContext.LentByProcessor ? 0 : 1);
+			SourceRef location = level > 0 ? executionContext.LocationOfLevel(level - (executionContext.LentByProcessor ? 0 : 1)) : null;
 
-			// A function that ended in a tail call has no frame in Lua: "return raise(msg)" with error(msg, 2)
-			// in raise names the caller of the function that says so, not that function. A tail call of a C function
-			// keeps the frame, in Lua too.
-			for (int i = 1; i <= frame && i < stacktrace.Length; i++)
-			{
-				if (stacktrace[i].FrameIndex >= 0 && stacktrace[i].Address >= 0 && cor.CalledAsTailCall(stacktrace[i - 1]))
-					frame++;
-			}
-
-			WatchItem wi = level > 0 && frame < stacktrace.Length ? stacktrace[frame] : null;
-
-			// The location of a C# function (address -1) is the call of it, which is not where the error is.
-			if (wi != null && wi.Location != null && (wi.Address >= 0 || wi.Location.IsClrLocation))
-				e.DecorateMessage(executionContext.GetScript(), wi.Location);
+			if (location != null)
+				e.DecorateMessage(executionContext.GetScript(), location);
 			else
 				e.DoNotDecorateMessage = true;
 
@@ -379,7 +362,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			// lowest bit, which is enough to round to the nearest double.
 			long mantissa = 0;
 			int exponent = 0;
-			int digits = 0;
+			int digits = 0, places = 0;
 			bool fraction = false;
 			int start = i;
 
@@ -397,7 +380,16 @@ namespace MoonSharp.Interpreter.CoreLib
 				digits++;
 
 				if (!hex)
+				{
+					// 15 digits, for the quick way at the end. One more makes the mantissa too large for it.
+					if (mantissa < 1000000000000000)
+					{
+						mantissa = mantissa * 10 + (c - '0');
+						places += fraction ? 1 : 0;
+					}
+
 					continue;
+				}
 
 				int digit = LexerUtils.HexDigit2Value(c);
 
@@ -460,6 +452,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				// in two steps, because 2^exponent alone can be too small for a double when the result is not
 				if (mantissa != 0)
 					result = mantissa * Math.Pow(2, exponent / 2) * Math.Pow(2, exponent - exponent / 2);
+			}
+			else if (mantissa < 1000000000000000 && places - exponent <= 22 && exponent - places <= 22)
+			{
+				// Two numbers that a double holds exactly: their quotient or product is the nearest double (Clinger 1990).
+				// Mono's double.Parse gives the one beside it for one numeral in 2,800.
+				result = places >= exponent ? mantissa / NumberFormatting.PowerOf10(places - exponent) : mantissa * NumberFormatting.PowerOf10(exponent - places);
 			}
 			else if (!double.TryParse(Math.Abs(exponent) > 999 ? MoveExponent(s, start, end, exponent) : s, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
 			{

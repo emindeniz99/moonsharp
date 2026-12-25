@@ -1,0 +1,19 @@
+Fault: the memory limit does not see the text of string.format and upper in register code
+Test: unit TextFunctionTests.TextFunction_TheMemoryLimitSeesTheText
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
+index 7e15928c5..59698d82e 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
+@@ -151,11 +151,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						return false;
+ 
+ 					if (wanted > 0)
+ 					{
+ 						items[to].SetObject(DataType.String, made);
+-						ChargeText(ref items[to]);
+ 					}
+ 
+ 					goto rest;
+ 
+ 				default:

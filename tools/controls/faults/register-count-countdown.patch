@@ -1,6 +1,6 @@
 Fault: register code: a countdown below zero never ends, so no limit, yield or debugger stops the script
-Test: unit ProcessorLoopTests.ProcessorLoop_AutoYieldCountsAfterAnInnerLoop REGISTER_VM=1
-Test: unit ProcessorLoopTests.ProcessorLoop_AutoYieldCountsAfterAnInnerLoop REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit ProcessorLoopTests.ProcessorLoop_AutoYieldCountsAfterAnInnerLoop
+Test: unit ProcessorLoopTests.ProcessorLoop_AutoYieldCountsAfterAnInnerLoop MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..f4351f17 100644

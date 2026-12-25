@@ -45,6 +45,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 				goto rest;
 			}
 
+			if (id == BuiltinToString || id == BuiltinChar)
+			{
+				string text = count != 1 ? null : id == BuiltinChar ? CharacterOf(ref items[from]) : NumberText(ref items[from]);
+
+				if (text == null)
+					return false;
+
+				if (wanted > 0)
+				{
+					items[to].SetObject(DataType.String, text);
+					ChargeText(ref items[to]);
+				}
+
+				goto rest;
+			}
+
 			if (items[from].Type != DataType.String)
 				return false;
 
@@ -125,6 +141,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return LuaPatterns.FindInto(this, items, s, (string)items[from + 1].Object, i, id == BuiltinFind,
 						id == BuiltinFind && count > 3 && items[from + 3].CastToBool(), to, wanted);
 
+				case BuiltinUpper:
+				case BuiltinLower:
+				case BuiltinFormat:
+					string made = id == BuiltinFormat ? LuaFormatter.FormatLine(m_Script, s, items, from + 1, count - 1)
+						: count == 1 ? OtherCase(s, id == BuiltinUpper ? 'a' : 'A') : null;
+
+					if (made == null)
+						return false;
+
+					if (wanted > 0)
+					{
+						items[to].SetObject(DataType.String, made);
+						ChargeText(ref items[to]);
+					}
+
+					goto rest;
+
 				default:
 					return false;
 			}
@@ -137,6 +170,64 @@ namespace MoonSharp.Interpreter.Execution.VM
 				items[to + k].SetNil();
 
 			return true;
+		}
+
+		// tostring of a number, unless numbers have a metatable. Null for anything else.
+		private string NumberText(ref LuaValue v)
+		{
+			return IsNumber(v.Type) && m_Script.GetTypeMetatable(DataType.Number) == null ? RegisterText(ref v) : null;
+		}
+
+		private static string CharacterOf(ref LuaValue v)
+		{
+			long code = v.Type == LuaValue.IntegerType ? v.Integer : v.Type == DataType.Number && v.Number >= 0 && v.Number <= char.MaxValue ? (long)v.Number : -1;
+
+			return code < 0 || code > char.MaxValue || (v.Type == DataType.Number && code != v.Number) ? null : LongText.OneCharacter((char)code);
+		}
+
+		/// <summary>
+		/// A short text with its ASCII letters from <paramref name="first"/> ('a' or 'A') on in the other case: the same object
+		/// when it has none. Null for a long one, and one with other letters, about which the versions of Lua differ here.
+		/// </summary>
+		private string OtherCase(string s, char first)
+		{
+			char[] buffer = m_Script.JoinBuffer();
+			int length = s.Length;
+			bool changed = false;
+
+			if (length > buffer.Length)
+				return null;
+
+			// One call for the text, not one for each character.
+			s.CopyTo(0, buffer, 0, length);
+
+			for (int k = 0; k < length; k++)
+			{
+				char c = buffer[k];
+
+				if (c >= 0x80)
+					return null;
+
+				if ((uint)(c - first) <= 25)
+				{
+					buffer[k] = (char)(c ^ 0x20);
+					changed = true;
+				}
+			}
+
+			return changed ? new string(buffer, 0, length) : s;
+		}
+
+		/// <summary>
+		/// l &lt; r for two texts, or l &lt;= r.
+		/// </summary>
+		private bool CompareTexts(string l, string r, bool orEqual)
+		{
+			if (l != null && r != null)
+				RegisterStringWork(System.Math.Min(l.Length, r.Length));
+
+			int order = string.CompareOrdinal(l, r);
+			return orEqual ? order <= 0 : order < 0;
 		}
 
 		private bool ParseNumber(string text, ref LuaValue number)
@@ -281,6 +372,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (step > 0)
 				items[state + 2].Set(ref items[first]);
+
+			if (step > 0 && variables == RInstr.ManyVariables)
+				ClearVariables(first, variables, variables);
 
 			return step;
 		}

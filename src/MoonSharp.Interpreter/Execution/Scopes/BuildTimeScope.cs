@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+﻿using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution.Scopes;
 using MoonSharp.Interpreter.Tree.Statements;
 
@@ -6,8 +6,8 @@ namespace MoonSharp.Interpreter.Execution
 {
 	internal class BuildTimeScope
 	{
-		List<BuildTimeScopeFrame> m_Frames = new List<BuildTimeScopeFrame>();
-		List<IClosureBuilder> m_ClosureBuilders = new List<IClosureBuilder>();
+		readonly GrowingArray<BuildTimeScopeFrame> m_Frames = new GrowingArray<BuildTimeScopeFrame>();
+		readonly GrowingArray<IClosureBuilder> m_ClosureBuilders = new GrowingArray<IClosureBuilder>();
 
 
 		public void PushFunction(IClosureBuilder closureBuilder, bool hasVarArgs)
@@ -39,7 +39,7 @@ namespace MoonSharp.Interpreter.Execution
 
 		// The blocks of the 'repeat' statements whose conditions are being parsed: more than one when a function in
 		// a condition has a 'repeat' of its own.
-		internal readonly List<BuildTimeScopeBlock> UntilBlocks = new List<BuildTimeScopeBlock>();
+		internal readonly GrowingArray<BuildTimeScopeBlock> UntilBlocks = new GrowingArray<BuildTimeScopeBlock>();
 
 		private void CheckContinue(SymbolRef local)
 		{
@@ -62,6 +62,11 @@ namespace MoonSharp.Interpreter.Execution
 			return block;
 		}
 
+		public bool IsInLoop
+		{
+			get { return m_Frames[m_Frames.Count - 1].CurrentLoop != null; }
+		}
+
 		public bool RegisterContinue(Tree.Token token)
 		{
 			return m_Frames[m_Frames.Count - 1].RegisterContinue(token);
@@ -76,9 +81,9 @@ namespace MoonSharp.Interpreter.Execution
 		{
 			var last = m_Frames[m_Frames.Count - 1];
 			last.ResolveLRefs();
-			m_Frames.RemoveAt(m_Frames.Count - 1);
+			m_Frames.RemoveLast();
 
-			m_ClosureBuilders.RemoveAt(m_ClosureBuilders.Count - 1);
+			m_ClosureBuilders.RemoveLast();
 
 			return last.GetRuntimeFrameData();
 		}
@@ -165,21 +170,14 @@ namespace MoonSharp.Interpreter.Execution
 			return global;
 		}
 
-		// The symbols the script cannot assign to (Lua 5.4's <const> and <close>, the control variable of a loop in
-		// Lua 5.5). Kept here and not in the symbol, which a Lua 5.2 script would pay for in every load.
-		DataStructs.KeySet<SymbolRef> m_Consts;
-
 		internal void MarkConst(SymbolRef symbol)
 		{
-			if (m_Consts == null)
-				m_Consts = new DataStructs.KeySet<SymbolRef>();
-
-			m_Consts.Add(symbol);
+			symbol.i_Const = true;
 		}
 
 		internal bool IsConst(SymbolRef symbol)
 		{
-			return m_Consts != null && m_Consts.Contains(symbol);
+			return symbol.i_Const;
 		}
 
 		/// <summary>The table of the named vararg parameter of the function being parsed, or null.</summary>
@@ -263,6 +261,12 @@ namespace MoonSharp.Interpreter.Execution
 		internal BuildTimeScopeBlock CurrentBlock
 		{
 			get { return m_Frames[m_Frames.Count - 1].CurrentBlock; }
+		}
+
+		/// <summary>In the chunk itself, and in no block there.</summary>
+		internal bool IsAtTop
+		{
+			get { return m_Frames.Count == 1 && CurrentBlock.Parent == null; }
 		}
 
 		public bool CurrentFunctionHasVarArgs()

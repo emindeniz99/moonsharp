@@ -23,12 +23,8 @@ static class Awaits
 {
 	const long MaxInstructions = 3000000;
 	// load counts 1,024 steps at each 1,024th address of the code, and the addresses differ from Script to Script.
-	static int[] Near = Offsets(-20);
-
-	static int[] Offsets(int least)
-	{
-		return new[] { 0, 1024, -1024, 2048, -2048 }.SelectMany(x => Enumerable.Range(least, 21 - least).OrderBy(Math.Abs).Select(y => x + y)).Skip(1).ToArray();
-	}
+	// A wait in "return f()" counts two instructions more than an answer at once: a budget ends earlier with waits.
+	static readonly int[] Near = new[] { 0, 1024, -1024, 2048, -2048 }.SelectMany(x => Enumerable.Range(-300, 321).OrderBy(Math.Abs).Select(y => x + y)).Skip(1).ToArray();
 
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 	const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
@@ -131,7 +127,8 @@ static class Awaits
 		readonly object m_Debug;
 		readonly FieldInfo m_Next, m_CanYield;
 		readonly MethodInfo m_Rearm;
-		readonly System.Collections.IList m_Running;
+		readonly object m_AllRunning;
+		object[] m_Running { get { return (object[])m_AllRunning.GetType().GetMethod("ToArray").Invoke(m_AllRunning, null); } }
 		readonly FieldInfo m_Executed;
 
 		public Host(string harness, int wrapSeed, Loop loop)
@@ -151,7 +148,7 @@ static class Awaits
 			m_Next = m_Debug.GetType().GetField("NextInterruptCheck", Any);
 			m_Executed = m_Debug.GetType().GetField("Executed", Any);
 			m_Rearm = m_Debug.GetType().GetMethod("Rearm", Any);
-			m_Running = (System.Collections.IList)processor.GetType().GetField("m_CoroutinesStack", Any).GetValue(processor);
+			m_AllRunning = processor.GetType().GetField("m_CoroutinesStack", Any).GetValue(processor);
 			m_CanYield = processor.GetType().GetField("m_CanYield", Any);
 			DynValue methods = UserData.Create(m_Methods);
 			m_MethodValues = Script.LoadString("local m = ... return m.AsTask, m.AsValueTask, m.AsAsync").Function.Call(methods).Tuple;
@@ -174,7 +171,7 @@ static class Awaits
 
 		/// <summary>Every entry into the Script starts a new count of instructions: any Lua code clears the mark.</summary>
 		public void Mark() { m_Executed.SetValue(m_Debug, MARK); }
-		public bool IsMarked { get { return (long)m_Executed.GetValue(m_Debug) == MARK && m_Running.Count == 0; } }
+		public bool IsMarked { get { return (long)m_Executed.GetValue(m_Debug) == MARK && m_Running.Length == 0; } }
 		const long MARK = -987654321;
 
 		/// <summary>What the Script holds without the code it loaded, which it keeps.</summary>
@@ -235,7 +232,7 @@ static class Awaits
 
 		bool CanWait()
 		{
-			if (m_Running.Count == 0)
+			if (m_Running.Length == 0)
 				return false;
 
 			foreach (object processor in m_Running)
@@ -518,16 +515,6 @@ static class Awaits
 		int seed = args.Length > 2 ? int.Parse(args[2]) : 1, show = args.Length > 3 ? int.Parse(args[3]) : 3, only = args.Length > 4 ? int.Parse(args[4]) - 1 : -1;
 		UserData.RegisterType<Methods>(InteropAccessMode.Reflection);
 		Script.DefaultOptions.UseLuaErrorLocations = false;
-		// REGISTER_VM=1 or 0: with register code or without, where this interpreter has that option; unset is its default. A wait
-		// in "return f()" counts two instructions more with it: a budget ends earlier with waits.
-		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
-
-		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
-			registers.SetValue(Script.DefaultOptions, engine == "1", null);
-
-		if (registers != null && (bool)registers.GetValue(Script.DefaultOptions, null))
-			Near = Offsets(-300);
-
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
 		var loop = new Loop();
 		SynchronizationContext.SetSynchronizationContext(loop);

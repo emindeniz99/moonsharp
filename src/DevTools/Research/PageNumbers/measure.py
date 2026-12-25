@@ -237,7 +237,7 @@ def build():
     moonsharp("which", [RESEARCH / "WhichOne/Bench.cs"])
     moonsharp("engines", [RESEARCH / "Rivals/src/Main.cs", RESEARCH / "Rivals/src/Host.MoonSharp.cs"])
     (work / "start.cs").write_text((RESEARCH / "GameStart/Program.cs").read_text() + (inputs / "Types.cs").read_text())
-    moonsharp("start", [work / "start.cs"], ["whole"])
+    moonsharp("start", [work / "start.cs"])
     moonsharp("frames", [RESEARCH / "FrameGarbage/Program.cs"])
     lua_csharp()
     dotnet_programs()
@@ -252,8 +252,7 @@ def build():
                 (folder / "data").mkdir(exist_ok=True)
                 main.write_text((xlua / "Test/GameStart/Program.cs").read_text() + (folder / "Types.cs").read_text())
             # The build runs the program once; for the start that writes the bytecode.
-            xlua_program("xlua-" + name, main, {"BENCH_OPS": str(OPS), "GAMESTART_DIR": str(work / "in-xlua"), "GAMESTART_STEP": "dump"},
-                         ["whole", "inc"] if name == "which" else ["whole"])
+            xlua_program("xlua-" + name, main, {"BENCH_OPS": str(OPS), "GAMESTART_DIR": str(work / "in-xlua"), "GAMESTART_STEP": "dump"}, ["whole", "inc"])
         jit = out / "luajit"
         jit.mkdir(exist_ok=True)
         shutil.copy2(xlua / "build/plugin_luajit/Plugins/x86_64/libxlua.so", jit)
@@ -308,11 +307,10 @@ def which():
 def engines():
     columns = {}
     for mode in ("inc", "whole"):
-        for column, vm in (("register", 1), ("stack", 0)):
-            columns["%s-%s" % (column, mode)] = (out / "engines" / mode, "./app-%d", ["games", OPS, "game_,tostring_flt", 15, 1], {"REGISTER_VM": vm})
+        columns["ms-" + mode] = (out / "engines" / mode, "./app-%d", ["games", OPS, "game_,tostring_flt", 15, 1], {})
         columns["luacs-" + mode] = (out / "luacs" / mode, "./app-%d", ["games", OPS, "game_,tostring_flt", 15, 1], {})
     turns("engines", columns)
-    more = {k: (f, prog, ["games", RESEARCH / "Rivals/more.lua", "load_5kb_new", 7, 0.5], e) for k, (f, prog, args, e) in columns.items() if k.endswith("inc") and "stack" not in k}
+    more = {k: (f, prog, ["games", RESEARCH / "Rivals/more.lua", "load_5kb_new", 7, 0.5], e) for k, (f, prog, args, e) in columns.items() if k.endswith("inc")}
     turns("load", more)
 
 
@@ -320,8 +318,7 @@ def dotnet():
     # On two cores, with a warm-up: .NET's background compiler needs both (../Rivals/README.md).
     env = {"WARM": 1, "DOTNET_gcConcurrent": 0}
     args = ["app.dll", "games", OPS, "game_", 5, 0.3]
-    columns = {"register": (out / "net/ms", "dotnet", args, dict(env, REGISTER_VM=1)), "stack": (out / "net/ms", "dotnet", args, dict(env, REGISTER_VM=0)),
-               "luacs": (out / "net/luacs", "dotnet", args, env)}
+    columns = {"ms": (out / "net/ms", "dotnet", args, env), "luacs": (out / "net/luacs", "dotnet", args, env)}
     turns("dotnet", columns, count=1 if a.quick else (rounds + 1) // 2, core="%d,%s" % (int(a.core) - 1, a.core), links=[0])
 
 
@@ -331,13 +328,14 @@ START_XLUA = ["env", "types Marked", "load source", "load bytecode"]
 
 
 def start():
-    for step in START:
-        turns("start/ms " + step, {"ms": (out / "start/whole", "./app-%d", [inputs] + step.split(), {})})
-    if xlua:
-        folder = out / "xlua-start/whole"
-        for step in START_XLUA:
-            turns("start/xlua " + step, {"xlua": (folder, "./app", xlua_args(work / "in-xlua/data"),
-                                                 {"LD_LIBRARY_PATH": folder, "GAMESTART_DIR": work / "in-xlua", "GAMESTART_STEP": step, "GAMESTART_BYTES": 0})})
+    for mode in ("inc", "whole"):
+        for step in START:
+            turns("start/ms-%s %s" % (mode, step), {"ms": (out / "start" / mode, "./app-%d", [inputs] + step.split(), {})})
+        if xlua:
+            folder = out / "xlua-start" / mode
+            for step in START_XLUA:
+                turns("start/xlua-%s %s" % (mode, step), {"xlua": (folder, "./app", xlua_args(work / "in-xlua/data"),
+                      {"LD_LIBRARY_PATH": folder, "GAMESTART_DIR": work / "in-xlua", "GAMESTART_STEP": step, "GAMESTART_BYTES": 0})})
 
 
 def frames():
@@ -441,34 +439,32 @@ def table_which():
 
 
 def table_engines():
-    columns = ["register-inc", "stack-inc", "luacs-inc", "register-whole", "stack-whole", "luacs-whole"]
+    columns = ["ms-inc", "luacs-inc", "ms-whole", "luacs-whole"]
     times = {c: best("engines", c) for c in columns}
-    games = [r for r in times["register-inc"] if r.startswith("game_")]
+    games = [r for r in times["ms-inc"] if r.startswith("game_")]
     put("## Engines in C# (choosing.md, README.md, unity-setup.md)")
     put()
-    grid(columns, times["register-inc"], lambda c, r: number(times[c].get(r)))
+    grid(columns, times["ms-inc"], lambda c, r: number(times[c].get(r)))
     put()
     for mode in ("inc", "whole"):
-        put("- Nine games, `%s`: register over stack %.2f, Lua-CSharp 0.5.8 over register %.2f" % (
-            mode, ratio("engines", "register-" + mode, "stack-" + mode, games), ratio("engines", "luacs-" + mode, "register-" + mode, games)))
-    put("- **Collector on over off** (unity-setup.md, first row): register %.2f, stack %.2f" % (
-        ratio("engines", "register-inc", "register-whole", games), ratio("engines", "stack-inc", "stack-whole", games)))
-    put("- `tostring_flt`, Lua-CSharp over MoonSharp: %.2f" % ratio("engines", "luacs-inc", "register-inc", ["tostring_flt"]))
+        put("- Nine games, `%s`: Lua-CSharp 0.5.8 over MoonSharp %.2f" % (mode, ratio("engines", "luacs-" + mode, "ms-" + mode, games)))
+    put("- **Collector on over off** (unity-setup.md, first row): %.2f" % ratio("engines", "ms-inc", "ms-whole", games))
+    put("- `tostring_flt`, Lua-CSharp over MoonSharp: %.2f" % ratio("engines", "luacs-inc", "ms-inc", ["tostring_flt"]))
     if runs("load", "luacs-inc"):
-        put("- A script of 5 KB loaded, Lua-CSharp over MoonSharp: %.2f" % ratio("load", "luacs-inc", "register-inc", ["load_5kb_new"]))
+        put("- A script of 5 KB loaded, Lua-CSharp over MoonSharp: %.2f" % ratio("load", "luacs-inc", "ms-inc", ["load_5kb_new"]))
     put()
-    noise("engines", "register-inc", games)
+    noise("engines", "ms-inc", games)
 
 
 def table_dotnet():
-    times = {c: best("dotnet", c) for c in ("register", "stack", "luacs")}
+    times = {c: best("dotnet", c) for c in ("ms", "luacs")}
     put("## .NET 10, default settings (choosing.md)")
     put()
-    grid(list(times), times["register"], lambda c, r: number(times[c].get(r)))
+    grid(list(times), times["ms"], lambda c, r: number(times[c].get(r)))
     put()
-    put("- Register over stack %.2f, Lua-CSharp over register %.2f" % (ratio("dotnet", "register", "stack", times["register"]), ratio("dotnet", "luacs", "register", times["register"])))
+    put("- Lua-CSharp over MoonSharp %.2f" % ratio("dotnet", "luacs", "ms", times["ms"]))
     put()
-    noise("dotnet", "register")
+    noise("dotnet", "ms")
 
 
 def medians(name, column):
@@ -485,38 +481,46 @@ def medians(name, column):
 def table_start():
     put("## Before the first frame of Lua (game-start.md, and the start of a game in choosing.md)")
     put()
-    put("Medians of the first run in a process, without the incremental collector. *Kept* is the managed heap, *taken* what the process takes.")
+    put("Medians of the first run in a process. *Kept* is the managed heap, *taken* what the process takes.")
     put()
-    put("| MoonSharp | ms | the same again, ms | kept, KB | taken, KB |")
+    for mode in ("inc", "whole"):
+        table_start_mode(mode)
+
+
+def table_start_mode(mode):
+    put("| MoonSharp, `%s` | ms | the same again, ms | kept, KB | taken, KB |" % mode)
     put("|---|---:|---:|---:|---:|")
     first = {}
     for step in START:
-        again = medians("start/ms " + step, "again")
-        for row, v in medians("start/ms " + step, "ms").items():
+        name = "start/ms-%s %s" % (mode, step)
+        again = medians(name, "again")
+        for row, v in medians(name, "ms").items():
             first[row] = v[0] / 1000
             put("| `%s` | %.2f | %.2f | %.0f | %.0f |" % (row, v[0] / 1000, again[row][0] / 1000, v[2], v[5]))
     put()
     total = {}
     for v in ("source", "bytecode"):
         total[v] = sum(first[r] for r in ("script Preset_Default", "register generated", "statics generated", "first use generated", "load " + v, "run after load " + v))
-    put("**A start, MoonSharp:** %.1f ms with source, %.1f ms with bytecode: `new Script`, 50 types registered and used, 204 KB loaded and run." % (total["source"], total["bytecode"]))
+    put("**A start, MoonSharp, `%s`:** %.1f ms with source, %.1f ms with bytecode: `new Script`, 50 types registered and used, 204 KB loaded and run."
+        % (mode, total["source"], total["bytecode"]))
     put()
-    if not (raw / "start/xlua env").is_dir():
+    if not (raw / ("start/xlua-%s env" % mode)).is_dir():
         return
-    put("| xLua-NG | ms | the same again, ms |")
+    put("| xLua-NG, `%s` | ms | the same again, ms |" % mode)
     put("|---|---:|---:|")
     first = {}
     for step in START_XLUA:
-        again = medians("start/xlua " + step, "again")
-        for row, v in medians("start/xlua " + step, "xlua").items():
+        name = "start/xlua-%s %s" % (mode, step)
+        again = medians(name, "again")
+        for row, v in medians(name, "xlua").items():
             first[step, row] = v[0] / 1000
             put("| `%s`: %s | %.2f | %.2f |" % (step, row, v[0] / 1000, again[row][0] / 1000))
-    register = [statistics.median(v) for v in initialize().values()]
+    register = [statistics.median(v) for v in initialize(mode).values()]
     put("| the bindings register themselves | %.2f | |" % (sum(register) / 1000))
     put()
     for v in ("source", "bytecode"):
         total[v] = sum(register) / 1000 + sum(ms for (step, row), ms in first.items() if (step in ("env", "types Marked", "load " + v)) and START_ROWS.search(row))
-    put("**A start, xLua-NG:** %.1f ms with source, %.1f ms with bytecode." % (total["source"], total["bytecode"]))
+    put("**A start, xLua-NG, `%s`:** %.1f ms with source, %.1f ms with bytecode." % (mode, total["source"], total["bytecode"]))
     put()
 
 
@@ -524,9 +528,9 @@ def table_start():
 START_ROWS = re.compile(r"^(?!.*(second|again))")
 
 
-def initialize():
+def initialize(mode):
     found = {}
-    for f in (raw / "start/xlua env").glob("xlua.*"):
+    for f in (raw / ("start/xlua-%s env" % mode)).glob("xlua.*"):
         for unit, us in re.findall(r"^XLUA_HOST_INITIALIZE \S*Generated\.(\w+?)_\w{8}\.\S+ (\d+) us", f.read_text(), re.M):
             found.setdefault(unit, []).append(float(us))
     return found

@@ -51,6 +51,7 @@ namespace MoonSharp.GeneratorCheck
 			failures += CheckOldLibrary(api);
 			failures += CheckOneAtATime();
 			failures += CheckHiddenSince();
+			failures += CheckSize();
 
 			Console.WriteLine(s_Calls.Length / 2 + " calls through the previous and the new binding, and the new generator with an old library: " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
@@ -84,7 +85,7 @@ public static class Start { public static void Up() { UserData.RegisterType(Gene
 			const string shown = @"using MoonSharp.Interpreter; [MoonSharpUserData] public class Safe { public int Code { get; set; } }";
 			string hidden = shown.Replace("public int", "[MoonSharpHidden] public int");
 			string[] made = Generate(Compile("Safe", shown, Library()), out _).SyntaxTrees.Skip(1).Select(t => t.ToString()).ToArray();
-			string[] old = made.Select(t => t.Replace("base(typeof(global::Safe), 1)", "base(typeof(global::Safe))")).ToArray();
+			string[] old = made.Select(t => Regex.Replace(t, @"base\(types, \d+, (.*)\)\s*\{", "base(typeof(global::Safe)) { AddMembers($1, types);")).ToArray();
 
 			if (old.SequenceEqual(made))
 				return Wrong("the generator does not say which rules it knows");
@@ -102,6 +103,33 @@ public static class Start { public static void Up() { UserData.RegisterType(Gene
 			}
 
 			return Wrong("an old binding with the accessors of a hidden property registers without a word");
+		}
+
+		// A game has up to 300 bound classes. This counts the IL; what IL2CPP makes of it is in docs/research/2026-12-25-binding-size.md.
+		static int CheckSize()
+		{
+			const int classes = 40, limit = 480;
+			int perClass = (SizeOf(classes + 1) - SizeOf(1)) / classes;
+			Console.WriteLine("one more class with eight members adds " + perClass + " bytes of IL");
+			return perClass <= limit ? 0 : Wrong("more than " + limit + ": look at what the generator writes for each class");
+		}
+
+		static int SizeOf(int classes)
+		{
+			var code = new System.Text.StringBuilder("using MoonSharp.Interpreter; [MoonSharpUserData] public struct Place { public float X; }\n");
+
+			for (int i = 0; i < classes; i++)
+				code.Append(@"[MoonSharpUserData] public class C# { public int Hp { get; set; } public float Speed { get; set; } public string Name { get; set; }
+public Place Position { get; set; } public C# Target { get; set; } public int Hit(int damage) { return Hp -= damage; }
+public bool IsNear(Place other, float distance) { return Position.X - other.X < distance; } public void Say(string text) { Name = text; } }
+".Replace("#", i.ToString()));
+
+			var file = new MemoryStream();
+			Compilation game = Generate(Compile("Size" + classes, code.ToString(), Library()), out _);
+			game.WithOptions(game.Options.WithOptimizationLevel(OptimizationLevel.Release)).Emit(file);
+
+			return Assembly.Load(file.ToArray()).GetTypes().Where(t => t.Namespace == "MoonSharp.Generated")
+				.SelectMany(t => t.GetMembers(BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).OfType<MethodBase>()).Sum(m => m.GetMethodBody()?.GetILAsByteArray().Length ?? 0);
 		}
 
 		static int Run(string name, Compilation compilation, string[] more = null)

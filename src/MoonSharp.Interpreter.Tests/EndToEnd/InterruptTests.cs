@@ -191,16 +191,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local f = setmetatable({}, { __call = function(self, n) if n == 0 then return end return n, self(n - 1) end })"
 			})
 			{
-				foreach (bool registers in new[] { false, true })
-				{
-					Script s = new Script(CoreModules.Preset_Complete);
-					s.Options.RegisterVm = registers;
-					int asked = 0;
-					s.Options.InterruptHandler = n => { asked++; return false; };
-					Assert.AreEqual(5000, s.DoString(f + " return select('#', f(5000))").Number);
-					// a quarter of the values, as for arguments: 3.1 million steps
-					Assert.Greater(asked, 250, f);
-				}
+				Script s = new Script(CoreModules.Preset_Complete);
+				int asked = 0;
+				s.Options.InterruptHandler = n => { asked++; return false; };
+				Assert.AreEqual(5000, s.DoString(f + " return select('#', f(5000))").Number);
+				// a quarter of the values, as for arguments: 3.1 million steps
+				Assert.Greater(asked, 250, f);
 			}
 		}
 
@@ -310,32 +306,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Interrupt_AStopEndsTheHandlerOfAMemoryError()
 		{
-			foreach (bool registers in new[] { false, true })
-			{
-				Script s = new Script(CoreModules.Preset_Complete);
-				s.Options.RegisterVm = registers;
-				bool handling = false, went = false;
-				s.Options.InterruptHandler = n => handling;
-				s.Globals["handling"] = (System.Action)(() => handling = true);
-				s.Globals["went"] = (System.Action)(() => went = true);
-				s.DoString(@"
+			Script s = new Script(CoreModules.Preset_Complete);
+			bool handling = false, went = false;
+			s.Options.InterruptHandler = n => handling;
+			s.Globals["handling"] = (System.Action)(() => handling = true);
+			s.Globals["went"] = (System.Action)(() => went = true);
+			s.DoString(@"
 					local function f(n) local a, b, c = n, n, n return 1 + f(n + 1) end
 					function spin() xpcall(f, function(m) pcall(error, 'x') handling() while true do end end, 1) went() end
 					function fine() local ok, m = xpcall(f, function(m) pcall(error, 'x') return 'handled ' .. tostring(m):match('not enough memory') end, 1) return m end");
 
-				for (int room = 200000; room < 3000000; room = room * 5 / 4)
-				{
-					s.MemoryLimit = 0;
-					long held = s.MeasureMemory();
-					s.MemoryLimit = held + room;
-					Assert.Throws<ScriptInterruptedException>(() => s.Call(s.Globals["spin"]));
-					handling = false;
-					Assert.AreEqual("handled not enough memory", s.Call(s.Globals["fine"]).String, registers + " " + room);
-					Assert.LessOrEqual(s.MeasureMemory(), held + 20000, registers + " " + room);
-				}
-
-				Assert.IsFalse(went);
+			for (int room = 200000; room < 3000000; room = room * 5 / 4)
+			{
+				s.MemoryLimit = 0;
+				long held = s.MeasureMemory();
+				s.MemoryLimit = held + room;
+				Assert.Throws<ScriptInterruptedException>(() => s.Call(s.Globals["spin"]));
+				handling = false;
+				Assert.AreEqual("handled not enough memory", s.Call(s.Globals["fine"]).String, room.ToString());
+				Assert.LessOrEqual(s.MeasureMemory(), held + 20000, room.ToString());
 			}
+
+			Assert.IsFalse(went);
 		}
 
 		// Both for the time limit, which needs no handler. The first call has no limit, and the last starts with a new one.
@@ -641,7 +633,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// The pass that fuses instructions looks ahead: along a condition and along a list of variables. It must not
+		// The compiler looks ahead: along a condition and along a list of variables. It must not
 		// go to the end of a long one from each of its parts (see Load_ManyUpvalues too).
 		[Test]
 		public void Load_ALongCondition()
@@ -781,24 +773,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// Each name was looked for in the list of the names before it: 2 seconds for 20,000.
+		// Each name was looked for in the list of the names before it: 2 seconds for 20,000. More than 16,000 are a syntax error, and that
+		// takes no longer.
 		[Test]
 		public void Load_ManyUpvalues()
 		{
-			var code = new System.Text.StringBuilder("local ");
+			foreach (int count in new[] { 15000, 60000 })
+			{
+				string names = string.Join(",", System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, count), i => "a" + i)));
+				string code = "local " + names + " = 1 return function() return " + names + " end";
+				var clock = System.Diagnostics.Stopwatch.StartNew();
 
-			for (int i = 0; i < 60000; i++)
-				code.Append(i > 0 ? ",a" : "a").Append(i);
+				if (count < 16000)
+					new Script().LoadString(code);
+				else
+					StringAssert.EndsWith("too many registers", Assert.Throws<SyntaxErrorException>(() => new Script().LoadString(code)).Message);
 
-			code.Append(" = 1 return function() return a0");
-
-			for (int i = 1; i < 60000; i++)
-				code.Append(",a").Append(i);
-
-			code.Append(" end");
-			var clock = System.Diagnostics.Stopwatch.StartNew();
-			new Script().LoadString(code.ToString());
-			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+				Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+			}
 		}
 
 		// A host that sets a limit compares the count: a stale one lets a script that alternates library calls and
@@ -849,8 +841,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// Everything that copies a list of any length counts its values, in both engines. A script from source chooses stack code for a
-		// function with one constructor like that of z, so a time limit that comes late there is one that it can get past.
+		// Everything that copies a list of any length counts its values, also after a constructor like that
+		// of z: a time limit that comes late anywhere is one that a script can get past.
 		[Test]
 		public void Interrupt_CountsTheValuesThatAreNoArguments()
 		{
@@ -861,35 +853,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			};
 			// '...' of a named list is read out of its table, and the script sets its length.
 			string[] forms55 = { "local v = named()", "named()", "local v = many(...)" };
+			// A Lua 5.5 script takes one value there and copies no list.
+			string[] forms52 = { "local t = { ..., x = none() }", "local t = { ready(), x = none() }" };
 
 			UserData.RegisterType<ManyIndexes>();
 
-			foreach (bool registers in new[] { true, false })
-				foreach (string line in new[] { "", "local z = { none(), x = none() } " })
-					foreach (string form in Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? forms.Concat(forms55) : forms)
-					{
-						Script s = new Script(CoreModules.Preset_Complete);
-						bool armed = false;
-						var values = new DynValue[50000];
+			foreach (string line in new[] { "", "local z = { none(), x = none() } " })
+				foreach (string form in forms.Concat(Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? forms55 : forms52))
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					bool armed = false;
+					var values = new DynValue[50000];
 
-						for (int i = 0; i < values.Length; i++)
-							values[i] = DynValue.NewNumber(i);
+					for (int i = 0; i < values.Length; i++)
+						values[i] = DynValue.NewNumber(i);
 
-						DynValue tuple = DynValue.NewTuple(values);
-						s.Options.RegisterVm = registers;
-						s.Options.InterruptHandler = n => armed;
-						s.Globals["arm"] = (System.Action)(() => armed = true);
-						s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
-						s.Globals["object"] = new ManyIndexes();
-						s.DoString("indexed = setmetatable({}, { __index = function() end })");
-						DynValue run = s.DoString("local function none() end local function back(...) return ... end "
-							+ (forms55.Contains(form) ? "local function named(...list) list.n = 50000 " + line + "local v = ... return v end local function many(...list) return list end " : "")
-							+ "return function(...) " + line + "arm() while true do " + form + " end end");
+					DynValue tuple = DynValue.NewTuple(values);
+					s.Options.InterruptHandler = n => armed;
+					s.Globals["arm"] = (System.Action)(() => armed = true);
+					s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
+					s.Globals["object"] = new ManyIndexes();
+					s.DoString("indexed = setmetatable({}, { __index = function() end })");
+					DynValue run = s.DoString("local function none() end local function back(...) return ... end "
+						+ (forms55.Contains(form) ? "local function named(...list) list.n = 50000 " + line + "local v = ... return v end local function many(...list) return list end " : "")
+						+ "return function(...) " + line + "arm() while true do " + form + " end end");
 
-						string what = form + (registers ? " in register code" : " in stack code") + (line == "" ? "" : ", chosen by the script");
-						ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), what);
-						Assert.Less(ex.Instructions, 5000, what);
-					}
+					string what = form + (line == "" ? "" : ", after a constructor");
+					ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), what);
+					Assert.Less(ex.Instructions, 5000, what);
+				}
 		}
 
 		public class ManyIndexes

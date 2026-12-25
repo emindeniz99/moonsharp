@@ -46,6 +46,7 @@ namespace MoonSharp.Interpreter.Interop
 		private readonly bool m_IsSubclass; // which may have a GetValue or SetValue of its own
 
 		Func<object, object> m_OptimizedGetter = null;
+		int m_Reads, m_Writes; // before they are compiled (CompiledAccess.IsDue)
 		Func<Script, object, LuaValue> m_UnboxedGetter = null; // instead, for the types of CompiledAccess
 		Func<object, LuaValue, bool> m_UnboxedSetter = null;
 		Action<object, object> m_OptimizedSetter = null; // for the other types
@@ -126,7 +127,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		private bool HasUnboxedGetter()
 		{
-			if (m_UnboxedGetter == null && m_OptimizedGetter == null && AccessMode == InteropAccessMode.LazyOptimized)
+			if (m_UnboxedGetter == null && m_OptimizedGetter == null && AccessMode == InteropAccessMode.LazyOptimized && CompiledAccess.IsDue(ref m_Reads))
 				OptimizeGetter();
 
 			return m_UnboxedGetter != null;
@@ -146,7 +147,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (IsConst)
 				return m_ConstValue;
 
-			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedGetter == null)
+			if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedGetter == null && CompiledAccess.IsDue(ref m_Reads))
 				OptimizeGetter();
 
 			if (m_OptimizedGetter != null)
@@ -257,7 +258,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			if (m_UnboxedSetter == null)
 			{
-				if (AccessMode != InteropAccessMode.LazyOptimized || !CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+				if (AccessMode != InteropAccessMode.LazyOptimized || !CompiledAccess.IsUnboxed(FieldInfo.FieldType) || !CompiledAccess.IsDue(ref m_Writes))
 					return false;
 
 				OptimizeUnboxedSetter();
@@ -290,7 +291,8 @@ namespace MoonSharp.Interpreter.Interop
 				if (value is double)
 					value = NumericConversions.DoubleToType(FieldInfo.FieldType, (double)value);
 
-				if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null && !CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+				if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null && !CompiledAccess.IsUnboxed(FieldInfo.FieldType)
+					&& CompiledAccess.IsDue(ref m_Writes))
 					OptimizeSetter();
 
 				// Reflection also takes a value that it can widen to the type, which a custom converter can give.

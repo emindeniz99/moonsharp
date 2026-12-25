@@ -69,7 +69,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The time limit of the hosts covers compiling](#the-time-limit-of-the-hosts-covers-compiling)
 
 </details>
-<details><summary><b>Bytecode and register code</b> (11)</summary>
+<details><summary><b>Bytecode and register code</b> (13)</summary>
 
 - [Dumps have one format, and a dump of another version is refused](#dumps-have-one-format-and-a-dump-of-another-version-is-refused)
 - [The code of a dump is checked when it is loaded](#the-code-of-a-dump-is-checked-when-it-is-loaded)
@@ -82,6 +82,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Scripts run as register code](#scripts-run-as-register-code)
 - [A generic `for` keeps three values on the stack; dump format 0x15E](#a-generic-for-keeps-three-values-on-the-stack-dump-format-0x15e)
 - [`BinaryChunks.Refused` holds for the host too](#binarychunksrefused-holds-for-the-host-too)
+- [A load makes register code alone, and a dump holds nothing else](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)
+- [The stack engine is gone](#the-stack-engine-is-gone)
 
 </details>
 <details><summary><b>Debuggers</b> (5)</summary>
@@ -308,7 +310,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (46)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (47)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -356,6 +358,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Text that is no bytes is an error in `string.unpack` and in a binary file](#text-that-is-no-bytes-is-an-error-in-stringunpack-and-in-a-binary-file)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
+- [On Mono a numeral is the nearest number](#on-mono-a-numeral-is-the-nearest-number)
 
 </details>
 <details><summary><b>Tables, pairs and sort</b> (22)</summary>
@@ -384,7 +387,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (27)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (28)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -413,9 +416,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`debug.getlocal` and `debug.setlocal` refuse a negative level](#debuggetlocal-and-debugsetlocal-refuse-a-negative-level)
 - [`debug.getlocal` and `debug.setlocal` exist](#debuggetlocal-and-debugsetlocal-exist)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
+- [An error that a script catches has no list of its calls](#an-error-that-a-script-catches-has-no-list-of-its-calls)
 
 </details>
-<details><summary><b>The language</b> (37)</summary>
+<details><summary><b>The language</b> (40)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [No name has a meaning for the interpreter](#no-name-has-a-meaning-for-the-interpreter)
@@ -440,6 +444,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Metamethods that cannot be called](#metamethods-that-cannot-be-called)
 - [A text is never bytecode unless the host says so](#a-text-is-never-bytecode-unless-the-host-says-so)
 - [A dynamic expression is a whole expression](#a-dynamic-expression-is-a-whole-expression)
+- [LazyOptimized compiles a member when it is used often](#lazyoptimized-compiles-a-member-when-it-is-used-often)
 - [A comment that starts with `--=[` ends with its line](#a-comment-that-starts-with----ends-with-its-line)
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
@@ -454,6 +459,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The parser takes three texts as Lua does](#the-parser-takes-three-texts-as-lua-does)
 - [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
 - [Build symbols that are gone](#build-symbols-that-are-gone)
+- [A named field after a call or `...` cuts it to one value in Lua 5.5](#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)
+- [In Play mode a script is loaded so that it can change](#in-play-mode-a-script-is-loaded-so-that-it-can-change)
 
 </details>
 <!-- end of the index -->
@@ -952,23 +959,23 @@ can be noticed besides the default:
 
 ## Dumps have one format, and a dump of another version is refused
 
-`Script.Dump` and `string.dump` write one format, number 0x171, and after the
+`Script.Dump` and `string.dump` write one format, number 0x172, and after the
 number one byte of flags that says what the dump holds: 1 source locations,
 2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
-8 one more block after everything else, with its length in bytes in front,
-which this version passes over. Before, each combination had a number of its
+8 register code, which every dump has. Before, each combination had a number of its
 own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
 0x155 to 0x158) still loaded unless they held a generic `for`.
 
 - **A dump made by any other version does not load:** `SyntaxErrorException`,
   "bad binary format (the chunk was made by another version of MoonSharp:
-  compile it again)". A dump belongs to the version of the library that wrote
+  make this bytecode again with this version)". A dump belongs to the version of the library that wrote
   it; ship bytecode with the library that loads it, or ship source
   ([game-start.md](game-start.md)). Earlier versions refuse the new format
   with "Invalid version".
 - After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
   the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
   host that keeps dumps compiles its source again when it is false.
+- [A dump holds register code alone](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else); one without does not load.
 - A flag that this version does not know is "bad binary format (Invalid
   flags)".
 - Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
@@ -1006,8 +1013,8 @@ somebody had changed could fail with any .NET exception, end the process or
 write into the locals of its caller. What can be noticed:
 
 - A dump that `Script.Dump` or `string.dump` wrote loads and runs as before.
-  The check costs about a tenth of the load (129 files: 18.4 ms without it,
-  20.3 ms with it, 36.8 ms from source).
+  The check costs about half of a load (193 files, 500 KB of dumps, .NET 10 on
+  x64: 6.6 ms without it, 12.5 ms with it, 22.8 ms from source).
 - A dump that was changed, or written by another tool, is refused with
   `SyntaxErrorException`, "bad binary format (...)", when the compiler could
   not have written it: a jump out of its function, a local, upvalue or
@@ -3130,7 +3137,8 @@ loops always gave each round its own locals.
 `{ read(), size = read() }` the second `read()` ran first.
 
 **After:** the calls run as they are written, as in Lua. The order that `pairs` gives does not change: named fields
-first, then the positional ones.
+first, then the positional ones. A constructor that needs this order and has more than 2,000 values stores them in parts of that
+size, each with its named fields first.
 
 **Affected:** scripts that mix both kinds of fields in one constructor and call functions with side effects in
 them, such as a reader of a stream or a counter.
@@ -3769,6 +3777,17 @@ not allow: such a read can fail or miss an entry.
 `ref T Prop { get; }` made `Preoptimized` fail to register its type, and `LazyOptimized`, the default, threw
 `ArgumentException` when a script read it. It is read by reflection in every mode now. Mono's reflection cannot call
 it and throws `NotSupportedException`.
+
+## LazyOptimized compiles a member when it is used often
+
+**Before:** `InteropAccessMode.LazyOptimized`, the default, compiled a method, property or field at its first use. On Mono, in the editor for
+example, the first script that used five members of a new type waited 55 ms.
+
+**After:** reflection serves the first 31 uses of each member, and the next one compiles it. The same script waits 8 ms. A use through reflection
+takes up to a few microseconds, and the results are the same.
+
+**Affected:** a program that measures the first uses, or that counts `PerformanceCounter.AdaptersCompilation`. `Preoptimized` compiles at the registration,
+as before. IL2CPP and NativeAOT compile nothing in any mode.
 
 ## Two table keys that convert to one dictionary key
 
@@ -4833,6 +4852,9 @@ took most of the first use of a type.
 
 **Affected:** nobody who does not write such classes. Code from an older generator compiles and works; it does not get the gain.
 
+**If you took MoonSharp from `next` on 2026-12-25:** compile assemblies with generated bindings again. Those that the generator of
+that day wrote override `CallMember`, `GetMember` and `SetMember`, which are gone. No release had them.
+
 ## A load that fails leaves no source behind
 
 **Before:** `Script.LoadString`, `LoadStream`, `LoadFunction` and Lua's `load` registered the source before they compiled it, and
@@ -5021,21 +5043,17 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 ## Scripts run as register code
 
-**Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
-before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
-errors and their positions are those of the stack code. A debugger that is attached and functions with something
-that register code does not have run as before ([register-code.md](register-code.md) lists them).
+**Before:** scripts ran as stack code. **After:** each function is compiled to register code and runs that. Results, errors and their positions are those of the stack code. The old engine is gone since
+([what its users have to do](#the-stack-engine-is-gone)).
 
 **Affected:** every host. What it can notice:
 
 - Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
-- The code of a chunk holds more memory, which the memory limit counts.
-- `Script.Dump` and `string.dump` write the register code too, as the last block of [the one format](#dumps-have-one-format-and-a-dump-of-another-version-is-refused).
-  A script with the option checks that block at every load, by rules of its own, and runs the register code; a block that breaks a rule is
-  the load error `bad binary format (register code: ...)`, also where the stack code of the same dump is in order. A script without the
-  option does not read the block and runs the stack code. A dump gets larger by about half of what the same dump has without it.
+- The code of a chunk holds less memory, which the memory limit counts: `a = a + b` 176 bytes, not 700.
+- `Script.Dump` and `string.dump` write register code, and every load checks it by rules of its own: code that breaks one is the load error
+  `bad binary format (register code: ...)` ([what a dump holds](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)).
 - An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. Register code knows the register that the operand is in; stack code
   looks back over its instructions and gives up at a comparison or a jump in the other operand. `local t, x; t[1] = (x == nil)`:
   "attempt to index local 't' (a nil value)" where stack code says "attempt to index a nil value". No message names another variable
@@ -5052,6 +5070,8 @@ that register code does not have run as before ([register-code.md](register-code
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
+- Operators of rising priority inside each other, more than about 38 times `x or x and x == x .. x + x * -x ^ (`, are the syntax error "chunk
+  has too many syntax levels". Stack code took five times as many, Lua takes 22.
 - The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
   NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
 
@@ -5696,7 +5716,7 @@ the line that called `check`, or none where Lua has none (the caller is `pcall` 
 that called `log`, with the line of that call, and `write` says `istailcall = true`. The level of `debug.traceback(msg, level)` counts
 the same way. The traceback itself still has the line of `log`, now with `(tail call)` behind it, where Lua writes
 `(...tail calls...)` and no line: the interpreter keeps that frame and Lua cannot, and `return spawn(x)` is often the line that the reader
-of an error looks for. The same with register code and on the stack engine, and across chunks.
+of an error looks for. The same across chunks.
 
 **Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
@@ -5775,8 +5795,7 @@ of the function that failed.
 **After:** `debug.getlocal([thread,] level, n)` returns the name and the value of the `n`-th local variable that is in scope at
 that level, in the order of the declarations, and nil when there are fewer; `debug.getlocal(f, n)` returns the name of the
 `n`-th parameter of a function; `debug.setlocal([thread,] level, n, value)` assigns and returns the name. A level that does not
-exist is "bad argument #1 to 'getlocal' (level out of range)". It is so in a Lua 5.2 and in a Lua 5.5 script, with register code
-and without, and the levels are those of `debug.getinfo`: through `pcall`, `xpcall` and its handler, a function that
+exist is "bad argument #1 to 'getlocal' (level out of range)". It is so in a Lua 5.2 and in a Lua 5.5 script, and the levels are those of `debug.getinfo`: through `pcall`, `xpcall` and its handler, a function that
 `table.sort` or `string.gsub` calls, a metamethod, a coroutine. They are part of the `debug` module, which only
 `CoreModules.Preset_Complete` includes: with `setlocal` a script changes the variables of every function that waits on the
 stack, as it could change their upvalues with `debug.setupvalue`.
@@ -6048,6 +6067,17 @@ and `debug.getinfo(co, level)` knows 200 levels. For code that runs, a debugger,
 
 **Affected:** hosts that count the items of `CallStack` to know the depth, or that expect a `Location` or a function in each.
 
+## An error that a script catches has no list of its calls
+
+**Before:** every `InterpreterException` got its `CallStack` and `ScriptStack` when it left the function that raised it, also when a `pcall` of
+the script caught it.
+
+**After:** an exception that a `pcall` or `xpcall` catches in the same run of the script gets none: `CallStack` is null and `ScriptStack` empty. Only C# code that
+threw the exception itself and kept it can see that. What the script gets is as before, and so is `debug.traceback` in a message handler. An
+error that reaches the host, or a C# function that called the script, has both lists, and so has every error while a debugger is attached.
+
+**Affected:** hosts that throw a `ScriptRuntimeException` from a C# function, keep it, and read its calls after the script caught it.
+
 ## A pattern counts towards the memory limit
 
 **Before:** `string.find`, `match`, `gmatch` and `gsub` read the text of the pattern at every place they looked at. That took no memory.
@@ -6139,17 +6169,13 @@ a debugger that looks: it asks where each of its statements starts.
   A step no longer stops at `repeat`, at `else`, at the `end` of an `if` or of a `do` block, or a second time on the
   line of a `for ... in` when its loop ends. It still stops at the `end` of a loop in each round, at `while` and
   `for ... in` in each round, at an `elseif` and at the `end` of a function. A debugger that steps by `SourceRef`, not by line, gets
-  one stop for a statement, not one for each part of it. Functions that
-  [run as stack code](register-code.md#what-still-runs-as-stack-code) stop at these places too, with what is left
-  of the old ones: once more on the `end` line of a `for` loop when the loop is left from its first line, on the line
-  of a call once more after a step out of the function, and by statement also where a function is made.
+  one stop for a statement, not one for each part of it.
 - `else`, `repeat` and the `end` of an `if` or of a `do` block are no places for a breakpoint: their `SourceRef` has
   `CannotBreakpoint`, `DebugService.GetBreakpointLines` leaves their lines out, and `ResetBreakPoints` does not set
   one there. The VS Code server moves such a breakpoint to the next line with a statement, as it does from an empty
   line. A dump that was written before keeps these places.
 - `DebuggerAction.ActionType.ByteCodeStepIn`, `ByteCodeStepOver` and `ByteCodeStepOut` are steps by statement
-  (`StepIn`, `StepOver`, `StepOut`) when the stop is in register code, which has no instructions of stack code to
-  step through. Neither debug server sends them.
+  (`StepIn`, `StepOver`, `StepOut`). Neither debug server sends them.
 - A pause stops where the next statement starts, which can be one statement earlier than before.
 - A function with a breakpoint counts more instructions for `InterruptHandler` than without, as every function did.
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
@@ -6221,9 +6247,9 @@ local first: `local entry = sub() log[#log + 1] = entry`. Scripts that ran on re
 ## A property of a userdata is one value
 
 **Before:** a getter that returned a `DynValue` with several values gave all of them where a list ends (`return u.Both`, `f(u.Both)`, `{u.Both}`), and
-one that returned `DynValue.Void` gave none. Only the stack engine did so; register code, the default, gave one value.
+one that returned `DynValue.Void` gave none. Only the stack engine did so, which [is gone](#the-stack-engine-is-gone); register code gave one value.
 
-**After:** in both the first value, and nil for none, as each index in Lua.
+**After:** the first value, and nil for none, as each index in Lua.
 
 **Affected:** properties and indexers that return a tuple. Make them a method.
 
@@ -6315,3 +6341,84 @@ Other symbols that no supported version of Unity and no build of the library set
 `UNITY_5`, `DEBUG_OVERLOAD_RESOLVER`, and those of old consoles and phones in the name that `GetPlatformName()` returns.
 
 **Affected:** builds of the sources that set one of them. Take it out.
+
+## On Mono a numeral is the nearest number
+
+**Before:** `tonumber`, a number in the source and `json.parse` read a numeral with a point or an exponent with the runtime's `double.Parse`.
+Mono's gives the double beside the nearest one for about one numeral in 2,800 of a sample with up to 12 digits: `110.12220224` was
+`110.12220224000001` with `%.17g`.
+
+**After:** a numeral of up to 15 digits whose power of ten is within 22 is one exact division or multiplication, so it is the
+nearest double on every runtime, as in Lua. Longer ones go to the runtime as before.
+
+**Affected:** a host on Mono (the Unity editor too) that compares such a number, or a checksum of it, with one computed before. On .NET
+nothing changes.
+
+## A load makes register code alone, and a dump holds nothing else
+
+**Before:** a load compiled each function to stack code and then to register code, and kept both. A dump held both.
+
+**After:** a script compiles to register code alone, and its dumps hold that alone. For 197 files with
+455,000 characters (.NET 10, x64) a load from source takes 23 ms, not 51, and one from dumps 12, not 25; the code that stays takes 5.0 MB, not 10.5,
+and the dumps 505 KB, not 908.
+
+**Affected:**
+
+- **Stored bytecode.** Every dump of before is refused: "bad binary format (the chunk was made by another version of MoonSharp: make this bytecode again
+  with this version)".
+- **Limits.** A load counts less work for `InterruptHandler`, for an instruction limit and for a memory limit, because it does less.
+  `Script.MeasureMemory` counts less for code: 192 bytes for `a = 1`, with the cache that the name gets when it runs.
+- **The text of a refusal.** A dump that is cut is "bad binary format (the chunk ends too early)", one whose bytes cannot be read, or that is no
+  Base64, "bad binary format (the chunk is damaged)". They were texts of .NET, and others on Mono and IL2CPP.
+- **A debugger of your own.** `IDebugger.SetByteCode` gets one line for each instruction of register code, `GetAction` a line of that text in `ip`.
+  After a block `do local a ... end` whose last statement is a label, `a` can show once more,
+  at the first statement of a `repeat` that follows.
+- **Numbers of instructions.** `InterpreterException.InstructionPtr` is -1 for an error in register code. `Closure.EntryPointByteCodeLocation` and
+  `WatchItem.Address` count the functions of a chunk from 6 on. They were addresses in stack code.
+- **A statement whose first part is a function,** as `function t.f(a)` or `for k, v in function(s, c) ... end do`, has its own position when a debugger
+  stops there. It had that of the function's parameters, and such a loop stopped twice, the first time there.
+- **A stack overflow while a chunk is entered** has the position of the call, as in Lua. It was that of the chunk's first statement.
+
+## The stack engine is gone
+
+**Before:** `ScriptOptions.RegisterVm = false`, for a script or in `Script.DefaultOptions`, ran scripts on the engine of MoonSharp 2 and 3, as
+stack code.
+
+**After:** every script runs as [register code](register-code.md), as it did by default. The option stays for one version, `[Obsolete]`, and only
+says what happened. An IL2CPP game downloads about 90 KB less (ARM64, High stripping).
+
+**Affected:** hosts that turned register code off. What to do:
+
+- **Take the line `RegisterVm = false` out.** It is a `NotSupportedException` with that advice now, so that no game runs for months on something else
+  than its author chose. `RegisterVm = true` does nothing; take it out too.
+- **Make stored bytecode again** that such a script wrote. It is refused: "bad binary format (the chunk has no register code: make this
+  bytecode again with this version)", and `Script.CanLoadDump` is false.
+- **Look at limits that count.** A loop counts about half the instructions for `InterruptHandler`, for an instruction limit and for
+  `Coroutine.AutoYieldCounter`, so a budget lasts longer, and code takes less of a memory limit. What else such a script can notice is the list in
+  [Scripts run as register code](#scripts-run-as-register-code).
+- **The environment variable `REGISTER_VM=0`** of this repository's test runners and of `moonsharp-host` ends them with a message. Take it out.
+- **Tell us** if a script ran on the old engine because it behaves differently on the new one: that is a bug here.
+
+**Affected without the option:** a source with a function that needs more than 16,000 registers, one for each local in all its blocks and for each value
+that waits, such as the arguments of one call. It ran as stack code, and is the syntax error "function or expression needs too many registers" now, as
+in Lua, which ends at 255. Put such values into a table, whose constructor can have any length.
+
+## A named field after a call or `...` cuts it to one value in Lua 5.5
+
+**Before:** `{f(), x = 1}` and `{..., n = select("#", ...)}` kept all the values of `f()` and of `...`, in every version of the language.
+
+**After:** a Lua 5.5 script gets one value there, as in Lua: only the last field of a constructor can give several. A Lua 5.2 script keeps all of them.
+
+**Affected:** Lua 5.5 scripts with a call or `...` as the last value of a list and a named field after it. There is no error, the other values are
+missing. Put the call last, `{x = 1, f()}`, or use `table.pack(...)`, which has `n`. Bytecode that an earlier build made keeps the old result.
+
+## In Play mode a script is loaded so that it can change
+
+**Before:** the Unity editor read a changed script in the next Play session.
+
+**After:** the package sets `Script.DefaultOptions.HotReload` when Play mode starts, and a `.lua` file that you save goes on in the running game
+([script-reload.md](script-reload.md)). Outside of the editor the option is false, and nothing changes.
+
+**Affected:** only what looks at the local variables at the top of a file, in Play mode: an error says "upvalue 'speed'" where it said "local 'speed'",
+`debug.getlocal` does not list them, a debugger shows them among the upvalues, and they live as long as the script does. As with any upvalue in Lua, `t[i], n = f(), 1`
+reads such a variable when its turn comes. The menu item MoonSharp > Reload Scripts in Play Mode, or `HotReload = false` in your code, turns it off.

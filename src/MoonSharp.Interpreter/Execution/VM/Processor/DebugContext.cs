@@ -30,10 +30,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			// The chunks whose breakpoints have changed, until the script's thread sets their traps (Processor.ApplyTraps).
-			// Any thread adds one, under the lock of the list.
+			// Any thread adds one, under the lock of this object. Null until then: a game that starts has no debugger.
 			// Weak: a chunk can go before its turn comes.
-			public readonly List<WeakReference<ByteCode>> StaleTraps = new List<WeakReference<ByteCode>>();
-			public volatile bool TrapsStale;
+			public List<WeakReference<ByteCode>> StaleTraps;
+			// Written under that lock, and not volatile: each call from the host asks it, and il2cpp makes a full memory barrier of a
+			// volatile read, which was a fifth of the time of such a call. Seen late, it is seen at the next checkpoint.
+			public bool TrapsStale;
 			// Whether the last checkpoint showed its instruction to the debugger.
 			public bool Listened;
 			// Register code runs the instruction of a trap; the checkpoint that follows is only there to read Run again.
@@ -44,7 +46,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// How many SourceRefs have a breakpoint that Processor.SetBreakpoint has set.
 			public int Breakpoints;
-			public List<SourceRef> BreakPoints = new List<SourceRef>();
+			public List<SourceRef> BreakPoints;
 
 			// The loop decrements Countdown on every instruction and takes the slow path
 			// (ExecutionCheckpoint) when it reaches zero. Armed is what it was last set to, so
@@ -139,12 +141,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// See DebugContext.Watcher. Another thread can ask for a pause or set a breakpoint: the script's thread sees it
 			// when a call of the host begins and every INTERRUPT_INTERVAL instructions.
 			public bool Watching = true;
-			// After a rest nobody knows whether the statement that runs has begun: it counts as begun, so that a pause
-			// waits for the next one. Register code only changes over where a statement starts and takes this back.
-			public bool InStatement;
 			// DebugService.RequestPause, from any thread, until the stop.
 			public volatile bool PauseRequested;
-			public CodeAddress ByteCodeTarget;
 			// The frame a step started in: a processor and its number of frames.
 			public Processor StepProcessor;
 			public int StepDepth;
@@ -210,7 +208,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private struct FrameTrace
 		{
 			public SourceRef Statement;
-			public int InstructionPtr;
+			public int Order; // of the last place in the function that the debugger was at
 			// The line of the function itself. Only instructions that set the frame up have it.
 			public SourceRef Header;
 			// The header had a breakpoint when the function was called: it is for the first statement.

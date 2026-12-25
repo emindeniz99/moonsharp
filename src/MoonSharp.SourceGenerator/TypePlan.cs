@@ -34,8 +34,8 @@ namespace MoonSharp.SourceGenerator
 		public int Id;
 		/// <summary>The property whose get_X or set_X this is, when the code for the property serves both.</summary>
 		public ValuePlan AccessorOf;
-		/// <summary>Position in the struct's generated interface switch, for <see cref="Receiver.StructAccess"/>.</summary>
-		public int StructId = -1;
+		/// <summary>E, H, T or S when this is Equals, GetHashCode, GetType or ToString of System.Object, or an override: the library calls it.</summary>
+		public string OfObject;
 	}
 
 	sealed class EventPlan
@@ -57,7 +57,6 @@ namespace MoonSharp.SourceGenerator
 		public Receiver GetReceiver, SetReceiver;
 		public ITypeSymbol ReceiverType;
 		public int Id;
-		public int StructGetId = -1, StructSetId = -1;
 	}
 
 	sealed class NestedPlan
@@ -83,7 +82,7 @@ namespace MoonSharp.SourceGenerator
 		public List<ValuePlan> Fields = new List<ValuePlan>();
 		public List<EventPlan> Events = new List<EventPlan>();
 		public List<NestedPlan> Nested = new List<NestedPlan>();
-		public int MethodCount, ValueCount, StructMethodCount, StructValueCount;
+		public int MethodCount, ValueCount;
 
 		/// <summary>Null when a descriptor can be generated, else why not.</summary>
 		public static string WhyNotGenerated(INamedTypeSymbol type, Compilation compilation, KnownSymbols known)
@@ -316,20 +315,32 @@ namespace MoonSharp.SourceGenerator
 					if (m.AccessorOf != null)
 						continue;
 
-					m.Id = m_Plan.MethodCount++;
-					if (m.Receiver == Receiver.StructAccess)
-						m.StructId = m_Plan.StructMethodCount++;
+					m.OfObject = OfObject(m);
+
+					if (m.OfObject == null)
+						m.Id = m_Plan.MethodCount++;
 				}
 
 				foreach (ValuePlan v in m_Plan.Properties.Concat(m_Plan.Fields))
 				{
-					if (v.Fallback != null)
-						continue;
-					v.Id = m_Plan.ValueCount++;
-					if (v.CanRead && v.GetReceiver == Receiver.StructAccess)
-						v.StructGetId = m_Plan.StructValueCount++;
-					if (v.CanWrite && v.SetFallback == null && v.SetReceiver == Receiver.StructAccess)
-						v.StructSetId = m_Plan.StructValueCount++;
+					if (v.Fallback == null)
+						v.Id = m_Plan.ValueCount++;
+				}
+			}
+
+			// A receiver that is an object says that the member calls what System.Object declares.
+			static string OfObject(MethodPlan m)
+			{
+				if (m.Receiver != Receiver.Reference || m.ReceiverType.SpecialType != SpecialType.System_Object)
+					return null;
+
+				switch (m.Name)
+				{
+					case "Equals": return m.Symbol.Parameters[0].MetadataName == "obj" && !m.Symbol.Parameters[0].IsOptional ? "E" : null; // the name is in errors
+					case "GetHashCode": return "H";
+					case "GetType": return "T";
+					case "ToString": return "S";
+					default: return null;
 				}
 			}
 

@@ -44,21 +44,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return;
 			}
 
-			foreach (bool registers in new[] { true, false })
+			Script s = new Script(LuaVersion.Lua55), old = new Script(LuaVersion.Lua52);
+			Assert.AreEqual("attempt to index a nil value (global 'io')" + Files, Error(s, "return io.open('x')"));
+			Assert.AreEqual("attempt to index global 'io' (a nil value)" + Files, Error(old, "local f = function() io.write('x') end f()"));
+
+			foreach (string name in new[] { "execute", "exit", "getenv", "remove", "rename", "tmpname", "setlocale" })
 			{
-				Script s = new Script(LuaVersion.Lua55), old = new Script(LuaVersion.Lua52);
-				s.Options.RegisterVm = old.Options.RegisterVm = registers;
-				Assert.AreEqual("attempt to index a nil value (global 'io')" + Files, Error(s, "return io.open('x')"));
-				Assert.AreEqual("attempt to index global 'io' (a nil value)" + Files, Error(old, "local f = function() io.write('x') end f()"));
-
-				foreach (string name in new[] { "execute", "exit", "getenv", "remove", "rename", "tmpname", "setlocale" })
-				{
-					Assert.AreEqual("attempt to call a nil value (field '" + name + "')" + System, Error(s, "os." + name + "('x')"));
-					Assert.AreEqual("attempt to call field '" + name + "' (a nil value)" + System, Error(old, "os." + name + "('x')"));
-				}
-
-				Assert.AreEqual("attempt to index a nil value (global 'os')" + System, Error(new Script(CoreModules.Preset_HardSandbox, LuaVersion.Lua55), "os.time()"));
+				Assert.AreEqual("attempt to call a nil value (field '" + name + "')" + System, Error(s, "os." + name + "('x')"));
+				Assert.AreEqual("attempt to call field '" + name + "' (a nil value)" + System, Error(old, "os." + name + "('x')"));
 			}
+
+			Assert.AreEqual("attempt to index a nil value (global 'os')" + System, Error(new Script(CoreModules.Preset_HardSandbox, LuaVersion.Lua55), "os.time()"));
 		}
 
 		// Nothing is said about a name that is not the library's, or that the script has taken away itself.

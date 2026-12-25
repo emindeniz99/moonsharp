@@ -13,6 +13,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		// The return is where a value waits to be closed (Lua 5.4).
 		internal bool m_Closes;
 
+		internal override SourceRef Place { get { return m_Ref; } }
+
 		public ReturnStatement(ScriptLoadingContext lcontext, Expression e, SourceRef sref)
 			: base(lcontext)
 		{
@@ -45,35 +47,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_Ref = ret.GetSourceRefUpTo(lcontext.Lexer.Current);
 			}
 			lcontext.Refs.Add(m_Ref);
-		}
-
-
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			using (bc.EnterSource(m_Ref))
-			{
-				if (m_Expression != null)
-				{
-					m_Expression.Compile(bc);
-
-					// The values are computed first; then nothing of this function runs but the closing, so
-					// the call that gave them is no tail call.
-					if (m_Closes)
-						bc.Emit_Close(0);
-
-					bc.Emit_Ret(1);
-				}
-				else
-				{
-					if (m_Closes)
-						bc.Emit_Close(0);
-
-					bc.Emit_Ret(0);
-				}
-
-				EndAddress = bc.GetJumpPointForLastInstruction();
-			}
 		}
 	}
 }

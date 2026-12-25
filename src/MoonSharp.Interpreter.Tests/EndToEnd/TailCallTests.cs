@@ -238,21 +238,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void ClrFunctionTailCall_AContinuationOrAnErrorHandlerCanEndInATailCall()
 		{
-			foreach (bool registers in new[] { true, false })
+			Script s = WithTailCallingCallbacks();
+
+			// chain(f, g, ...): g(...), after f() returned or failed
+			s.Globals["chain"] = DynValue.NewCallback((ctx, args) =>
 			{
-				Script s = WithTailCallingCallbacks();
-				s.Options.RegisterVm = registers;
+				DynValue then = args[1];
+				DynValue[] values = args.GetArray(2);
+				var next = new CallbackFunction((c, results) => DynValue.NewTailCallReq(then, values), "next");
+				return DynValue.NewTailCallReq(new TailCallData { Function = args[0], Args = new DynValue[0], Continuation = next, ErrorHandler = next });
+			}, "chain");
 
-				// chain(f, g, ...): g(...), after f() returned or failed
-				s.Globals["chain"] = DynValue.NewCallback((ctx, args) =>
-				{
-					DynValue then = args[1];
-					DynValue[] values = args.GetArray(2);
-					var next = new CallbackFunction((c, results) => DynValue.NewTailCallReq(then, values), "next");
-					return DynValue.NewTailCallReq(new TailCallData { Function = args[0], Args = new DynValue[0], Continuation = next, ErrorHandler = next });
-				}, "chain");
-
-				DynValue r = s.DoString(@"
+			DynValue r = s.DoString(@"
 					local function join(...) local t = { ... } for i = 1, #t do t[i] = tostring(t[i]) end return table.concat(t, ',') end
 					local function nothing() end
 					local function fails() error('no', 0) end
@@ -265,9 +262,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					end
 					return table.concat(out, ' ')");
 
-				const string each = "10,5,1,2,true,14,7,continued,3,false,no,clr failed,2,1,false";
-				Assert.AreEqual(string.Join(" ", new[] { each, each, each, each }), r.String, "register code " + registers);
-			}
+			const string each = "10,5,1,2,true,14,7,continued,3,false,no,clr failed,2,1,false";
+			Assert.AreEqual(string.Join(" ", new[] { each, each, each, each }), r.String);
 		}
 
 		[Test]

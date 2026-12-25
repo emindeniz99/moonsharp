@@ -17,11 +17,6 @@ static class Program
 		string[] paths = (Environment.GetEnvironmentVariable("LUA_PATH") ?? "?.lua").Split(';');
 
 		Script.DefaultOptions.ScriptLoader = new FileSystemScriptLoader { ModulePaths = paths };
-		// REGISTER_VM=0 or 1 runs the library on the stack engine or with register code; unset, the default.
-		string registerVm = Environment.GetEnvironmentVariable("REGISTER_VM");
-
-		if (!string.IsNullOrEmpty(registerVm))
-			Script.DefaultOptions.RegisterVm = registerVm == "1";
 
 		Script script = new Script(modules, version);
 		script.Options.UseLuaErrorLocations = true;

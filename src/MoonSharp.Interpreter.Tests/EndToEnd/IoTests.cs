@@ -683,6 +683,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("0 1 3 0", string.Join(" ", platform.Exits.Select(e => e.ToString()).ToArray()));
 		}
 
+#if ENABLE_IL2CPP
+		[System.Runtime.InteropServices.DllImport("libc.so.6", EntryPoint = "mkfifo")]
+		static extern int MkFifo(string path, uint mode);
+#endif
+
 		// io.open("/dev/stderr", "a") too: appending wants the end of the file, and a pipe has none.
 		[Test]
 		public void AppendMode_OpensAPipe()
@@ -693,8 +698,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string path = Path.GetTempFileName();
 			File.Delete(path);
 
+#if ENABLE_IL2CPP
+			Assert.AreEqual(0, MkFifo(path, 384)); // it starts no processes; 384 is 0600
+#else
 			using (Process p = Process.Start("/usr/bin/mkfifo", path))
 				p.WaitForExit();
+#endif
 
 			try
 			{

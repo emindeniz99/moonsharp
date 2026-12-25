@@ -67,12 +67,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Text_AStepOfGMatchAndAPatternUsedAgainAllocateNothing()
 		{
-			if (!Script.DefaultOptions.RegisterVm)
-			{
-				TestRunner.Skip();
-				Assert.Ignore("stack code makes an argument list for each step");
-			}
-
 			// The iterator, once for the 100 characters. Each step had a list of its arguments and the object around it.
 			Budget("gmatch_step", "local s = ('ab '):rep(33)\nreturn function(n) for i = 1, n do for c, d in s:gmatch('((.))') do end end end", 420);
 			Budget("find_pattern", "local s = 'some text = 1'\nreturn function(n) for i = 1, n do local a, b, p = s:find('%s*=()%s*') end end", NoAllocation);
@@ -85,8 +79,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Text_AChainOfConcatenationsMakesOneString()
 		{
 			// 5 strings of 20 characters: 224 bytes. The three in between were 392 more.
-			// Stack code makes all four.
-			Budget("join", "local a, b = ('a'):rep(20), ('b'):rep(20)\nreturn function(n) for i = 1, n do local x = a .. b .. a .. b .. a end end", Script.DefaultOptions.RegisterVm ? 224 : 656);
+			Budget("join", "local a, b = ('a'):rep(20), ('b'):rep(20)\nreturn function(n) for i = 1, n do local x = a .. b .. a .. b .. a end end", 224);
 			AssertLog("a1b2c3d4e5|x <T,y z>|<a,T>b", @"
 				local join = { __concat = function(a, b) return '<' .. (a == T and 'T' or a) .. ',' .. (b == T and 'T' or b) .. '>' end }
 				T = setmetatable({}, join)
@@ -117,7 +110,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					count = count + 1
 				end
 				log(count .. ' numbers')");
-			Budget("join_numbers", "local a, x = 'hp ', 0.1\nreturn function(n) for i = 1, n do local s = a .. x .. '/' .. 123456 end end", Script.DefaultOptions.RegisterVm ? 56 : 200);
+			Budget("join_numbers", "local a, x = 'hp ', 0.1\nreturn function(n) for i = 1, n do local s = a .. x .. '/' .. 123456 end end", 56);
 		}
 
 		// find, match and gmatch from register code write their results where the call wants them.
@@ -157,17 +150,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				string.find = function(...) return 'mine' end
 				log(s:find('k')) string.find = find log(s:find('k'))";
 
-			string[] results = new string[2];
-
-			for (int registers = 0; registers < 2; registers++)
-			{
-				Script script = new Script(CoreModules.Preset_Complete);
-				script.Options.RegisterVm = registers == 1;
-				results[registers] = script.DoString(LogSource(source)).String;
-			}
-
-			Assert.AreEqual(results[0], results[1]);
-			StringAssert.Contains("|key value|", results[1]);
+			string result = new Script(CoreModules.Preset_Complete).DoString(LogSource(source)).String;
+			StackEngineResults.Check(result);
+			StringAssert.Contains("|key value|", result);
 		}
 
 		[Test]
@@ -329,17 +314,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void AllocationBudget_TableConstructorOfFourFields()
+		public void AllocationBudget_TableConstructorOfNamedFields()
 		{
 			AllocationBudgetTests.SkipUnlessMeasurable();
-			Func<string, double> bytes = fields => AllocationBudgetTests.BytesPerIteration(
-				AllocationBudgetTests.LuaLoop(new Script(), "return function(n) for i = 1, n do local t = { " + fields + " } end end"), 1000);
+			Func<string, double> bytes = body =>
+			{
+				Script script = new Script();
+				return AllocationBudgetTests.BytesPerIteration(AllocationBudgetTests.LuaLoop(script, "return function(n) for i = 1, n do local t = " + body + " end end"), 1000);
+			};
 
-			// Entries come in powers of two, 4 at least; a value by position takes one of them.
-			double four = bytes("a = 1, b = 2, c = 3, d = 4");
-			Assert.IsTrue(Math.Abs(bytes("a = 1") - four) < 1);
-			Assert.IsTrue(four + 100 < bytes("a = 1, b = 2, c = 3, d = 4, e = 5"));
-			Assert.IsTrue(Math.Abs(bytes("a = 1, b = 2, c = 3, d = 4, e = 5") - bytes("a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8")) < 1);
+			// As many entries as there are names, 2 at least: 4 at least before, in powers of two.
+			double two = bytes("{ a = 1, b = 2 }"), entry = bytes("{ a = 1, b = 2, c = 3 }") - two;
+			Assert.IsTrue(entry > 40 && entry < 60, "bytes of an entry: " + entry);
+			Near(two, bytes("{ a = 1 }"), 1);
+			Near(two + 3 * entry, bytes("{ a = 1, b = 2, c = 3, d = 4, e = 5 }"), 1);
+
+			// The tables of a constructor get room for another key once one of them got one: 4 entries, not 2 and then 4.
+			Near(two + 2 * entry, bytes("{ a = 1, b = 2 } t.c = 3"), 2);
+		}
+
+		// The NUnit of Unity's package has no AreEqual with a tolerance.
+		static void Near(double expected, double bytes, double by)
+		{
+			Assert.IsTrue(Math.Abs(bytes - expected) <= by, "expected " + expected + " bytes, got " + bytes);
 		}
 
 		[Test]
@@ -684,8 +681,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void GMatch_ALoopAllocatesTheFunctionAndItsStateOnly()
 		{
-			// Before: 232, with a delegate that no loop calls and a DynValue around the function. Stack code calls the delegate.
-			Budget("gmatch_loop", "return function(n) for i = 1, n do for w in ('ab'):gmatch('a') do end end end", Script.DefaultOptions.RegisterVm ? 144 : 352);
+			// Before: 232, with a delegate that no loop calls and a DynValue around the function.
+			Budget("gmatch_loop", "return function(n) for i = 1, n do for w in ('ab'):gmatch('a') do end end end", 144);
 		}
 
 		// Whoever calls the iterator otherwise gets the delegate, also when a host has given the function other data.

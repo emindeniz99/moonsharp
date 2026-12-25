@@ -11,7 +11,7 @@ published there.
 | `close-cases.txt` | The same for `<const>`, `<close>`, `coroutine.close` and the read-only loop variables |
 | `syntax-cases.txt` | The same for `global`, named varargs, the label rule and the metamethod rules of 5.3 and 5.4 |
 | `official-suite.md` | The official test suite of Lua 5.5.1 file by file: what passes, where the others stop and why, and how it was run |
-| `generate.py` | `generate.py <count> [seed]` writes small random programs in the form of the case files, for a comparison of the two engines on thousands of them |
+| `generate.py` | `generate.py <count> [seed]` writes small random programs in the form of the case files |
 | `expected.lua` | Run by Lua 5.5.1 on the cases: the results of each chunk as `tostring` gives them, or its error |
 | `programs/patterns.py SEED COUNT` | One Lua program of random patterns, broken ones too, on random texts, through `find`, `match`, `gmatch`, `gsub`, `sub` and `byte` as a game calls them. It runs in Lua 5.2 and later and in MoonSharp; the outputs have to be the same |
 | `programs/numbers.py SEED COUNT [kind,...]` | Random programs around the limits of integers and floats: `mixed` (one of each, next to each other), `expr`, `cond`, `loops`, `keys`, `maths`, `texts`, `steps`; the library: `pack`, `utf`, `tables`, `strs`, `coros`; the syntax: `close`, `names`. The same value is a constant, a local, an upvalue, a field or an argument |

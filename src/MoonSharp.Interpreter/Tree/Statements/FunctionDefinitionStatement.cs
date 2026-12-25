@@ -11,15 +11,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal SymbolRef m_FuncSymbol;
 		SourceRef m_SourceRef;
 
-		internal int StoreAddress = -1;
 
 		internal bool m_Local = false;
 		bool m_IsMethodCallingConvention = false;
 		internal string m_MethodName = null;
 
-		string m_FriendlyName;
+		internal string m_FriendlyName;
 		internal List<string> m_TableAccessors;
 		internal FunctionDefinitionExpression m_FuncDef;
+
+		internal override SourceRef Place { get { return m_SourceRef; } }
 
 		public FunctionDefinitionStatement(ScriptLoadingContext lcontext, bool local, Token localToken)
 			: base(lcontext)
@@ -33,7 +34,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			if (m_Local)
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
-				m_FuncSymbol = lcontext.Scope.TryDefineLocal(name.Text);
+				m_FuncSymbol = lcontext.DefineVariable(name.Text);
 				m_FriendlyName = name.Text + " (local)";
 				m_SourceRef = funcKeyword.GetSourceRef(name);
 			}
@@ -107,57 +108,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			get { return m_TableAccessors == null ? null : m_IsMethodCallingConvention && m_TableAccessors.Count == 0 ? ":" : "."; }
 		}
 
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			using (bc.EnterSource(m_SourceRef))
-			{
-				if (m_Local)
-				{
-					bc.Emit_Literal(DynValue.Nil);
-					bc.Emit_Store(m_FuncSymbol, 0, 0);
-				}
-
-				m_FuncDef.Compile(bc, this, m_FriendlyName);
-			}
-		}
-
-		/// <summary>Stores the closure on the stack under the name, and returns the number of instructions.</summary>
-		internal int CompileStore(Execution.VM.ByteCode bc)
-		{
-			return m_Local ? SetFunction(bc, 2) : m_MethodName == null ? SetFunction(bc, 1) : SetMethod(bc);
-		}
-
 		// A '<' starts Luau's generic parameters, or is the error of the '(' that is missing.
 		private static bool IsEndOfName(Token t)
 		{
 			return t.Type == TokenType.Brk_Open_Round || t.Type == TokenType.Op_LessThan;
-		}
-
-		private int SetMethod(Execution.VM.ByteCode bc)
-		{
-			int cnt = 0;
-			StoreAddress = bc.GetJumpPointForNextInstruction();
-
-			cnt += bc.Emit_Load(m_FuncSymbol);
-
-			foreach (string str in m_TableAccessors)
-			{
-				bc.Emit_Index(str);
-				cnt += 1;
-			}
-
-			bc.Emit_IndexSet(0, 0, m_MethodName);
-			bc.Emit_Pop();
-
-			return 2 + cnt;
-		}
-
-		private int SetFunction(Execution.VM.ByteCode bc, int numPop)
-		{
-			int num = bc.Emit_Store(m_FuncSymbol, 0, 0);
-			StoreAddress = bc.GetJumpPointForLastInstruction();
-			bc.Emit_Pop(numPop);
-			return num + 1;
 		}
 
 	}

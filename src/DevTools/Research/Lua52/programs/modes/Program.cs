@@ -32,7 +32,7 @@ using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
 /// </summary>
 static class Modes
 {
-	static bool s_Split, s_Registers;
+	static bool s_Split;
 	const int MaxInstructions = 3000000;
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 
@@ -103,6 +103,7 @@ static class Modes
 			DynValue x = DynValue.NewCallback((c, a) =>
 			{
 				string text = split ? Apart((int)a[0].Number, a[1]) : null;
+
 				return text == null ? a[1] : DynValue.NewTailCallReq(apart, a[1], DynValue.NewString(text));
 			});
 			Script.Globals["ENVIRONMENT"] = (Action<Table>)(env => { Border.AddTo(env); env["APART"] = x; });
@@ -229,9 +230,6 @@ static class Modes
 		// With register code the registers of a caller can go on above the frame that runs.
 		static int Used(int count, Array frames, int depth)
 		{
-			if (!s_Registers)
-				return count;
-
 			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
 			if (s_Base == null)
@@ -273,10 +271,11 @@ static class Modes
 				Expression.Assign(frameItems, Expression.Call(cut.MakeGenericMethod(frame), frameItems, Expression.Field(frames, frames.Type.GetField("m_Count", any)), Expression.Constant(0), Expression.Default(frame))),
 				Expression.Empty()),
 				p, slack).Compile();
-			var running = (System.Collections.IList)type.GetField("m_CoroutinesStack", any).GetValue(processor);
+			object running = type.GetField("m_CoroutinesStack", any).GetValue(processor);
+			var all = running.GetType().GetMethod("ToArray");
 			MethodInfo invoke = typeof(Host).GetMethod("Typed", BindingFlags.Static | BindingFlags.NonPublic).MakeGenericMethod(type);
 			var typed = (Action<object, int>)invoke.Invoke(null, new object[] { run });
-			return n => typed(running.Count > 0 ? running[running.Count - 1] : processor, n);
+			return n => typed(((object[])all.Invoke(running, null)).LastOrDefault() ?? processor, n);
 		}
 
 		static Action<object, int> Typed<T>(Delegate run)
@@ -375,25 +374,11 @@ static class Modes
 		public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
 	}
 
-	// "local 'x' (a nil value)" and Lua 5.5's "a nil value (local 'x')"
-	static string WithoutNames(string text)
-	{
-		text = Regex.Replace(text, @"(?:local|global|upvalue|field|method|constant) '[^']*' \(a (.*?) value\)", "a $1 value");
-		return Regex.Replace(text, @" value \((?:local|global|upvalue|field|method|constant) '[^']*'\)", " value");
-	}
-
 	static int Main(string[] args)
 	{
 		PropertyInfo binary = typeof(ScriptOptions).GetProperty("BinaryChunks"); // these programs load what string.dump gives; an older interpreter has no such option
 		if (binary != null)
 			binary.SetValue(Script.DefaultOptions, Enum.Parse(binary.PropertyType, "Allowed"), null);
-		// REGISTER_VM=1 or 0: with register code or without, where this interpreter has that option; unset is its default.
-		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
-
-		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
-			registers.SetValue(Script.DefaultOptions, engine == "1", null);
-
-		s_Registers = registers != null && (bool)registers.GetValue(Script.DefaultOptions, null);
 
 		// These programs are compared with the real Lua 5.2.4.
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
@@ -453,16 +438,8 @@ static class Modes
 				string program = programs[n] + "\n";
 				Action<string, string, string> check = (mode, expected, actual) =>
 				{
-					// A dump runs as stack code, which has no name where the other operand has a jump. compare.py holds the names against Lua.
-					if (mode == "bytecode" && s_Registers)
-					{
-						expected = WithoutNames(expected);
-						actual = WithoutNames(actual);
-					}
-
-					// An endless recursion through C# ends at another depth when a mode adds calls of its own, and register
-					// code comes further than bytecode, which has none, before the budget is used up.
-					if (expected != actual && !expected.Contains("C stack overflow") && !((actual.Contains("HOOKTIME") || expected.Contains("HOOKTIME")) && (s_Split || s_Registers)))
+					// An endless recursion through C# ends at another depth when a mode adds calls of its own.
+					if (expected != actual && !expected.Contains("C stack overflow") && !((actual.Contains("HOOKTIME") || expected.Contains("HOOKTIME")) && s_Split))
 						differences.Add(Tuple.Create(n, mode, expected, actual));
 				};
 

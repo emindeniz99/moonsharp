@@ -1,7 +1,7 @@
 <linker>
   <!-- Private members that tests read by reflection, kept only in the NativeAOT build of the tests. -->
   <assembly fullname="MoonSharp.Interpreter">
-    <!-- ProcessorLoop_LeavesNoObjectInAFreeSlot -->
+    <!-- RegisterVmTests: what the value stack holds -->
     <type fullname="MoonSharp.Interpreter.Script"><field name="m_MainProcessor" /></type>
     <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><field name="m_ValueStack" /></type>
     <type fullname="MoonSharp.Interpreter.Execution.VM.ValueStack" preserve="fields" />
@@ -17,6 +17,12 @@
     <!-- Interop_Members_WhatADescriptorRemembersIsBounded -->
     <type fullname="MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor"><field name="m_FuzzyNames" /></type>
     <type fullname="MoonSharp.Interpreter.Interop.OverloadedMethodMemberDescriptor"><field name="m_Signatures" /></type>
+    <!-- RegisterVmTests.IsRegisterCode -->
+    <type fullname="MoonSharp.Interpreter.Closure"><field name="Chunk" /></type>
+    <type fullname="MoonSharp.Interpreter.Execution.VM.ByteCode"><field name="Registers" /></type>
+    <!-- CheckedBytecodeTests.RegisterDump -->
+    <type fullname="MoonSharp.Interpreter.Execution.VM.ROp" preserve="all" />
+    <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><method name="OperandsOf" /></type>
   </assembly>
   <!-- ErrorHandlingTests.WithLittleMemory -->
   <assembly fullname="System.Private.CoreLib">

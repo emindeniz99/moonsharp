@@ -11,11 +11,10 @@ and [VmLoops](../VmLoops/README.md).
 | `bench/` | Every build in one process, each MoonSharp build in its own `AssemblyLoadContext`, plus Lua-CSharp; 7 workloads; rounds with a rotating engine order | "Measurements" |
 | `b1/` | One engine per process, built per engine for NativeAOT (`net8.0`) or Mono (`net48`); `run.sh` interleaves the processes, `agg.py` aggregates; `result.txt` is the aggregate the note quotes | "NativeAOT and Unity Mono" |
 | `t1/` | Instructions per iteration (the `InterruptHandler` count), bytes per execution (`alloc`), register code of a function (`dump`), and compile coverage (`coverage <files>`) | instruction counts, "Coverage of real code" |
-| `il2cpp.sh`, `Il2Cpp.cs` | The stack VM and the register VM as IL2CPP code through Unity's own tools, without the engine: times, noise and sizes in one report. The script says how to call it | second note, "IL2CPP" |
+| `il2cpp.sh`, `Il2Cpp.cs` | This checkout and another commit as IL2CPP code through Unity's own tools, without the engine: times, noise and sizes in one report. The script says how to call it | second note, "IL2CPP" |
 | `arm64-bench.yml` | A workflow for real ARM64 processors, not active: its header says how to run it | second note, "Repeating it" |
-| `load/` | Time of `load`, the memory a chunk keeps and the time of a full collection, with and without register code | second note, "What it costs today" |
-| `yields.sh [seed]`, `yields/`, `open.py` | Random programs in coroutines that yield after every 1 to 13 instructions, with measurements of the memory in between, against the stack engine; and whether register code holds more objects than it while a coroutine waits; 20 seconds. `open.py` makes programs about lists with an open end. CI runs it with seed 1. Needs no Lua | "Between two instructions" in the second note |
-| `mix.py` | Makes half of the functions of random programs stay stack code, so that both kinds call each other everywhere. Its output is input for `../Lua52/programs`, `../Lua55/programs/run`, `../Debugger/midway` and `../AwaitHarness` | second note's plan, "The way to the default" |
+| `load/` | Time of `load`, the memory a chunk keeps and the time of a full collection | second note, "What it costs today" |
+| `yields.sh [seed]`, `yields/`, `open.py` | Random programs in coroutines that yield after every 1 to 13 instructions, with measurements of the memory in between, against the same program without a yield; 20 seconds. `open.py` makes programs about lists with an open end. CI runs it with seed 1. Needs no Lua | "Between two instructions" in the second note |
 
 `numeric-loop` and `nbody` come from Lua-CSharp's benchmark; the projects compile them from
 `src/DevTools/Benchmarks/LuaCSharpScripts.cs`, which carries the MIT notice. The projects are standalone:

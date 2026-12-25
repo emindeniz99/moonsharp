@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.CoreLib
 	{
 		// The iterators of pairs and ipairs. A generic for runs them without a call (Processor.IteratorStep).
 		internal static readonly DynValue Next = Iterator(next, Processor.BuiltinNext);
-		static readonly DynValue s_NextIndex = Iterator(__next_i, Processor.BuiltinNextIndex);
+		internal static readonly DynValue NextIndex = Iterator(__next_i, Processor.BuiltinNextIndex);
 
 		/// <summary>
 		/// The iterator of Luau's loop over a table, which works on the state of the loop only. It is called for
@@ -46,14 +46,14 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// the usual table: three results on the stack, where a generic for takes them without a tuple
 			if (plain.Type == DataType.Table && ((Table)plain.Object).MetaTable == null)
-				return executionContext.Results(s_NextIndex.ToLuaValue(), plain, executionContext.Lua55 ? LuaValue.FromInteger(0) : LuaValue.FromNumber(0));
+				return executionContext.Results(NextIndex.ToLuaValue(), plain, executionContext.Lua55 ? LuaValue.FromInteger(0) : LuaValue.FromNumber(0));
 
 			DynValue table = args[0];
 
 			// Lua 5.4 dropped __ipairs: a table is read through __index. An object from C# keeps its own.
 			DynValue result = executionContext.Lua55 && table.Type == DataType.Table ? null : CallMetamethod(executionContext, table, "__ipairs");
 
-			return result ?? DynValue.NewTuple(s_NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Whole(0));
+			return result ?? DynValue.NewTuple(NextIndex, table.CheckType("ipairs", DataType.Table, 0), executionContext.Whole(0));
 		}
 
 		// pairs (t)

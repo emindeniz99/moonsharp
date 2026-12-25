@@ -14,11 +14,20 @@ namespace MoonSharp.Interpreter.Interop
 		// dictionary, with Volatile.Write for the reason that OverloadedMethodMemberDescriptor gives.
 		private readonly object m_Lock = new object();
 
-		// One for each script type, and a last one that is always empty and new in each array (ScriptToClrState).
-		private Dictionary<Type, Func<DynValue, object>>[] m_Script2Clr;
+		private ScriptToClrMaps m_Script2Clr;
+		// Null until there was a converter, which nearly no program has: a start of a game does not wait for the dictionary. Never null
+		// again after that. A thread can read a field twice in one method, and the JIT keeps only the first check for null.
 		private Dictionary<Type, Func<Script, object, DynValue>> m_Clr2Script;
 
 
+
+		private sealed class ScriptToClrMaps
+		{
+			// One for each script type, null for one without a converter; null while there is none at all.
+			internal Dictionary<Type, Func<DynValue, object>>[] Of;
+			// The object of ScriptToClrState.
+			internal readonly object State = new object();
+		}
 
 		internal CustomConvertersCollection()
 		{
@@ -95,7 +104,11 @@ namespace MoonSharp.Interpreter.Interop
 
 			lock (m_Lock)
 			{
-				var maps = (Dictionary<Type, Func<DynValue, object>>[])m_Script2Clr.Clone();
+				var maps = new Dictionary<Type, Func<DynValue, object>>[(int)LuaTypeExtensions.MaxConvertibleTypes + 1];
+
+				if (m_Script2Clr.Of != null)
+					m_Script2Clr.Of.CopyTo(maps, 0);
+
 				maps[(int)scriptDataType] = Changed(maps[(int)scriptDataType], clrDataType, converter);
 				ReplaceScriptToClr(maps);
 			}
@@ -103,7 +116,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		private static Dictionary<Type, T> Changed<T>(Dictionary<Type, T> map, Type type, T converter) where T : class
 		{
-			map = new Dictionary<Type, T>(map);
+			map = map == null ? new Dictionary<Type, T>() : new Dictionary<Type, T>(map);
 
 			if (converter == null)
 				map.Remove(type);
@@ -124,27 +137,25 @@ namespace MoonSharp.Interpreter.Interop
 
 		/// <summary>
 		/// Another object whenever a converter from a script type to a CLR type is set, removed or cleared, so
-		/// overload resolution can forget choices made under other converters. Found through the array, so a thread that
-		/// sees the new one sees the new converters. Not the array itself, which would keep the types of unloaded code.
+		/// overload resolution can forget choices made under other converters. Found through the maps, so a thread that
+		/// sees the new one sees the new converters. Not the maps themselves, which would keep the types of unloaded code.
 		/// </summary>
 		internal object ScriptToClrState
 		{
-			get { return m_Script2Clr[STATE]; }
+			get { return m_Script2Clr.State; }
 		}
-
-		const int STATE = (int)LuaTypeExtensions.MaxConvertibleTypes + 1;
 
 		int m_Script2ClrCount;
 
 		void ReplaceScriptToClr(Dictionary<Type, Func<DynValue, object>>[] maps)
 		{
 			int count = 0;
-			maps[STATE] = new Dictionary<Type, Func<DynValue, object>>();
 
-			foreach (var map in maps)
-				count += map.Count;
+			if (maps != null)
+				foreach (var map in maps)
+					count += map != null ? map.Count : 0;
 
-			Volatile.Write(ref m_Script2Clr, maps);
+			Volatile.Write(ref m_Script2Clr, new ScriptToClrMaps() { Of = maps });
 			m_Script2ClrCount = count;
 		}
 
@@ -153,7 +164,11 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		internal bool ConvertsFrom(DataType from)
 		{
-			return m_Script2ClrCount > 0 && (int)from <= (int)LuaTypeExtensions.MaxConvertibleTypes && m_Script2Clr[(int)from].Count > 0;
+			if (m_Script2ClrCount == 0 || (int)from > (int)LuaTypeExtensions.MaxConvertibleTypes)
+				return false;
+
+			Dictionary<Type, Func<DynValue, object>>[] maps = m_Script2Clr.Of;
+			return maps != null && maps[(int)from] != null && maps[(int)from].Count > 0;
 		}
 
 		/// <summary>
@@ -170,7 +185,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		internal bool HasClrToScript<T>()
 		{
-			return m_Clr2Script.Count > 0 && GetClrToScriptCustomConversion(typeof(T)) != null;
+			return m_Clr2Script != null && m_Clr2Script.Count > 0 && GetClrToScriptCustomConversion(typeof(T)) != null;
 		}
 
 		/// <summary>
@@ -178,7 +193,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		internal Func<Script, object, DynValue> GetClrToScriptOf(object obj)
 		{
-			return m_Clr2Script.Count > 0 ? GetClrToScriptCustomConversion(obj.GetType()) : null;
+			return m_Clr2Script != null && m_Clr2Script.Count > 0 ? GetClrToScriptCustomConversion(obj.GetType()) : null;
 		}
 
 		/// <summary>
@@ -194,8 +209,9 @@ namespace MoonSharp.Interpreter.Interop
 				return null;
 
 			// Checked on every argument conversion: an empty map answers without hashing the type.
-			Dictionary<Type, Func<DynValue, object>> map = m_Script2Clr[(int)scriptDataType];
-			return (map.Count == 0) ? null : map.GetOrDefault(clrDataType);
+			Dictionary<Type, Func<DynValue, object>>[] maps = m_Script2Clr.Of;
+			Dictionary<Type, Func<DynValue, object>> map = maps != null ? maps[(int)scriptDataType] : null;
+			return map == null || map.Count == 0 ? null : map.GetOrDefault(clrDataType);
 		}
 
 		/// <summary>
@@ -230,7 +246,8 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns>The converter function, or null if not found</returns>
 		public Func<Script, object, DynValue> GetClrToScriptCustomConversion(Type clrDataType)
 		{
-			return (m_Clr2Script.Count == 0) ? null : m_Clr2Script.GetOrDefault(clrDataType);
+			Dictionary<Type, Func<Script, object, DynValue>> map = m_Clr2Script;
+			return map == null || map.Count == 0 ? null : map.GetOrDefault(clrDataType);
 		}
 
 		/// Sets a custom converter from a CLR data type. Set null to remove a previous custom converter.
@@ -260,18 +277,13 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		public void Clear()
 		{
-			var maps = new Dictionary<Type, Func<DynValue, object>>[STATE + 1];
-
-			// One empty map for all: a change replaces a map and does not write into it.
-			var empty = new Dictionary<Type, Func<DynValue, object>>();
-
-			for (int i = 0; i < STATE; i++)
-				maps[i] = empty;
-
 			lock (m_Lock)
 			{
-				Volatile.Write(ref m_Clr2Script, new Dictionary<Type, Func<Script, object, DynValue>>());
-				ReplaceScriptToClr(maps);
+				if (m_Clr2Script != null)
+					Volatile.Write(ref m_Clr2Script, new Dictionary<Type, Func<Script, object, DynValue>>());
+
+				ReplaceScriptToClr(m_Script2Clr == null || m_Script2Clr.Of == null ? null
+					: Array.ConvertAll(m_Script2Clr.Of, map => map == null ? null : new Dictionary<Type, Func<DynValue, object>>()));
 			}
 		}
 
@@ -283,14 +295,21 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			lock (m_Lock)
 			{
-				var toScript = new Dictionary<Type, Func<Script, object, DynValue>>(m_Clr2Script);
-				UserDataRegistries.UnloadableTypes.Forget(toScript, unloading);
-				Volatile.Write(ref m_Clr2Script, toScript);
+				if (m_Clr2Script != null)
+				{
+					var toScript = new Dictionary<Type, Func<Script, object, DynValue>>(m_Clr2Script);
+					UserDataRegistries.UnloadableTypes.Forget(toScript, unloading);
+					Volatile.Write(ref m_Clr2Script, toScript);
+				}
 
-				var maps = Array.ConvertAll(m_Script2Clr, map => new Dictionary<Type, Func<DynValue, object>>(map));
+				if (m_Script2Clr.Of == null)
+					return;
+
+				var maps = Array.ConvertAll(m_Script2Clr.Of, map => map == null ? null : new Dictionary<Type, Func<DynValue, object>>(map));
 
 				foreach (var map in maps)
-					UserDataRegistries.UnloadableTypes.Forget(map, unloading);
+					if (map != null)
+						UserDataRegistries.UnloadableTypes.Forget(map, unloading);
 
 				ReplaceScriptToClr(maps);
 			}

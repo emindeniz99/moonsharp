@@ -1,16 +1,23 @@
 Fault: register code reads the property for object["Name"] of a type with an indexer
-Test: unit RegisterMemberTests.RegisterMembers_BracketsAreTheIndexer REGISTER_VM=1
+Test: unit RegisterMemberTests.RegisterMembers_BracketsAreTheIndexer
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_MethodCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_MethodCall.cs
-index 765c8e97..4c6e64aa 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_MethodCall.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_MethodCall.cs
-@@ -90,7 +90,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -19,15 +19,15 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			LuaValue value;
+ 
+ 			if (member == null)
+ 			{
  				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
  
  				// object["Name"] is the indexer's, if there is one. A cache belongs to one instruction, so only here.
--				if (descriptor == null || m_RunningChunk.Code[p.Stack[pc - 1]].OpCode != OpCode.IndexN)
+-				if (descriptor == null || p.IsFlagged(pc - 1))
 +				if (descriptor == null)
  					return NOT_READ;
  
  				// Class.Function: the userdata keeps the function that the general path made.
+ 				DynValue bound = descriptor.FindBoundMember(m_Script, ud, cache.Key);
+ 
+ 				if (bound != null)
+ 				{

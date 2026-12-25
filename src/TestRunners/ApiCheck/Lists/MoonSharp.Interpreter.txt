@@ -58,12 +58,12 @@ MoonSharp.Interpreter.CallbackArguments.RawGet(int index, bool translateVoids): 
 MoonSharp.Interpreter.CallbackArguments.SkipMethodCall(): public CallbackArguments
 MoonSharp.Interpreter.CallbackArguments.StringAt(int index): public string
 MoonSharp.Interpreter.CallbackArguments.TableAt(int index): public Table
-MoonSharp.Interpreter.CallbackArguments.ToObject(int index, Type type, string parameter): public object
+MoonSharp.Interpreter.CallbackArguments.ToObject(int index, Type type, object parameter): public object
 MoonSharp.Interpreter.CallbackArguments.TryGetDouble(int index, out double value): public bool
 MoonSharp.Interpreter.CallbackArguments.TryGetInt32(int index, out int value): public bool
 MoonSharp.Interpreter.CallbackArguments.TryGetInt64(int index, out long value): public bool
 MoonSharp.Interpreter.CallbackArguments.TryGetInteger(int index, out long value): public bool
-MoonSharp.Interpreter.CallbackArguments.TryGetIntegral(int index, long min, long max, string parameter, out long value): public bool
+MoonSharp.Interpreter.CallbackArguments.TryGetIntegral(int index, long min, long max, object parameter, out long value): public bool
 MoonSharp.Interpreter.CallbackArguments.TryGetObject(int index, DataType type): public object
 MoonSharp.Interpreter.CallbackArguments.TypeAt(int index): public DataType
 MoonSharp.Interpreter.CallbackArguments.UserDataAt(int index): public UserData
@@ -752,12 +752,12 @@ MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor.Typ
 MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor.UpperFirstLetter(string name): protected static string
 MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor: abstract class : IOptimizableDescriptor, IUserDataDescriptor
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor..ctor(Type type): protected constructor
-MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor..ctor(Type type, int rules): protected constructor
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor..ctor(Type[] types, int type, string members): protected constructor
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.AddMembers(string members, Type[] types): protected void
-MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.CallMember(int id, Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int j): public virtual DynValue
-MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.GetMember(int id, Script script, object obj, ScriptExecutionContext context): public virtual DynValue
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.Call(ScriptExecutionContext context, Script script, object obj, int id, CallbackArguments args, int j, object name): public virtual DynValue
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.LastMember: protected IMemberDescriptor { get; }
-MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.SetMember(int id, Script script, object obj, CallbackArguments args, int i, string name): public virtual void
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.Read(ScriptExecutionContext context, Script script, object obj, int id): public virtual DynValue
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.Write(object obj, int id, CallbackArguments args, int j, object name): public virtual void
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.WriteBy(IMemberDescriptor writer): protected void
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor: abstract class : DispatchingUserDataDescriptor, IOptimizableDescriptor, IUserDataDescriptor
 MoonSharp.Interpreter.Interop.BasicDescriptors.IMemberDescriptor.GetValue(Script script, object obj): public DynValue
@@ -1423,6 +1423,8 @@ MoonSharp.Interpreter.Script.Options: public ScriptOptions { get; }
 MoonSharp.Interpreter.Script.PerformanceStats: public PerformanceStatistics { get; }
 MoonSharp.Interpreter.Script.RecycleCoroutine(Coroutine coroutine, DynValue function): public DynValue
 MoonSharp.Interpreter.Script.Registry: public Table { get; }
+MoonSharp.Interpreter.Script.Reload(string file): public ScriptReload
+MoonSharp.Interpreter.Script.Reload(string file, string text): public ScriptReload
 MoonSharp.Interpreter.Script.RequireModule(string modname, Table globalContext = null): public DynValue
 MoonSharp.Interpreter.Script.RunFile(string filename): public static DynValue
 MoonSharp.Interpreter.Script.RunString(string code): public static DynValue
@@ -1493,10 +1495,11 @@ MoonSharp.Interpreter.ScriptOptions.ColonOperatorClrCallbackBehaviour: public Co
 MoonSharp.Interpreter.ScriptOptions.DebugInput: public Func<string, string> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.DebugPrint: public Action<string> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ExactInt64Interop: public bool { get; set; }
+MoonSharp.Interpreter.ScriptOptions.HotReload: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.InterruptHandler: public Func<long, bool> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LanguageVersion: public LuaVersion { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LuauFeatures: public LuauFeatures { get; set; }
-MoonSharp.Interpreter.ScriptOptions.RegisterVm: public bool { get; set; }
+MoonSharp.Interpreter.ScriptOptions.RegisterVm: [Obsolete] public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ScriptLoader: public IScriptLoader { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stderr: public Stream { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stdin: public Stream { get; set; }
@@ -1505,6 +1508,15 @@ MoonSharp.Interpreter.ScriptOptions.TailCallOptimizationThreshold: public int { 
 MoonSharp.Interpreter.ScriptOptions.UseLuaErrorLocations: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.WarningHandler: public Action<string> { get; set; }
 MoonSharp.Interpreter.ScriptOptions: class
+MoonSharp.Interpreter.ScriptReload.Fields: public int { get; }
+MoonSharp.Interpreter.ScriptReload.File: public string { get; }
+MoonSharp.Interpreter.ScriptReload.Functions: public int { get; }
+MoonSharp.Interpreter.ScriptReload.GetFiles(Script script): public static string[]
+MoonSharp.Interpreter.ScriptReload.GetScripts(): public static Script[]
+MoonSharp.Interpreter.ScriptReload.Kept: public IReadOnlyList<string> { get; }
+MoonSharp.Interpreter.ScriptReload.Statements: public int { get; }
+MoonSharp.Interpreter.ScriptReload.ToString(): public override string
+MoonSharp.Interpreter.ScriptReload: sealed class
 MoonSharp.Interpreter.ScriptRuntimeException..ctor(Exception ex): public constructor
 MoonSharp.Interpreter.ScriptRuntimeException..ctor(ScriptRuntimeException ex): public constructor
 MoonSharp.Interpreter.ScriptRuntimeException..ctor(string format, params object[] args): public constructor

@@ -8,9 +8,8 @@ using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Debugging;
 
 /// <summary>
-/// Attaches a debugger in the middle of random programs, on the stack engine and on register code (ScriptOptions.RegisterVm),
-/// steps, reads the variables of all frames, assigns some, and detaches. Both have to show the same at every stop and
-/// print the same. Programs: ../../Lua52/programs/programs.py and kinds.py (5.2), ../../Lua55/programs/numbers.py (5.5).
+/// Attaches a debugger in the middle of random programs, with a debugger from the first instruction on and without one before, steps,
+/// reads the variables of all frames, assigns some, and detaches. Both have to show the same at every stop and print the same. Programs: ../../Lua52/programs/programs.py and kinds.py (5.2), ../../Lua55/programs/numbers.py (5.5).
 /// </summary>
 static class Midway
 {
@@ -35,7 +34,6 @@ static class Midway
 		readonly Script m_Script;
 		readonly Random m_Random;
 		readonly StringBuilder m_Trace;
-		readonly Func<int, bool> m_Statements;
 		DebugService m_Service;
 		List<WatchItem> m_CallStack = new List<WatchItem>();
 		readonly object m_Processor;
@@ -43,12 +41,11 @@ static class Midway
 		int m_Left;
 		bool m_Pause;
 
-		public Stepper(Script script, Random random, StringBuilder trace, Func<int, bool> statements)
+		public Stepper(Script script, Random random, StringBuilder trace)
 		{
 			m_Script = script;
 			m_Random = random;
 			m_Trace = trace;
-			m_Statements = statements;
 			m_Left = random.Next(1, 60);
 			m_Processor = Running(script);
 			m_Base = Depth(m_Processor);
@@ -81,11 +78,6 @@ static class Midway
 		public DebuggerAction GetAction(int ip, SourceRef sourceref)
 		{
 			m_Pause = false;
-
-			// A function that runs when the debugger comes stays in register code until its next statement, and the stack
-			// engine also stops in the rest of the statement: compare at the beginning of statements.
-			if (!m_Statements(ip))
-				return new DebuggerAction { Action = DebuggerAction.ActionType.StepIn };
 
 			m_Trace.Append("stop ").AppendLine(sourceref == null ? "?" : sourceref.ToString());
 
@@ -167,7 +159,7 @@ static class Midway
 		}
 	}
 
-	// Lets everything run: the script then runs as stack code from its first instruction.
+	// Lets everything run: the script has a debugger from its first instruction on.
 	sealed class Passive : IDebugger
 	{
 		public DebuggerCaps GetDebuggerCaps() { return 0; }
@@ -183,36 +175,14 @@ static class Midway
 		public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
 	}
 
-	// Whether an address is the beginning of a statement, which only register code knows.
-	static Func<int, bool> Statements(Script script)
-	{
-		object code = typeof(Script).GetField("m_ByteCode", Any).GetValue(script);
-		FieldInfo registers = code.GetType().GetField("Registers", Any);
-		var known = new HashSet<int>();
-		int count = 0;
-
-		return address =>
-		{
-			var protos = (Array)registers.GetValue(code);
-
-			for (; count < protos.Length && protos.GetValue(count) != null; count++)
-				foreach (object statement in (Array)protos.GetValue(count).GetType().GetField("Statements", Any).GetValue(protos.GetValue(count)))
-					known.Add((int)statement.GetType().GetField("Address", Any).GetValue(statement));
-
-			return known.Contains(address);
-		};
-	}
-
 	static string Program(string harness, string source, LuaVersion version, bool register, int seed)
 	{
 		var random = new Random(seed);
 		var trace = new StringBuilder();
 		var script = new Script(CoreModules.Preset_Complete, version);
-		script.Options.RegisterVm = true;
 		script.Options.UseLuaErrorLocations = true;
 		script.DoString("math.randomseed(1)");
 		script.Globals["HOST"] = (Action)(() => { });
-		Func<int, bool> statements = Statements(script);
 
 		if (!register)
 			script.AttachDebugger(new Passive());
@@ -224,7 +194,7 @@ static class Midway
 		script.Globals["HOOK"] = (Action)(() =>
 		{
 			if (++calls == attach)
-				script.AttachDebugger(new Stepper(script, random, trace, statements));
+				script.AttachDebugger(new Stepper(script, random, trace));
 			else if (calls == detach)
 			{
 				trace.AppendLine("detached");

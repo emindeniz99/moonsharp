@@ -52,10 +52,12 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   ([docs/registration.md](docs/registration.md#a-list-of-what-a-script-can-reach)).
 - `Script.TimeLimitMs` stops a call, or the compiling of a text, that takes too long, without an `InterruptHandler` of your own and a clock to set before each call.
 - `Script.LoadVerifiedDump(stream)` loads bytecode without the check of its code, for bytes that the host has verified itself (a signature,
-  a hash from a signed manifest): 12.5 ms instead of 20.3 for 836 KB of dumps. Every other load checks a dump, and nothing a script calls
+  a hash from a signed manifest): 6.6 ms instead of 12.5 for 500 KB of dumps. Every other load checks a dump, and nothing a script calls
   reaches this one. [docs/script-updates.md](docs/script-updates.md#limits) has the order: signature, hash, load.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
+- A changed script goes on in the running game: with `Options.HotReload`, `script.Reload("enemy.lua")` changes functions wherever they are held and keeps variables, tables and
+  coroutines; after an error the old text goes on. In the Unity editor a `.lua` file saved in Play mode does it by itself ([docs/script-reload.md](docs/script-reload.md)).
 - `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in most game programs while it is on; a Unity sample writes the
   ten most expensive ones to the Console ([docs/profiling.md](docs/profiling.md)).
 - Unity: release builds have no debug server, without work for you; `MOONSHARP_DEBUG_SERVER` brings it back
@@ -126,9 +128,11 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
   No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
   where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
-- A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
-  memory for its code. `ScriptOptions.RegisterVm = false` turns it off ([docs/register-code.md](docs/register-code.md)).
-  Bytecode holds the register code too, which a load checks like the stack code before it runs.
+- A new engine runs scripts as register code: game programs take about 0.6 of the time as IL2CPP code
+  ([docs/register-code.md](docs/register-code.md)). A load takes half the time that it took with the stack code of before beside it, and code and
+  bytecode half the room. Compile stored bytecode again: that of before is refused. **The stack engine is gone**, which makes the download of a game
+  about 90 KB smaller; `ScriptOptions.RegisterVm = false` is an error that says so
+  ([MIGRATING](docs/MIGRATING.md#the-stack-engine-is-gone)).
 - In a Lua 5.5 script a float and an integer together are nearly as fast as two of one kind: `hp > 0` with a float in `hp` took nine
   times the instructions. So are loops with a step other than 1.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
@@ -188,6 +192,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Changed
 
+- A Lua 5.5 script gets one value of a call or `...` that a named field follows, `{f(), x = 1}`, as Lua gives; a Lua 5.2 script keeps all of them
+  ([MIGRATING](docs/MIGRATING.md#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)).
 - A script with a debugger attached runs as fast as without while there is nothing to look for: no step and no pause.
   It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
   breakpoint slows only the function that it is in, and a step over a long call takes 3 times as long as the call
@@ -202,6 +208,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   is ASCII ([measured](docs/research/2026-12-25-kept-by-a-load.md)). In an IL2CPP game it holds another 11% less.
 - A script loads in 0.87 of the time in an IL2CPP game and in 0.82 on .NET 10, with a fifth less garbage
   ([measured](docs/research/2026-12-25-load-time.md)).
+- An error that a script catches with `pcall` takes 0.33 to 0.55 of the time in an IL2CPP game, and a third of the garbage, however deep the script is.
+  Errors out of library functions for wrong arguments still throw an exception of .NET and take 0.85
+  ([measured](docs/research/2026-12-25-caught-errors.md), [MIGRATING](docs/MIGRATING.md#an-error-that-a-script-catches-has-no-list-of-its-calls)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
   A stack of numbers stays one: `t[#t] = nil` and `table.remove` take the last value and nothing else changes.
@@ -250,14 +259,22 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - The library adds 228 KB less to the download of an IL2CPP game, 1.16 MB instead of 1.39 (compressed, ARM64, stripping level
   High): LINQ, `HashSet`, `BigInteger`, .NET's date parser and the code to start a process no longer come with it
   ([each step](docs/research/2026-12-25-binding-size.md#what-went)).
-- Generated bindings take about a third of the room: 72 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
+- Generated bindings take about a quarter of the room: 51 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
   as IL2CPP code for ARM64 ([what each kind of member costs](docs/research/2026-12-25-binding-size.md)). Build the project
   again for it.
+- A game starts sooner: in an IL2CPP player the first `new Script()` takes 0.63 of the time and the first script of 6.5 KB 0.83, and on Mono the
+  first use of a C# type 8 ms instead of 55. What few games use is set up when it is used first.
+- Small tables are smaller: `{x = 1, y = 2}` takes 256 bytes in an IL2CPP player instead of 368, and making one 0.80 of the time. Programs that
+  make many of them take about 0.92.
+- `for i, v in ipairs(t)` and `for k, v in pairs(t)` start without a call: a loop over four values takes 0.50 and 0.66 of the time.
 - Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
   time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
 - The call of a library function costs less: `string.upper`, `string.char` and `math.fmod` take 0.72 to 0.77 of the time, `gsub` and
   `table.concat` 0.89, `string.format` of texts such as `"%s  HP %d/%d"` 0.56 to 0.68 ([measurements](docs/research/2026-12-25-library-calls.md)).
+- `tostring` of a number, `string.char`, `string.upper` and `string.lower` of a short text and `string.format` of a line run without a call
+  frame: 0.28 to 0.65 of the time. `tonumber('12.5')` takes 0.41, `<` of two texts 0.35, `string.format('%-10s|%5s', ...)` 0.36, and
+  `gsub` with a text without `%` 0.86.
 - `table.concat`, `string.rep`, `string.char` and `table.remove` allocate nothing beside their result, and a loop over `string.gmatch` 88 bytes less
   ([measurements](docs/research/2026-12-25-text-garbage.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact
@@ -387,9 +404,11 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Fixed
 
+- Powers of nan, 1, -1, infinity and -0.0 are those of C in Unity too: `nan ^ 0`, `1 ^ nan` and `(-1) ^ math.huge` gave nan there, as its `Math.Pow` does.
+  `x ^ 2` is `x * x`, as in real Lua, and takes about half of the time.
 - An assignment evaluates its table and key before the value, as Lua does: `log[#log + 1] = f()`, where `f` adds to `log`, and `t[next()] = next()`
   gave other results than in Lua ([MIGRATING](docs/MIGRATING.md#a-single-assignment-evaluates-its-target-first)).
-- A property whose getter gives no value or several is one value in the stack engine too
+- A property whose getter gives no value or several is one value
   ([MIGRATING](docs/MIGRATING.md#a-property-of-a-userdata-is-one-value)).
 - **The log of a game on Unity 2021.3 or 2022.3 names the C# method that threw**, when the exception went out through a script. The stack
   trace began at `Script.Call` in an IL2CPP player.
@@ -415,7 +434,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   string as its second argument ([MIGRATING](docs/MIGRATING.md#library-calls-that-worked-for-seconds-now-ask-the-limits)). A check in CI
   (`src/TestRunners/LibraryLoops`) now reads every loop of the library.
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
-  index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
+  index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does
   ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).
 - **A script could read and set a property that `[MoonSharpHidden]` hides**, with `player:get_Secret()` and `player:set_Secret(x)`, and use a hidden indexer
   or event. With `InteropRegistrationPolicy.Automatic` `player:GetType()` led to all of C#. Both are closed, and so are six more methods of Godot that call by a
@@ -452,6 +471,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   one piece.
 - Scripts can handle events with numbers, enums and structs, such as `event Action<int> ScoreChanged`: `game.ScoreChanged.add(f)`. They were
   missing without a word. Raising one makes no garbage.
+- On Mono `110.12220224` is the nearest number, as in Lua: its `double.Parse` gives the one beside it for one numeral in 2,800.
 - `tostring(1e21)` is `1e+21`, as in Lua, not `1E+21`; the same for `..`, `print` and every other text of a number.
 - On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
   gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.
@@ -715,6 +735,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - `ScriptOptions.UseLuaErrorLocations` leaves out the position where Lua 5.2 has none: `next`,
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - A wrong argument of `require` is reported at the call of `require`, not inside it.
+- In an IL2CPP player the debug server answers while a script allocates without a pause: the collector kept the server's thread waiting for
+  seconds, so a pause in an endless loop came late. A program that ends without `Dispose()` of the server ends: it hung.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
 - A registered interface shows the members of the interfaces it extends, as C# does.
 - `print` writes to the Unity console in a project that compiles the package. It wrote nowhere until

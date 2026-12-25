@@ -1,6 +1,6 @@
 Fault: register code: f(...) passes one value too many
-Test: unit CallPathTests.CallPath_VarArgsShapesFollowLua52 REGISTER_VM=1
-Test: unit CallPathTests.CallPath_VarArgsShapesFollowLua52 REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit CallPathTests.CallPath_VarArgsShapesFollowLua52
+Test: unit CallPathTests.CallPath_VarArgsShapesFollowLua52 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..171d4c17 100644

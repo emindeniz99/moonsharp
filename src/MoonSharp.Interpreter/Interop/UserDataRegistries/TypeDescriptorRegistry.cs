@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
+using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.RegistrationPolicies;
 using MoonSharp.Interpreter.Interop.StandardDescriptors;
@@ -44,24 +45,27 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 		private static ObjectType[] s_Recent = new ObjectType[8];
 		private static int s_NextRecent;
-		private static readonly Dictionary<Type, ObjectType> s_ObjectTypes = new Dictionary<Type, ObjectType>();
+		// Null until the first object.
+		private static Dictionary<Type, ObjectType> s_ObjectTypes;
 
 		/// <summary>
 		/// A type of the library that nothing has asked for yet. Its descriptor needs reflection, which a game with
 		/// generated bindings needs nowhere else at its start. So TryGetRegistered makes it at the first look, with the
 		/// access mode that was the default when the type was named here.
 		/// </summary>
-		private sealed class Pending // not a struct: il2cpp makes a dictionary of its own for each
+		private sealed class Pending
 		{
+			public Type Type;
 			public InteropAccessMode AccessMode;
 			public string FriendlyName;
 		}
 
-		private static readonly Dictionary<Type, Pending> s_Pending = OwnTypes();
+		// Seven at most, so not a dictionary, whose type takes longer to set up than this start takes.
+		private static readonly GrowingArray<Pending> s_Pending = OwnTypes();
 
-		private static Dictionary<Type, Pending> OwnTypes()
+		private static GrowingArray<Pending> OwnTypes()
 		{
-			var types = new Dictionary<Type, Pending>();
+			var types = new GrowingArray<Pending>();
 			AddPending<EventFacade>(types, InteropAccessMode.NoReflectionAllowed);
 			AddPending<AnonWrapper>(types, InteropAccessMode.HideMembers);
 			AddPending<EnumerableWrapper>(types, InteropAccessMode.NoReflectionAllowed);
@@ -70,9 +74,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			return types;
 		}
 
-		private static void AddPending<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(Dictionary<Type, Pending> types, InteropAccessMode accessMode, string friendlyName = null)
+		private static void AddPending<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(GrowingArray<Pending> types, InteropAccessMode accessMode, string friendlyName = null)
 		{
-			types.Add(typeof(T), new Pending() { AccessMode = accessMode, FriendlyName = friendlyName });
+			types.Add(new Pending() { Type = typeof(T), AccessMode = accessMode, FriendlyName = friendlyName });
 		}
 
 		/// <summary>
@@ -85,7 +89,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			{
 				if (!KeepsFirstDescriptor(s_RegistrationPolicy))
 					RegisterType_Impl(typeof(T), accessMode, friendlyName, null);
-				else if (!s_TypeRegistry.ContainsKey(typeof(T)) && !s_Pending.ContainsKey(typeof(T)))
+				else if (!s_TypeRegistry.ContainsKey(typeof(T)) && PendingIndex(typeof(T)) < 0)
 				{
 					AddPending<T>(s_Pending, accessMode == InteropAccessMode.Default ? s_DefaultAccessMode : accessMode, friendlyName);
 					// As a registration does: a "no descriptor" that was remembered for the type or a class of it ends here.
@@ -100,12 +104,17 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			if (s_TypeRegistry.TryGetValue(type, out descriptor))
 				return true;
 
-			Pending pending;
+			int index = PendingIndex(type);
 
-			if (s_Pending.Count == 0 || !s_Pending.TryGetValue(type, out pending))
+			if (index < 0)
 				return false;
 
-			s_Pending.Remove(type);
+			// The last one takes its place.
+			Pending pending = s_Pending[index], last = s_Pending.RemoveLast();
+
+			if (pending != last)
+				s_Pending[index] = last;
+
 			descriptor = RegisterType_Impl(type, pending.AccessMode, pending.FriendlyName, null);
 			return descriptor != null;
 		}
@@ -114,8 +123,17 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		{
 			IUserDataDescriptor descriptor;
 
-			foreach (Type type in new List<Type>(s_Pending.Keys))
-				TryGetRegistered(type, out descriptor);
+			foreach (Pending pending in s_Pending.ToArray())
+				TryGetRegistered(pending.Type, out descriptor);
+		}
+
+		private static int PendingIndex(Type type)
+		{
+			for (int k = s_Pending.Count - 1; k >= 0; k--)
+				if (s_Pending[k].Type == type)
+					return k;
+
+			return -1;
 		}
 
 		/// <summary>
@@ -161,7 +179,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		internal static bool IsTypeRegistered(Type type)
 		{
 			lock (s_Lock)
-				return s_TypeRegistry.ContainsKey(type) || s_Pending.ContainsKey(type);
+				return s_TypeRegistry.ContainsKey(type) || PendingIndex(type) >= 0;
 		}
 
 
@@ -370,6 +388,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			{
 				ObjectType known;
 
+				if (s_ObjectTypes == null)
+					s_ObjectTypes = new Dictionary<Type, ObjectType>();
+
 				if (!s_ObjectTypes.TryGetValue(type, out known))
 				{
 					IUserDataDescriptor descriptor = GetDescriptorForType(type, true);
@@ -451,7 +472,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			s_ResolvedWithInterfaces.Clear();
 			s_ResolvedWithoutInterfaces.Clear();
 
-			if (s_ObjectTypes.Count > 0)
+			if (s_ObjectTypes != null && s_ObjectTypes.Count > 0)
 			{
 				s_ObjectTypes.Clear();
 				Volatile.Write(ref s_Recent, new ObjectType[8]);

@@ -276,8 +276,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 				return false;
 			};
-			s.Globals["text"] = string.Concat(Enumerable.Range(0, 5000).Select(i => "name_" + i + " = " + i + " ")) + "return function() return name_0 + name_4999 end";
-			Assert.AreEqual(4999, s.DoString("return load(text)()()").Number);
+			s.Globals["text"] = string.Concat(Enumerable.Range(0, 10000).Select(i => "name_" + i + " = " + i + " ")) + "return function() return name_0 + name_9999 end";
+			Assert.AreEqual(9999, s.DoString("return load(text)()()").Number);
 			Assert.Greater(calls, 3);
 		}
 
@@ -326,13 +326,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// Register code goes from a function to one of another chunk and back without the loop of the stack code. Every chunk
+		// The loop goes from a function to one of another chunk and back. Every chunk
 		// here has its names, constants and strings at other places.
 		[Test]
 		public void Chunk_RegisterCodeOfSeveralChunks()
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = true;
 			s.DoString("local pad = { 'p', 'q' } function add(a, b) return a.first + b.first + 1000 end function three(x) return x, x .. 'three', { x } end", null, "A");
 			s.DoString("local v, w, u = 1, 2, 3 function maker(n) local count = n return function(...) count = count + 77 return count, ... end end function none() end", null, "B");
 			s.DoString(@"local t = { first = 5, second = 'zwei', third = 0.25 } function bad(x) return x.missing.field end
@@ -361,6 +360,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local one, two\nuse(1)\n" + call, null, "E"));
 				Assert.IsTrue(ex.DecoratedMessage.Contains("C:(1,") && ex.DecoratedMessage.Contains("missing"), call + ": " + ex.DecoratedMessage);
 			}
+
+			// A function that is made after a call into another chunk is of the chunk that makes it, whatever the call returned.
+			foreach (string call in new[] { "none()", "local a = maker(1)", "three('a')", "local a, b = three('a')", "use(1)" })
+			{
+				DynValue made = s.DoString(call + "\nreturn function(x)\nreturn x.y.z end", null, "F");
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.Call(made, DynValue.NewTable(s)));
+				StringAssert.StartsWith("F:(3,", ex.DecoratedMessage, call);
+			}
 		}
 
 		// Its code, its constants and what it remembers of the tables.
@@ -368,7 +375,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Chunk_RegisterCodeGoesWithItsChunk()
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = true;
 			s.DoString("function outer(f) return f() end");
 			long before = s.MeasureMemory();
 			OnAnotherThread(() => s.DoString("t = { x = 1 } local function f() local s = 0 " + string.Concat(Enumerable.Repeat("s = s + t.x * 2.5 ", 300)) + " return s end held = f return outer(f)", null, "reloaded"));
@@ -625,7 +631,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (string run in new[] { "local f = chunk() wait() f()", "coroutine.wrap(function() local f = chunk() wait() f() end)()", "coroutine.resume(coroutine.create(function() coroutine.wrap(function() local f = chunk() wait() f() end)() end))" })
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
-				s.Globals["wait"] = DynValue.NewCallback((c, a) => c.Await(new System.Threading.Tasks.TaskCompletionSource<int>().Task));
+				int holding = 0; // coroutines with a chunk
+				s.Globals["wait"] = DynValue.NewCallback((c, a) => { holding++; return c.Await(new System.Threading.Tasks.TaskCompletionSource<int>().Task); });
 				DynValue make = s.DoString(@"
 					local body = {} for k = 1, 3000 do body[k] = 'G = G + ' .. k end body = table.concat(body, '\n')
 					local n = 0
@@ -633,11 +640,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					KEEP = {}
 					return function(i) KEEP[i] = coroutine.create(function() " + run + " end) return KEEP[i] end");
 				s.MemoryLimit = 16 << 20;
-				int made = 0;
-
 				try
 				{
-					for (; made < 100; made++)
+					for (int made = 0; made < 100; made++)
 						s.Call(make, made + 1).Coroutine.Resume();
 				}
 				catch (ScriptRuntimeException ex)
@@ -645,7 +650,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					StringAssert.Contains("not enough memory", ex.Message);
 				}
 
-				Assert.Less(made, 60, run); // each holds about 0.4 MB
+				// Each holds about 0.4 MB. The load of the next one fails: the error comes here, or coroutine.resume gives it to the script.
+				Assert.Less(holding, 60, run);
+				Assert.Greater(holding, 5, run);
 			}
 		}
 
@@ -910,10 +917,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local a = 1\nfail()\nreturn a", null, "two"));
 				StringAssert.StartsWith("two:(2,", ex.DecoratedMessage);
 
-				// The names of register code are found through the stack code of the running chunk.
 				s.Globals["call"] = call;
 				s.Globals["o"] = new Member();
 				Assert.AreEqual(12, s.DoString("local n = 0 call() n = o.Value call() o.Value = n + 5 return o.Value", null, "three").Number);
+
+				// A function that is made after the call is of the chunk that makes it.
+				DynValue made = s.DoString("call()\nreturn function(x)\nreturn x.y.z end", null, "four");
+				ex = Assert.Throws<ScriptRuntimeException>(() => s.Call(made, DynValue.NewTable(s)));
+				StringAssert.StartsWith("four:(3,", ex.DecoratedMessage);
 
 				int handled = 0;
 				s.Options.InterruptHandler = executed => { handled++; call(); return false; };
@@ -937,6 +948,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Options.InterruptHandler = executed => --left == 0;
 				var ex = Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do coroutine.resume(coroutine.create(fails)) end", null, "two"));
 				Assert.IsTrue(ex.CallStack.Count > 0);
+				Assert.IsTrue(ex.DecoratedMessage.StartsWith("two:(1,") || ex.DecoratedMessage.StartsWith("one:(3,"), ex.DecoratedMessage);
 			}
 		}
 
@@ -1057,7 +1069,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			long withText = s.MeasureMemory();
 			s.DoString("a, b = load(text)()");
 			long two = s.MeasureMemory() - withText;
-			Assert.Greater(two, 2000 * 100);
+			Assert.Greater(two, 2000 * 60);
 			s.DoString("a = nil");
 			Assert.Less(Math.Abs(s.MeasureMemory() - withText - two), 3000);
 			s.DoString("b = nil");

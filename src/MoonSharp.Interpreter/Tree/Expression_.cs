@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using MoonSharp.Interpreter.DataStructs;
+using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Tree.Expressions;
 
@@ -6,18 +7,9 @@ namespace MoonSharp.Interpreter.Tree
 {
 	abstract class Expression : NodeBase
 	{
-		// Register code: the address of the stack instruction that does the work of this node. Register
-		// code finds its source position, its names in error messages and its inline cache there.
-		internal int Address = -1;
-
 		public Expression(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{ }
-
-		public virtual string GetFriendlyDebugName()
-		{
-			return null;
-		}
 
 		public abstract DynValue Eval(ScriptExecutionContext context);
 
@@ -35,56 +27,6 @@ namespace MoonSharp.Interpreter.Tree
 		internal bool IsMultiValue
 		{
 			get { return this is FunctionCallExpression || (this is SymbolRefExpression && ((SymbolRefExpression)this).IsVarArgs); }
-		}
-
-		/// <summary>
-		/// Compiles the expression to one value.
-		/// </summary>
-		internal void CompileScalar(Execution.VM.ByteCode bc)
-		{
-			Compile(bc);
-
-			if (IsMultiValue)
-				bc.Emit_Scalar();
-		}
-
-		/// <summary>
-		/// The expression a suffix (a.b, a[i], f(), o:m()) applies to; null for other expressions.
-		/// </summary>
-		internal virtual Expression SuffixBase
-		{
-			get { return null; }
-		}
-
-		/// <summary>
-		/// Emits what a suffix does once the value of its base is on the stack.
-		/// </summary>
-		internal virtual void CompileSuffix(Execution.VM.ByteCode bc)
-		{
-		}
-
-		/// <summary>
-		/// Compiles the base of a suffix. A suffix chain (a.b.c..., f()()...) parses in a loop into a tree
-		/// as deep as the chain; compiling the innermost expression and then each suffix in a loop keeps a
-		/// chain of any length off the native stack, as in Lua.
-		/// </summary>
-		protected static void CompileSuffixBase(Execution.VM.ByteCode bc, Expression e)
-		{
-			if (e.SuffixBase == null)
-			{
-				e.Compile(bc);
-				return;
-			}
-
-			var suffixes = new Stack<Expression>();
-
-			for (; e.SuffixBase != null; e = e.SuffixBase)
-				suffixes.Push(e);
-
-			e.Compile(bc);
-
-			while (suffixes.Count > 0)
-				suffixes.Pop().CompileSuffix(bc);
 		}
 
 		public virtual SymbolRef FindDynamic(ScriptExecutionContext context)
@@ -152,7 +94,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (T.Type == TokenType.Op_Pwr)
 				{
 					int line = T.FromLine;
-					List<Expression> powerChain = new List<Expression>();
+					var powerChain = new GrowingArray<Expression>();
 					powerChain.Add(e);
 
 					while (T.Type == TokenType.Op_Pwr)

@@ -17,7 +17,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal List<SymbolRef> m_Names = new List<SymbolRef>();
 		internal Expression[] m_Values;
 		internal FunctionDefinitionStatement m_Function;
-		internal int[] Addresses; // for each name: of its load, its check and its store
 		SourceRef m_Ref;
 
 		/// <summary>
@@ -32,6 +31,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			TokenType next = lcontext.Lexer.PeekNext().Type;
 			return next == TokenType.Op_LessThan || next == TokenType.Name || next == TokenType.Op_Mul || next == TokenType.Function;
 		}
+
+		internal override SourceRef Place { get { return m_Function == null && m_Values == null ? null : m_Ref; } }
 
 		public GlobalStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
@@ -113,44 +114,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				throw new SyntaxErrorException(at, "global variables cannot be to-be-closed");
 
 			return attribute;
-		}
-
-		public override void Compile(ByteCode bc)
-		{
-			if (m_Function == null && m_Values == null)
-				return;
-
-			Addresses = new int[3 * m_Names.Count];
-
-			using (bc.EnterSource(m_Ref))
-			{
-				if (m_Function != null)
-				{
-					Check(bc, 0);
-					m_Function.Compile(bc);
-					return;
-				}
-
-				foreach (Expression value in m_Values)
-					value.Compile(bc);
-
-				// As in Lua, the last name is checked and set first.
-				for (int i = m_Names.Count - 1; i >= 0; i--)
-				{
-					Check(bc, i);
-					bc.Emit_Store(m_Names[i], System.Math.Max(m_Values.Length - 1 - i, 0), i - System.Math.Min(i, m_Values.Length - 1));
-					Addresses[3 * i + 2] = bc.GetJumpPointForLastInstruction();
-				}
-
-				bc.Emit_Pop(m_Values.Length);
-			}
-		}
-
-		void Check(ByteCode bc, int name)
-		{
-			bc.Emit_Load(m_Names[name]);
-			Addresses[3 * name] = bc.GetJumpPointForLastInstruction();
-			Addresses[3 * name + 1] = bc.Emit_GlobalDef(m_Names[name].i_Name);
 		}
 	}
 }

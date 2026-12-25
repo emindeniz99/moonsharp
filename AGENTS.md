@@ -10,7 +10,7 @@ file adds what an agent needs on top of it.
 
 | What | Where |
 |---|---|
-| Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and the two engines: register code, the default, in `RegisterProto.cs` and `Processor_Registers.cs`, and stack code), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
+| Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (register code: `RegisterProto.cs`, `Processor_Registers.cs`), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
 | Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert, and the interpreter for collections of structs, 17 to 29 KB of a player each), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `DebugServerCheck` (the debugger package in release and development builds of Unity), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `LibraryLoops` (reads the source of the standard library for loops and buffers that ask no limit), `BinaryCompatCheck` (a DLL compiled against MoonSharp 2.0.0 from NuGet, run with this library), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
@@ -82,6 +82,8 @@ the standing ones.
   or `SetNumber`, not with an assignment; into a local variable an assignment is free.
   For any other field see `WriteBarrier`. `src/DevTools/Research/VmLoops/barriers.sh`
   counts them and fails when a call or a game has more than before.
+- **No `volatile` field and no `Volatile` in code that runs in every call.** il2cpp makes a full memory barrier of each read and write, about 20 ns on x64; .NET
+  and Mono on x64 do not, and instruction counts do not show it. One flag that a call from C# asked was a fifth of its time.
 - **Code in `RegisterLoop` can end the inlining of another instruction.** .NET stops when a method has inlined enough, and then a call per
   instruction can appear somewhere else: `pcall` took 9% longer after one change to `<`, and nothing after another. `src/DevTools/Research/VmLoops/inlining.py` (in `quick-check.sh`) shows it
   and says what to do. Put what is rare into a method of its own.
@@ -204,8 +206,9 @@ under NativeAOT: add it to `AOT_SKIPLIST` in
 `src/TestRunners/DotNetCoreTestRunner/Program.cs` with the reason, and run
 `nativeaot.sh` before you hand back.
 
-**Register code** (changes to the parser, the compiler, the loop, calls, limits): `REGISTER_VM=1` before any of these runners,
-or before the corpus commands below, runs everything with `ScriptOptions.RegisterVm`, and `REGISTER_VM=0` without. Unset is on, the default. Run both.
+**Results of the stack engine** (changes to the parser, the compiler, the loop, calls, limits): it was the reference that register code was compared
+with, and is gone since 2026-12-25. What it gave for 28 tests is in `StackEngineResults.Recorded.cs`, and `StackEngineResults.cs` says how
+to record anew. A test that differs from it has found a fault, unless the change is meant to change that result.
 
 **Conformance corpus on .NET** (interpreter and hosting changes), in its three
 modes: from source, under a culture with a decimal comma, and from precompiled
@@ -348,7 +351,7 @@ make it long. A new one is a finding until then; 2 seconds.
 
 ```sh
 dotnet run -c Release --project src/TestRunners/LibraryLoops
-dotnet run -c Release --project src/DevTools/Research/LibraryLimits   # hostile calls on both engines, 45 seconds; a new fast path needs a case
+dotnet run -c Release --project src/DevTools/Research/LibraryLimits   # hostile calls, 25 seconds; a new fast path needs a case
 ```
 
 **A plugin of 2.0.0** (when a public member that MoonSharp 2.0.0 had gets a parameter, another type or goes): a DLL compiled against the NuGet
@@ -374,7 +377,7 @@ python3 tools/controls/check.py
 
 **Official tests of Lua 5.5.1** (changes to what a Lua 5.5 script sees): each file must pass, or stop at the line that
 `official-suite.txt` has for it; 15 seconds. After a repair, `--update` writes the list, and
-[official-suite.md](src/DevTools/Research/Lua55/official-suite.md) says why each file stops. `REGISTER_VM=0` for the stack engine.
+[official-suite.md](src/DevTools/Research/Lua55/official-suite.md) says why each file stops.
 
 ```sh
 python3 src/DevTools/Research/Lua55/official-suite.py

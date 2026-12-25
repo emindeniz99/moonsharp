@@ -5,6 +5,28 @@
 `src/DevTools/Research/CheckedBytecode`. Marks: [C] read in the source at the place named or measured here,
 [U] expected and not shown.
 
+## Since 2026-12-25: a dump of register code alone
+
+What follows was written for register code as a block behind the stack code of the same dump. Stack code is not in such a dump any more
+([one engine](2026-12-25-one-engine.md)), and `Execution/VM/RegisterCheck.cs` is the check, by itself. What changed in the rules [C]:
+
+- **Rule 8 is gone** with the stack instruction that it compared with. What it held is in the register code and has rules of its own: an instruction
+  that remembers a field has a cache that no other has, and the key of the cache is a name; a function inside has its number, and
+  its upvalues are locals or upvalues of the function around it; each function but the first is inside exactly one other, in the order in which
+  the compiler numbers them.
+- **Positions** exist, for each instruction, statement and function. The stack addresses of rules 2 and 9 are gone.
+- **Rule 1** asks for no stack code: the counts of the header have to fit each other, and the parameters come first among the locals.
+- The refusals are the same, "bad binary format (register code: ...)", but for counts that cannot be: "Invalid register code".
+
+The attack has a model of the new form (`Block.cs`) and changes positions, keys, names of locals, upvalues and the order of functions too:
+60,000 changed dumps while it was built, and at `d3373316`, with poisoned registers, 750,000 with changed fields, 150,000 more with `HANDOVER=1` and
+200,000 with changed bytes. No failure: 352,822 of these 1,100,000 broke no rule and ran, the others were refused or stopped by the limit. Seven were "slow" on a
+machine with five times too much to do; alone two are, 2.7 s against the tool's 2 s: scripts without end, stopped, with every few instructions measured.
+
+What it costs: 193 files with 452 KB of source, 500 KB of dumps, .NET 10 on the machine below, medians of 31 rounds, twice: 22.8 and 23.1 ms from source, 12.5
+and 12.6 from the dumps with the check, 6.6 without (`CheckedBytecode time 31`). So the check is nearly half of a load, where it was a quarter beside the
+one of stack code.
+
 ## The question
 
 A dump made with `ScriptOptions.RegisterVm` ends with the register code of its functions
@@ -28,7 +50,7 @@ Read in `Execution/VM/Processor/Processor_Registers.cs`, all [C]:
 | Names, counts, field caches and the way of a call come from the stack instruction at `Stack[pc]` | `m_RootChunk.Code[p.Stack[pc - 1]]` | Another instruction's name or count; an index out of a table of the chunk |
 | `JoinStr` with no values makes a string of the top of the value stack | `ExecToStr`, `Processor_InstructionLoop.cs` line 1727 | Read the last register of the frame, written or not |
 | A memory measurement forgets the locals that their scopes call unused | `ForgetDeadRegisters`, line 264 | Nothing unsafe: the value is nil afterwards |
-| With a debugger, a function changes to stack code at the start of a statement, at the address and with the number of temporaries that the block names | `RegisterCheckpoint`, line 190 | Stack code that starts with a stack it was not checked for |
+| With a debugger, a function changes to stack code at the start of a statement, at the address and with the number of temporaries that the block names | `RegisterCheckpoint`, line 190 | Stack code that starts with a stack it was not checked for. Not since 2026-12-25: a debugger looks at register code as it is |
 
 No instruction of register code is rewritten while it runs [C], so there is nothing that a later rewrite assumes.
 
@@ -56,9 +78,10 @@ many values wait to be closed.
 7. **All the values** are taken by the next instruction, from where they were left.
 8. **The stack instruction** of an access, a call, a return, a closure, a generic `for` or a to-be-closed variable is
    the one that does the same; a field cache belongs to one field of the stack code (`Cache`, line 787).
-9. **Statements** (`CheckHandOver`, line 1319): at each start the stack code is reached at that address with as many
-   temporaries, of kinds that fit, every local in scope has a value, and what waits to be closed is what the stack
-   code closes.
+9. **Statements** (`CheckStatement`): at each start every local in scope has a value, which a debugger shows. No way
+   reads a temporary above the number that the statement names, because a checkpoint clears it (`m_LiveTo`). Until
+   2026-12-25 the frame also had to be what the stack code expects at the address of the statement (`CheckHandOver`):
+   a debugger went on in stack code there.
 10. **Bounds.** The work is at most 64 steps per instruction, scope and statement plus 4,096 (line 107), the saved
     states 8 per instruction plus 1,024, charged to the memory limit and the interrupt handler like the stack check.
 

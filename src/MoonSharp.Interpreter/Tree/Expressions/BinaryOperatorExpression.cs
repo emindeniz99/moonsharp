@@ -311,24 +311,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return new BinaryOperatorExpression(exp1, exp2, op, line, lcontext);
 		}
 
-		private static bool ShouldInvertBoolean(Operator op)
-		{
-			return (op == Operator.NotEqual);
-		}
-
 		private static OpCode OperatorToOpCode(Operator op)
 		{
 			switch (op)
 			{
-				case Operator.Less:
-					return OpCode.Less;
-				case Operator.LessOrEqual:
-					return OpCode.LessEq;
-				case Operator.Equal:
-				case Operator.NotEqual:
-					return OpCode.Eq;
-				case Operator.StrConcat:
-					return OpCode.Concat;
 				case Operator.Add:
 					return OpCode.Add;
 				case Operator.Sub:
@@ -362,111 +348,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 
 		// An operator chain such as 1+1+...+1 or a..b..c parses in a loop into a tree as deep as the chain.
-		// Compile and Eval walk such trees with this explicit stack instead of recursing, so a chain of
+		// Eval walks such trees with this explicit stack instead of recursing, so a chain of
 		// any length needs no native stack.
-		internal struct Pending
+		struct Pending
 		{
 			public BinaryOperatorExpression Node;
 			public bool LeftDone;
-			public int Jump;
 			public DynValue Left;
-		}
-
-		// A stack with more entries than this is not kept for the next expression.
-		const int PendingKept = 256;
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			LoopTracker stack = bc.LoopTracker;
-			int first = stack.PendingCount;
-			Expression e = this;
-
-			while (true)
-			{
-				for (var b = e as BinaryOperatorExpression; b != null; b = e as BinaryOperatorExpression)
-				{
-					if (stack.Pending == null)
-						stack.Pending = new Pending[16];
-					else if (stack.PendingCount == stack.Pending.Length)
-						Array.Resize(ref stack.Pending, stack.PendingCount * 2);
-
-					stack.Pending[stack.PendingCount++] = new Pending { Node = b };
-					e = b.m_Exp1;
-				}
-
-				e.Compile(bc);
-
-				while (true)
-				{
-					if (stack.PendingCount == first)
-					{
-						if (first == 0 && stack.Pending.Length > PendingKept)
-							stack.Pending = null;
-
-						return;
-					}
-
-					ref Pending p = ref stack.Pending[stack.PendingCount - 1];
-					BinaryOperatorExpression node = p.Node;
-
-					if (!p.LeftDone)
-					{
-						if (node.m_Operator == Operator.Or || node.m_Operator == Operator.And)
-						{
-							// and/or give one value: (f() or x) is the first result of f, as in (f()).
-							if (node.m_Exp1.IsMultiValue)
-								bc.Emit_Scalar();
-
-							p.Jump = bc.Emit_Jump(node.m_Operator == Operator.Or ? OpCode.JtOrPop : OpCode.JfOrPop, -1);
-						}
-
-						p.LeftDone = true;
-						e = node.m_Exp2;
-						break;
-					}
-
-					int jump = p.Jump;
-					p.Node = null; // the stack outlives the tree
-					stack.PendingCount--;
-					node.EmitOperator(bc, jump);
-				}
-			}
-		}
-
-		private void EmitOperator(Execution.VM.ByteCode bc, int jump)
-		{
-			if (m_Operator == Operator.Or || m_Operator == Operator.And)
-			{
-				// x or f() keeps one result of f too, and nil when f returns none.
-				if (m_Exp2.IsMultiValue)
-					bc.Emit_Scalar();
-
-				bc.SetNumVal(jump, bc.GetJumpPointForNextInstruction());
-				return;
-			}
-
-			// Lua 5.2 3.4.3: a > b is b < a and a >= b is b <= a. "not (a <= b)" would differ for NaN and
-			// for metamethods (it calls __le(a, b) where Lua calls __lt(b, a)). Errors then name the
-			// operands as Lua does: 1 > 'x' is "attempt to compare string with number".
-			if (m_Operator == Operator.Greater || m_Operator == Operator.GreaterOrEqual)
-			{
-				bc.Emit_Swap(0, 1);
-				Address = bc.GetJumpPointForNextInstruction();
-				bc.SetLuaLine(bc.Emit_Operator(m_Operator == Operator.Greater ? OpCode.Less : OpCode.LessEq), m_Line);
-				return;
-			}
-
-			OpCode opcode = OperatorToOpCode(m_Operator);
-
-			// The modulo of Lua 5.4 and later differs from that of Lua 5.2 for floats.
-			if (opcode == OpCode.Mod && bc.Script.Lua55)
-				opcode = OpCode.Mod55;
-
-			Address = bc.GetJumpPointForNextInstruction();
-			bc.SetLuaLine(bc.Emit_Operator(opcode), m_Line);
-
-			if (ShouldInvertBoolean(m_Operator))
-				bc.Emit_Operator(OpCode.Not);
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)
@@ -588,7 +476,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case Operator.Mod:
 					return Execution.VM.Processor.Modulo(d1, d2);
 				case Operator.Power:
-					return System.Math.Pow(d1, d2);
+					return Execution.VM.Processor.Power(d1, d2);
 				default:
 					throw new DynamicExpressionException("Unsupported operator {0}", op);
 			}

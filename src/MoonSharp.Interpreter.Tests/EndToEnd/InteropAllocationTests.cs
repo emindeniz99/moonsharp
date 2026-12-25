@@ -248,6 +248,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					new object[] { "s.X = i * 16", 0 },
 					new object[] { "s.Y = i * 16", 0 },
 					new object[] { "x = o:GetTable()", 0 },
+					new object[] { "x = o:Equals(c)", 0 },
+					new object[] { "x = o:GetHashCode()", 0 },
 					new object[] { "x = o:GetColor()", 0 },
 					new object[] { "x = o:GetThing()", 56 }, // the UserData
 					new object[] { "x = o.Thing", 56 },

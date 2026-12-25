@@ -386,6 +386,31 @@ end");
 			Assert.AreEqual(12, old.Result.Number);
 		}
 
+		// The function goes on with the new text, and its breakpoint with it. A variable at the top is an upvalue.
+		[Test]
+		public void Dap_BreakpointInAFileThatIsReloaded()
+		{
+			using var host = new DebuggedHost();
+			host.Script.Options.HotReload = true;
+			using var client = host.Attach(Obj(("stopOnEntry", false)));
+			DebuggedHost.SetBreakpoints(client, "/work/module.lua", Obj(("line", 3)));
+			client.Ended(DebuggedHost.Run(() => host.Script.DoString("local n = 1\nfunction f(a)\n\treturn a + n\nend", null, "/work/module.lua")));
+
+			foreach (int n in new[] { 2, 3 })
+			{
+				Task<DynValue> run = DebuggedHost.Run(() => DynValue.NewString(host.Script.Reload("/work/module.lua", "local n = " + n + "\nfunction f(a)\n\treturn a + n + n\nend").File));
+				client.Ended(run);
+				run = host.Call("f", 10);
+				client.Stopped(run, "breakpoint");
+				Assert.AreEqual(3, client.Line());
+				Assert.AreEqual("a=10", client.Locals());
+				StringAssert.Contains("n=" + n, client.Show(client.Scopes(client.FrameId(0))["Closure"]));
+				client.Go("continue");
+				client.Ended(run);
+				Assert.AreEqual(10 + 2 * n, run.Result.Number);
+			}
+		}
+
 		[Test]
 		public void Dap_BreakpointsAreReplacedAndRemoved()
 		{

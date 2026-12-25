@@ -11,7 +11,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// <summary>
 	/// Generated bindings read an argument where it lies on the stack of the VM when there is nothing to convert
 	/// (CallbackArguments.TryGetInt32 and the others). Each value must arrive as through reflection, which does not do
-	/// that, on both engines and in both versions of Lua.
+	/// that, in both versions of Lua.
 	/// </summary>
 	[TestFixture]
 	public class InPlaceArgumentsTests
@@ -69,12 +69,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static void InEveryWay(Action<Script, string> test)
 		{
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-				foreach (bool registers in new[] { false, true })
-				{
-					var script = new Script(version);
-					script.Options.RegisterVm = registers;
-					test(script, version + (registers ? ", registers" : ", stack"));
-				}
+			{
+				var script = new Script(version);
+				test(script, version.ToString());
+			}
 		}
 
 		static void Register(bool generated)
@@ -131,7 +129,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						wrong.Add(e.Key + " gives " + got[e.Key] + ", not " + e.Value);
 
 				Assert.AreEqual("", string.Join("\n", wrong.ToArray()));
-				Assert.AreEqual(4 * (s_Methods.Length * s_Values.Length + s_Values.Length - 1), got.Count);
+				Assert.AreEqual(2 * (s_Methods.Length * s_Values.Length + s_Values.Length - 1), got.Count);
 			}
 		}
 
@@ -178,6 +176,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			converters.SetScriptToClrCustomConversion(DataType.Number, typeof(int), null);
 			converters.SetScriptToClrCustomConversion(DataType.String, typeof(string), null);
 			converters.SetScriptToClrCustomConversion(DataType.UserData, typeof(Spot), null);
+			converters.SetScriptToClrCustomConversion(DataType.String, typeof(Version), null);
 		}
 
 		// A converter counts from the call after it is set until the call after it is removed.
@@ -251,45 +250,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			CustomConvertersCollection converters = Script.GlobalOptions.CustomConverters;
 
-			foreach (bool registers in new[] { true, false })
+			var script = new Script(CoreModules.Preset_Complete);
+			int asked = 0;
+			var callback = new CallbackFunction((context, args) =>
 			{
-				var script = new Script(CoreModules.Preset_Complete);
-				script.Options.RegisterVm = registers;
-				int asked = 0;
-				var callback = new CallbackFunction((context, args) =>
+				foreach (int index in new[] { -1, -2, -3, -4, -5, -100000, int.MinValue, args.Count, int.MaxValue })
 				{
-					foreach (int index in new[] { -1, -2, -3, -4, -5, -100000, int.MinValue, args.Count, int.MaxValue })
-					{
-						for (DataType type = DataType.Nil; type <= DataType.YieldRequest; type++)
-							Assert.IsNull(args.TryGetObject(index, type), index + " " + type);
+					for (DataType type = DataType.Nil; type <= DataType.YieldRequest; type++)
+						Assert.IsNull(args.TryGetObject(index, type), index + " " + type);
 
-						Assert.IsFalse(args.TryGetInt32(index, out int i) || args.TryGetInt64(index, out long l) || args.TryGetDouble(index, out double d), index.ToString());
-						Assert.IsNull(args.RawGet(index, false), index.ToString());
-						Assert.AreEqual(DataType.Void, args[index].Type);
-						asked++;
-					}
-
-					return DynValue.Nil;
-				}) { UsesArgumentsOnlyDuringCall = true };
-				script.Globals["take"] = DynValue.NewCallback(callback);
-
-				try
-				{
-					foreach (bool converter in new[] { false, true })
-					{
-						if (converter)
-							converters.SetScriptToClrCustomConversion(DataType.String, typeof(Version), v => null);
-
-						script.DoString("local function f(s, n, t) local a, b, c = 'secret', 7, {} take(1, 'x') return a, b, c end f('p', 5, {})");
-					}
-				}
-				finally
-				{
-					Forget(converters);
+					Assert.IsFalse(args.TryGetInt32(index, out int i) || args.TryGetInt64(index, out long l) || args.TryGetDouble(index, out double d), index.ToString());
+					Assert.IsNull(args.RawGet(index, false), index.ToString());
+					Assert.AreEqual(DataType.Void, args[index].Type);
+					asked++;
 				}
 
-				Assert.AreEqual(18, asked);
+				return DynValue.Nil;
+			}) { UsesArgumentsOnlyDuringCall = true };
+			script.Globals["take"] = DynValue.NewCallback(callback);
+
+			try
+			{
+				foreach (bool converter in new[] { false, true })
+				{
+					if (converter)
+						converters.SetScriptToClrCustomConversion(DataType.String, typeof(Version), v => null);
+
+					script.DoString("local function f(s, n, t) local a, b, c = 'secret', 7, {} take(1, 'x') return a, b, c end f('p', 5, {})");
+				}
 			}
+			finally
+			{
+				Forget(converters);
+			}
+
+			Assert.AreEqual(18, asked);
 		}
 	}
 }

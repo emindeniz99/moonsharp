@@ -48,7 +48,7 @@ namespace MoonSharp.Interpreter
 			get { return Chunk.Script; }
 		}
 
-		internal readonly ByteCode Chunk;
+		internal ByteCode Chunk;
 
 
 		static readonly Upvalue[] s_NoUpvalues = new Upvalue[0];
@@ -57,7 +57,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// The captured variables, in the order of the function's upvalue symbols.
 		/// </summary>
-		internal readonly Upvalue[] Upvalues;
+		internal Upvalue[] Upvalues;
 
 		// The register code of the function, or null: set where the closure is made, or when the stack loop enters it.
 		internal Execution.VM.RegisterProto Register;
@@ -75,7 +75,7 @@ namespace MoonSharp.Interpreter
 			public Dictionary<Type, Delegate> More;
 		}
 
-		SymbolRef[] UpvalueSymbols
+		internal SymbolRef[] UpvalueSymbols
 		{
 			get { return m_SymbolsOrDelegates as SymbolRef[] ?? ((DelegateCache)m_SymbolsOrDelegates).Symbols; }
 		}
@@ -88,18 +88,17 @@ namespace MoonSharp.Interpreter
 		/// <param name="idx">The index.</param>
 		/// <param name="symbols">The symbols.</param>
 		/// <param name="resolvedLocals">The resolved locals.</param>
-		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, IEnumerable<DynValue> resolvedLocals)
+		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, DynValue[] resolvedLocals)
 		{
 			Chunk = chunk;
 
 			EntryPointByteCodeLocation = idx;
 
-			List<Upvalue> upvalues = new List<Upvalue>();
+			Upvalues = resolvedLocals.Length > 0 ? new Upvalue[resolvedLocals.Length] : s_NoUpvalues;
 
-			foreach (DynValue v in resolvedLocals)
-				upvalues.Add(Upvalue.CreateClosed(v.ToLuaValue()));
+			for (int k = 0; k < resolvedLocals.Length; k++)
+				Upvalues[k] = Upvalue.CreateClosed(resolvedLocals[k].ToLuaValue());
 
-			Upvalues = upvalues.Count > 0 ? upvalues.ToArray() : s_NoUpvalues;
 			m_SymbolsOrDelegates = symbols.Length > 0 ? symbols : s_NoSymbols;
 		}
 
@@ -113,6 +112,23 @@ namespace MoonSharp.Interpreter
 			EntryPointByteCodeLocation = idx;
 			Upvalues = upvalues ?? s_NoUpvalues;
 			m_SymbolsOrDelegates = symbols ?? s_NoSymbols;
+		}
+
+		/// <summary>
+		/// Gives this function the code of another text (HotFile). Whoever holds it calls that from now on. No symbols: those it has.
+		/// </summary>
+		internal void Exchange(ByteCode chunk, int address, Execution.VM.RegisterProto code, SymbolRef[] symbols, Upvalue[] upvalues)
+		{
+			Chunk = chunk;
+			EntryPointByteCodeLocation = address;
+			Register = code;
+			Upvalues = upvalues;
+			DelegateCache cache = m_SymbolsOrDelegates as DelegateCache;
+
+			if (symbols != null && cache != null)
+				cache.Symbols = symbols;
+			else if (symbols != null)
+				m_SymbolsOrDelegates = symbols;
 		}
 
 		/// <summary>

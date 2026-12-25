@@ -17,17 +17,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal int RegisterJump = -1;
 		internal int RegisterLabel = -1;
 
-		int m_Jump = -1;
-		int m_LabelAddress = -1;
-
-		// Values that the loops this goto leaves keep on the value stack: the loops around the goto hold
-		// m_LoopStackValues, those around its label m_LabelLoopStackValues.
-		int m_LoopStackValues;
-		int m_LabelLoopStackValues;
-
 		// The goto is where a value waits to be closed (Lua 5.4), and the first key it closes.
 		bool m_Closes;
 		internal int m_CloseFromKey;
+
+		internal override SourceRef Place { get { return SourceRef; } }
 
 		public GotoStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
@@ -39,30 +33,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Refs.Add(SourceRef);
 
 			Label = name.Text;
-			m_LoopStackValues = lcontext.LoopStackValues;
 			m_Closes = lcontext.Scope.CurrentBlock.InsideToBeClosed;
 
 			lcontext.Scope.RegisterGoto(this);
-		}
-
-		public override void Compile(ByteCode bc)
-		{
-			using (bc.EnterSource(SourceRef))
-			{
-				// The jump leaves the scope of what was declared after the label, in its block and inside it.
-				if (m_Closes)
-					bc.Emit_Close(m_CloseFromKey);
-
-				if (m_LoopStackValues > m_LabelLoopStackValues)
-					bc.Emit_Pop(m_LoopStackValues - m_LabelLoopStackValues);
-
-				m_Jump = bc.Emit_Jump(OpCode.Jump, m_LabelAddress);
-			}
-		}
-
-		internal bool IsCompiled
-		{
-			get { return m_Jump >= 0; }
 		}
 
 		internal bool Closes
@@ -76,11 +49,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_CloseFromKey = key;
 		}
 
-		internal void SetLabelLoopStackValues(int labelLoopStackValues)
-		{
-			m_LabelLoopStackValues = labelLoopStackValues;
-		}
-
 		// How many declarations of globals the block had before the goto.
 		internal int DeclaredGlobals;
 
@@ -89,15 +57,5 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			DefinedVarsCount = definedVarsCount;
 			LastDefinedVarName = lastDefinedVarsName;
 		}
-
-
-		internal void SetAddress(ByteCode bc, int labelAddress)
-		{
-			m_LabelAddress = labelAddress;
-
-			if (m_Jump >= 0)
-				bc.SetNumVal(m_Jump, labelAddress);
-		}
-
 	}
 }

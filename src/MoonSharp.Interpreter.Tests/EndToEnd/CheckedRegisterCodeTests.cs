@@ -3,32 +3,39 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
+using MoonSharp.Interpreter.IO;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
-	// The register code of a dump (ScriptOptions.RegisterVm) is checked at every load, by rules of its own
-	// (DumpCheck_Registers.cs). Each test takes the dump of a program, changes one thing in the register code of a
+	// The code of a dump is checked at every load, by rules of its own
+	// (RegisterCheck.cs). Each test takes the dump of a program, changes one thing in the register code of a
 	// function and expects the load to refuse it with the rule that the change breaks.
 	public partial class CheckedBytecodeTests
 	{
 		class RIns
 		{
 			public byte Op;
-			public int Address, A, N, B, C; // Address: of the stack instruction, from the Meta of the function
+			public bool IsFlagged;
+			public int Position, A, N, B, C;
 
 			public RIns Copy() { return (RIns)MemberwiseClone(); }
 		}
 
-		class RStatement { public int Pc, Address, Temporaries; }
+		class RStatement { public int Pc, Position, Temporaries; }
 		class RScope { public int Local, From, To, Written; }
 		class RConstant { public byte Kind; public object Value; }
 		class RNames { public int Positional; public List<string> Keys = new List<string>(); }
 
 		class RFunction
 		{
-			public int Meta, Parameters, Locals, FrameSize, VarArgs = -1, Caches;
+			public int Parameters, FrameSize, VarArgs = -1;
+			public int Locals { get { return LocalNames.Count; } }
 			public bool IsChunk;
+			public string Name;
+			public List<string> LocalNames = new List<string>(), Keys = new List<string>(); // of the locals, and of the caches
+			public List<List<int>> Functions = new List<List<int>>(); // for each function inside it its upvalues: twice a local, or an upvalue twice and 1
 			public List<RIns> Code = new List<RIns>();
 			public List<RStatement> Statements = new List<RStatement>();
 			public List<RScope> Scopes = new List<RScope>();
@@ -38,7 +45,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// The n-th instruction with this operation.
 			public int At(string op, int n = 0)
 			{
-				byte code = RegisterBlock.Op(op);
+				byte code = RegisterDump.Op(op);
 
 				for (int i = 0; i < Code.Count; i++)
 					if (Code[i].Op == code && n-- == 0)
@@ -51,51 +58,70 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			public override string ToString()
 			{
-				return string.Join("\n", Code.Select((x, pc) => pc + " " + Enum.GetName(RegisterBlock.s_ROp, x.Op) + " A" + x.A + " B" + x.B + " C" + x.C + " N" + x.N + " @" + x.Address))
+				return string.Join("\n", Code.Select((x, pc) => pc + " " + Enum.GetName(RegisterDump.s_ROp, x.Op) + " A" + x.A + " B" + x.B + " C" + x.C + " N" + x.N + (x.IsFlagged ? " flagged" : "")))
 					+ "\nlocals " + Locals + " frame " + FrameSize + " varargs " + VarArgs
 					+ "\n" + string.Join(" ", Scopes.Select(s => "L" + s.Local + ":" + s.Written + "/" + s.From + "-" + s.To))
-					+ "\n" + string.Join(" ", Statements.Select(s => s.Pc + "@" + s.Address + "+" + s.Temporaries));
+					+ "\n" + string.Join(" ", Statements.Select(s => s.Pc + "+" + s.Temporaries));
 			}
 		}
 
-		// The block as Processor_RegisterDump.cs writes it; written here with every step in its long form.
-		class RegisterBlock
+		// A dump of register code without source locations as Processor_RegisterDump.cs writes it; written here with every step in its
+		// long form.
+		class RegisterDump
 		{
-			const int A = 1, B = 2, C = 4, N = 8;
+			const int A = 1, B = 2, C = 4, N = 8, FLAGGED = 0x80;
 			public const byte NUMBER = 4, SMALL_INTEGER = 5, STRING = 7;
 
 			public static readonly Type s_ROp = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.ROp");
 			static readonly MethodInfo s_Operands = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor")
 				.GetMethod("OperandsOf", BindingFlags.Static | BindingFlags.NonPublic);
 
-			public byte Version;
+			byte[] m_Header; // up to the flag for _ENV
+			public bool HasUpvalues;
 			public List<RFunction> Functions = new List<RFunction>();
 
 			public static byte Op(string name) { return (byte)Enum.Parse(s_ROp, name); }
 
 			static int Operands(byte op) { return (int)s_Operands.Invoke(null, new object[] { Enum.ToObject(s_ROp, op) }); }
 
-			public static RegisterBlock Read(BinaryReader br)
+			public RegisterDump(string source, LuaVersion version, bool luau)
 			{
-				RegisterBlock block = new RegisterBlock();
-				br.ReadInt32();
-				block.Version = br.ReadByte();
+				MemoryStream ms = new MemoryStream();
+				Script script = RegisterScript(version, luau);
+				script.Dump(script.LoadString(source), ms, false);
+				byte[] dump = ms.ToArray();
+				m_Header = dump.Take(12 + Script.VERSION.Length + 1).ToArray();
+				Assert.AreEqual(8, m_Header[11] & 9, "register code without locations");
+				BinDumpBinaryReader br = new BinDumpBinaryReader(new MemoryStream(dump, m_Header.Length, dump.Length - m_Header.Length), Encoding.UTF8);
+				HasUpvalues = br.ReadBoolean();
 
 				for (int left = br.ReadInt32(); left > 0; left--)
 				{
-					RFunction f = new RFunction { Meta = br.ReadInt32() };
-					br.ReadInt32();
+					RFunction f = new RFunction();
 					int has = br.ReadByte();
 					f.Parameters = br.ReadInt32();
-					f.Locals = br.ReadInt32();
+					int locals = br.ReadInt32();
 					f.FrameSize = br.ReadInt32();
 					int code = br.ReadInt32(), statements = br.ReadInt32(), scopes = br.ReadInt32();
 
 					if ((has & 1) != 0) f.VarArgs = br.ReadInt32();
 					f.IsChunk = (has & 2) != 0;
-					if ((has & 4) != 0) f.Caches = br.ReadInt32();
+					int caches = (has & 4) != 0 ? br.ReadInt32() : 0;
 					int constants = (has & 8) != 0 ? br.ReadInt32() : 0;
 					int names = (has & 16) != 0 ? br.ReadInt32() : 0;
+					int functions = (has & 32) != 0 ? br.ReadInt32() : 0;
+					f.Name = (has & 64) != 0 ? br.ReadString() : null;
+
+					for (int i = 0; i < locals; i++)
+						f.LocalNames.Add(br.ReadString());
+
+					for (int i = 0; i < functions; i++)
+					{
+						f.Functions.Add(new List<int>());
+
+						for (int k = br.ReadInt32(); k > 0; k--)
+							f.Functions[i].Add(br.ReadInt32());
+					}
 
 					for (int i = 0; i < constants; i++)
 					{
@@ -109,14 +135,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						f.K.Add(k);
 					}
 
-					int address = 0;
+					for (int i = 0; i < caches; i++)
+						f.Keys.Add(br.ReadString());
 
 					for (int i = 0; i < code; i++)
 					{
-						RIns x = new RIns { Op = br.ReadByte() };
+						int op = br.ReadByte();
+						RIns x = new RIns { Op = (byte)(op & ~FLAGGED), IsFlagged = (op & FLAGGED) != 0 };
 						int packed = br.ReadByte(), operands = Operands(x.Op);
-						address += (packed & 15) == 15 ? br.ReadInt32() : (packed & 15) - 4;
-						x.Address = address;
+						Assert.AreEqual(4, packed & 15, "the same position as before");
 						x.A = packed >> 4 == 15 ? br.ReadInt32() : packed >> 4;
 
 						if ((operands & N) != 0) x.N = br.ReadSByte();
@@ -126,19 +153,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						f.Code.Add(x);
 					}
 
-					int pc = 0, at = 0, temporaries = 0;
+					int pc = 0, temporaries = 0;
 
 					for (int i = 0; i < statements; i++)
 					{
 						int packed = br.ReadByte();
-						bool isFar = (packed & 7) == 7;
-						pc += isFar ? br.ReadInt32() : packed & 7;
-						at += isFar ? br.ReadInt32() : packed >> 3 & 15;
+						pc += (packed & 7) == 7 ? br.ReadInt32() : packed & 7;
+						Assert.AreEqual(0, (packed & 7) == 7 ? br.ReadInt32() : packed >> 3 & 15, "the same position as before");
 
 						if ((packed & 0x80) != 0)
 							temporaries = br.ReadInt32();
 
-						f.Statements.Add(new RStatement { Pc = pc, Address = at, Temporaries = temporaries });
+						f.Statements.Add(new RStatement { Pc = pc, Temporaries = temporaries });
 					}
 
 					int from = 0, to = code, local = -1;
@@ -165,42 +191,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						f.Names.Add(n);
 					}
 
-					block.Functions.Add(f);
+					Functions.Add(f);
 				}
-
-				return block;
 			}
 
-			// A length stands before what it counts: in the five-byte form of an int, filled in afterwards.
-			static long Later(BinaryWriter bw)
+			public byte[] Write()
 			{
-				bw.Write((byte)0x7E);
-				bw.Flush();
-				bw.Write(new byte[4]);
-				return bw.BaseStream.Position - 4;
-			}
-
-			static void Fill(BinaryWriter bw, long at)
-			{
-				bw.Flush();
-				Stream s = bw.BaseStream;
-				long end = s.Position;
-				s.Position = at;
-				s.Write(BitConverter.GetBytes((int)(end - at - 4)), 0, 4);
-				s.Position = end;
-			}
-
-			public void Write(BinaryWriter bw)
-			{
-				long block = Later(bw);
-				bw.Write(Version);
+				MemoryStream ms = new MemoryStream();
+				BinDumpBinaryWriter bw = new BinDumpBinaryWriter(ms, Encoding.UTF8);
+				bw.Write(m_Header);
+				bw.Write(HasUpvalues);
 				bw.Write(Functions.Count);
 
 				foreach (RFunction f in Functions)
 				{
-					bw.Write(f.Meta);
-					long function = Later(bw);
-					bw.Write((byte)((f.VarArgs >= 0 ? 1 : 0) | (f.IsChunk ? 2 : 0) | (f.Caches != 0 ? 4 : 0) | (f.K.Count != 0 ? 8 : 0) | (f.Names.Count != 0 ? 16 : 0)));
+					bw.Write((byte)((f.VarArgs >= 0 ? 1 : 0) | (f.IsChunk ? 2 : 0) | (f.Keys.Count != 0 ? 4 : 0) | (f.K.Count != 0 ? 8 : 0)
+						| (f.Names.Count != 0 ? 16 : 0) | (f.Functions.Count != 0 ? 32 : 0) | (f.Name != null ? 64 : 0)));
 					bw.Write(f.Parameters);
 					bw.Write(f.Locals);
 					bw.Write(f.FrameSize);
@@ -209,9 +215,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					bw.Write(f.Scopes.Count);
 
 					if (f.VarArgs >= 0) bw.Write(f.VarArgs);
-					if (f.Caches != 0) bw.Write(f.Caches);
+					if (f.Keys.Count != 0) bw.Write(f.Keys.Count);
 					if (f.K.Count != 0) bw.Write(f.K.Count);
 					if (f.Names.Count != 0) bw.Write(f.Names.Count);
+					if (f.Functions.Count != 0) bw.Write(f.Functions.Count);
+					if (f.Name != null) bw.Write(f.Name);
+
+					foreach (string name in f.LocalNames)
+						bw.Write(name);
+
+					foreach (List<int> upvalues in f.Functions)
+					{
+						bw.Write(upvalues.Count);
+
+						foreach (int upvalue in upvalues)
+							bw.Write(upvalue);
+					}
 
 					foreach (RConstant k in f.K)
 					{
@@ -223,16 +242,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						else if (k.Kind == STRING) bw.Write((string)k.Value);
 					}
 
-					int address = 0;
+					foreach (string key in f.Keys)
+						bw.Write(key);
+
+					int position = 0;
 
 					foreach (RIns x in f.Code)
 					{
 						int operands = Operands(x.Op);
-						bw.Write(x.Op);
+						bw.Write((byte)(x.Op | (x.IsFlagged ? FLAGGED : 0)));
 						bw.Write((byte)0xFF);
-						bw.Write(x.Address - address);
+						bw.Write(x.Position - position);
 						bw.Write(x.A);
-						address = x.Address;
+						position = x.Position;
 
 						if ((operands & N) != 0) bw.Write((sbyte)x.N);
 						if ((operands & B) != 0) bw.Write(x.B);
@@ -245,10 +267,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					{
 						bw.Write((byte)0xFF);
 						bw.Write(s.Pc - pc);
-						bw.Write(s.Address - at);
+						bw.Write(s.Position - at);
 						bw.Write(s.Temporaries);
 						pc = s.Pc;
-						at = s.Address;
+						at = s.Position;
 					}
 
 					int from = 0;
@@ -271,18 +293,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						foreach (string key in n.Keys)
 							bw.Write(key);
 					}
-
-					Fill(bw, function);
 				}
 
-				Fill(bw, block);
+				return ms.ToArray();
 			}
 		}
 
 		static Script RegisterScript(LuaVersion version, bool luau)
 		{
 			Script script = new Script(CoreModules.Preset_Complete, version);
-			script.Options.RegisterVm = true;
 
 			if (luau)
 				script.Options.LuauFeatures = LuauFeatures.All;
@@ -338,7 +357,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				f.FrameSize += 3000;
 			});
 
-			StringAssert.StartsWith("bad binary format (register code: the function <chunk-root> at 0 is too costly to check (instruction ", refused);
+			StringAssert.StartsWith("bad binary format (register code: the function 0 is too costly to check (instruction ", refused);
 			StringAssert.EndsWith("); send this script as source)", refused);
 		}
 
@@ -347,23 +366,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// of its <paramref name="function"/>-th function (0 is the chunk): "loaded", or the message of the refusal.
 		/// Unchanged, the dump loads.
 		/// </summary>
-		static string Changed(string source, Action<RFunction> change, LuaVersion version = LuaVersion.Lua52, int function = 0, bool luau = false, Action<RegisterBlock> whole = null)
+		static string Changed(string source, Action<RFunction> change, LuaVersion version = LuaVersion.Lua52, int function = 0, bool luau = false, Action<RegisterDump> whole = null)
 		{
-			Dump dump = Dump.WithRegisterCode(source, version, luau);
-			Assert.IsNotNull(dump.Block, "no register code");
+			RegisterDump dump = new RegisterDump(source, version, luau);
 			Script script = RegisterScript(version, luau);
 			script.LoadStream(new MemoryStream(dump.Write()));
 
 			if (change != null)
-				change(dump.Block.Functions[function]);
+				change(dump.Functions[function]);
 
 			if (whole != null)
-				whole(dump.Block);
+				whole(dump);
 
 			try
 			{
 				script.LoadStream(new MemoryStream(dump.Write()));
-				return "loaded\n" + dump.Block.Functions[function];
+				return "loaded\n" + dump.Functions[function];
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -388,8 +406,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				})
 				{
 					string expected = RegisterScript(version, false).DoString(source).ToPrintString();
-					Dump dump = Dump.WithRegisterCode(source, version, false);
-					Assert.Greater(dump.Block.Functions.Count, 0);
+					RegisterDump dump = new RegisterDump(source, version, false);
+					Assert.Greater(dump.Functions.Count, 0);
 
 					Script script = RegisterScript(version, false);
 					Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).ToPrintString(), source);
@@ -397,10 +415,63 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A long dump that the last rule of all refuses: a script that loads it is stopped before that.
+		[Test]
+		public void CheckedRegisters_TheCheckAsksTheInterruptHandler()
+		{
+			RegisterDump dump = new RegisterDump("local x = 0 " + string.Concat(Enumerable.Repeat("x = x + 1 ", 50000)) + "return x", LuaVersion.Lua52, false);
+			dump.Functions[0].The("Ret1").A = dump.Functions[0].FrameSize;
+			byte[] bytes = dump.Write();
+			Script script = RegisterScript(LuaVersion.Lua52, false);
+			StringAssert.Contains("RET1: a register the function does not have", Assert.Throws<SyntaxErrorException>(() => script.LoadStream(new MemoryStream(bytes))).Message);
+
+			script.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(bytes));
+			script.AllowingDumps().Options.InterruptHandler = executed => true;
+			Assert.Throws<ScriptInterruptedException>(() => script.DoString("return load(dump)"));
+		}
+
+		// What a function says that it holds counts as memory before there is room for it, and what a load needed is given back.
+		[Test]
+		public void CheckedRegisters_TheCountsOfAFunctionCountAsMemory()
+		{
+			RegisterDump dump = new RegisterDump("local a = 1 return a", LuaVersion.Lua52, false);
+
+			for (int k = 0; k < 400000; k++)
+				dump.Functions[0].K.Add(new RConstant { Kind = 0 });
+
+			byte[] many = dump.Write();
+			Script script = RegisterScript(LuaVersion.Lua52, false);
+			script.MemoryLimit = 4 << 20;
+			var ex = Assert.Throws<ScriptRuntimeException>(() => script.LoadStream(new MemoryStream(many)));
+			StringAssert.EndsWith("not enough memory", ex.Message);
+			long before = script.MeasureMemory();
+			byte[] whole = new RegisterDump(Program, LuaVersion.Lua52, false).Write();
+
+			for (int k = 0; k < 20; k++)
+			{
+				script.CheckStream(new MemoryStream(whole));
+				Assert.Throws<SyntaxErrorException>(() => script.LoadStream(new MemoryStream(whole, 0, whole.Length - 1)));
+				Assert.Throws<ScriptRuntimeException>(() => script.LoadStream(new MemoryStream(many)));
+			}
+
+			Assert.Less(script.MeasureMemory() - before, 8 << 10);
+
+			// More than the bytes that are there: refused before any room is made.
+			MemoryStream cut = new MemoryStream();
+			cut.Write(whole, 0, 12 + Script.VERSION.Length + 2);
+			BinDumpBinaryWriter bw = new BinDumpBinaryWriter(cut, Encoding.UTF8);
+
+			foreach (int count in new[] { 1, 0, 0, 1, 1, int.MaxValue, 0, 0 })
+				bw.Write(count);
+
+			bw.Flush();
+			Assert.AreEqual("bad binary format (Invalid register code)", Assert.Throws<SyntaxErrorException>(() => script.LoadStream(new MemoryStream(cut.ToArray()))).Message);
+		}
+
 		static void RunsFromItsDump(string source, LuaVersion version, bool luau)
 		{
 			string expected = RegisterScript(version, luau).DoString(source).ToPrintString();
-			Dump dump = Dump.WithRegisterCode(source, version, luau);
+			RegisterDump dump = new RegisterDump(source, version, luau);
 			Script script = RegisterScript(version, luau);
 			Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).ToPrintString(), source);
 		}
@@ -509,7 +580,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				f => { int temporary = f.FrameSize++; f.The("Move").A = temporary; f.The("Ret1").A = temporary; }));
 			// A call takes the registers from its function on.
 			StringAssert.Contains("a register without a value", Changed("local f, a = ... local b = a + 1 f(b) return b + a",
-				f => { RIns call = f.The("Call"); f.Code.Last(x => x.Op == RegisterBlock.Op("AddRR")).B = call.A + 1; }));
+				f => { RIns call = f.The("Call"); f.Code.Last(x => x.Op == RegisterDump.Op("AddRR")).B = call.A + 1; }));
 		}
 
 		[Test]
@@ -537,8 +608,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("VARARG: not '...'", Changed(source, f => f.The("VarArg").B = 0, function: 1));
 			StringAssert.Contains("'...' without its scope", Changed(source, f => f.Scopes.RemoveAll(s => s.Local == f.VarArgs), function: 1));
 			StringAssert.Contains("'...' without its scope", Changed(source, f => f.Scopes.First(s => s.Local == f.VarArgs).To = f.Code.Count - 1, function: 1));
-			StringAssert.Contains("not the locals of the function", Changed(source, f => f.VarArgs = -1, function: 1));
-			StringAssert.Contains("not the locals of the function", Changed(source, f => f.VarArgs = 0, function: 1));
+			StringAssert.Contains("a statement that starts with a local without a value", Changed(source, f => f.VarArgs = -1, function: 1));
+			StringAssert.Contains("a parameter in the place of '...'", Changed(source, f => f.VarArgs = 0, function: 1));
 		}
 
 		[Test]
@@ -549,7 +620,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("an upvalue the function does not have", Changed("local a = 1 return function() return a end", f => f.The("GetUpval").B = 2, function: 1));
 			StringAssert.Contains("a name twice in a constructor", Changed("local a = ... return { x = a, y = a }", f => f.Names[0].Keys[1] = "x"));
 			StringAssert.Contains("a constant that no script of this format writes", Changed("local a = 'x' return a",
-				f => { f.K[0].Kind = RegisterBlock.SMALL_INTEGER; f.K[0].Value = 1; }));
+				f => { f.K[0].Kind = RegisterDump.SMALL_INTEGER; f.K[0].Value = 1; }));
+			StringAssert.Contains("Invalid register code", Changed("local a = 'x' return a", f => f.K[0].Kind = 9)); // no kind of constant
 		}
 
 		[Test]
@@ -557,15 +629,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// The loop reads these without a look at what they are.
 			StringAssert.Contains("not a number of the function", Changed("local a = ... return a + 1.5",
-				f => { f.K[0].Kind = RegisterBlock.STRING; f.K[0].Value = "x"; }));
+				f => { f.K[0].Kind = RegisterDump.STRING; f.K[0].Value = "x"; }));
 			StringAssert.Contains("LOADN: not a number of the function", Changed("local a = 2.5 return a",
-				f => { f.K[0].Kind = RegisterBlock.STRING; f.K[0].Value = "x"; }));
+				f => { f.K[0].Kind = RegisterDump.STRING; f.K[0].Value = "x"; }));
 
 			const string loop = "local s = 0 for i = 1, 10 do s = s + i end return s";
-			StringAssert.Contains("FORPREP: not the three numbers of a for", Changed(loop, f => f.The("LoadN", 2).Op = RegisterBlock.Op("LoadNil")));
+			StringAssert.Contains("FORPREP: not the three numbers of a for", Changed(loop, f => f.The("LoadN", 2).Op = RegisterDump.Op("LoadNil")));
 			StringAssert.Contains("not the three numbers of a for", Changed(loop, f => f.The("ForLoop").A--));
-			// What the body does to them counts as well: here the next statement starts without the numbers of the stack code.
-			StringAssert.Contains("a statement that does not start with the values of the stack code", Changed(loop, f => f.The("AddRR").A = f.The("ForLoop").A + 1));
+			// What the body does to them counts as well.
+			StringAssert.Contains("FORLOOP: not the three numbers of a for", Changed(loop, f => f.The("AddRR").A = f.The("ForLoop").A + 1));
 		}
 
 		[Test]
@@ -594,21 +666,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void CheckedRegisters_TheStackCodeDoesTheSame()
+		public void CheckedRegisters_CachesAndPositionsAreOfTheFunction()
 		{
-			// The loop takes names, counts and the way of a call from the stack instruction of each one, and an error its line.
-			StringAssert.Contains("not a call of the stack code", Changed("local f, a = ... f(a) return a", f => f.The("Call").Address--));
-			StringAssert.Contains("not the stack instruction that does the same", Changed("local t = ... return t.x", f => f.The("GetField").Address--));
-			StringAssert.Contains("not the field of the stack code", Changed("local t = ... return t.x", f => f.The("GetField").C = -1));
-			StringAssert.Contains("not the field of the stack code", Changed("local t = ... return t.x", f => f.The("GetField").C = f.Caches));
-			StringAssert.Contains("not a return of the stack code", Changed("local t = ... return t.x", f => f.The("Ret1").Address--));
-			StringAssert.Contains("stack code of another function", Changed("local t = ... local g = function() return t end return g, t",
-				null, whole: b => b.Functions[0].The("RetN").Address = b.Functions[1].Meta - b.Functions[0].Meta + 2));
-			StringAssert.Contains("Invalid register code", Changed("local t = ... return t.x", f => f.The("Ret1").Address = 1 << 20));
-			StringAssert.Contains("a second one for the function", Changed("return 1", null, whole: b => b.Functions.Add(b.Functions[0])));
-			// The code of one function for another, which has other locals: the reader of the block says so.
-			StringAssert.Contains("Invalid register code", Changed("local a, b = ... return function(x) return x end",
-				null, whole: b => { int meta = b.Functions[0].Meta; b.Functions[0].Meta = b.Functions[1].Meta; b.Functions[1].Meta = meta; }));
+			const string source = "local t = ... t.y = t.x return t.x";
+
+			// What a cache keeps of a userdata's member for a read is not what a store needs.
+			StringAssert.Contains("GETFIELD: not a cache of its own", Changed(source, f => f.The("GetField", 1).C = f.The("GetField").C));
+			StringAssert.Contains("SETFIELD: not a cache of its own", Changed(source, f => f.The("SetField").B = f.The("GetField").C));
+			StringAssert.Contains("GETFIELD: not a cache of its own", Changed(source, f => f.The("GetField").C = -1));
+			StringAssert.Contains("GETFIELD: not a cache of its own", Changed(source, f => f.The("GetField").C = f.Keys.Count));
+
+			// Without locations there is one position. The others are out of the table.
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.The("Ret1").Position = 1));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.The("Ret1").Position = -1));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Statements[1].Position = 1));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Statements[1].Position = -1));
+		}
+
+		// A function has the ones that are written in it, and each has one function around it.
+		[Test]
+		public void CheckedRegisters_FunctionsLieInsideEachOther()
+		{
+			const string source = "local a, b = ... local f = function() return a end local g = function(...) local x = ... return function() return x, b end end return f, g";
+
+			StringAssert.Contains("CLOSURE: a function that is not in this one", Changed(source, f => f.The("Closure").B = 2));
+			StringAssert.Contains("CLOSURE: a function that is not in this one", Changed(source, f => f.The("Closure").B = -1));
+			StringAssert.Contains("CLOSURE: a function that is not in this one", Changed(source, f => f.The("Closure").C = -1));
+			StringAssert.Contains("Invalid register code", Changed(source, null, whole: d => d.Functions.RemoveAt(3)));
+			StringAssert.Contains("Invalid register code", Changed(source, null, whole: d => d.Functions.Add(d.Functions[3])));
+			StringAssert.Contains("Invalid register code", Changed(source, null, whole: d => d.Functions.Clear()));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Functions.Add(new List<int>()), function: 3));
+			// One more in the first function is taken for the next one, which needs an upvalue.
+			StringAssert.Contains("an upvalue the function does not have", Changed(source, f => f.Functions.Add(new List<int>())));
+
+			// Only the first can be a chunk, which takes _ENV from its upvalue.
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.IsChunk = true, function: 1));
+			StringAssert.Contains("Invalid register code", Changed(source, null, whole: d => d.HasUpvalues = false));
+
+			// What a function takes is a local or an upvalue of the one around it, and never '...'.
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Functions[0][0] = 2 * f.Locals));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Functions[0][0] = -2));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Functions[0][0] = 2 * f.VarArgs));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Functions[0][0] = 2 * 1 + 1));
+			StringAssert.Contains("an upvalue the function does not have", Changed(source, f => f.Functions[0].Clear()));
+
+			// It has a value when the function is made.
+			StringAssert.Contains("CLOSURE: a local outside its scope", Changed(source, f => f.Functions[0][0] = 2 * (f.Locals - 1)));
 		}
 
 		// The way of 'continue' goes over a local, a return has values ready while a <close> runs, and a long condition takes more than
@@ -625,21 +728,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local n = 0 for _, i in ipairs({ 1, 2, 3 }) do if i < 3 then goto continue end local u = i local f = function() return u end n = n + f() ::continue:: end return n",
 				"local x = 1 do local y <close> = setmetatable({}, { __close = function() x = 2 end }) return x, (function(...) return ... end)(3, 4) end",
 				"local t, n = {}, 5 local v = " + terms + " or 7 return v",
+				// Returns, breaks and gotos inside and outside of the blocks that close.
+				@"local n = 0
+				local function closer() return setmetatable({}, { __close = function() n = n + 1 end }) end
+				local function f(x)
+					if x == 0 then return 'early' end
+					for i = 1, 3 do
+						local a <close> = closer()
+						if i == x then break end
+						do local b <close> = closer() if i + 1 == x then goto next end end
+						while true do local c <close> = closer() if x > 5 then return 'deep' end break end
+						::next::
+					end
+					for k in pairs({}) do local d <close> = closer() end
+					return 'end'
+				end
+				return f(0) .. f(1) .. f(2) .. f(3) .. f(9) .. n",
 			})
 			{
-				string expected = null;
-
-				foreach (bool registers in new[] { false, true })
-				{
-					Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-					s.Options.RegisterVm = registers;
-					MemoryStream ms = new MemoryStream();
-					s.Dump(s.LoadString(source), ms);
-					ms.Position = 0;
-					string result = s.Call(s.LoadStream(ms)).ToPrintString();
-					Assert.AreEqual(expected ?? result, result, source);
-					expected = result;
-				}
+				RunsFromItsDump(source, LuaVersion.Lua55, false);
 			}
 		}
 
@@ -649,10 +756,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string source = "local a = ... if a then a = 1 end return a";
 
 			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = f.Code.Count));
-			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = -1));
-			StringAssert.Contains("code that runs past its end", Changed("local a = ... if a then a = 1 end", f => f.The("Ret0").Op = RegisterBlock.Op("LoadNil")));
+			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = -2 - f.At("JmpIfNot")));
+
+			// The far ones have B and C as one number: of the instruction, or of the constant.
+			Action<RFunction, int> farJump = (f, target) => { RIns jump = f.The("Jmp"); jump.Op = RegisterDump.Op("JmpX"); jump.B = (short)target; jump.C = target >> 16; };
+			const string both = "local a = ... if a then a = 1 else a = 2 end return a";
+			StringAssert.Contains("loaded", Changed(both, f => farJump(f, f.At("Jmp") + 1 + f.The("Jmp").C)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, f.Code.Count)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, -1)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, 1 << 16)));
+			StringAssert.Contains("loaded", Changed("local a = 'x' return a", f => f.The("LoadK").Op = RegisterDump.Op("LoadKX")));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").B = f.K.Count; f.The("LoadK").Op = RegisterDump.Op("LoadKX"); }));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").C = 1; f.The("LoadK").Op = RegisterDump.Op("LoadKX"); }));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").B = f.The("LoadK").C = -1; f.The("LoadK").Op = RegisterDump.Op("LoadKX"); }));
+			StringAssert.Contains("code that runs past its end", Changed("local a = ... if a then a = 1 end", f => f.The("Ret0").Op = RegisterDump.Op("LoadNil")));
 			StringAssert.Contains("an unknown instruction", Changed(source, f => f.Code[0].Op = 250));
-			StringAssert.Contains("not an instruction of this format", Changed("local a = ... return a + 1", f => f.Code[f.Code.Count - 2].Op = RegisterBlock.Op("AddI")));
+			StringAssert.Contains("not an instruction of this format", Changed("local a = ... return a + 1", f => f.Code[f.Code.Count - 2].Op = RegisterDump.Op("AddI")));
+		}
+
+		// The flags of a dump say which language it is in, and it has no instructions that only another one writes.
+		[Test]
+		public void CheckedRegisters_InstructionsAreOfTheLanguage()
+		{
+			const string no = "not an instruction of this format";
+
+			foreach (string op in new[] { "AddI", "Bits", "FloorDivRR", "JoinStr" })
+				StringAssert.Contains(no, Changed("local a, b = ... local c = a + b return c", f => f.The("AddRR").Op = RegisterDump.Op(op)), op);
+
+			foreach (string op in new[] { "ForPrep", "FloorDivRR", "JoinStr" })
+				StringAssert.Contains(no, Changed("local s = 0 for i = 1, 3 do s = i end return s", f => f.The("ForPrepI").Op = RegisterDump.Op(op), LuaVersion.Lua55), op);
+
+			StringAssert.Contains(no, Changed("for k, v in pairs({ 1, 2 }) do end", f => f.The("ForEachPrep").N = 1));
+
+			// Luau's loop over a table keeps a function of the interpreter in the register of the iterator, which believes that the loop called it.
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				const string loop = "local got for k, v in { 1, 2 } do got = k end return got";
+				StringAssert.Contains("MOVE: takes the iterator of a loop", Changed(loop, f => f.The("Move").B = f.The("ForEach").A, version, luau: true));
+				StringAssert.Contains("the chunk was compiled with Luau syntax", Assert.Throws<SyntaxErrorException>(() =>
+					RegisterScript(version, false).LoadStream(new MemoryStream(new RegisterDump(loop, version, true).Write()))).Message);
+				RunsFromItsDump(loop, version, true);
+			}
 		}
 
 		[Test]
@@ -660,31 +804,106 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			const string source = "local t, n = ..., 0 for k, v in pairs(t) do n = n + v end return n";
 
-			StringAssert.Contains("without the call of its iterator", Changed(source, f => f.The("IterCall").Op = RegisterBlock.Op("LoadNil")));
+			StringAssert.Contains("without the call of its iterator", Changed(source, f => f.The("IterCall").Op = RegisterDump.Op("LoadNil")));
 			StringAssert.Contains("the call of an iterator outside its loop", Changed(source, f =>
 			{
 				int at = f.At("IterTest") + 1;
 				f.Code.Insert(at, f.The("IterCall").Copy());
 
-				// The statements behind it start where they did: the checker looks at them first.
+				// The jumps over it go where they did, and the statements behind it start there: the checker looks at them first.
+				f.The("ForEach").C++;
+				f.The("IterTest").C++;
+				f.The("Jmp").C--;
+
 				foreach (var statement in f.Statements)
 				{
 					if (statement.Pc >= at)
 						statement.Pc++;
 				}
 			}));
+
+			// 130 variables: the number is in the call.
+			string many = "local t, n = ..., 0 for " + string.Join(", ", new string[130].Select((x, k) => "v" + k).ToArray()) + " in pairs(t) do n = n + v1 end return n";
+			StringAssert.Contains("without the call of its iterator", Changed(many, f => f.The("ForEach").N--));
+			StringAssert.Contains("without the call of its iterator", Changed(many, f => f.The("IterCall").C = 126));
+			StringAssert.Contains("registers the function does not have", Changed(many, f => f.The("IterCall").C = 20000));
+			StringAssert.Contains("without a value", Changed(many.Replace("v1 end", "v129 end"), f => f.The("IterCall").C = 129));
+		}
+
+		// More than 120 arguments are open values: all of them have a value, and the call takes them where they are.
+		[Test]
+		public void CheckedRegisters_OpenArgumentsHaveValues()
+		{
+			string source = "local f = ... return f(" + string.Join(", ", new string[121].Select((x, k) => "f").ToArray()) + ")";
+
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").B++));
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").A++));
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").A--));
+			StringAssert.Contains("a negative count", Changed(source, f => f.The("Open").N = 2));
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.The("Open").N = 1));
+		}
+
+		// { f(), x = v }: all the values of f are one value until the table takes them, and no other instruction can have it.
+		[Test]
+		public void CheckedRegisters_SeveralValuesAsOneGoWhereTheyBelong()
+		{
+			const string source = "local f, a = ... local t = { a, f(), x = f(a) } return t, a";
+
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.The("Pack").B++));
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.Code[f.At("Pack") - 1].C = 1));
+			StringAssert.Contains("values where the locals are", Changed(source, f => f.The("Pack").A = 1));
+			StringAssert.Contains("INITNAME: takes several values as one", Changed(source, f => f.The("InitName").C = f.The("Pack").A));
+			StringAssert.Contains("INITARRAY: takes several values as one", Changed(source, f => f.The("InitArray").N = 0));
+			StringAssert.Contains("INITARRAY: takes several values as one", Changed(source, f => { f.The("InitArray").B = f.The("Pack").A; f.FrameSize += 2; }));
+			StringAssert.Contains("CALL: takes several values as one", Changed("local f, a = ... local t = { f(), x = f(a), y = a } return t",
+				f => f.Code.Insert(f.At("Pack") + 1, new RIns { Op = RegisterDump.Op("Call"), A = f.The("Pack").A })));
+
+			const string target = "local f, a = ... a, a[f()] = 1, 2 return a";
+			StringAssert.Contains("SETTABLEM: takes values that the instruction before it did not leave there", Changed(target, f => f.The("SetTableM").N = 0));
+			StringAssert.Contains("SETTABLEM: not several values as one", Changed(target, f => f.The("SetTableM").B--));
+			StringAssert.Contains("SETTABLEM: unknown kind", Changed(target, f => f.The("SetTableM").N = 2));
+			StringAssert.Contains("SETTABLE: takes several values as one", Changed(target, f => f.The("SetTableM").Op = RegisterDump.Op("SetTable")));
 		}
 
 		[Test]
-		public void CheckedRegisters_AStatementStartsAsTheStackCodeDoes()
+		public void CheckedRegisters_AStatementStartsWithTheRegistersThatItSays()
 		{
 			const string source = "local a, f = ... local b = f(a) + 1 a = b * 2 return a";
+			const string loop = "local t, s = ..., 0 for i = 1, 10 do s = s + i end for _, v in ipairs(t) do s = s + v end return s";
 
-			// At the start of a statement a debugger takes the function over as stack code, from that address on.
-			StringAssert.Contains("a statement that does not start with the values of the stack code", Changed(source, f => { f.Statements[1].Temporaries++; f.FrameSize++; }));
-			StringAssert.Contains("a statement", Changed(source, f => f.Statements[1].Address++));
+			// A checkpoint clears the temporaries above the number of the statement: the code that still reads one is refused.
+			for (int less = 1; less <= 3; less++)
+			{
+				StringAssert.Contains("not the three numbers of a for", Changed(loop, f => f.Statements.First(s => s.Temporaries == 3).Temporaries -= less));
+				StringAssert.Contains("a register without a value", Changed(loop, f => f.Statements.Last(s => s.Temporaries == 3).Temporaries -= less));
+			}
+
+			// It keeps one more than it must: no harm.
+			StringAssert.Contains("loaded", Changed(source, f => { f.Statements[1].Temporaries++; f.FrameSize++; }));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Statements[1].Temporaries = f.FrameSize));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Statements[1].Temporaries = -1));
+
+			StringAssert.Contains("a statement that starts with a local without a value", Changed("local a, c = ... local b = c a = c return a", f => f.The("Move").A = 3));
 			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Pc = f.Statements[2].Pc + 1));
 			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Pc = f.Code.Count));
+		}
+
+		// The end of a function has a rule for what waits to be closed, the end of a block has none: each time around such a loop lets one
+		// more wait, until the memory limit ends it.
+		[Test]
+		public void CheckedRegisters_WhatWaitsToBeClosedCountsAsMemory()
+		{
+			RegisterDump dump = new RegisterDump("local m = ... while true do local c <close> = m end", LuaVersion.Lua55, false);
+			RIns close = dump.Functions[0].The("CloseFrom");
+			close.Op = RegisterDump.Op("Jmp");
+			close.C = 0;
+
+			Script script = RegisterScript(LuaVersion.Lua55, false);
+			script.MemoryLimit = 4 << 20;
+			script.Globals["dump"] = script.LoadStream(new MemoryStream(dump.Write()));
+
+			DynValue r = script.DoString("return select(2, pcall(dump, setmetatable({}, { __close = function() end })))");
+			StringAssert.EndsWith("not enough memory", r.String);
 		}
 
 		[Test]
@@ -692,7 +911,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			const string source = "local a = ... do local x <close> = a a = 1 end return a";
 
-			StringAssert.Contains("a value waits that the stack code does not close", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterBlock.Op("Jmp"); f.Code[at].C = at + 1; }, LuaVersion.Lua55));
+			StringAssert.Contains("a value still waits to be closed", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterDump.Op("Jmp"); f.Code[at].C = 0; }, LuaVersion.Lua55));
+
+			// The key: which local it is, for the name in an error.
+			StringAssert.Contains("a key of no local", Changed(source, f => f.The("ToClose").B = -1, LuaVersion.Lua55));
+			StringAssert.Contains("a key of no local", Changed(source, f => f.The("ToClose").B = 2 * f.Locals, LuaVersion.Lua55));
+			StringAssert.Contains("a value still waits to be closed", Changed(source, f => f.The("ToClose").B = 0, LuaVersion.Lua55));
+			StringAssert.Contains("a register without a value", Changed("global x = 1 return x", f => f.The("GlobalDef").B = f.FrameSize++, LuaVersion.Lua55));
+			StringAssert.Contains("a constant the function does not have", Changed("global x = 1 return x", f => f.The("GlobalDef").B = -1 - f.K.Count, LuaVersion.Lua55));
 		}
 	}
 }

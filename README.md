@@ -24,7 +24,7 @@ symptom and its remedy, most frequent first.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. An older state ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026, and nothing since. The tests run as IL2CPP code of Unity 2021.3, 2022.3 and
-6000.0 on Linux, without the engine: 2 to 4 of about 2,260 fail, for reasons outside the library
+6000.0 on Linux, without the engine. On 2022.3 all 2,739 that can run there pass, on x64 and on emulated ARM64; on the others a few of an older state failed, for reasons outside the library
 ([numbers](docs/research/2026-12-24-incremental-collector.md#result), [reasons](docs/research/2026-12-24-il2cpp-older-unity.md#result)).
 
 <a id="unity-package"></a>
@@ -174,6 +174,7 @@ In the order in which a game needs it. Each page stands on its own.
 | find a mistake | [debugging.md](docs/debugging.md) |
 | have completion and checks in your code editor | [luacats.md](docs/luacats.md#in-unity): **MoonSharp > Generate LuaCATS Definitions** |
 | have no hitches | [frame-garbage.md](docs/frame-garbage.md): the same game with 37 KB of garbage in a frame and with 1.2 |
+| change a script while the game runs | [script-reload.md](docs/script-reload.md): what stays and what changes |
 | know which Lua function costs the time | [profiling.md](docs/profiling.md): a profiler for a development build, and where its numbers mislead |
 | start faster | [game-start.md](docs/game-start.md): when to ship bytecode, and how to load without a pause |
 | know how Unity finds `.lua` files, or what code stripping and the incremental collector do | [unity-setup.md](docs/unity-setup.md) |
@@ -266,17 +267,17 @@ Give the version another number each time you pack: NuGet keeps the first packag
   is an option.
 - **C# from Lua and Lua from C#** ([docs/csharp-types.md](docs/csharp-types.md)). Scripts reach the types that you name and
   nothing else ([docs/registration.md](docs/registration.md)).
-- **Register code**, a second form of bytecode that the scripts run as: about 0.7 of the time of the engine before it, as IL2CPP
-  code on Linux x64. One option turns it off ([docs/register-code.md](docs/register-code.md)).
+- **Register code**, the form of bytecode that the scripts run as: about 0.6 of the time of the engine before it, as IL2CPP
+  code on Linux x64 ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **A sandbox in one line** for scripts you do not trust, a mod or a level from a player: `Script.CreateSandboxed()` has no files, no
   bytecode, read-only libraries, 100 ms for each call and 16 MB ([docs/safe-scripts.md](docs/safe-scripts.md)).
-- **Bytecode**, which loads in about a third of the time of source and runs on the older engine for now ([docs/game-start.md](docs/game-start.md)).
+- **Bytecode**, which loads in about two thirds of the time of source, as IL2CPP code on Linux x64 ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
 
-<!-- LEAD: new numbers of the final engine: "0.7 of the time" above, and one sentence here on the speed against xLua-NG and other C# engines
-(a proposal is in docs/research/2026-12-24-next-engine-verdict.md, part 5). -->
+How fast is it? As IL2CPP code on Linux x64, nine small games take 2.2 times as long as with xLua-NG, which runs Lua in C, and 2.4 times on an
+Android phone. Lua-CSharp, also written in C#, takes 4.2 and 3.4 times as long as MoonSharp ([all numbers](docs/choosing.md#facts)).
 
 The whole list is in [docs/features.md](docs/features.md).
 

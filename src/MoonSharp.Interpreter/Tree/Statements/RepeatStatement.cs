@@ -12,6 +12,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal RuntimeScopeBlock m_StackFrame;
 		internal SourceRef m_Repeat, m_Until;
 
+		internal override SourceRef Place { get { return m_Repeat; } }
+
 		public RepeatStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
@@ -25,50 +27,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			lcontext.Scope.UntilBlocks.Add(block);
 			m_Condition = Expression.Expr(lcontext);
-			lcontext.Scope.UntilBlocks.Remove(block);
+			lcontext.Scope.UntilBlocks.RemoveLast();
 
 			m_Until = until.GetSourceRefUpTo(lcontext.Lexer.Current);
 
 			m_StackFrame = lcontext.Scope.PopBlock();
 			lcontext.Refs.Add(m_Repeat);
 			lcontext.Refs.Add(m_Until);
-		}
-
-		public override void Compile(ByteCode bc)
-		{
-			Loop L = new Loop()
-			{
-				Scope = m_StackFrame
-			};
-
-			bc.PushSourceRef(m_Repeat);
-
-			bc.LoopTracker.Loops.Push(L);
-
-			// Cleared once; each iteration ends with Emit_Leave (see ForLoopStatement).
-			bc.Emit_Enter(m_StackFrame);
-
-			int start = bc.GetJumpPointForNextInstruction();
-
-			m_Block.Compile(bc);
-			L.SetContinuePoint(bc);
-
-			bc.PopSourceRef();
-			bc.PushSourceRef(m_Until);
-			EndAddress = bc.GetJumpPointForNextInstruction();
-			bc.Emit_Debug("..end");
-
-			m_Condition.Compile(bc);
-			bc.Emit_Leave(m_StackFrame);
-			bc.Emit_Jump(OpCode.Jf, start);
-
-			bc.LoopTracker.Loops.Pop();
-
-			int exitpoint = bc.GetJumpPointForNextInstruction();
-
-			L.SetBreakPoint(bc, exitpoint);
-
-			bc.PopSourceRef();
 		}
 
 

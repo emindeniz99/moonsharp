@@ -1,13 +1,15 @@
 Fault: register code: an error names an operand by an instruction that a jump can have gone around
-Test: unit VariableNameTests.VariableNames_AsInLua524 REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit VariableNameTests.VariableNames_AsInLua524 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs
-@@ -232,11 +232,11 @@ namespace MoonSharp.Interpreter.Execution.VM
- 						writes = i.A == r && ((i.Op >= ROp.AddRR && i.Op <= ROp.FloorDivKR) || (i.Op >= ROp.AddI && i.Op <= ROp.FloorDivIK));
+@@ -259,15 +259,15 @@ namespace MoonSharp.Interpreter.Execution.VM
  						break;
  				}
+ 
+ 				if (to > k && to <= pc && to > target)
+ 					target = to;
  
  				if (writes)
 -					writer = k < target ? -1 : k;
@@ -17,3 +19,5 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Variable
  			return writer;
  		}
  
+ 		/// <summary>
+ 		/// "number (field 'x') has no integer representation" for the operand of a bitwise operator of Lua 5.5,

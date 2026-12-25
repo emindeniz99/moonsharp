@@ -19,7 +19,7 @@ It needs clang, lld, ninja, CMake and ccache on Linux x64. Without `--xlua` that
 
 - `--quick` builds everything and runs each program once: does it work, not how fast is it.
 - A run that stopped goes on where it was when the same command is started again. `table` as a step only writes the tables again.
-- The tables are in `W/results.md`, the output of each process in `W/raw`.
+- The tables are in `W/results.md`, the output of each process in `W/raw`. Those of the last measurement: [2026-12-25](results-2026-12-25.md).
 
 ## How it measures
 
@@ -37,23 +37,21 @@ It needs clang, lld, ninja, CMake and ccache on Linux x64. Without `--xlua` that
 
 | Page | Cell | Section, row |
 |---|---|---|
-| choosing.md | Nine game programs | *MoonSharp and xLua-NG*: the lines "Nine games" and `luajit`. It has xLua-NG with the incremental collector too, which the page says was not measured |
+| choosing.md | Nine game programs | *MoonSharp and xLua-NG*: the lines "Nine games" and `luajit`. |
 | choosing.md | Lua calls a C# method ... C# reads a number | the same: `call_method`, `read_property`, `write_property`, `call_string`, `call_struct`, `csharp_calls_numbers`, `csharp_calls_object`, `csharp_reads_field`, and the table of bytes |
-| choosing.md | Start of a game | *Before the first frame*: the two lines "A start" |
+| choosing.md | Start of a game | *Before the first frame*: the lines "A start", `inc` |
 | choosing.md | Other Lua engines in C# | *Engines in C#* and *.NET 10* |
-| game-start.md | the table | *Before the first frame*: the first column, and *taken* for the memory |
-| frame-garbage.md | the column "now", "With the rules" | *Frames*, `whole`: `normal`, `careful`, and `all` of the bytes |
-| unity-setup.md | nine small games, On against Off | *Engines in C#*: "Collector on over off", register |
-| README.md | "0.7 of the time" | *Engines in C#*: "register over stack" |
+| game-start.md | the table | *Before the first frame*, `inc`: the first column, and *taken* for the memory |
+| frame-garbage.md | the table | *Frames*: `normal` and `careful`, `inc` for the setting on, `whole` for off, and `all` of the bytes. The page has a run of the same day with 209 KB of other code; this one agrees within its spread |
+| unity-setup.md | nine small games, On against Off | *Engines in C#*: "Collector on over off" |
 
-**Two texts of choosing.md that its numbers no longer fit** (xLua-NG `28b44d43`): its bridge keeps short ASCII strings, up to 32 bytes in 512
-places for each `LuaEnv`, when the same text comes again (`LuaDLLBridge.cs`, `shortString`). `call_string` passes the same 11 letters each time, so
-it shows 0 bytes in place of 64; a string that is new or longer still costs one. "Each Lua string that reaches C# is a new C# string" is wrong too.
+**`call_string` shows 0 bytes for xLua-NG:** its bridge keeps short ASCII strings, up to 32 bytes in 512 places for each `LuaEnv`, when the same text
+comes again (`LuaDLLBridge.cs`, `shortString`). The program passes the same 11 letters each time; a string that is new or longer costs 64 bytes.
 
 **What it does not measure again:**
 
 - **NovaSharp and Lunil.** They have no NuGet packages, and this repository does not run other projects' build scripts. Their numbers stay those
-  of 2026-12-24 in [Rivals](../Rivals/README.md), as multiples of the stack engine of that noon. Lua-CSharp is the package 0.5.8 here; there it was
+  of 2026-12-24 in [Rivals](../Rivals/README.md), as multiples of the stack engine of that noon, which is gone. Lua-CSharp is the package 0.5.8 here; there it was
   its `main` a few commits later.
 - **The columns "before"** of frame-garbage.md and game-start.md, which are about old commits.
 - **`ballast.lua`**, the other code that a game has loaded, is written new by the script (1,500 small functions, 260 KB): the file of

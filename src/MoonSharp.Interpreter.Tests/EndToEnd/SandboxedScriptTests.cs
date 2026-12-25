@@ -203,25 +203,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			string text = new System.Text.StringBuilder().Insert(0, "a = b + f(1, 'x') ", 200000).ToString();
 
-			foreach (bool registers in new[] { true, false })
-			{
-				var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 1 };
-				s.Options.RegisterVm = registers;
-				s.Options.InterruptHandler = n => { throw new Exception("not for a load of the host"); };
-				Assert.Throws<ScriptInterruptedException>(() => s.LoadString(text));
-				Assert.Throws<ScriptInterruptedException>(() => s.CreateDynamicExpression("1" + new string(' ', 1) + new System.Text.StringBuilder().Insert(0, "+ 1 ", 300000)));
-				s.TimeLimitMs = 0;
-				s.Options.InterruptHandler = null;
-				int sources = s.SourceCodeCount;
-				AssertWorks(s);
-				Assert.AreEqual(sources + 1, s.SourceCodeCount, "the stopped load left a source");
+			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 1 };
+			s.Options.InterruptHandler = n => { throw new Exception("not for a load of the host"); };
+			Assert.Throws<ScriptInterruptedException>(() => s.LoadString(text));
+			Assert.Throws<ScriptInterruptedException>(() => s.CreateDynamicExpression("1" + new string(' ', 1) + new System.Text.StringBuilder().Insert(0, "+ 1 ", 300000)));
+			s.TimeLimitMs = 0;
+			s.Options.InterruptHandler = null;
+			int sources = s.SourceCodeCount;
+			AssertWorks(s);
+			Assert.AreEqual(sources + 1, s.SourceCodeCount, "the stopped load left a source");
 
-				// A deadline of a call or a load that is over does not hold for the next one.
-				s.TimeLimitMs = 10000;
-				s.DoString("x = 1");
-				s.TimeLimitMs = 0;
-				s.LoadString(text.Substring(0, text.Length / 10));
-			}
+			// A deadline of a call or a load that is over does not hold for the next one.
+			s.TimeLimitMs = 10000;
+			s.DoString("x = 1");
+			s.TimeLimitMs = 0;
+			s.LoadString(text.Substring(0, text.Length / 10));
 		}
 
 		// .NET compiles the loop and the parser at their first use, which took the whole time of the first script of a process.

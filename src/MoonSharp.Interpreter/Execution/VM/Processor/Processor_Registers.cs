@@ -4,16 +4,15 @@ using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
-	// Runs the register code of RegisterProto.cs (ScriptOptions.RegisterVm).
+	// Runs the register code of RegisterProto.cs.
 	//
-	// The stack loop enters it at the Meta of a function (OpCode.RegEnter), and at the return address that all
-	// calls out of register code have (OpCode.RegResume). An instruction that meets anything but its usual
-	// operands runs the stack code's method for it (ExecIndex, ExecArithmetic, Internal_ExecCall, ...), with the
-	// operands pushed above the frame. So metamethods, coercions and errors are those of the stack code. The
-	// frame keeps the address of its next instruction in SavedPc from then on.
+	// ExecuteInstructions enters it at the address of a function, and at ByteCode.RegisterResume, the return address that all calls of
+	// an instruction have. An instruction that meets anything but its usual operands runs the general method for it (ExecArithmetic,
+	// ExecIndexSet, Internal_ExecCall, ...), with the operands pushed above the frame, where a metamethod takes them as its arguments.
+	// The frame keeps the address of its next instruction in SavedPc from then on.
 	//
 	// The value stack ends above the registers (Count is the base + FrameSize), except in a call: its function and
-	// arguments are then the top values, as the stack code has them, and the result takes the function's place.
+	// arguments are then the top values, and the result takes the function's place.
 	sealed partial class Processor
 	{
 		const int NO_ADDRESS = int.MinValue;
@@ -21,9 +20,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The end of the part of the value stack that register frames have used. What is above Count there is cleared
 		// when the call from C# ends, not at every return.
 		int m_RegisterTop;
-
-		// For the methods of the stack code that do not look at their instruction.
-		CodeInstruction m_AnyInstruction;
 
 		private void ClearRegisters()
 		{
@@ -68,7 +64,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The position of the register instruction that runs or waits for a call in the frame at <paramref name="level"/>
 		/// or the first register frame below, when <paramref name="address"/> is one of the return addresses of register
-		/// code or the one before it; else null. Nothing of the stack code is read for it.
+		/// code or the one before it; else null.
 		/// </summary>
 		private SourceRef RegisterSource(int address, int level = 0)
 		{
@@ -80,18 +76,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
 				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-					return frame.Function.Chunk.SourceAt(frame.Function.Register.Sources[Math.Max(frame.SavedPc - 1, 0)]);
+					return frame.Function.Chunk.SourceAt(frame.Function.Register.SourceNumber(Math.Max(frame.SavedPc - 1, 0)));
 			}
 
 			return null;
 		}
 
 		/// <summary>
-		/// The address of the stack instruction that register code stands for at <paramref name="address"/>, when that
-		/// is one of the return addresses of register code (ByteCode.EmitRegisterReturns) or the one before it; else
-		/// <paramref name="address"/>. The frame is the one at <paramref name="level"/> or the first script function below.
+		/// An address for the position of the register instruction, or of the statement that a debugger looks at (ByteCode.AddressOfPosition),
+		/// when <paramref name="address"/> is one of the return addresses of register code (ByteCode.EmitRegisterReturns) or the one before
+		/// it; else <paramref name="address"/>. The frame is the one at <paramref name="level"/> or the first script function below.
 		/// </summary>
-		private int StackAddress(int address, int level = 0)
+		private int PlaceAddress(int address, int level = 0)
 		{
 			if ((uint)address >= ByteCode.RegisterReturns)
 				return address;
@@ -104,7 +100,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					RegisterProto p = frame.Function.Register;
 
-					return frame.BasePointer == m_StatementBase ? p.Statements[m_Statement].Address : p.Stack[Math.Max(frame.SavedPc - 1, 0)];
+					return ByteCode.AddressOfPosition(frame.BasePointer == m_StatementBase ? p.Statements[m_Statement].Source : p.SourceNumber(Math.Max(frame.SavedPc - 1, 0)));
 				}
 			}
 
@@ -126,7 +122,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// CallLocation looks at the frame on top for the address of register code.
 			if (frame.CallingSourceRef == null && (uint)frame.ReturnAddress < ByteCode.RegisterReturns)
-				frame.CallingSourceRef = RegisterSource(0, level + 1) ?? ChunkAt(level + 1).SourceOf(StackAddress(0, level + 1));
+				frame.CallingSourceRef = RegisterSource(0, level + 1) ?? ChunkAt(level + 1).SourceOf(PlaceAddress(0, level + 1));
 
 			return ref frame;
 		}
@@ -170,7 +166,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (p.IsChunk)
+			{
+				if (frame.Function.Chunk.Hot != null)
+					BeginHotChunk(ref frame, p);
+
 				items[bp].Set(frame.Function.Upvalues[0].Slot);
+			}
 
 			frame.Flags |= CallStackItemFlags.RegisterFrame;
 			frame.SavedPc = 0;
@@ -189,6 +190,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_RegisterTop = top;
 		}
 
+		// ScriptOptions.HotReload: each run of a file has its own variables at the top.
+		private void BeginHotChunk(ref CallStackItem frame, RegisterProto p)
+		{
+			DynValue arguments = m_ValueStack.Items[frame.BasePointer + p.VarArgs].ToDynValue();
+			frame.SetFunction(frame.Function.Chunk.Hot.File.Begin(frame.Function, frame.Function.Chunk.Hot, arguments.Type == DataType.Tuple ? arguments.Tuple
+				: arguments.Type == DataType.Void ? new DynValue[0] : new DynValue[] { arguments }));
+		}
+
+		/// <summary>
+		/// The functions of the file that this coroutine is in end with the code that they have, when the file gets another text.
+		/// </summary>
+		internal void KeepCode(Reload.HotFile file)
+		{
+			for (int k = 0; k < m_ExecutionStack.Count; k++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(k);
+				Closure function = frame.Function;
+
+				if (function != null && function.Chunk.Hot != null && function.Chunk.Hot.File == file)
+					frame.SetFunction(new Closure(function.Chunk, function.EntryPointByteCodeLocation, function.UpvalueSymbols, function.Upvalues) { Register = function.Register });
+			}
+		}
+
 		private static bool IsInScope(RegisterProto p, int local, int pc)
 		{
 			foreach (RScope s in p.Scopes)
@@ -201,15 +225,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Whether the statement that starts at <paramref name="pc"/> and has the stack code at <paramref name="address"/>
-		/// can name the local.
+		/// Whether the statement with the number <paramref name="statement"/> can name the local.
 		/// </summary>
-		private static bool IsInScope(RegisterProto p, int local, int pc, int address)
+		private static bool CanName(RegisterProto p, int local, int statement)
 		{
+			int pc = p.Statements[statement].Pc;
+
 			foreach (RScope s in p.Scopes)
 			{
 				if (s.Local == local)
-					return (s.From < pc || (s.From == pc && s.FromAddress < address)) && (pc < s.To || (pc == s.To && address <= s.ToAddress));
+					return (s.From < pc || (s.From == pc && s.FromStatement < statement)) && (pc < s.To || (pc == s.To && statement <= s.ToStatement));
 			}
 
 			return false;
@@ -231,8 +256,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (frame.BasePointer != m_StatementBase)
 				return IsInScope(p, index, frame.SavedPc - 1);
 
-			RStatement s = p.Statements[m_Statement];
-			return IsInScope(p, index, s.Pc, s.Address);
+			return CanName(p, index, m_Statement);
 		}
 
 		// While a debugger looks at a statement of register code: the first register of the frame and the statement, for
@@ -254,9 +278,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RStatement s = p.Statements[statement];
 
 				if (watcher != null)
-					ListenDebugger(watcher, s.Address, true, s.Pc == p.FirstStatement);
+					ListenDebugger(watcher, ByteCode.AddressOfPosition(s.Source), statement, s.Pc == p.FirstStatement);
 				else
-					TrapNote(s.Address, s.Pc == p.FirstStatement);
+					TrapNote(ByteCode.AddressOfPosition(s.Source), statement, s.Pc == p.FirstStatement);
 			}
 			finally
 			{
@@ -266,7 +290,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// The slow path of the countdown: <see cref="ExecutionCheckpoint"/>, and a debugger that looks at each statement
-		/// (<see cref="ListenDebugger"/>). Returns NO_ADDRESS, or the address to go on at in stack code.
+		/// (<see cref="ListenDebugger"/>). Returns NO_ADDRESS, or YIELD_SPECIAL_TRAP.
 		/// </summary>
 		private int RegisterCheckpoint(RegisterProto p, int pc, int open)
 		{
@@ -322,7 +346,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
 
 			// As in a call that this instruction makes: the views take the instruction before SavedPc for the place and
-			// for the locals that have a value (IsDeclared, StackAddress).
+			// for the locals that have a value (IsDeclared, PlaceAddress).
 			frame.SavedPc = pc + 1;
 			frame.Results = Math.Max(open, 0) + 1;
 			RStatement[] statements = p.Statements;
@@ -366,8 +390,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int LET_GO_LEVELS = 16;
 
 		/// <summary>
-		/// Drops what the locals of register code held that are not in use now, in the last <paramref name="levels"/> calls: stack code
-		/// clears the variables of a block at its end, and a coroutine can wait for long after it.
+		/// Drops what the locals of register code held that are not in use now, in the last <paramref name="levels"/> calls: the end
+		/// of a block does not clear its variables, and a coroutine can wait for long after it.
 		/// </summary>
 		private void ForgetDeadLocals(int levels)
 		{
@@ -405,6 +429,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (Upvalue u = above == null ? m_OpenUpvalues : above.NextOpen; u != null && u.Index >= frame.BasePointer; u = u.NextOpen)
 					above = u;
 			}
+		}
+
+		/// <summary>
+		/// At a checkpoint in register code: drops what the temporaries of earlier statements held, in the function that runs. In one
+		/// that waits for a call they lie where the called function has its registers, or above the count.
+		/// </summary>
+		private void ForgetDeadTemporaries()
+		{
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+			RegisterProto p = frame.Function.Register;
+
+			for (int k = LiveRegisters(p, frame.SavedPc); k < p.FrameSize; k++)
+				m_ValueStack.Items[frame.BasePointer + k].SetNil();
+		}
+
+		/// <summary>
+		/// The registers that the code from <paramref name="pc"/> on can still read are below this one: the locals, the temporaries that
+		/// the statement started with, and those that it has written since.
+		/// </summary>
+		internal static int LiveRegisters(RegisterProto p, int pc)
+		{
+			// The last statement that starts there or before.
+			int statement = -1, high = p.Statements.Length;
+
+			while (high - statement > 1)
+			{
+				int middle = (statement + high) >> 1;
+
+				if (p.Statements[middle].Pc <= pc)
+					statement = middle;
+				else
+					high = middle;
+			}
+
+			int live = p.Locals + (statement < 0 ? 0 : p.Statements[statement].Temporaries);
+
+			for (int k = statement < 0 ? 0 : p.Statements[statement].Pc; k < pc; k++)
+				live = Math.Max(live, ResultEnd(ref p.Code[k], p.FrameSize));
+
+			return live;
 		}
 
 		/// <summary>
@@ -495,8 +559,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return i.C < 0 ? all : i.A + i.C;
 				case ROp.Self:
 					return i.A + 2;
+				case ROp.ForEach:
+					return i.A + 6; // the copies for the IterCall
 				case ROp.Move:
 				case ROp.LoadK:
+				case ROp.LoadKX:
 				case ROp.LoadN:
 				case ROp.LoadNil:
 				case ROp.GetUpval:
@@ -515,6 +582,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.NewTable:
 				case ROp.NewObject:
 				case ROp.LastArgs:
+				case ROp.Pack:
 				case ROp.PowI:
 				case ROp.LenI:
 				case ROp.GetTableI:
@@ -526,19 +594,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		private bool HasOpenUpvalue(int index)
+		private static FieldCache RegisterCache(RegisterProto p, int index)
 		{
-			Upvalue upvalue = m_OpenUpvalues;
-
-			while (upvalue != null && upvalue.Index > index)
-				upvalue = upvalue.NextOpen;
-
-			return upvalue != null && upvalue.Index == index;
-		}
-
-		private FieldCache RegisterCache(RegisterProto p, int pc, int index)
-		{
-			return p.Caches[index] = CacheOf(m_RunningChunk.Code[p.Stack[pc - 1]].Ref);
+			return p.Caches[index] = new FieldCache(p.Keys[index]);
 		}
 
 		/// <summary>
@@ -615,43 +673,43 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
-		/// <summary>
-		/// The general way of an assignment, with the values where the stack instruction looks for them.
-		/// </summary>
+		// Of an access without a cache.
+		private static IndexKind KindOfIndex(RegisterProto p, int pc, ROp many)
+		{
+			return !p.IsFlagged(pc) ? IndexKind.Value : p.Code[pc].Op == many ? IndexKind.Several : IndexKind.Name;
+		}
+
 		private int RegisterIndexSet(RegisterProto p, int pc, ref LuaValue table, ref LuaValue key, ref LuaValue value, int resume)
 		{
-			// The stack code can have it as one of several targets.
-			CodeInstruction i = m_RunningChunk.Code[p.Stack[pc - 1]];
-			i.NumVal = i.NumVal2 = 0;
+			IndexKind kind = KindOfIndex(p, pc - 1, ROp.SetTableM);
+			bool name = kind == IndexKind.Name;
 			LuaValue k = key;
 			m_ValueStack.PushCopies(ref value, ref table);
 
-			if (i.Ref < 0)
+			if (!name)
 				m_ValueStack.Push(k);
 
-			return ExecIndexSet(ref i, resume);
+			return IndexSet(kind, name ? k.ToDynValue() : null, null, 0, 0, resume);
 		}
 
 		private int RegisterIndex(RegisterProto p, int pc, ref LuaValue table, ref LuaValue key, int resume)
 		{
-			ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
+			IndexKind kind = KindOfIndex(p, pc - 1, ROp.GetTableM);
 
-			if (i.Ref < 0)
-				m_ValueStack.PushCopies(ref table, ref key);
-			else
+			// A name whose access has no cache, in a very long function.
+			if (kind == IndexKind.Name)
+			{
+				DynValue constant = key.ToDynValue();
 				m_ValueStack.PushCopy(ref table);
+				return Index(kind, constant, null, false, resume);
+			}
 
-			return ExecIndex(ref i, resume);
+			m_ValueStack.PushCopies(ref table, ref key);
+			return Index(kind, null, null, false, resume);
 		}
 
 		// RegisterLoop holds no LuaValue of its own and passes none by value: .NET and Mono clear the room of every
 		// such copy at each entry, which is each call from C#. These methods have the copies that it needs.
-
-		private int RegisterIndexField(RegisterProto p, int pc, ref LuaValue table, int resume)
-		{
-			LuaValue none = default(LuaValue);
-			return RegisterIndex(p, pc, ref table, ref none, resume);
-		}
 
 		/// <summary>
 		/// <see cref="RegisterIndexField"/> for a member of an object, mostly: gives its value to <paramref name="register"/> and
@@ -671,7 +729,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int top = stack.Count;
 			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
-			int address = ExecIndex(ref m_RunningChunk.Code[p.Stack[pc - 1]], resume);
+			int site = p.Code[pc - 1].C;
+			FieldCache cache = p.Caches[site] ?? RegisterCache(p, site);
+			int address = Index(p.IsFlagged(pc - 1) ? IndexKind.Value : IndexKind.Name, cache.KeyValue, cache, false, resume);
 
 			if (address != resume || stack.Count != top + 1)
 				return address;
@@ -691,7 +751,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue o = self; // the method can go where the object is
 			argument.Set(ref o);
-			return RegisterIndexField(p, pc, ref o, resume);
+			m_ValueStack.Push(o);
+			FieldCache cache = p.Caches[p.Code[pc - 1].C];
+			return Index(IndexKind.Name, cache.KeyValue, cache, true, resume);
 		}
 
 		/// <summary>
@@ -702,20 +764,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (table.Type == DataType.UserData && RegisterWriteMember(p, pc, (UserData)table.Object, ref value))
 				return NO_ADDRESS;
 
-			LuaValue none = default(LuaValue);
-			return RegisterIndexSet(p, pc, ref table, ref none, ref value, resume);
+			int site = p.Code[pc - 1].B;
+			FieldCache cache = p.Caches[site] ?? RegisterCache(p, site);
+			m_ValueStack.PushCopies(ref value, ref table);
+			return IndexSet(p.IsFlagged(pc - 1) ? IndexKind.Value : IndexKind.Name, cache.KeyValue, cache, 0, 0, resume);
 		}
 
 		private int RegisterIndexMany(RegisterProto p, int pc, int bp, int count, ref LuaValue table, int resume)
 		{
-			LuaValue keys = RegisterKeys(bp + p.Code[pc - 1].C, count);
+			ref RInstr ins = ref p.Code[pc - 1];
+			LuaValue keys = ins.N != 0 ? m_ValueStack.Items[bp + ins.C] : RegisterKeys(bp + ins.C, count);
 			m_ValueStack.Count = bp + p.FrameSize;
 			return RegisterIndex(p, pc, ref table, ref keys, resume);
 		}
 
 		private int RegisterIndexSetMany(RegisterProto p, int pc, int bp, int count, ref LuaValue table, ref LuaValue value, int resume)
 		{
-			LuaValue keys = RegisterKeys(bp + p.Code[pc - 1].B, count);
+			ref RInstr ins = ref p.Code[pc - 1];
+			LuaValue keys = ins.N != 0 ? m_ValueStack.Items[bp + ins.B] : RegisterKeys(bp + ins.B, count);
 			m_ValueStack.Count = bp + p.FrameSize;
 			return RegisterIndexSet(p, pc, ref table, ref keys, ref value, resume);
 		}
@@ -737,7 +803,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The return of one value to C# or to stack code, from a frame without handlers.
+		/// The return of one value to C#, from a frame without handlers.
 		/// </summary>
 		private int RegisterReturnOne(ref LuaValue result)
 		{
@@ -796,7 +862,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// t[f()]: the results of f from <paramref name="first"/> on, as the stack code gives them to a userdata.
+		/// t[f()]: the results of f from <paramref name="first"/> on, as a userdata gets them.
 		/// </summary>
 		private LuaValue RegisterKeys(int first, int count)
 		{
@@ -817,7 +883,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The method of a string or a userdata, as FusedSelf finds it.
+		/// The open values from <paramref name="first"/> on as one value, which no other instruction takes than the one it is for:
+		/// the values that the code evaluates next need the registers after it.
+		/// </summary>
+		private void RegisterPack(int register, int first, int count, int top)
+		{
+			LuaValue values = RegisterKeys(first, count);
+
+			if (count >= 64)
+				RegisterWork(count >> 2);
+
+			m_ValueStack.Items[register].Set(ref values);
+			m_ValueStack.Count = top;
+		}
+
+		/// <summary>
+		/// The method of a string or a userdata.
 		/// </summary>
 		private bool RegisterSelf(FieldCache cache, ref LuaValue self, ref LuaValue method)
 		{
@@ -889,8 +970,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					upvalues[k] = symbols[k].i_Type == SymbolRefType.Local ? FindUpvalue(bp + symbols[k].i_Index) : enclosing[symbols[k].i_Index];
 			}
 
-			m_ValueStack.Items[bp + register].SetObject(DataType.Function,
-				new Closure(m_RunningChunk, function.Address, symbols, upvalues) { Register = function.Code });
+			Closure closure = new Closure(m_RunningChunk, function.Address, symbols, upvalues) { Register = function.Code };
+			m_ValueStack.Items[bp + register].SetObject(DataType.Function, closure);
+
+			if (m_RunningChunk.Hot != null)
+				m_RunningChunk.Hot.File.Made(closure);
 		}
 
 		private void RegisterNewTable(ref RInstr ins, ref LuaValue result)
@@ -913,26 +997,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (ins.N != 0)
 				table.EnterScript(m_Script); // a table without a script: this one may put integers into it
 
-			table.InitFields(names.Keys, names.Hashes, items, bp + ins.B, names.Positional);
+			if (names.Site == 0)
+				names.Site = ConstructorSites.NextId() | int.MinValue;
+
+			table.InitFields(names.Keys, names.Hashes, items, bp + ins.B, names.Positional, names.Site);
 			items[bp + ins.A].SetObject(DataType.Table, table);
 		}
 
-		private void RegisterInitField(RegisterProto p, int pc, Table table, ref LuaValue key, ref LuaValue value)
+		[MethodImpl(MethodImplOptions.NoInlining)] // rare: not in the loop
+		private void RegisterInitField(Table table, ref LuaValue key, ref LuaValue value)
 		{
-			// { x = v } has the same key object every time. The cache keeps it, so not { [s] = v } with a long s.
-			int site = m_RunningChunk.Code[p.Stack[pc - 1]].Ref;
-
-			if (key.Type == DataType.String && (m_RunningChunk.Fields[site].Cache != null || ((string)key.Object).Length < 64))
-			{
-				FieldCache cache = InitCache(site, key.Object);
-
-				if (cache.IsFor(key.Object))
-				{
-					cache.Add(table, ref value);
-					return;
-				}
-			}
-
 			RegisterStringWork(ref key);
 			TableSet(table, ref key, value);
 		}
@@ -941,7 +1015,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (open || last)
+			if (last && !open && count > 0 && !items[first + count - 1].IsSingle)
+			{
+				// { f(), x = g() }: the last one is a Pack, all the values of f or none.
+				for (int k = first; k < first + count - 1; k++)
+					table.InitNextArrayKeys(items[k], false);
+
+				if (items[first + count - 1].Type != DataType.Void)
+					table.InitNextArrayKeys(items[first + count - 1], true);
+			}
+			else if (open || last)
 			{
 				table.InitLastArrayKeys(items, first, count);
 			}
@@ -958,7 +1041,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// What a generic for keeps in three registers, the iterator, its state and the control variable, from its values there.
 		/// </summary>
-		private void RegisterForEachPrep(int at, bool luau, int next)
+		private void RegisterForEachPrep(int at, bool luau, int closeKey)
 		{
 			DataType type = m_ValueStack.Items[at].Type;
 
@@ -973,12 +1056,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return;
 			}
 
-			CodeInstruction prepare = new CodeInstruction() { OpCode = luau ? OpCode.IterPrepLuau : OpCode.IterPrep, NumVal = 3 };
-
 			for (int k = 0; k < 3; k++)
 				m_ValueStack.Push(m_ValueStack.Items[at + k]);
 
-			ExecIterPrep(ref prepare, next); // the address after the stack instruction
+			ExecIterPrep(luau, 3, closeKey);
 
 			for (int k = 2; k >= 0; k--)
 				m_ValueStack.Items[at + k].Set(m_ValueStack.Pop());
@@ -986,7 +1067,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// A step of a generic for over next or the iterator of ipairs: 1, 0 at its end, or -1 for any other iterator and
-		/// for what the library reports (see FusedIteratorStep).
+		/// for what the library reports.
 		/// </summary>
 		private int RegisterForEach(int state, int first, int variables)
 		{
@@ -1058,7 +1139,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int index = (int)key.Number + 1;
 
-				if (index <= 1) // see FusedIteratorStep
+				if (index <= 1) // the first, or a number outside of int
 					index = Interop.Converters.NumericConversions.TruncateToInt32(key.Number) + 1;
 
 				if (variables < 2 || !table.TryGetArrayValue(index, ref items[first + 1]))
@@ -1093,10 +1174,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			rest:
-			for (int k = 2; k < variables; k++)
-				items[first + k].SetNil();
+			if (variables > 2)
+				ClearVariables(first, 2, variables);
 
 			return 1;
+		}
+
+		/// <summary>
+		/// Nil for the variables of a generic for that a step has no value for. SavedPc is that of the IterCall.
+		/// </summary>
+		private void ClearVariables(int first, int from, int variables)
+		{
+			if (variables == RInstr.ManyVariables)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				variables = frame.Function.Register.Code[frame.SavedPc].C;
+				RegisterWork(variables >> 2);
+			}
+
+			LuaValue[] items = m_ValueStack.Items;
+
+			for (int k = from; k < variables; k++)
+				items[first + k].SetNil();
 		}
 
 		/// <summary>
@@ -1151,7 +1250,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue source = m_ValueStack.Items[bp + ins.B];
 			m_ValueStack.Count = at;
 			m_ValueStack.Push(source);
-			ExecDeclaration55(ref m_RunningChunk.Code[p.Stack[pc - 1]]);
+			ExecVarArgTable(ins.N != 0);
 			int count = RegisterSpread(at);
 
 			if (ins.C < 0)
@@ -1204,17 +1303,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The values from <paramref name="first"/> on leave a function that stack code or C# called, or that has
+		/// The values from <paramref name="first"/> on leave a function that C# called, or that has
 		/// handlers. Returns the address to go on at.
 		/// </summary>
 		private int RegisterReturn(RegisterProto p, int pc, int first, int count, ref int errorPtr)
 		{
-			CodeInstruction[] code = m_RunningChunk.Code;
-			int ret = p.Stack[pc - 1];
-
-			if (code[ret].OpCode != OpCode.Ret)
-				ret++; // return f(): the Ret follows the call
-
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
 			CallStackItemHandlers handlers = frame.Handlers;
 
@@ -1265,19 +1358,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (next != NOT_FUSED)
 					return next;
 
-				CodeInstruction tuple = new CodeInstruction() { NumVal = count };
-				ExecMkTuple(ref tuple);
+				ExecMkTuple(count);
 			}
 
 			// A handler of the return can fail when this frame is gone: at the return, in this chunk.
-			errorPtr = ret + 1;
-			return ExecRet(ref code[ret], ret, ref errorPtr);
+			errorPtr = ByteCode.AddressOfPosition(p.SourceNumber(pc - 1));
+			return ExecRet(p.Code[pc - 1].Op == ROp.Ret0 ? 0 : 1, errorPtr, ref errorPtr);
 		}
 
 		/// <summary>
 		/// Runs the register frame on top from its SavedPc on, and the functions that it calls and returns to as long
 		/// as they have register code. With <paramref name="finishes"/> the instruction before SavedPc first takes its
-		/// result from the top of the value stack. Returns the address where the stack code goes on, or a trap.
+		/// result from the top of the value stack. Returns the address where the caller goes on, or a trap.
 		/// </summary>
 		private int RegisterLoop(ref int errorPtr, bool finishes)
 		{
@@ -1292,7 +1384,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The number of values that the last instruction left, when it left all of them. Until one takes them the count of the
 			// stack is their end: a checkpoint can come before every instruction, and what is above the count is gone then.
 			int open = 0;
-			int address;        // where a method of the stack code goes on
+			int address;        // where a general method goes on
 			int first, count;   // the results of a return
 
 			// The operands of the instruction. One set for all: .NET and Mono have a place for each such variable in the
@@ -1430,7 +1522,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
-								items[bp + ins.A].SetNumber(Math.Pow(l.Number, r.Number));
+								items[bp + ins.A].SetNumber(Power(l.Number, r.Number));
 								continue;
 							}
 						}
@@ -1508,7 +1600,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (l.Type == DataType.Number)
 							{
-								items[bp + ins.A].SetNumber(Math.Pow(l.Number, K[ins.C].Number));
+								items[bp + ins.A].SetNumber(Power(l.Number, K[ins.C].Number));
 								continue;
 							}
 						}
@@ -1585,7 +1677,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (r.Type == DataType.Number)
 							{
-								items[bp + ins.A].SetNumber(Math.Pow(K[ins.B].Number, r.Number));
+								items[bp + ins.A].SetNumber(Power(K[ins.B].Number, r.Number));
 								continue;
 							}
 						}
@@ -1804,7 +1896,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
-								items[bp + ins.A].SetNumber(Math.Pow(ToFloat(ref l), ToFloat(ref r)));
+								items[bp + ins.A].SetNumber(Power(ToFloat(ref l), ToFloat(ref r)));
 								continue;
 							}
 
@@ -1821,7 +1913,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
 								if (!(l.Integer < r.Integer))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1829,7 +1921,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if (!(l.Number < r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1837,7 +1929,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
 								if (!NumberLess(ref l, ref r))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1851,7 +1943,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
 								if ((l.Integer < r.Integer))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1859,7 +1951,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number < r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1867,7 +1959,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
 								if (NumberLess(ref l, ref r))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1881,7 +1973,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
 								if (!(l.Integer <= r.Integer))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1889,7 +1981,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if (!(l.Number <= r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1897,7 +1989,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
 								if (!NumberLessEq(ref l, ref r))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1911,7 +2003,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
 								if ((l.Integer <= r.Integer))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1919,7 +2011,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number <= r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1927,7 +2019,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
 								if (NumberLessEq(ref l, ref r))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
@@ -1953,13 +2045,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (equal >= 0)
 							{
 								if (equal == ins.Op - ROp.EqIJf)
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
 
 							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecEq(ref m_AnyInstruction, resume);
+							address = ExecEq(resume);
 						}
 						goto finish;
 					case ROp.LenI:
@@ -2033,7 +2125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								if (start > to)
 								{
-									pc = ins.C;
+									pc += ins.C;
 									continue;
 								}
 
@@ -2061,7 +2153,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (runs != 0)
 								items[bp + ins.B].Set(ref items[a + 2]);
 							else
-								pc = ins.C;
+								pc += ins.C;
 						}
 						continue;
 					case ROp.ForLoopI:
@@ -2080,7 +2172,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 									long next = unchecked(counter.Integer + items[a + 1].Integer);
 									counter.Integer = next;
 									items[bp + ins.B].SetInteger(next);
-									pc = ins.C;
+									pc += ins.C;
 								}
 							}
 							else
@@ -2092,25 +2184,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 								{
 									counter.Number = next;
 									items[bp + ins.B].SetNumber(next);
-									pc = ins.C;
+									pc += ins.C;
 								}
 							}
 						}
 						continue;
 					case ROp.ToClose:
-						{
-							SavePc(pc);
-							CodeInstruction mark = m_RunningChunk.Code[p.Stack[pc - 1]];
-							mark.NumVal2 = ins.A;
-							ExecToClose(ref mark, bp);
-						}
+						SavePc(pc);
+						AddPendingClose(ins.B, ref items[bp + ins.A]);
 						continue;
 					case ROp.CloseFrom:
 						if (m_PendingCloseCount > 0)
 						{
 							// The calls run above the values that a return has ready.
 							SavePc(pc);
-							ExecClose(ins.A, p.Stack[pc - 1]);
+							ExecClose(ins.A, resume);
 							items = m_ValueStack.Items;
 						}
 						continue;
@@ -2121,9 +2209,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.GlobalDef:
 						SavePc(pc);
-						m_ValueStack.PushCopy(ref items[bp + ins.A]);
-						ExecDeclaration55(ref m_RunningChunk.Code[p.Stack[pc - 1]]);
-						items = m_ValueStack.Items;
+						CheckNewGlobal(ref items[bp + ins.A], (ins.B >= 0 ? items[bp + ins.B] : K[~ins.B]).Object);
 						continue;
 
 					case ROp.Unm:
@@ -2144,7 +2230,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							SavePc(pc);
 							m_ValueStack.PushCopy(ref v);
-							address = ExecNeg(ref m_AnyInstruction, resume);
+							address = ExecNeg(resume);
 						}
 						goto finish;
 					case ROp.Not:
@@ -2168,7 +2254,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							SavePc(pc);
 							m_ValueStack.PushCopy(ref v);
-							address = ExecLen(ref m_AnyInstruction, resume);
+							address = ExecLen(resume);
 						}
 						goto finish;
 					case ROp.Concat:
@@ -2194,7 +2280,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 
 							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecConcat(ref m_AnyInstruction, resume);
+							address = ExecConcat(resume);
 						}
 						goto finish;
 					case ROp.ToStr:
@@ -2222,21 +2308,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 
 					case ROp.Jmp:
-						pc = ins.C;
+						pc += ins.C;
 						continue;
 					case ROp.JmpIf:
 						if (items[bp + ins.A].CastToBool())
-							pc = ins.C;
+							pc += ins.C;
 						continue;
 					case ROp.JmpIfNot:
 						if (!items[bp + ins.A].CastToBool())
-							pc = ins.C;
+							pc += ins.C;
 						continue;
 					case ROp.TestSet:
 						if (items[bp + ins.B].CastToBool() == (ins.N != 0))
 						{
 							items[bp + ins.A].Set(ref items[bp + ins.B]);
-							pc = ins.C;
+							pc += ins.C;
 						}
 						continue;
 					case ROp.LtJf:
@@ -2247,16 +2333,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if (!(l.Number < r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLess(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_others;
 					case ROp.LtJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -2265,16 +2347,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number < r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLess(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_others;
 					case ROp.LeJf:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -2283,16 +2361,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if (!(l.Number <= r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_others;
 					case ROp.LeJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -2301,16 +2375,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
 								if ((l.Number <= r.Number))
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_others;
 					case ROp.EqJf:
 					case ROp.EqJt:
 						{
@@ -2335,13 +2405,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (equal >= 0)
 							{
 								if (equal == ins.Op - ROp.EqJf)
-									pc = ins.C;
+									pc += ins.C;
 
 								continue;
 							}
 
 							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecEq(ref m_AnyInstruction, resume);
+							address = ExecEq(resume);
 						}
 						goto finish;
 
@@ -2350,7 +2420,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							table = ref items[bp + ins.B];
 
 							if (table.Type == DataType.Table
-								&& (p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
+								&& (p.Caches[ins.C] ?? RegisterCache(p, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
 								continue;
 
 							SavePc(pc);
@@ -2366,7 +2436,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							table = ref upvalues[ins.B].Slot;
 
 							if (table.Type == DataType.Table
-								&& (p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
+								&& (p.Caches[ins.C] ?? RegisterCache(p, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
 								continue;
 
 							SavePc(pc);
@@ -2417,7 +2487,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (table.Type == DataType.Table)
 							{
-								FieldCache cache = p.Caches[ins.B] ?? RegisterCache(p, pc, ins.B);
+								FieldCache cache = p.Caches[ins.B] ?? RegisterCache(p, ins.B);
 
 								if (value.Type != DataType.Nil && cache.TrySetCached((Table)table.Object, ref value))
 									continue;
@@ -2452,7 +2522,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.Self:
 						{
 							ref LuaValue self = ref items[bp + ins.B];
-							FieldCache cache = p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C);
+							FieldCache cache = p.Caches[ins.C] ?? RegisterCache(p, ins.C);
 
 							if (self.Type == DataType.Table ? cache.TryGet((Table)self.Object, ref items[bp + ins.A])
 								: RegisterSelf(cache, ref self, ref items[bp + ins.A]))
@@ -2487,7 +2557,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (items[a + 1].Number > 0 ? counter <= items[a].Number : counter >= items[a].Number)
 								items[bp + ins.B].SetNumber(counter);
 							else
-								pc = ins.C;
+								pc += ins.C;
 						}
 						continue;
 					case ROp.ForLoop:
@@ -2503,13 +2573,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (step > 0 ? next <= limit : next >= limit)
 							{
 								items[bp + ins.B].SetNumber(next);
-								pc = ins.C;
+								pc += ins.C;
 							}
 						}
 						continue;
 					case ROp.ForEachPrep:
 						SavePc(pc);
-						RegisterForEachPrep(bp + ins.A, ins.N != 0, p.Stack[pc - 1] + 1);
+						RegisterForEachPrep(bp + ins.A, ins.N != 0, ins.B);
 						items = m_ValueStack.Items;
 						continue;
 					case ROp.ForEach:
@@ -2524,7 +2594,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 							else if (step == 0)
 							{
-								pc = ins.C;
+								pc += ins.C;
 							}
 							else
 							{
@@ -2536,14 +2606,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.IterTest:
 						if (items[bp + ins.B].Type == DataType.Nil)
-							pc = ins.C;
+							pc += ins.C;
 						else
 							items[bp + ins.A + 2].Set(ref items[bp + ins.B]);
 						continue;
 
 					case ROp.Closure:
 						SavePc(pc);
-						RegisterClosure(ref p.Functions[ins.B], bp, ins.A);
+						RegisterClosure(ref p.Functions[ins.Wide], bp, ins.A);
 						continue;
 					case ROp.Close:
 						if (m_OpenUpvalues != null)
@@ -2555,7 +2625,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.InitField:
 						SavePc(pc);
-						RegisterInitField(p, pc, (Table)items[bp + ins.A].Object, ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]),
+						RegisterInitField((Table)items[bp + ins.A].Object, ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]),
 							ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]));
 						continue;
 					case ROp.NewObject:
@@ -2564,7 +2634,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.InitName:
 						SavePc(pc);
-						(p.Caches[ins.B] ?? (p.Caches[ins.B] = InitCache(m_RunningChunk.Code[p.Stack[pc - 1]].Ref, K[ins.N].Object)))
+						(p.Caches[ins.B] ?? RegisterCache(p, ins.B))
 							.Add((Table)items[bp + ins.A].Object, ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]));
 						continue;
 					case ROp.InitArray:
@@ -2585,6 +2655,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.LastArgs:
 						items[bp + ins.A].Set(ref items[bp + ins.B]);
 						open = 1;
+						continue;
+
+					case ROp.Open:
+						open = ins.N == 0 ? ins.B : open + ins.B;
+						continue;
+
+					case ROp.LoadKX:
+						items[bp + ins.A].Set(ref K[ins.Wide]);
+						continue;
+					case ROp.JmpX:
+						pc = ins.Wide;
+						continue;
+
+					case ROp.Pack:
+						RegisterPack(bp + ins.A, bp + ins.B, open, bp + p.FrameSize);
 						continue;
 
 					case ROp.Call:
@@ -2646,13 +2731,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 								}
 
 								int depth = m_ExecutionStack.Count;
-								int call = p.Stack[pc - 1];
 
 								// The tail call can remove this frame before it fails, and another one is on top then.
 								if (ins.Op == ROp.CallT)
-									errorPtr = call + 1;
+									errorPtr = ByteCode.AddressOfPosition(p.SourceNumber(pc - 1));
 
-								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
+								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, p.IsFlagged(pc - 1), ByteCode.RegisterCall);
 								errorPtr = resume;
 
 								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.Watcher == null)
@@ -2841,11 +2925,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			comparison_of_others:
 				{
-					// One place for the four instructions keeps this method small.
-					int op = ins.Op - ROp.LtIJf;
+					// One place for the eight instructions keeps this method small.
+					int op = ins.Op - (ins.Op <= ROp.LeIJt ? ROp.LtIJf : ROp.LtJf);
+
+					if (l.Type == DataType.String && r.Type == DataType.String)
+					{
+						if (CompareTexts((string)l.Object, (string)r.Object, op >= 2) == ((op & 1) != 0))
+							pc += ins.C;
+
+						continue;
+					}
+
 					SavePc(pc);
 					m_ValueStack.PushCopies(ref l, ref r);
-					address = op < 2 ? ExecLess(ref m_AnyInstruction, resume) : ExecLessEq(ref m_AnyInstruction, resume);
+					address = op < 2 ? ExecLess(resume) : ExecLessEq(resume);
 				}
 				goto finish;
 
@@ -2932,7 +3025,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				continue;
 
 			finish:
-				// A method of the stack code ran for the instruction before pc. When it is done its result is on top.
+				// A general method ran for the instruction before pc. When it is done its result is on top.
 				if (address == resume)
 					goto finish_instruction;
 
@@ -3172,7 +3265,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Gives the instruction before <paramref name="pc"/> the result that a method of the stack code, or a function
+		/// Gives the instruction before <paramref name="pc"/> the result that a general method, or a function
 		/// that it called, left on top of the value stack.
 		/// </summary>
 		private void RegisterFinish(RegisterProto p, int bp, ref int pc, ref int open)
@@ -3193,14 +3286,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.LtIJf:
 				case ROp.LtIJt:
 					if (m_ValueStack.Peek().CastToBool() == (ins.Op == ROp.LtJt || ins.Op == ROp.LtIJt))
-						pc = ins.C;
+						pc += ins.C;
 					break;
 				case ROp.EqJf:
 				case ROp.EqJt:
 				case ROp.EqIJf:
 				case ROp.EqIJt:
 					if (m_ValueStack.Peek().CastToBool() == (ins.Op == ROp.EqJt || ins.Op == ROp.EqIJt))
-						pc = ins.C;
+						pc += ins.C;
 					break;
 				case ROp.LeJf:
 				case ROp.LeJt:
@@ -3208,7 +3301,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.LeIJt:
 					// ExecLessEq leaves true below the result of an __lt with the operands swapped.
 					if ((m_ValueStack.Peek().CastToBool() != m_ValueStack.Peek(1).CastToBool()) == (ins.Op == ROp.LeJt || ins.Op == ROp.LeIJt))
-						pc = ins.C;
+						pc += ins.C;
 					break;
 				case ROp.Call:
 				case ROp.IterCall:

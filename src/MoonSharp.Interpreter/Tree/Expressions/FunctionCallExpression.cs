@@ -10,8 +10,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		internal Expression[] m_Arguments;
 		internal Expression m_Function;
 		internal string m_Name;
-		internal string m_DebugErr;
-		internal int SelfAddress = -1;
 		internal int m_Line; // where the expression starts, the line of a call in Lua
 
 		internal SourceRef SourceRef { get; private set; }
@@ -23,7 +21,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			Token callToken = thisCallName.HasValue ? thisCallName : lcontext.Lexer.Current;
 
 			m_Name = thisCallName.HasValue ? thisCallName.Text : null;
-			m_DebugErr = function.GetFriendlyDebugName();
 			m_Function = function;
 			// Lua 5.5 gives a call the line where its arguments start: in a chain over several lines, the line of the
 			// call that failed and not the first line of the statement. Lua 5.2 gives it the line of the expression.
@@ -70,45 +67,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
-		internal override Expression SuffixBase
+		/// <summary>A call that is not in the text.</summary>
+		internal FunctionCallExpression(ScriptLoadingContext lcontext, Expression function, Expression[] arguments, SourceRef place)
+			: base(lcontext)
 		{
-			get { return m_Function; }
-		}
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			CompileSuffixBase(bc, m_Function);
-			CompileSuffix(bc);
-		}
-
-		internal override void CompileSuffix(Execution.VM.ByteCode bc)
-		{
-			int argslen = m_Arguments.Length;
-
-			if (!string.IsNullOrEmpty(m_Name))
-			{
-				bc.Emit_Copy(0);
-				bc.Emit_Index(m_Name);
-				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), SourceRef.FromLine);
-				SelfAddress = bc.GetJumpPointForLastInstruction();
-				bc.Emit_Swap(0, 1);
-				++argslen;
-			}
-
-			for (int i = 0; i < m_Arguments.Length; i++)
-				m_Arguments[i].Compile(bc);
-
-			if (!string.IsNullOrEmpty(m_Name))
-			{
-				bc.Emit_ThisCall(argslen, m_DebugErr);
-			}
-			else
-			{
-				bc.Emit_Call(argslen, m_DebugErr);
-			}
-
-			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
-			Address = bc.GetJumpPointForLastInstruction();
+			m_Function = function;
+			m_Arguments = arguments;
+			SourceRef = place;
+			m_Line = place.FromLine;
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

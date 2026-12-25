@@ -12,8 +12,16 @@ with the instructions around it (`STACK STRESS: a write into an old array ...`).
 git worktree add --detach /tmp/stress && python3 src/DevTools/Research/StackStress/stress.py /tmp/stress
 cd /tmp/stress && dotnet build -c Release src/TestRunners/DotNetCoreTestRunner
 cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0
-REGISTER_VM=1 dotnet DotNetCoreTestRunner.dll /unit     # and 0; the tests that count bytes fail, because every push allocates
+dotnet DotNetCoreTestRunner.dll /unit     # the tests that count bytes fail, because every push allocates, and those with a memory limit do not end
 ```
+
+`tools/check-devtools.py` checks that the changes still fit the interpreter and compile. Put the tests that set a `MemoryLimit` into `SKIPLIST`: each push measures
+the whole heap there.
+
+On 2026-12-25, on 121698ab with register code: 2,714 tests of 2,741 pass and nothing is reported, without the 177 tests that set a memory limit, have Memory in their name or
+are an `AllocationBudget`; 20 minutes. Of the 27 that fail, 25 count bytes or look for objects in free slots. `RegisterVm_AnIntegerAndAFloatNeedNoStackCode` puts marks into free slots.
+`Dap_LocalsOutOfScopeAreNotShown` stops at `x = x` at the end of a block, which has no code, so `x` counts as out of use there and the debugger shows nil. A measurement of the memory at that place
+would do the same in earnest.
 
 Random programs: build `../Lua52/msrun` and `../Lua55/programs/run` there and compare their output with that of a normal build.
 

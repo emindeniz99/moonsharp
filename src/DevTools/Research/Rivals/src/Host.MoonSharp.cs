@@ -1,4 +1,4 @@
-// MoonSharp (this repository), with generated bindings. REGISTER_VM=1 or 0: with the register engine or without, on builds that have it.
+// MoonSharp (this repository), with generated bindings.
 using System;
 using MoonSharp.Interpreter;
 
@@ -45,12 +45,6 @@ sealed class Host
 			s_Started = true;
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();
 			Script.DefaultOptions.DebugPrint = Console.WriteLine;
-			if (Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
-			{
-				var p = typeof(ScriptOptions).GetProperty("RegisterVm");
-				if (p == null) throw new InvalidOperationException("this build has no register engine");
-				p.SetValue(Script.DefaultOptions, engine == "1", null);
-			}
 			if (lua != null)
 			{
 				var language = typeof(ScriptOptions).GetProperty("LanguageVersion");

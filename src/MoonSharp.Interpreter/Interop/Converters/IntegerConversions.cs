@@ -193,12 +193,18 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		/// <summary>
-		/// The error of an argument of a C# member, or of the value for a property or field.
+		/// The error of an argument of a C# member, or of the value for a property or field. Generated code gives its method in
+		/// place of the name of a parameter, when each parameter takes the argument at its place.
 		/// </summary>
-		internal static ScriptRuntimeException BadArgument(CallbackArguments args, int index, string parameter, string message)
+		internal static ScriptRuntimeException BadArgument(CallbackArguments args, int index, object parameter, string message)
 		{
+			var method = parameter as FunctionMemberDescriptorBase;
+
+			if (method != null) // a params array is the last and takes the rest
+				parameter = method.Parameters[Math.Min(args.IsMethodCall ? index - 1 : index, method.Parameters.Length - 1)].Name;
+
 			if (args.IsValue)
-				return BadValue(parameter, message);
+				return BadValue((string)parameter, message);
 
 			string start = string.Format("bad argument #{0} '{1}'", args.NumberInMessage(index) + 1, parameter);
 			return new ScriptRuntimeException(start + " (" + message + ")") { NameAt = start.Length };

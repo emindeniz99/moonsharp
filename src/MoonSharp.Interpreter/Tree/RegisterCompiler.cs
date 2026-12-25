@@ -1913,10 +1913,8 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Constructor(TableConstructor e, int table, string[] names)
 		{
-			if (e.m_FieldCount > 30000 || e.m_PositionalValues.Length > 30000)
-				throw new Unsupported("long constructor");
-
 			int save = m_Next;
+			int positional = Math.Min(e.m_PositionalValues.Length, short.MaxValue); // how much room to make, no more
 
 			if (names != null)
 			{
@@ -1929,12 +1927,12 @@ namespace MoonSharp.Interpreter.Tree
 				}
 
 				Emit(e.m_Fields[names.Length - 1].Address, ROp.NewObject, table, save, m_Names.Count, e.m_Shared ? 1 : 0);
-				m_Names.Add(new RNames() { Keys = names, Hashes = hashes, Positional = e.m_PositionalValues.Length });
+				m_Names.Add(new RNames() { Keys = names, Hashes = hashes, Positional = positional });
 				m_Next = save;
 			}
 			else
 			{
-				Emit(e.Address, ROp.NewTable, table, e.m_FieldCount, e.m_PositionalValues.Length, e.m_Shared ? 1 : 0);
+				Emit(e.Address, ROp.NewTable, table, Math.Min(e.m_FieldCount, short.MaxValue), positional, e.m_Shared ? 1 : 0);
 			}
 
 			if (e.m_EvaluateAsWritten)
@@ -1947,13 +1945,7 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = 0; k < e.m_FieldCount && names == null; k++)
 			{
 				int key = OperandBefore(e.m_Fields[k].Key, e.m_Fields[k].Value);
-				int value = Operand(e.m_Fields[k].Value);
-
-				if (key < 0 && ~key <= sbyte.MaxValue && m_K[~key].Type == DataType.String)
-					Emit(e.m_Fields[k].Address, ROp.InitName, table, Cache((string)m_K[~key].Object), value, ~key);
-				else
-					Emit(e.m_Fields[k].Address, ROp.InitField, table, key, value);
-
+				InitField(e.m_Fields[k].Address, table, key, Operand(e.m_Fields[k].Value));
 				m_Next = save;
 			}
 
@@ -1983,71 +1975,105 @@ namespace MoonSharp.Interpreter.Tree
 			}
 		}
 
+		// The most registers that the values of a constructor wait in. Only one with thousands of calls and named fields has more.
+		const int MaxWaiting = 2000;
+
+		/// <summary>
+		/// Compiles the fields and the positional values in the order of the source, each into the next registers. Then the table gets
+		/// the fields first, as in every constructor.
+		/// </summary>
 		void ConstructAsWritten(TableConstructor e, int table)
 		{
 			int named = e.m_FieldCount;
 			Expression[] values = e.m_PositionalValues;
 			int[] keys = new int[named], fields = new int[named];
-			int positional = 0;
-			int count = values.Length;
+			int first = m_Next, positional = 0, stored = 0;
+			bool open = false;
+			// Of positional values side by side: the first register and how many there are, but for the open ones.
+			List<int> runs = new List<int>();
 
-			// The values lie side by side, and so do the keys and values of the fields: the fewer get their registers now, the others
-			// as they come. The check of a dump looks at each register without a value at every jump (DumpCheck_Registers.cs).
-			bool fieldsFirst = 2 * named <= values.Length;
-
-			if (Math.Min(2 * named, values.Length) > 100)
-				throw new Unsupported("long constructor as written");
-
-			int reserved = Temporary(fieldsFirst ? 2 * named : values.Length);
-			int from = fieldsFirst ? m_Next : reserved;
-
-			// All the values of a last call come after the registers of the others.
 			for (int k = 0; k <= named; k++)
 			{
-				for (int before = k < named ? e.m_Fields[k].PositionalBefore : values.Length; positional < before; positional++)
-				{
-					if (positional == values.Length - 1 && IsMulti(values[positional]))
-					{
-						if (k < named)
-						{
-							// { f(), x = g() }: the fields that follow need registers, so all the values become one.
-							int packed = fieldsFirst ? Temporary() : from + positional;
-							int next = m_Next;
-							Emit(e.Address, ROp.Pack, packed, Multi(values[positional], -1, Open), 0);
-							m_Next = next;
-							continue;
-						}
+				int before = k < named ? e.m_Fields[k].PositionalBefore : values.Length;
 
-						count = -1;
-						break;
+				for (bool begins = true; positional < before; begins = false)
+				{
+					Expression value = values[positional++];
+
+					if (begins || runs.Count == 0)
+					{
+						runs.Add(m_Next);
+						runs.Add(0);
 					}
 
-					Expr(values[positional], fieldsFirst ? Temporary() : from + positional);
+					if (positional == values.Length && IsMulti(value))
+					{
+						if (k == named)
+						{
+							Multi(value, -1, Open);
+							open = true;
+							break;
+						}
+
+						// { f(), x = g() }: the fields that follow need registers, so all the values become one.
+						int packed = Temporary();
+						int next = m_Next;
+						Emit(e.Address, ROp.Pack, packed, Multi(value, -1, Open), 0);
+						m_Next = next;
+					}
+					else
+					{
+						Expr(value, Temporary());
+					}
+
+					runs[runs.Count - 1]++;
+
+					if (m_Next - first > MaxWaiting)
+					{
+						StoreWaiting(e, table, keys, fields, stored, k, runs, positional == values.Length);
+						stored = k;
+						m_Next = first;
+					}
 				}
 
 				if (k < named)
 				{
-					keys[k] = Expr(e.m_Fields[k].Key, fieldsFirst ? reserved + 2 * k : Temporary());
-					fields[k] = Expr(e.m_Fields[k].Value, fieldsFirst ? reserved + 2 * k + 1 : Temporary());
+					keys[k] = Waiting(e.m_Fields[k].Key);
+					fields[k] = Waiting(e.m_Fields[k].Value);
 				}
 			}
 
-			int open = count < 0 ? Multi(values[values.Length - 1], -1, Open) : 0;
+			if (open)
+				runs[runs.Count - 1] = -1 - runs[runs.Count - 1];
 
-			for (int k = 0; k < named; k++)
-				Emit(e.m_Fields[k].Address, ROp.InitField, table, keys[k], fields[k]);
+			StoreWaiting(e, table, keys, fields, stored, named, runs, true);
+		}
 
-			if (count < 0)
-			{
-				if (values.Length > 1)
-					Emit(e.Address, ROp.InitArray, table, from, values.Length - 1);
+		void StoreWaiting(TableConstructor e, int table, int[] keys, int[] fields, int from, int to, List<int> runs, bool last)
+		{
+			for (int k = from; k < to; k++)
+				InitField(e.m_Fields[k].Address, table, keys[k], fields[k]);
 
-				Emit(e.Address, ROp.InitArray, table, open, -1, 1);
-			}
-			else if (count > 0)
-			{
-				Emit(e.Address, ROp.InitArray, table, from, count, 1);
-			}
+			for (int k = 0; k < runs.Count; k += 2)
+				Emit(e.Address, ROp.InitArray, table, runs[k], runs[k + 1], last && k == runs.Count - 2 ? 1 : 0);
+
+			runs.Clear();
+		}
+
+		/// <summary>
+		/// The operand for a value that nothing between here and its use can change.
+		/// </summary>
+		int Waiting(Expression e)
+		{
+			return e is LiteralExpression ? Operand(e) : Expr(e, Temporary());
+		}
+
+		void InitField(int address, int table, int key, int value)
+		{
+			if (key < 0 && ~key <= sbyte.MaxValue && m_K[~key].Type == DataType.String)
+				Emit(address, ROp.InitName, table, Cache((string)m_K[~key].Object), value, ~key);
+			else
+				Emit(address, ROp.InitField, table, key, value);
 		}
 
 		/// <summary>

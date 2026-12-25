@@ -3132,7 +3132,8 @@ loops always gave each round its own locals.
 `{ read(), size = read() }` the second `read()` ran first.
 
 **After:** the calls run as they are written, as in Lua. The order that `pairs` gives does not change: named fields
-first, then the positional ones.
+first, then the positional ones. A constructor that needs this order and has more than 2,000 values stores them in parts of that
+size, each with its named fields first.
 
 **Affected:** scripts that mix both kinds of fields in one constructor and call functions with side effects in
 them, such as a reader of a stream or a counter.

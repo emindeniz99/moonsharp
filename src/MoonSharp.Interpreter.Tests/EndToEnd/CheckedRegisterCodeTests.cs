@@ -704,7 +704,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.The("Pack").B++));
 			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.Code[f.At("Pack") - 1].C = 1));
 			StringAssert.Contains("values where the locals are", Changed(source, f => f.The("Pack").A = 1));
-			StringAssert.Contains("INITFIELD: takes several values as one", Changed(source, f => f.The("InitField").C = f.The("Pack").A));
+			StringAssert.Contains("INITNAME: takes several values as one", Changed(source, f => f.The("InitName").C = f.The("Pack").A));
 			StringAssert.Contains("INITARRAY: takes several values as one", Changed(source, f => f.The("InitArray").N = 0));
 			StringAssert.Contains("INITARRAY: takes several values as one", Changed(source, f => { f.The("InitArray").B = f.The("Pack").A; f.FrameSize += 2; }));
 			StringAssert.Contains("CALL: takes several values as one", Changed("local f, a = ... local t = { f(), x = f(a), y = a } return t",

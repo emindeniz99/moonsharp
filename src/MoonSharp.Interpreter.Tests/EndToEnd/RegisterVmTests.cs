@@ -987,8 +987,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.AreEqual("", string.Join(", ", fallbacks.Keys.ToArray()), c[0]);
 
 				Assert.AreEqual(c[1], TextOf(script.Call(f)), c[0]);
-				script.Globals["f"] = f;
-				Assert.AreEqual(c[1], TextOf(script.DoString("return load(string.dump(f))()")), c[0] + ", from its dump");
+				script.Globals["chunk"] = f;
+				Assert.AreEqual(c[1], TextOf(script.DoString("return load(string.dump(chunk))()")), c[0] + ", from its dump");
 			}
 		}
 
@@ -1065,6 +1065,53 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "grid[two()] *= 5 return grid.Taken()", "get 1,2;set 1,2=10;" },
 				new[] { "local co = coroutine.wrap(function() local a, t = 0, {} a, t[coroutine.yield(1)], grid[coroutine.yield(2)] = coroutine.yield(3), 7, 8 return a, t[4], grid.Taken() end) co() co(4) co(5, 6) return co(9)", "9, 7, set 5,6=8;" },
 			});
+		}
+
+		// Calls among the positional values and the named fields of a constructor run as they are written, so the values wait in registers. There
+		// was a limit of 100 for them; with 3,300 of them the table gets its values in parts.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_ALongConstructorWithCalls(bool registers)
+		{
+			const string before = @"
+				function none() end
+				function two() return 1, 2 end
+				log = 0
+				function f(x, ...) log = (log * 31 + x) % 1000003 return x, ... end
+				function show(t) local keys = {} for k, v in pairs(t) do keys[#keys + 1] = tostring(k) .. '=' .. tostring(v) end return #t .. ' ' .. table.concat(keys, ' ') end";
+
+			var cases = new List<string[]>
+			{
+				new[] { "return show({ f(1), x = f(2), f(3), f(4), y = f(5), [f(6)] = f(7), f(8, 9, 10) })", "6 x=2 y=5 6=10 1=1 2=3 3=4 4=8 5=9" },
+				new[] { "local u = 1 local function up() u = u + 1 return u end return show({ u, up(), a = u, up(), b = up(), [u] = 'k', u, up() })", "5 a=2 b=4 4=4 1=1 2=2 3=3 5=5" },
+				new[] { "return show({ f(1), nil, a = f(2), none(), nil, b = f(3), 'e' })", Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "5 a=2 b=3 1=1 5=e" : "5 a=2 b=3 1=1 5=e" },
+			};
+
+			foreach (int pairs in new[] { 49, 50, 101, 130, 1100 })
+				foreach (string last in new[] { "", "7", "two()", "none()", "two(), z = f(9)" })
+				{
+					var constructor = new StringBuilder();
+					int log = 0;
+
+					for (int k = 1; k <= pairs; k++)
+					{
+						constructor.Append("f(" + k + "), x" + k + " = f(" + (k + 5) + "), ");
+						log = (int)((log * 31L + k) % 1000003 * 31 + k + 5) % 1000003;
+					}
+
+					int more = last == "" || last == "none()" ? 0 : last == "7" ? 1 : 2;
+
+					if (last.EndsWith("f(9)"))
+						log = (int)((log * 31L + 9) % 1000003);
+
+					cases.Add(new[] { "log = 0 local t = { " + constructor + last + " } local named, sum = 0, 0 for k, v in pairs(t) do if type(k) == 'string' then named = named + 1 sum = sum + v end end "
+						+ "return log, #t, t[1], t[" + pairs + "], t[" + (pairs + 2) + "], t.x1, t.x" + pairs + ", named, sum",
+						log + ", " + (pairs + more) + ", 1, " + pairs + ", " + (more == 2 ? "2" : "nil") + ", 6, " + (pairs + 5) + ", " + (pairs + (last.EndsWith("f(9)") ? 1 : 0))
+						+ ", " + (pairs * (pairs + 1) / 2 + 5 * pairs + (last.EndsWith("f(9)") ? 9 : 0)) });
+				}
+
+			AssertRuns(registers, before, cases);
 		}
 
 		// The count of the variables is a byte of the instruction: from 127 on it is in the one that follows.

@@ -57,6 +57,7 @@ namespace JsEngine
 
 			SetupObject();
 			SetupFunction();
+			SetupReflect();
 			SetupError();
 			SetupArray();
 			SetupSymbol();
@@ -64,6 +65,7 @@ namespace JsEngine
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
+			SetupBoolean();
 			SetupMath();
 			SetupJson();
 			SetupDate();

@@ -97,7 +97,13 @@ namespace JsEngine
 						if (at >= 0)
 						{
 							f.Home = target;
-							return (i.N & 3) == 0 ? SetElement(target, at, ref c) : FailType("a getter with a number as its name is not there yet");
+							bool isMethod = (i.N & 3) == (int)MemberKind.Method, isGetter = (i.N & 3) == (int)MemberKind.Getter, done;
+							var d = new Descriptor { Flags = Flags.Configurable | (isMethod ? Flags.Writable : 0) | ((i.N & 8) != 0 ? Flags.Enumerable : 0) };
+							d.Has = Parts.Configurable | Parts.Enumerable | (isMethod ? Parts.Writable | Parts.Value : isGetter ? Parts.Getter : Parts.Setter);
+							d.Value = c;
+							d.Getter = f;
+							d.Setter = f;
+							return DefineOwn(target, at, null, ref d, true, out done);
 						}
 
 						if (string.IsNullOrEmpty(f.Name))
@@ -237,7 +243,7 @@ namespace JsEngine
 				if ((k & 1023) == 0 && !Room(48 * Math.Min(1024, elements.Length - k)))
 					return false;
 
-				if (!elements.Items[k].IsHole && (seen == null || seen.Add(NumberText(k))))
+				if ((!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null) && (elements.Odd == null || (elements.Odd.FlagsOf(k) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(k))))
 					items.Add(Value.Of(NumberText(k)));
 			}
 
@@ -249,7 +255,7 @@ namespace JsEngine
 				places.Sort();
 
 				foreach (int place in places)
-					if (seen == null || seen.Add(NumberText(place)))
+					if ((elements.Odd == null || (elements.Odd.FlagsOf(place) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(place))))
 						items.Add(Value.Of(NumberText(place)));
 			}
 

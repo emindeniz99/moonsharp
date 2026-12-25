@@ -95,17 +95,17 @@ QuickJS-ng against Jint, in three rounds; after each one the generator was told 
 | Jint | `"0".startsWith("0", 2147483648)` is true | false |
 | Jint | `new Uint8Array([5]).reduce(f, undefined)` takes the `undefined` for "no initial value" | It is the initial value |
 | Jint | `new Int16Array(1).fill(1.7976931348623157e308)` gives -1; `-0 in new Uint8Array(1)` is false; `BigInt()` gives `0n`; `JSON.stringify(Array.prototype)` gives `{}` | 0; true; TypeError; `[]` |
-| Jint | `/\b/` matches beside `ß`; the group in `/(a*)*/.exec("b")` is `""` | No match; `undefined` |
+| Jint | `/\b/` matches beside `İ` (U+0130), though not beside `é` or `ß`; the group in `/(a*)*/.exec("b")` is `""` | No match; `undefined` |
 | QuickJS-ng | `({..."abc"})` is empty | `{0: "a", 1: "b", 2: "c"}` |
 | QuickJS-ng | `[{}].values().drop(1).next()` leaks each dropped object; a debug assertion ends the process when the runtime is freed | |
-| QuickJS-ng | The iterator of an array-like object with `length: -1` runs 4,294,967,295 times | Not at all |
+| QuickJS-ng | The iterator of an array-like object with `length: -1` goes on after its end; `Array.from` of one took all memory | Not at all |
 | QuickJS-ng | `"x".anchor()` without an argument throws | `<a name="undefined">` |
 
 Open in the standard, so no fault of either: the digits of `toString(radix)` of a fraction and of `Math.hypot` (though 0 for `Math.hypot(5e-324)` and infinity for `Math.hypot(1e200, 1e200)`
 in Jint are poor), sorting with a comparator that contradicts itself, messages, the order of the properties of built-in objects, `caller` on sloppy functions. `new Date("2021-02-29T00:00:00Z")`
 is 1 March in QuickJS-ng and invalid in Jint; the standard's text is on Jint's side.
 
-Of round 3 about half were sorts with such a comparator, messages in texts, and the globals of the bench. Not looked into: six groups of 20 programs ended early in Jint's stack overflow, one in a
+Of round 3 more than half were sorts with such a comparator, messages in texts, and the globals of the bench. Not looked into: six groups of 20 programs ended early in Jint's stack overflow, one in a
 `join` over 2,147,483,647 elements, which is no fault. For a new engine two entries matter most: scopes after an exception, and `return()` of a generator.
 Nothing was reported to either project.
 

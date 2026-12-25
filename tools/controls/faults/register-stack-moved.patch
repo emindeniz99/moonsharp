@@ -3,14 +3,31 @@ Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction REGISTER
 Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index ecc283c0..fbad8a38 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -2157,7 +2157,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -2134,25 +2134,24 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						goto finish;
+ 
+ 					case ROp.GetField:
+ 						{
+ 							table = ref items[bp + ins.B];
+ 
+ 							if (table.Type == DataType.Table
+ 								&& (p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
+ 								continue;
  
  							SavePc(pc);
  							address = RegisterMember(p, pc, bp + ins.A, ref table, resume);
 -							items = m_ValueStack.Items; // a getter can call Lua, which can need a larger stack
  
  							if (address == NO_ADDRESS)
+ 								continue;
+ 						}
+ 						goto finish;
+ 					case ROp.GetTabUp:
+ 						{
+ 							table = ref upvalues[ins.B].Slot;
+ 
+ 							if (table.Type == DataType.Table
+ 								&& (p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
  								continue;

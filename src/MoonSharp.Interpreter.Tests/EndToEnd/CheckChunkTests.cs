@@ -41,7 +41,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Script loads = new Script(CoreModules.Preset_Default);
 			loads.MemoryLimit = Limit;
-			Assert.Throws<ScriptRuntimeException>(() => { for (int i = 0; i < 1000; i++) loads.LoadString(big, null, "big.lua"); });
+			Assert.Throws<ScriptRuntimeException>(() => { for (int i = 0; i < 1000; i++) loads.Globals[i] = loads.LoadString(big, null, "big.lua"); });
 		}
 
 		[Test]

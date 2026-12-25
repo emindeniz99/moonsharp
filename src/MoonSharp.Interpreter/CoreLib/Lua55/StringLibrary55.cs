@@ -37,6 +37,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static string ChangeCase(ScriptExecutionContext executionContext, string s, char from)
 		{
+			if (s.Length > 1 << 20)
+				return ChangeCaseOfLong(executionContext, s, from);
+
 			int i = 0;
 
 			while (i < s.Length && (uint)(s[i] - from) > 25)
@@ -69,7 +72,33 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 			catch (OutOfMemoryException)
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
+			}
+		}
+
+		// In blocks, so that the limits are asked on the way.
+		static string ChangeCaseOfLong(ScriptExecutionContext executionContext, string s, char from)
+		{
+			executionContext.CheckBuffer(s.Length);
+
+			try
+			{
+				char[] chars = s.ToCharArray();
+
+				for (int i = 0; i < chars.Length; i++)
+				{
+					if ((i & 4095) == 0)
+						executionContext.LibraryWork(4096 >> 4);
+
+					if ((uint)(chars[i] - from) <= 25)
+						chars[i] = (char)(chars[i] ^ 0x20);
+				}
+
+				return new string(chars);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -106,6 +135,13 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return executionContext.Result(LongText.Substring(s, (int)i - 1, (int)(j - i + 1)));
 		}
 
+		// The error of text that has to be bytes and has a char above 255 at this index.
+		internal static ScriptRuntimeException NoByte(int argument, string function, int index)
+		{
+			return ScriptRuntimeException.BadArgument(argument, function, "contains a character above 255 at position " + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+		}
+
+		// The UTF-16 unit, also above 255: string.char(s:byte(1, -1)) is s for every text. Lua 5.2 scripts get 63 there.
 		static DynValue @byte(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			string s = Library55.String(args, 0, "byte");
@@ -119,7 +155,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return DynValue.Void;
 
 			if (i == j)
-				return executionContext.Result(LuaValue.FromInteger(StringModule.Unicode2Ascii(s[(int)i - 1])));
+				return executionContext.Result(LuaValue.FromInteger(s[(int)i - 1]));
 
 			// Lua fails when the results do not fit on its stack (LUAI_MAXSTACK slots), before it makes them.
 			if (j - i >= TableModule.MaxUnpackResults)
@@ -134,15 +170,16 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LuaValue[] results = executionContext.ReserveResults(count, out first);
 
 				for (int k = 0; k < count; k++)
-					results[first + k].SetInteger(StringModule.Unicode2Ascii(s[(int)i - 1 + k]));
+					results[first + k].SetInteger(s[(int)i - 1 + k]);
 
 				return ScriptExecutionContext.ResultInContext;
 			}
 
+			executionContext.CheckResults(count);
 			DynValue[] codes = new DynValue[count];
 
 			for (int k = 0; k < codes.Length; k++)
-				codes[k] = DynValue.NewInteger(StringModule.Unicode2Ascii(s[(int)i - 1 + k]));
+				codes[k] = DynValue.NewInteger(s[(int)i - 1 + k]);
 
 			return DynValue.NewTuple(codes);
 		}
@@ -153,7 +190,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			{
 				long one = Library55.Integer(args, 0, "char");
 
-				if (one >= 0 && one <= 255)
+				if (one >= 0 && one <= char.MaxValue)
 					return executionContext.Result(LongText.OneCharacter((char)one));
 			}
 
@@ -163,7 +200,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			{
 				long code = Library55.Integer(args, i, "char");
 
-				if (code < 0 || code > 255)
+				if (code < 0 || code > char.MaxValue)
 					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(i), "char", "value out of range");
 
 				text.Append((char)code);

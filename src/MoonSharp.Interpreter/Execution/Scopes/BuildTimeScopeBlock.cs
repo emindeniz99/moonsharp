@@ -8,26 +8,41 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 	internal class BuildTimeScopeBlock
 	{
 		internal BuildTimeScopeBlock Parent { get; private set; }
-		// The blocks inside this one, or null: most blocks have none.
-		List<BuildTimeScopeBlock> m_ChildNodes;
+		// The blocks inside this one, in their order: the first, the last and, of each, the one after it.
+		BuildTimeScopeBlock m_FirstChild, m_LastChild, m_NextSibling;
 
 		internal RuntimeScopeBlock ScopeBlock { get; private set; }
 
-		// The locals of the block, or null: many blocks define none.
-		Dictionary<string, SymbolRef> m_DefinedNames;
+		// The locals of the block in the order of their definitions, or null: many blocks define none. One that a
+		// later local of its name or a 'global' hides keeps its place and has no name here.
+		struct Local
+		{
+			public string Name;
+			public SymbolRef Symbol;
+		}
 
-		// Of the block of a loop: its first 'continue', and the locals that were defined there.
+		Local[] m_Locals;
+		int m_LocalCount;
+		// The places of the locals by their names, once the block has more than IndexFrom: comparing every name
+		// would cost a source with thousands of locals a time that grows with their square.
+		Dictionary<string, int> m_LocalIndex;
+		const int IndexFrom = 16;
+
+		// Of the block of a loop: its first 'continue', and how many locals were defined there. An object of its
+		// own, so that the blocks without one, nearly all, are 40 bytes smaller.
+		sealed class Continue
+		{
+			public Token Token;
+			public int Defined;
+		}
+
 		internal bool IsLoop;
-		Token m_Continue;
-		HashSet<SymbolRef> m_DefinedAtContinue;
+		Continue m_Continue;
 
 		internal void RegisterContinue(Token token)
 		{
-			if (!m_Continue.HasValue)
-			{
-				m_Continue = token;
-				m_DefinedAtContinue = m_DefinedNames != null ? new HashSet<SymbolRef>(m_DefinedNames.Values) : new HashSet<SymbolRef>();
-			}
+			if (m_Continue == null)
+				m_Continue = new Continue { Token = token, Defined = m_LocalCount };
 		}
 
 		/// <summary>
@@ -36,18 +51,45 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		/// </summary>
 		internal void CheckContinue(SymbolRef local)
 		{
-			if (m_Continue.HasValue && m_DefinedNames != null && m_DefinedNames.ContainsValue(local) && !m_DefinedAtContinue.Contains(local))
-				throw new SyntaxErrorException(m_Continue,
-					"<continue> at line {0} jumps over the local '{1}' that the condition of the loop uses", m_Continue.FromLine, local.Name);
+			if (m_Continue == null)
+				return;
+
+			for (int i = m_Continue.Defined; i < m_LocalCount; i++)
+				if (m_Locals[i].Symbol == local)
+					throw new SyntaxErrorException(m_Continue.Token,
+						"<continue> at line {0} jumps over the local '{1}' that the condition of the loop uses", m_Continue.Token.FromLine, local.Name);
 		}
 
 
 
+		/// <summary>Hides the local of this name: no later search finds it.</summary>
 		internal void Rename(string name)
 		{
-			SymbolRef sref = m_DefinedNames[name];
-			m_DefinedNames.Remove(name);
-			m_DefinedNames.Add(string.Format("@{0}_{1}", name, Guid.NewGuid().ToString("N")), sref);
+			m_Locals[IndexOf(name)].Name = null;
+
+			if (m_LocalIndex != null)
+				m_LocalIndex.Remove(name);
+		}
+
+		int IndexOf(string name)
+		{
+			if (m_LocalIndex != null)
+			{
+				int found;
+				return m_LocalIndex.TryGetValue(name, out found) ? found : -1;
+			}
+
+			// From the end: of two parameters with one name, the later one is meant.
+			for (int i = m_LocalCount - 1; i >= 0; i--)
+			{
+				string local = m_Locals[i].Name;
+
+				// Names of one load are one string each, and most others differ in their length: few are compared.
+				if ((object)local == name || (local != null && local.Length == name.Length && local == name))
+					return i;
+			}
+
+			return -1;
 		}
 
 		internal BuildTimeScopeBlock(BuildTimeScopeBlock parent)
@@ -78,21 +120,18 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			BuildTimeScopeBlock block = new BuildTimeScopeBlock(this);
 			block.InsideToBeClosed = InsideToBeClosed;
 
-			if (m_ChildNodes == null)
-				m_ChildNodes = new List<BuildTimeScopeBlock>();
+			if (m_LastChild == null)
+				m_FirstChild = block;
+			else
+				m_LastChild.m_NextSibling = block;
 
-			m_ChildNodes.Add(block);
-			return block;
+			return m_LastChild = block;
 		}
 
 		internal SymbolRef Find(string name)
 		{
-			SymbolRef found = null;
-
-			if (m_DefinedNames != null)
-				m_DefinedNames.TryGetValue(name, out found);
-
-			return found;
+			int i = m_LocalCount != 0 ? IndexOf(name) : -1;
+			return i >= 0 ? m_Locals[i].Symbol : null;
 		}
 
 		// The global declarations of Lua 5.5 in this block: the names of 'global x', each with whether it is
@@ -118,7 +157,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				return;
 			}
 
-			if (m_DefinedNames != null && m_DefinedNames.ContainsKey(name))
+			if (Find(name) != null)
 				Rename(name);
 
 			if (m_Globals == null)
@@ -144,12 +183,38 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				m_Globals.Remove(name);
 
 			SymbolRef l = SymbolRef.Local(name, -1);
-			if (m_DefinedNames == null)
-				m_DefinedNames = new Dictionary<string, SymbolRef>();
 
-			m_DefinedNames.Add(name, l);
+			// It also hides a local of its name in the block.
+			int hidden = m_LocalCount != 0 ? IndexOf(name) : -1;
+
+			if (hidden >= 0)
+				m_Locals[hidden].Name = null;
+
+			if (m_Locals == null)
+				m_Locals = new Local[4];
+			else if (m_LocalCount == m_Locals.Length)
+				Array.Resize(ref m_Locals, m_LocalCount * 2);
+
+			if (m_LocalIndex != null)
+				m_LocalIndex[name] = m_LocalCount;
+			else if (m_LocalCount == IndexFrom)
+				IndexLocals(name);
+
+			m_Locals[m_LocalCount].Name = name;
+			m_Locals[m_LocalCount++].Symbol = l;
 			m_LastDefinedName = name;
 			return l;
+		}
+
+		void IndexLocals(string name)
+		{
+			m_LocalIndex = new Dictionary<string, int>();
+
+			for (int i = 0; i < m_LocalCount; i++)
+				if (m_Locals[i].Name != null)
+					m_LocalIndex[m_Locals[i].Name] = i;
+
+			m_LocalIndex[name] = m_LocalCount;
 		}
 
 		internal int ResolveLRefs(BuildTimeScopeFrame buildTimeScopeFrame)
@@ -157,17 +222,14 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			int firstVal = -1;
 			int lastVal = buildTimeScopeFrame.GetPosForNextVar() - 1;
 
-			if (m_DefinedNames != null)
+			for (int i = 0; i < m_LocalCount; i++)
 			{
-				foreach (SymbolRef lref in m_DefinedNames.Values)
-				{
-					int pos = buildTimeScopeFrame.AllocVar(lref);
+				int pos = buildTimeScopeFrame.AllocVar(m_Locals[i].Symbol);
 
-					if (firstVal < 0)
-						firstVal = pos;
+				if (firstVal < 0)
+					firstVal = pos;
 
-					lastVal = pos;
-				}
+				lastVal = pos;
 			}
 
 			this.ScopeBlock.From = firstVal;
@@ -179,13 +241,8 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				this.ScopeBlock.ToInclusive = this.ScopeBlock.To = this.ScopeBlock.From - 1;
 			}
 
-			if (m_ChildNodes != null)
-			{
-				foreach (var child in m_ChildNodes)
-				{
-					this.ScopeBlock.ToInclusive = Math.Max(this.ScopeBlock.ToInclusive, child.ResolveLRefs(buildTimeScopeFrame));
-				}
-			}
+			for (BuildTimeScopeBlock child = m_FirstChild; child != null; child = child.m_NextSibling)
+				this.ScopeBlock.ToInclusive = Math.Max(this.ScopeBlock.ToInclusive, child.ResolveLRefs(buildTimeScopeFrame));
 
 			if (m_LocalLabels != null)
 				foreach (var label in m_LocalLabels.Values)
@@ -215,7 +272,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			}
 
 			m_LocalLabels.Add(label.Label, label);
-			label.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName, m_GlobalDeclarations != null ? m_GlobalDeclarations.Count : 0);
+			label.SetDefinedVars(m_LocalCount, m_LastDefinedName, m_GlobalDeclarations != null ? m_GlobalDeclarations.Count : 0);
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)
@@ -224,7 +281,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				m_PendingGotos = new List<GotoStatement>();
 
 			m_PendingGotos.Add(gotostat);
-			gotostat.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName);
+			gotostat.SetDefinedVars(m_LocalCount, m_LastDefinedName);
 			gotostat.DeclaredGlobals = m_GlobalDeclarations != null ? m_GlobalDeclarations.Count : 0;
 		}
 

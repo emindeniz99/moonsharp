@@ -1,0 +1,16 @@
+Fault: the Script never forgets the names of chunks that are gone when it has no memory limit
+Test: unit ChunkCodeTests.Chunk_LeavesNoNamesInAScriptWithoutALimit
+
+diff --git a/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs b/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
+index 7a5bd84c..401cd4c6 100644
+--- a/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
++++ b/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
+@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter.Tree
+ 
+ 		public bool IsFull
+ 		{
+-			get { return m_Bytes > m_FullAt; }
++			get { return m_Bytes < 0; }
+ 		}
+ 
+ 		/// <summary>

@@ -13,6 +13,7 @@ says; those without were not tried on that day.
 
 | Question | Command | Time |
 |---|---|---|
+| Do the official tests of Lua 5.5.1 pass, or stop, as listed? | `python3 $r/Lua55/official-suite.py` | 15 s |
 | Do random programs give what Lua 5.5.1 gives? | `$r/Lua55/programs/against-lua.sh 1` | 20 s |
 | Do the limits hold, and is a script in order after a stop? | `$r/Lua52/programs/limits.sh 1` | 40 s |
 | The same after 300 stops of one script | `dotnet build -c Release $r/AfterStop -o $o/after && dotnet $o/after/AfterStop.dll 1 300 memory` | 20 s |
@@ -35,6 +36,8 @@ says; those without were not tried on that day.
 |---|---|---|
 | Did my change make the common programs faster? `ab old.dll new.dll 21` compares two builds | `dotnet run -c Release --project src/DevTools/Benchmarks -- workloads 1` | 12 s; 7 rounds to compare |
 | Which small operation changed? `count.sh` counts instructions, `barriers.sh` write barriers on IL2CPP | `WORK=$o/vm $r/VmLoops/build.sh new && WORK=$o/vm $r/VmLoops/ab.sh new new 1 core method_ 1`; build `old` in a worktree of the old commit | 19 s for this one round |
+| Does .NET still inline the small methods in the loop of register code? | `python3 $r/VmLoops/inlining.py src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll` | 1 s |
+| How many operands of arithmetic could the compiler prove to be integers or floats? | `WORK=$o/kn $r/KnownNumbers/count.sh` | 20 s |
 | ... on ARM64, between two commits | `tools/arm64/speed.py origin/next my-branch`, 15 minutes says its README | |
 | What does a call between Lua and C# cost, for each binding? | `WORK=$o/clr $r/ClrCalls/build.sh new && WORK=$o/clr $r/ClrCalls/count.sh new core Generated prop_` | 41 s |
 | What does loading cost per KB of source? | `WORK=$o/pa $r/Parser/build.sh new && dotnet $o/pa/new/core/loads.dll bytes . $r/Parser/sources.txt` | 27 s |

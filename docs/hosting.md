@@ -49,15 +49,25 @@ Every call takes and returns JSON text. A result is an envelope:
 
 ```json
 { "ok": true,  "value": 42, "output": "printed text\n", "timing": { "runMs": 0.12 } }
-{ "ok": false, "error": { "kind": "runtime", "message": "config:34: boom", "chunk": "config",
-                          "line": 34, "stack": ["fail config:(34,1-20)"] }, "output": "" }
+{ "ok": false, "error": { "kind": "runtime", "message": "config:(34,2-14): attempt to index a nil value (field 'db')",
+                          "chunk": "config", "line": 34, "column": 3, "endLine": 34, "endColumn": 15,
+                          "variable": { "kind": "field", "name": "db" }, "stack": ["fail config:(34,2-14)"],
+                          "frames": [{ "function": "fail", "chunk": "config", "line": 34, "column": 3, "endLine": 34, "endColumn": 15 }] }, "output": "" }
 ```
 
-`stack` names the frames from the error outwards. Of more than 100 it has the first 50, `"..."` and the last 50.
+**The text of `message` and of `stack`, with the form `config:(34,2-14)`, may change in any version. The other members may not.** They are
+those of the exception in C# ([errors as data](features.md#errors-as-data)): lines and columns count from 1, the end is behind the last
+character, and what is not known is `null`.
+
+- `variable` is what the error blames (`global`, `local`, `upvalue`, `field`, `method` or `constant`, and its name or `null`), else `null`.
+- `frames` has the calls from the error outwards. `function` is `null` for the main chunk, `chunk` for a function of C#. Of more
+  than 100 it has the first 50, `{ "omitted": 64900 }` and the last 50.
+- `stack` is the same for people, with the frames inside the library. Of more than 100 it has the first 50, `"..."` and the last 50.
 
 `kind` is one of:
 
 - `syntax`: the source does not compile.
+- `memory`: the script needed more than the context's memory limit; `pcall` catches it.
 - `runtime`: the script raised an error. When its value is not a string
   (`error({ code = 7 })`, `error()`), `message` is what the value's `__tostring`
   gives, else "(error object is a table value)"; `chunk` and `line` say where it
@@ -67,7 +77,7 @@ Every call takes and returns JSON text. A result is an envelope:
   caught and raises again with level 0 have `null` for both.
 - `input`: the arguments are not valid for the contract (bad JSON, an integer beyond 2^53).
 - `output`: the result cannot be expressed as JSON (a function, a cycle, NaN).
-- `host`: an unknown module or function, or an exception from host code.
+- `host`: an unknown module or function, or an exception from host code; `frames`, `chunk` and `line` then say which call of the script ran.
 - `interrupted`: the call ran past the context's instruction or time limit (see "Limits" below).
 
 ### Operations
@@ -133,8 +143,9 @@ The VM checks both every 10,000 instructions
 (`ScriptOptions.InterruptHandler`), so a call stops at the first check past
 the limit. Long work inside one library function (a pattern such as
 `s:find(('a*'):rep(20) .. 'b')`, a sort, a long `string.rep`) asks too, but
-adds no instructions: only the time limit bounds it, so set both. The call then returns an `interrupted` error that names the chunk
-and line where it stopped:
+adds no instructions: only the time limit bounds it, so set both. Slow C# functions
+that the script calls ask too, after 10 ms in them. The call then returns an `interrupted` error that names the chunk
+and line where it stopped (this example and the next leave out the columns, `variable` and `frames`):
 
 ```json
 { "ok": false, "error": { "kind": "interrupted", "message": "instruction limit of 1000000 exceeded",
@@ -187,10 +198,10 @@ in Lua 5.2. The `limits` suite in the corpus checks both on every host.
 
 `memoryLimit` is the number of bytes that the values of the context may take
 (`Script.MemoryLimit`; [Memory limit](#memory-limit) says what counts, what it
-misses and what it costs). A script that needs more gets a `runtime` error:
+misses and what it costs). A script that needs more gets a `memory` error:
 
 ```json
-{ "ok": false, "error": { "kind": "runtime", "message": "rules:(3,15-27): not enough memory",
+{ "ok": false, "error": { "kind": "memory", "message": "rules:(3,15-27): not enough memory",
                           "chunk": "rules", "line": 3, "stack": ["fill (local) rules:(3,15-27)"] }, "output": "" }
 ```
 
@@ -223,11 +234,11 @@ of their own:
   So cap the process as well: a container limit for a worker,
   `DOTNET_GCHeapHardLimit` for a worker or in process.
 
-The limit is for the context, not for a call: globals, loaded modules and
-compiled chunks count until they are gone. `run`, `validate` and a new `load`
-of a module compile a chunk each time, and a context keeps every chunk, so a
-context that serves many of these calls reaches the limit some day. `load` once
-and `invoke`, or create the context again when the error appears.
+The limit is for the context, not for a call: globals and loaded modules count
+until they are gone. The code of `run` goes when nothing holds a function of it,
+and the code of a module when a new `load` replaces it. Its name stays, about
+130 bytes for each `run` or `load`. `load` once and `invoke`, or create the
+context again when the error appears.
 `MoonSharpPool` does not do that by itself: a script that fills a global makes
 the later calls on that worker fail until the pool is made again.
 
@@ -271,8 +282,8 @@ Java client reads and writes numbers as `BigInteger`/`BigDecimal`. A rejected
 value is better than a silently different ID.
 
 **Strings.** MoonSharp strings are .NET strings: `#s` counts UTF-16 code units,
-not UTF-8 bytes. `string.byte` returns the code unit when it is 255 or less and
-63 (`?`) otherwise; `string.unicode` returns the code unit. A script that hashes
+not UTF-8 bytes. `string.byte` returns the code unit; in a Lua 5.2 script it returns
+63 (`?`) for one above 255. `string.unicode` returns the code unit in both. A script that hashes
 non-ASCII text gets a different value than standard Lua, but the same value on
 every MoonSharp host.
 
@@ -673,8 +684,8 @@ option on Linux x64, no longer an experiment, under these conditions:
 Prefer the NativeAOT backend there: no .NET install, 38 ms start, full speed
 from the first call and the smallest memory. Prefer CoreCLR when scripts call
 registered C# types: under NativeAOT, a conversion to a collection of a value
-type the app never instantiates has no native code
-([ROADMAP.md](ROADMAP.md#open-c-types-and-calls)).
+type the app never instantiates has no native code. The error says so and what
+to write, and generated bindings write it.
 
 The worker stays the default, and this branch does not change it:
 
@@ -702,10 +713,19 @@ equivalent: creating the `io` module opens stdin, which throws
 a script from passing on the server and failing in the browser. A .NET host can
 still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
 
+## Scripts that do not trust each other
+
+**One context for each author.** Scripts in one context share everything: a script can replace `string.format`, set a global that a later script
+reads, or decide with `package.preload` and `package.searchers` what a later `load` of the same context gets, whatever source the host passed.
+An option that closes one of these ways would leave the others, so there is none. Another context has its own globals, libraries, modules and limits,
+and costs little: 28 µs and 35 KB in .NET 10 on x64, without the scripts. `dispose` it when its author is done.
+
+Load what your scripts share, such as a module of your own, into each context, before the stranger's script.
+
 ## Read-only libraries
 
-[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
-trust, and which attack each one stops.
+For scripts that you do not trust `Script.CreateSandboxed()` does this and sets the limits;
+[safe-scripts.md](safe-scripts.md) says which attack each one stops.
 
 A script can replace `string.format` for every script that runs after it in the
 same `Script`. A .NET or Unity host prevents that with one call:
@@ -732,7 +752,8 @@ a script calls write through them. The host sets `ReadOnly` to false, writes,
 and sets it back; a script has no way to do that. What stays writable:
 
 - The tables inside a read-only table. `package.loaded` and `package.preload`
-  are two of them, since `require` writes there.
+  are two of them, since `require` writes there. (`bit32` of a Lua 5.5 script,
+  which is only in `package.loaded`, is read-only.)
 - `script.Globals`, so that scripts can define global functions. A script can
   therefore still give the global `string` or `print` another value, and the
   next script that uses the same globals sees it.
@@ -763,8 +784,8 @@ caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
 Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
-When they have `load`, also set `script.Options.BinaryChunks` to
-`BinaryChunks.FromScriptLoader` or `Refused`: MoonSharp does not check the code
+When they have `load`, leave `script.Options.BinaryChunks` at its default,
+`BinaryChunks.FromScriptLoader`, or set `Refused`: MoonSharp does not check the code
 of a dump, and one that a script changed can end the process.
 
 ## Memory limit
@@ -813,7 +834,7 @@ script normally holds (`MeasureMemory`). The measurements are in
 
 **What it misses:**
 
-- C# objects behind userdata, and script values that only C# code refers to.
+- C# objects behind userdata, and script values that only C# code refers to. A struct counts, by the sizes of its fields.
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
@@ -825,15 +846,17 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. Every chunk that a script compiles counts for good, since a `Script` keeps
-it.
+limit. The stacks of a deep recursion (up to 22 MB) go when the error is caught or the call from the host ends. **Without
+a limit they stay** for as long as the `Script`: a script that fails so in each frame would otherwise make them anew each time. A chunk
+that a script compiles counts while something holds a function of it.
 
 ## Reloading scripts
 
 `load` with an existing id replaces the module, and the next `invoke` uses the
-new code. The old compiled code stays in memory: a MoonSharp `Script` keeps
-every chunk it has compiled. To release it, dispose the context and load the
-new version into a fresh one. A context per published script bundle works well.
+new code. The old code goes with the next garbage collection, unless something
+still holds a function of it, such as a global. What the old version left in
+globals stays. For a clean start, dispose the context and load the new version
+into a fresh one. A context per published script bundle works well.
 
 ## Precompiled scripts
 

@@ -1,0 +1,16 @@
+Fault: a script goes on after a C# function has caught the stop of its host
+Test: unit InterruptTests.Interrupt_AStopHoldsWhenACallbackCatchesIt
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 50f5d8d7..380fa5b0 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -1463,7 +1463,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		private ScriptInterruptedException Stop(long executed)
+ 		{
+ 			// Outside of any call (a load by the host) nothing goes on after it.
+-			if (m_Debug.EntryDepth > 0)
++			if (m_Debug.EntryDepth < 0)
+ 			{
+ 				m_Debug.StoppedAt = executed;
+ 				m_Debug.LibraryWork = INTERRUPT_INTERVAL;

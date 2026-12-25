@@ -89,6 +89,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Stores another object, with its write barrier, and is true: the last call of a method that returns true.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		public bool Replace(object value)
+		{
+			Object = value;
+			return true;
+		}
+
+		/// <summary>
 		/// This slot = value, as <see cref="StoreObject"/> says.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]

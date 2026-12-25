@@ -28,6 +28,7 @@ notes from before that change have numbers of Lua 5.2.
 | [UnityEnhancedPoc](UnityEnhancedPoc/README.md) | Experiment A of the moonsharp-unityenhanced review and its probes | unityenhanced.md |
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
 | [VmLoops](VmLoops/README.md) | 82 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8 and Mono | 2026-12-23-values-in-place.md |
+| [KnownNumbers](KnownNumbers/README.md) | How many number instructions have operands that one function proves to be integers or floats | 2026-12-24-known-numbers.md |
 | [Lua55](Lua55/README.md) | Lua 5.5 mode: the cases of the number model with what Lua 5.5.1 gives, and the generator of their unit tests | 2026-12-24-lua-5.5.md |
 | [GameStart](GameStart/README.md) | The first `new Script`, 50 registered types and 200 KB of Lua from source and bytecode, in time, garbage and kept memory, on IL2CPP, NativeAOT, .NET 8 and Mono | 2026-12-24-game-start.md |
 | [CollectionLength](CollectionLength/README.md) | The time of a full collection by kind of object and for the heap of a game, a census of that heap, and the steps of the incremental collector | 2026-12-24-collection-length.md |
@@ -37,6 +38,8 @@ notes from before that change have numbers of Lua 5.2.
 | [Parser](Parser/README.md) | What a load costs per KB of source: instructions by phase, bytes by type, time against Lua 5.2; and the dumps and errors of whole and damaged sources, to compare two builds | 2026-12-24-parser.md |
 | [Debugger](Debugger/README.md) | The debug servers from another process: scenarios, random requests, and every test and program with a debugger attached | 2026-12-24-debuggers.md |
 | [ClrInterop](ClrInterop/README.md) | Random C# classes and the scripts that use them, compared between the binding modes, .NET and Mono, and with C# | 2026-12-23-clr-interop-hunt.md |
+| [LibraryLimits](LibraryLimits/README.md) | Library calls of a hostile script: how long a time limit waits and what one call allocates, on both engines | its README |
+| [Sandbox](Sandbox/README.md) | What the defaults of `Script.CreateSandboxed` cost, when they stop a script, and the memory of the process until then | docs/safe-scripts.md |
 | [AotExceptions](AotExceptions/README.md) | Whether a method keeps its locals across a caught exception in NativeAOT code; on ARM64 with .NET 8 it loses doubles | 2026-12-24-nativeaot-arm64-doubles.md |
 | [MemoryLimit](MemoryLimit/README.md) | `Script.MeasureMemory` against the managed heap, and the time a memory limit costs | 2026-12-23-memory-limit.md |
 | [Interop](Interop/README.md) | Random snippets on random C# types: call forms, warm call sites, binding modes, threads and conversions compared; the overloads C# picks | 2026-12-23-clr-interop-hunt.md |

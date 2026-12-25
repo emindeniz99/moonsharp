@@ -1,0 +1,115 @@
+# Who reads stack code when every function has register code
+
+Date: 2026-12-25. Commit: `batch/2026-12-25-b` at `33c3fb1b` with `perf/load-speed` (`0c38901b`) merged. Found by
+reading the source; every row is [C] unless it says otherwise. Paths are below `src/MoonSharp.Interpreter`; `P_` stands
+for `Execution/VM/Processor/Processor_`.
+
+## The question
+
+A load compiles each function twice: to stack code, then to register code, which runs. For the 1,246 functions of the
+load corpus none falls back, and the stack code of none of them is executed, yet making it is 21% of the instructions
+of a load on Mono (17% on .NET 8) and 35% of its bytes
+([measured](2026-12-24-load-garbage.md#with-register-code)). The goal is that the stack compiler does not run at
+load and in the end is deleted. This is the list of what reads a function's stack code, or a table that only the stack
+compiler fills, and so has to get its answer elsewhere first.
+
+"Stack code" here: `ByteCode.Code` (`CodeInstruction[]`), the source reference of each address (`SourceOf`), and the
+chunk's tables that the instructions index: `Constants`, `Fields` (a key and its inline cache), `Symbols`, `SymbolLists`,
+names (`NameOf`).
+
+## A. In normal flow, while register code runs
+
+Read as data through `chunk.Code[p.Stack[pc - 1]]`, not by a jump. These come first: they are in every script.
+
+| Where | What it reads | What register code would need instead |
+|---|---|---|
+| `P_Registers.cs:440` (`RegisterCache`), `:2357` | `.Ref` of the stack instruction: the `FieldSite` whose cache the two engines share. Once per instruction | A cache made from the name in `K`; nothing to share once stack code does not run |
+| `P_Registers.cs:789-791` | The same for `t[k]` with a text key | The same |
+| `P_Registers.cs:519`, `:532`, `:560` (`RegisterIndex`, `RegisterIndexSet`, `RegisterMember`) | The whole stack instruction, handed to `ExecIndex` and `ExecIndexSet` (`P_InstructionLoop.cs:4283`, `:4346`, `:4751`, `:4810`), which read `Fields[i.Ref].Key` and `.Cache`, `NumVal` and the opcode. Every access that the fast path does not take: a member of a C# object, `__index`, `__newindex` | `ExecIndex` with the key and the cache as arguments. The largest piece of this group |
+| `P_Registers.cs:2336` (`RegisterClosure`), `:745` | `NumVal` (entry address), `Ref` and `SymbolLists[i.Ref]` (the upvalues) of the `Closure` instruction, for each function that is created | A record in the `RegisterProto`: the prototype of the inner function and its upvalue symbols |
+| `P_Registers.cs:2427-2434` | The opcode of the stack call, `ThisCall` or `Call`, for each call of a C# function | A bit in the instruction; `ROp` knows it already for script functions |
+| `P_Registers.cs:1075` (`RegisterReturn`) | The address of the `Ret`, when stack code or C# called or the call has handlers (`pcall`) | Nothing, once no caller is stack code |
+| `P_Registers.cs:1013`, `:1932` | The stack instruction for `ExecDeclaration55` (`global` of Lua 5.5), which takes the name with `NameOf` (`P_Declarations55.cs:14`) | The name in `K` |
+| `P_Registers.cs:1910`, `:1920`, `P_InstructionLoop.cs:1988`, `P_ToBeClosed.cs:79` | The stack instruction of a `<close>` variable: its slot and, for the error, its name | Slot in the instruction, name from the scopes |
+| `P_Registers.cs:2302` | The stack address after a generic `for`, as the return address of the iterator's preparation | An address in register code |
+| `P_InstructionLoop.cs:1214-1218`, `ByteCode.cs:102`, `:120` | A call from C#, a coroutine and `load` enter a function at its stack `Meta`, which was patched to `RegEnter` and holds the index of the `RegisterProto` | See C |
+| `P_InstructionLoop.cs:3201`, `:3277`, `:3682` | What the caller does with the results: the instruction at the return address (`Ret` with one value, `TakesResults`) | The same question asked of the `RInstr` at the caller's `SavedPc` |
+
+The six instructions at the start of a chunk (`ByteCode.RegisterReturns`, `ByteCode.cs:78-81`: `RegResume`, `Ret`,
+`RegCont`) are stack code too, but they exist once, belong to no function and are the return addresses that all register
+frames share. They can stay until the stack loop itself goes.
+
+## B. Only for an error, a traceback or `debug`
+
+All of them go from a register frame to a stack address with `StackAddress` (`P_Registers.cs:73-88`, which reads
+`RegisterProto.Stack`) and then read stack code. The texts have to stay the same, character for character.
+
+| Where | What it reads | Instead |
+|---|---|---|
+| `P_Errors.cs:9-13`, `:24`, `:47`, `:77-88`, `Processor.cs:598`, `P_Registers.cs:104` | The position of an error, of a call and of a suspended coroutine: `SourceOf(address)`. `:85-88` walks forward from a `BeginFn` to the first instruction that has a position | A `SourceRef` per register instruction. `RegisterProto.Stack` (`int[]`, one per instruction) becomes an index into the chunk's source references: no new memory |
+| `P_VariableNames.cs:17-22`, `:40-103` (`VariableName`), `:105-128` (`IndexError`, `StringConstant`), `:130` (`FindProducer`) | The name in "attempt to index local 'x'", "field 'y'", "upvalue", "global", "constant": decodes the stack instructions before the address (`Local`, `Upvalue`, `Index` with `Symbols[i.Ref]`, `Fields[i.Ref].Key`, `Constants[i.Ref]`), with the depth of the operand on the stack | From the `RInstr` that failed: the register of the operand names a local through the scopes (`RScope`, `IsInScope`, `P_Registers.cs:186`), a temporary through the instruction that wrote it last (`GetUpval`, `GetField`/`GetGlobal` with a key in `K`). This is how Lua's own `funcnamefromcode` and `varinfo` work on register code |
+| `P_CallInfo.cs:77`, `:107-163` (`CalleeName`), `P_InstructionLoop.cs:2583`, `:2737-2739` | The name of the called function for a traceback and for "attempt to call a nil value (global 'f')": the stack instructions before the call, and `NameOf` of the call for the iterator of a `for` | The same walk back from the call's function register |
+| `P_CallInfo.cs:165-217` (`MetaAddress` and what follows) | `debug.getinfo`: `linedefined`, `lastlinedefined`, `activelines` from `SourceOf` over the addresses of the function; parameters and upvalues from `SymbolLists` of `BeginFn` and `Args` | The first and last source reference of the `RegisterProto`; `Parameters`, `VarArgs` and `SymbolList` are in it |
+| `P_Debugger.cs:619-620`, `:634`, `:652`, `ByteCode.NameOf` | The name of a function in a traceback: `NameOf` of the `Meta` at `Debug_EntryPoint`, and whether the frame was a tail call (the opcode before the return address) | A name, or since `perf/load-speed` the source reference to make it from, in the `RegisterProto` |
+| `P_Debugger.cs:519`, `P_Scope.cs:136`, `P_Registers.cs:98` | The locals of a frame by name (`debug.getlocal`, a watch): `SymbolLists[frame.Debug_Symbols - 1]` | Stays: a symbol list is not stack code. Who fills it is the question of D |
+| `CoreLib/BasicModule.cs:161-168`, `Errors/ScriptStackTrace.cs:28`, `DynValue.cs:883` | `WatchItem.Address` and `Closure.EntryPointByteCodeLocation` as an identity, a sign ("is Lua") or a text `(Function 0000002A)` | See C; the text of `tostring(f)` for a host changes unless the number is kept as an identity |
+
+## C. A function is known by the address of its stack entry
+
+| Where | What |
+|---|---|
+| `DataTypes/Closure.cs:38`, `:95`, `:113` | `EntryPointByteCodeLocation`, public, with `Chunk`; `Closure.Register` is found from it (`ByteCode.cs:120`) |
+| `Processor.cs:211-217`, `P_HostCall.cs:66-72`, `P_InstructionLoop.cs:2486-2491`, `:2695-2704`, `:2856-2865`, `P_Registers.cs:2488` | Every call sets `frame.Debug_EntryPoint` from it and starts the loop at it |
+| `Tree/RegisterCompiler.cs` (`AddRegisterCode(c.Address)`), `ByteCode.cs:102` | Register code is attached to the address of the `Meta` |
+| `CallStackItem.ReturnAddress`, `SavedPc` | A return address is a stack address, or one of the six shared ones with the `pc` in the frame |
+| `Script.cs:1022-1026` | The entry of a chunk and its value: `FindMeta`, `MetaValue` |
+
+Instead: the closure holds its `RegisterProto` (it does already) and the frame takes it from there. For as long as the
+stack engine exists, the address stays as a second way in.
+
+## D. What the register compiler takes from the stack compiler
+
+`Tree/RegisterCompiler.cs` runs after the stack compiler of the chunk and reads from tree nodes what that left there:
+
+- the address of each node's instruction (`Address`, `EndAddress`, `SelfAddress`, `ReadAddress`, `OperatorAddress`,
+  `ToCloseAddress`, the `Address` of a table field, `GlobalStatement.Addresses`), for `RegisterProto.Stack` and
+  `RStatement.Address`;
+- `m_Bc.Code[c.Address + 1].Ref` and `m_Bc.Code[c.Address].NumVal`: the symbol list and the length of the function;
+- the symbol lists: names are resolved at parse (`ResolveScope`), but `SymbolLists` is filled by the emitters of the stack compiler
+  (`Emit_BeginFn`, `Emit_Args`, `Emit_Closure`).
+
+Instead: the source reference of the node where an address is taken today, and symbol lists added by the register
+compiler itself.
+
+## E. Other owners
+
+| What | Where | Who |
+|---|---|---|
+| A debugger continues in stack code at a statement; breakpoints and steps are addresses | `P_Debugger.cs:60-61`, `:170`, `:213`, `P_Registers.cs:210-229`, `Script.cs:666`, `:829` | The session that puts the debugger on register code |
+| A dump is stack code, and a loaded dump has only that | `P_BinaryDump.cs:70-144`, `:294`, `Script.cs:881` | `feat/register-vm-dumps` |
+| Functions that get no register code: nesting beyond 100, more than 30,000 registers | `Tree/RegisterCompiler.cs` (`Unsupported`) | The session that owns the shapes: all of them get register code or are refused |
+| The stack loop itself and its fusion | `P_InstructionLoop.cs`, `InstructionFusion.cs`, `P_Integers.cs:128`, `:143` | Deleted last |
+
+## Done
+
+- B, names: the operand of an error (`RegisterOperandName`, `RegisterName`, `FindWriter` in `P_VariableNames.cs`) and the called
+  function of a traceback (`RegisterCalleeName` in `P_CallInfo.cs`) come from the register instruction, with `RegisterProto.Keys`
+  for the key of a cache site. Both ways ran side by side over the unit suite, the corpus, `Lua52/programs/quick.sh` (seeds 42
+  and 7) and 3,000 programs of `tracebacks.py` (seeds 3 and 4): no other name anywhere, a name where stack code has none
+  126 times, no difference in the name of a called function, and the tracebacks are those of Lua 5.2.4.
+- B, positions: `RegisterProto.Sources` has the number of the source reference of each instruction, and
+  `RegisterSource` (`P_Registers.cs`) answers for a register frame where `SourceOf(StackAddress(..))` did: the position of
+  an error, of a call, of a C# function's caller and of a suspended coroutine. 4 bytes an instruction until `Stack` goes.
+- Still stack code in B: `InterpreterException.InstructionPtr` and `WatchItem.Address`, which are public and are stack
+  addresses (C decides what they become); `NameOf` of a call for the name of a C# function and `IsMethodCall`
+  (`P_InstructionLoop.cs`, the latter reads the `Copy` and `Swap` around a field read); `debug.getinfo`'s lines; the name of
+  a function in a traceback.
+
+## Order
+
+1. B: errors and names from register code, on `feat/errors-from-registers`. Needed whatever else happens, and its proof
+   exists: the unit suite, the corpus and the random programs against real Lua compare the texts.
+2. C: the frame and the closure by `RegisterProto`.
+3. A: `ExecIndex` and `ExecIndexSet` with key and cache as arguments, the closure record, the `ThisCall` bit.
+4. D: the register compiler from the tree alone. Only then can a load skip the stack compiler, and E decides when the
+   stack compiler can be deleted.

@@ -1,0 +1,18 @@
+Fault: the memory limit does not see a list of numbers that a constructor makes
+Test: unit MemoryLimitTests.MemoryLimit_Tables
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -1450,11 +1450,10 @@ namespace MoonSharp.Interpreter
+ 
+ 		// The first value of the table is a number, with key 1.
+ 		void StartList(DataType type, int count)
+ 		{
+ 			count = Math.Max(Math.Max(count, -m_GrowSkip), MinCapacity);
+-			Charge((long)sizeof(long) * count);
+ 			m_List = new long[count];
+ 			m_GrowSkip = 0;
+ 			m_Flags = (byte)(m_Flags & ~IntegerListFlag | ((int)type & IntegerListFlag));
+ 		}
+ 

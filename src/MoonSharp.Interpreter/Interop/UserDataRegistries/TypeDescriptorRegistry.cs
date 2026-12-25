@@ -87,7 +87,11 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				if (!KeepsFirstDescriptor(s_RegistrationPolicy))
 					RegisterType_Impl(typeof(T), accessMode, friendlyName, null);
 				else if (!s_TypeRegistry.ContainsKey(typeof(T)) && !s_Pending.ContainsKey(typeof(T)))
+				{
 					AddPending<T>(s_Pending, accessMode == InteropAccessMode.Default ? s_DefaultAccessMode : accessMode, friendlyName);
+					// As a registration does: a "no descriptor" that was remembered for the type or a class of it ends here.
+					ClearResolvedCache();
+				}
 			}
 		}
 

@@ -30,7 +30,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode); }
 			public string[] ByteCode;
 			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; ByteCode = byteCode; }
-			public bool IsPauseRequested() { return false; }
+			public int PauseAsked;
+			public Func<bool> OnPause = () => false;
+			public bool IsPauseRequested() { ++PauseAsked; return OnPause(); }
 			public Action<ScriptRuntimeException> OnException = ex => { };
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { OnException(ex); return OnError(); }
 			public int EndedCount;
@@ -105,6 +107,107 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			script.DetachDebugger();
 			Assert.IsFalse(script.DebuggerEnabled);
+		}
+
+		// ---- a debugger with nothing to look for (no breakpoint, no step, no pause) does not look ----------------
+
+		const string LongLoop = "local n = 0\nfor i = 1, 100000 do\n  n = n + i % 7\nend\nreturn n";
+
+		[Test]
+		public void Debugger_WithNothingToLookFor_IsNotAskedAtEachInstruction()
+		{
+			var debugger = new TestDebugger();
+			DynValue result = ScriptWith(debugger).DoString(LongLoop);
+
+			Assert.AreEqual(300000, result.Number);
+			Assert.AreEqual("1", string.Join(",", debugger.Lines)); // the first statement after it was attached
+			// It was asked for a pause before each of 300,000 instructions; now when the call begins and every 10,000.
+			Assert.Less(debugger.PauseAsked, 200);
+		}
+
+		[Test]
+		public void Debugger_APauseThatComesWhileItRests_StopsTheLoop()
+		{
+			var debugger = new TestDebugger();
+			// The pause comes the second time the running loop asks, as from another thread; the stop takes it back.
+			bool running = false, pause = false;
+			int asked = 0;
+			debugger.OnPause = () => pause || (pause = running && ++asked == 2);
+			debugger.OnStop = () => { running = !running; pause = false; return DebuggerAction.ActionType.Run; };
+
+			DynValue result = ScriptWith(debugger).DoString(LongLoop);
+
+			Assert.AreEqual(300000, result.Number);
+			// The pause came inside line 3, whose values were read: the stop is at the statement after it, the loop's end.
+			Assert.AreEqual("1,4", string.Join(",", debugger.Lines));
+			Assert.Less(debugger.PauseAsked, 200); // and it rests again after the stop
+		}
+
+		[Test]
+		public void Debugger_RequestPause_StopsAtTheNextStatement_FromTheScriptsThreadAndFromAnother()
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Globals["pause"] = (Action)(() => debugger.Service.RequestPause());
+			script.DoString("local n = 0\npause()\nn = n + 1\nreturn n");
+			Assert.AreEqual("1,3", string.Join(",", debugger.Lines));
+
+			// Before a call: its first statement. IsPauseRequested never says yes.
+			debugger.Lines.Clear();
+			debugger.Service.RequestPause();
+			script.DoString("local a = 1\nreturn a");
+			Assert.AreEqual("1", string.Join(",", debugger.Lines));
+
+			// From another thread while a loop runs: the loop stops long before its end, and once.
+			debugger.Lines.Clear();
+			double stoppedAt = -1;
+			debugger.OnStop = () => { stoppedAt = script.Globals.Get("i").Number; return DebuggerAction.ActionType.Run; };
+			using (var started = new System.Threading.ManualResetEventSlim())
+			{
+				script.Globals["started"] = (Action)(() => started.Set());
+				var other = new System.Threading.Thread(() => { started.Wait(); debugger.Service.RequestPause(); });
+				other.Start();
+				script.DoString("started()\ni = 0\nwhile i < 50000000 do\n  i = i + 1\nend");
+				other.Join();
+			}
+
+			Assert.AreEqual(1, debugger.Lines.Count);
+			Assert.Less(stoppedAt, 50000000);
+		}
+
+		[Test]
+		public void Debugger_ABreakpointSetWhileItRests_IsHitInTheNextLine()
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Globals["mark"] = (Action)(() => debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 4, null } }));
+			// Without breakpoints again from the stop on.
+			debugger.OnStop = () =>
+			{
+				if (debugger.Lines.Count > 1)
+					debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>());
+
+				return DebuggerAction.ActionType.Run;
+			};
+
+			DynValue result = script.DoString("local n = 0\nfor i = 1, 100000 do n = n + i % 7 end\nmark()\nn = n + 1\nfor i = 1, 100000 do n = n + i % 7 end\nreturn n");
+
+			Assert.AreEqual(600001, result.Number);
+			Assert.AreEqual("1,4", string.Join(",", debugger.Lines));
+			Assert.Less(debugger.PauseAsked, 200);
+		}
+
+		[Test]
+		public void Debugger_AStepFromAnErrorStopWhileItRests_StopsInTheNextLine()
+		{
+			var debugger = new TestDebugger() { OnError = () => true };
+			int stops = 0;
+			debugger.OnStop = () => ++stops == 2 ? DebuggerAction.ActionType.StepOver : DebuggerAction.ActionType.Run;
+
+			DynValue result = ScriptWith(debugger).DoString("local n = 0\nfor i = 1, 30000 do n = n + 1 end\nlocal ok = pcall(function()\n  error('x')\nend)\nn = n + 1\nreturn n");
+
+			Assert.AreEqual(30001, result.Number);
+			Assert.AreEqual("1,4,3", string.Join(",", debugger.Lines)); // the error, then the rest of the line with pcall
 		}
 
 		[Test]
@@ -387,6 +490,24 @@ return f(1)", 3);
 		}
 
 		[Test]
+		public void Debugger_ErrorsAreData()
+		{
+			var seen = new List<string>();
+			var debugger = new TestDebugger();
+			debugger.OnException = ex => seen.Add(ex.Kind + " " + ex.ChunkName + " " + ex.Line + ":" + ex.Column + "-" + ex.EndColumn + " " + ex.VariableKind + " " + ex.VariableName
+				+ " " + string.Join(",", ex.ScriptStack.Select(f => f.FunctionName ?? "main")));
+			Script script = ScriptWith(debugger);
+			script.Globals["boom"] = (Action)(() => { throw new NullReferenceException(); });
+
+			Assert.Throws<ScriptRuntimeException>(() => script.DoString("local t = {}\nlocal function f() t.a.b = 1 end\nf()", null, "main.lua"));
+			Assert.Throws<NullReferenceException>(() => script.DoString("\nboom()", null, "main.lua"));
+
+			Assert.AreEqual("Runtime main.lua 2:20-29 field a f,main", seen[0]);
+			StringAssert.StartsWith("Host main.lua 2:5-7   ", seen[1]);
+			Assert.AreEqual(2, seen.Count);
+		}
+
+		[Test]
 		public void Debugger_SeesAnExceptionOfACSharpFunctionAndTheHostGetsItAsBefore()
 		{
 			foreach (string code in new[]
@@ -428,7 +549,7 @@ return f(1)", 3);
 			// and a function the host compiles from text.
 			var debugger = new TestDebugger() { Caps = DebuggerCaps.CanDebugSourceCode | DebuggerCaps.CanDebugByteCode };
 			Script script = new Script(CoreModules.Preset_Complete);
-			script.DoString("return 1", null, "before");
+			DynValue before = script.LoadString("return 1", null, "before");
 			script.AttachDebugger(debugger);
 			Assert.AreEqual("before", debugger.Sources.Last().Name);
 			Assert.AreEqual(1, debugger.ByteCodeCount, "attaching sends the bytecode there is");
@@ -441,6 +562,7 @@ return f(1)", 3);
 			StringAssert.EndsWith("function", debugger.Sources.Last().Name);
 			Assert.AreEqual(3, debugger.ByteCodeCount);
 			Assert.AreEqual(debugger.Sources.Count, debugger.Sources.Distinct().Count());
+			System.GC.KeepAlive(before); // the debugger is told of what there is
 		}
 
 		static DebuggerAction Request(DebuggerAction.ActionType type, SourceCode source, int line, int column)

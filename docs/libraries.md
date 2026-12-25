@@ -21,7 +21,7 @@ the way: the text of syntax errors (etlua), the level of `error` through a tail 
 | dkjson | 2.11-1 | MIT/X11 | same | same, 9 lines | runs | Uses lpeg when it is there; without it, as here, its own parser |
 | lua-messagepack | 0.5.4-1 | MIT/X11 | same | not run (Test.More) | runs | |
 | penlight | 1.15.0-1 | MIT/X11 | same | not run | needs `package.config` | `pl.path`, `pl.dir` and what uses them need LuaFileSystem, a C module, in Lua too; `pl.List`, `pl.tablex`, `pl.stringx`, `pl.pretty`, `pl.class`, `pl.seq`, `pl.OrderedMap` were used |
-| luaunit | 3.3-1 | BSD | same | 5.2: 2 tests differ | needs `os.getenv` | Seeds with `os.clock() * 1E11`: Lua 5.5 refuses a seed with a fraction, so loading fails by chance, there and here. The two tests: digits of a float as text, order of `pairs` |
+| luaunit | 3.3-1 | BSD | same | 5.2: all 187 pass | needs `os.getenv` | Seeds with `os.clock() * 1E11`: Lua 5.5 refuses a seed with a fraction, so loading fails by chance, there and here. Lua 5.2.4 itself fails one of the 187, which counts on an order of `pairs` |
 | tableshape | 2.8.0-1 | MIT | same | not run (MoonScript) | runs | |
 | date | 2.2.1-2 | MIT | same | same, 47 lines | runs | |
 | etlua | 1.3.0-1 | MIT | same | not run (MoonScript) | needs `load` | Compiles templates with `load` |

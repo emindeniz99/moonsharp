@@ -746,7 +746,7 @@ namespace MoonSharp.Interpreter
 			if (m_TypeCode == (byte)DataType.Tuple)
 				return string.Join("\t", Tuple.Select(t => t.ToPrintString(script)).ToArray());
 
-			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain();
+			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain(script);
 		}
 
 		/// <summary>
@@ -783,8 +783,8 @@ namespace MoonSharp.Interpreter
 			return ToPrintString(null);
 		}
 
-		// The text for a Lua 5.2 script, and for every value but a float in a Lua 5.5 script.
-		internal string ToPrintStringPlain()
+		// The text for a Lua 5.2 script, and for every value but a float in a Lua 5.5 script. The script is the one that shows it.
+		internal string ToPrintStringPlain(Script script = null)
 		{
 			if (this.m_Object != null && this.m_Object is RefIdObject)
 			{
@@ -795,12 +795,17 @@ namespace MoonSharp.Interpreter
 				if (m_Object is UserData)
 				{
 					UserData ud = (UserData)m_Object;
+
+					// a file of the io module, whose ToString shows its number
+					if (ud.Object is RefIdObject)
+						((RefIdObject)ud.Object).NumberIn(script);
+
 					string str = ud.Descriptor.AsString(ud.Object);
 					if (str != null)
 						return str;
 				}
 
-				return refid.FormatTypeString(typeString);
+				return refid.FormatTypeString(typeString, script);
 			}
 
 			switch (Type)
@@ -1291,6 +1296,10 @@ namespace MoonSharp.Interpreter
 
 			if (this.IsVoid())
 				throw ScriptRuntimeException.BadArgumentNoValue(argNum, funcName, desiredType);
+
+			// A table of a Lua 5.5 script is called by the __name of its metatable.
+			if (this.Type == DataType.Table && this.Table.OwnerScript != null && this.Table.OwnerScript.Lua55)
+				throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType.ToErrorTypeString(), ScriptRuntimeException.TypeName(this, true), false);
 
 			throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType, this.Type, false);
 		}

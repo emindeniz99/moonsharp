@@ -71,7 +71,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException) when (t_Builder == sb) // no __tostring has run: see ToLuaString
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 			finally
 			{
@@ -99,26 +99,26 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return Lua55.Library55.Float(ref v);
 		}
 
-		// %p: the address in the text of the value (or one made of a string's characters), or "(null)" for a value
+		// %p: the number in the text of the value (or one made of a string's characters), or "(null)" for a value
 		// without one.
-		static string Address(CallbackArguments args, int arg)
+		static string Address(ScriptExecutionContext executionContext, CallbackArguments args, int arg)
 		{
-			DynValue v = args[arg];
+			object o = args.GetLuaValue(arg).Object;
+			string text = o as string;
 
-			switch (v.Type)
+			if (text != null)
 			{
-				case DataType.String:
-					return "0x" + ((uint)v.String.GetHashCode()).ToString("x12", CultureInfo.InvariantCulture);
-				case DataType.Table:
-				case DataType.Function:
-				case DataType.ClrFunction:
-				case DataType.Thread:
-				case DataType.UserData:
-					string text = v.ToPrintStringPlain();
-					return text.Substring(text.LastIndexOf(' ') + 1);
-				default:
-					return "(null)";
+				// Not GetHashCode, which .NET makes another one in every process.
+				uint hash = 2166136261;
+
+				foreach (char c in text)
+					hash = unchecked((hash ^ c) * 16777619);
+
+				return "0x" + hash.ToString("x12", CultureInfo.InvariantCulture);
 			}
+
+			RefIdObject counted = o as RefIdObject;
+			return counted != null ? "0x" + counted.NumberIn(executionContext.GetScript()).ToString("x8", CultureInfo.InvariantCulture) : "(null)";
 		}
 
 		// Lua 5.3 and later: an integer, or a float or a numeral with the value of one.
@@ -183,6 +183,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return c == '-' ? MinusFlag : c == '+' ? PlusFlag : c == ' ' ? SpaceFlag : c == '#' ? HashFlag : c == '0' ? ZeroFlag : 0;
 		}
 
+		// Lua 5.5's getformat refuses a specification of 21 or more flags, digits and periods.
+		const int MaxSpec55 = 21;
+
 		// Lua 5.4's checkformat: each conversion takes the flags that C defines for it, a width of two digits
 		// that does not start with '0', and a precision where it means something. i is after the '%'.
 		static void CheckSpec55(string fmt, int i, CallbackArguments args, int arg)
@@ -222,7 +225,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				default: seen = -1; break; // the rarer conversions, and what is none
 			}
 
-			if ((seen & ~allowed) == 0 && digits <= 2 && at - i < 22)
+			if ((seen & ~allowed) == 0 && digits <= 2 && at - i < MaxSpec55)
 				return;
 
 			int end = i;
@@ -230,8 +233,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			while (end < fmt.Length && (IsDigit(fmt[end]) || fmt[end] == '.' || Flag(fmt[end]) != 0))
 				end++;
 
-			if (end - i >= 22)
-				throw new ScriptRuntimeException("invalid format string to 'format'");
+			if (end - i >= MaxSpec55)
+				throw new ScriptRuntimeException("invalid format (too long)");
 
 			char conversion = end < fmt.Length ? fmt[end] : '\0';
 			int flags;
@@ -288,6 +291,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 		}
 
+		// The interrupt handler can call Lua, and that string.format.
+		static void Work(ScriptExecutionContext executionContext, StringBuilder sb, int units)
+		{
+			t_Builder = null;
+			executionContext.LibraryWork(units);
+			t_Builder = sb;
+		}
+
 		static void FormatInto(ScriptExecutionContext executionContext, StringBuilder sb, string fmt, CallbackArguments args)
 		{
 			int n = fmt.Length;
@@ -295,9 +306,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			int arg = 0;
 			int argCount = args.Count;
 			bool lua55 = executionContext.Lua55;
+			int turns = 0;
 
 			while (i < n)
 			{
+				if ((++turns & 63) == 0)
+					Work(executionContext, sb, 512); // 1.5 us for a long float
+
 				executionContext.CheckBuffer(sb.Length);
 				int pct = fmt.IndexOf('%', i);
 				if (pct < 0)
@@ -339,7 +354,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					else break;
 				}
 
-				if (i - flagStart >= 6)
+				if (i - flagStart >= 6 && !lua55) // Lua 5.5 counts the characters instead, in CheckSpec55
 					throw new ScriptRuntimeException("invalid format (repeated flags)");
 
 				for (int d = 0; d < 2 && i < n && IsDigit(fmt[i]); d++, i++)
@@ -412,7 +427,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						AppendFloat(sb, CheckFloat(executionContext, args, arg), ch, spec);
 						break;
 					case 'p' when lua55:
-						AppendStringArg(sb, Address(args, arg), spec);
+						AppendStringArg(sb, Address(executionContext, args, arg), spec);
 						break;
 					case 'q':
 						if (lua55 && args.GetLuaValue(arg).Type != DataType.String)
@@ -421,7 +436,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 							break;
 						}
 
-						AppendQuoted(sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
+						AppendQuoted(executionContext, sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
 						break;
 					case 's':
 						string text = ToLuaString(executionContext, args, arg);
@@ -1045,11 +1060,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				return;
 			}
 
-			int len = s.IndexOf('\0');
+			int most = spec.Precision >= 0 ? Math.Min(spec.Precision, s.Length) : s.Length;
+			int len = s.IndexOf('\0', 0, most);
 			if (len < 0)
-				len = s.Length;
-			if (spec.Precision >= 0 && spec.Precision < len)
-				len = spec.Precision;
+				len = most;
 
 			int pad = spec.Width - len;
 			if (!spec.Left && pad > 0)
@@ -1063,11 +1077,17 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// %q as Lua 5.2's addquoted: '"', '\\' and a newline get a backslash, other control characters (0-31, 127)
 		/// become \ddd (three digits when a digit follows), and flags, width and precision are ignored.
 		/// </summary>
-		static void AppendQuoted(StringBuilder sb, string s)
+		static void AppendQuoted(ScriptExecutionContext executionContext, StringBuilder sb, string s)
 		{
 			sb.Append('"');
 			for (int k = 0; k < s.Length; k++)
 			{
+				if ((k & 16383) == 16383)
+				{
+					Work(executionContext, sb, 2048);
+					executionContext.CheckBuffer(sb.Length);
+				}
+
 				char c = s[k];
 				if (c == '"' || c == '\\' || c == '\n')
 				{

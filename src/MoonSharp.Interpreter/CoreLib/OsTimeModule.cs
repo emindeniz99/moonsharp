@@ -304,19 +304,19 @@ namespace MoonSharp.Interpreter.CoreLib
 				return DynValue.NewTable(t);
 			}
 
-			else return executionContext.Result(format.Length < 1024 ? StrFTime(format, reference) : LongDate(format, reference));
+			else return executionContext.Result(format.Length < 1024 ? StrFTime(executionContext, format, reference) : LongDate(executionContext, format, reference));
 		}
 
 		// The result is up to 24 times as long as the format, and nothing but text is made on the way.
-		private static string LongDate(string format, DateTime d)
+		private static string LongDate(ScriptExecutionContext executionContext, string format, DateTime d)
 		{
 			try
 			{
-				return StrFTime(format, d);
+				return StrFTime(executionContext, format, d);
 			}
 			catch (OutOfMemoryException)
 			{
-				throw StringLib.LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -365,7 +365,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 		}
 
-		private static string StrFTime(string format, DateTime d)
+		private static string StrFTime(ScriptExecutionContext executionContext, string format, DateTime d)
 		{
 			// ref: http://www.cplusplus.com/reference/ctime/strftime/
 			// Names, separators and the calendar are those of the C locale, as in Lua: under the culture of the
@@ -382,6 +382,10 @@ namespace MoonSharp.Interpreter.CoreLib
 					sb.Append(c);
 					continue;
 				}
+
+				// A field takes 0.1 to 1 us, and up to twelve times its two characters.
+				executionContext.LibraryWork(8);
+				executionContext.CheckBuffer(sb.Length);
 
 				// Lua 5.2's LUA_STRFTIMEOPTIONS. The modifiers E and O change nothing in the C locale.
 				int start = i++;
@@ -413,7 +417,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 				else if (c == 'c')
 				{
-					sb.Append(StrFTime("%a %b %e %H:%M:%S %Y", d));
+					sb.Append(StrFTime(executionContext, "%a %b %e %H:%M:%S %Y", d));
 				}
 				else if (c == 'e')
 				{

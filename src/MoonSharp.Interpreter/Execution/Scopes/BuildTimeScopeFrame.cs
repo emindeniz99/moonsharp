@@ -78,6 +78,28 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			return null;
 		}
 
+		// The name under which 'global _ENV' is kept: the lookup of _ENV itself, which every global makes, must not find it.
+		internal const string EnvDeclaredGlobal = "(_ENV)";
+
+		/// <summary>Whether a block of this function has a local _ENV, before one that declared _ENV global.</summary>
+		internal bool FindEnv(out bool declaredGlobal)
+		{
+			bool isConst;
+			declaredGlobal = false;
+
+			// The declaration first: the block of a chunk has the chunk's own _ENV.
+			for (var tree = m_ScopeTreeHead; tree != null; tree = tree.Parent)
+			{
+				if (declaredGlobal = tree.FindDeclaredGlobal(EnvDeclaredGlobal, out isConst))
+					return false;
+
+				if (tree.Find(WellKnownSymbols.ENV) != null)
+					return true;
+			}
+
+			return false;
+		}
+
 		/// <summary>
 		/// For a name that no block declares: the innermost 'global *' of this function (1, or 2 when const)
 		/// in <paramref name="collective"/>, and whether a 'global name' is in scope.
@@ -106,11 +128,6 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 
 		internal SymbolRef TryDefineLocal(string name)
 		{
-			if (m_ScopeTreeHead.Find(name) != null)
-			{
-				m_ScopeTreeHead.Rename(name);
-			}
-
 			return m_ScopeTreeHead.Define(name);
 		}
 

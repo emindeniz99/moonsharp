@@ -1,14 +1,32 @@
 // TypeScript API for MoonSharp running on .NET WebAssembly in the browser.
 // Scripts run locally: nothing is sent to a server.
 
-export type ErrorKind = "syntax" | "runtime" | "input" | "output" | "host" | "interrupted";
+export type ErrorKind = "syntax" | "runtime" | "memory" | "input" | "output" | "host" | "interrupted";
 
-export interface HostError {
-  kind: ErrorKind;
-  message: string;
+/** A place in a script. Lines and columns count from 1, and the end is behind the last character. Null for what is not known. */
+export interface Position {
   chunk: string | null;
   line: number | null;
+  column: number | null;
+  endLine: number | null;
+  endColumn: number | null;
+}
+
+/** A call: function is null for the main chunk, chunk is null for a function of C#. */
+export interface Frame extends Position {
+  function: string | null;
+}
+
+export interface HostError extends Position {
+  kind: ErrorKind;
+  /** For people: the text may change in any version, the other members may not. */
+  message: string;
+  /** The variable that "attempt to index a nil value (field 'x')" blames. */
+  variable: { kind: "global" | "local" | "upvalue" | "field" | "method" | "constant"; name: string | null } | null;
+  /** The calls as text for people. */
   stack: string[];
+  /** The calls, the innermost first. Of more than 100 the first and the last 50, with the number of the others between them. */
+  frames: (Frame | { omitted: number })[];
 }
 
 export type HostResult<T = unknown> =
@@ -37,7 +55,7 @@ export interface ContextOptions {
   timeLimitMs?: number;
   /**
    * Bytes the script's values may take (0 or absent: no limit). A script that needs more gets the error
-   * "not enough memory" (kind "runtime"), which pcall catches.
+   * "not enough memory" (kind "memory"), which pcall catches.
    */
   memoryLimit?: number;
 }

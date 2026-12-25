@@ -60,14 +60,26 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		/// <summary>
-		/// The text of a value as tostring and print give it: a float as the script's version of Lua writes it.
+		/// The text of a value as tostring and print give it: a float as the script's version of Lua writes it, and
+		/// in a Lua 5.5 script a table or a userdata by the string __name of its metatable (luaL_tolstring).
 		/// </summary>
 		public static string ToPrintString(this ScriptExecutionContext executionContext, DynValue value)
 		{
 			if (value.Type == DataType.Number && !value.IsInteger && executionContext.Lua55)
 				return NumberFormatting.ToLua55String(value.Number);
 
-			return value.ToPrintStringPlain();
+			string text = value.ToPrintStringPlain(executionContext.GetScript());
+
+			if ((value.Type == DataType.Table || value.Type == DataType.UserData) && executionContext.Lua55)
+			{
+				Table meta = executionContext.GetMetatable(value);
+				string name = meta != null ? meta.RawGetValue("__name").Object as string : null;
+
+				if (name != null)
+					return name + text.Substring(text.IndexOf(':'));
+			}
+
+			return text;
 		}
 
 		public static DynValue Result(this ScriptExecutionContext executionContext, string str)

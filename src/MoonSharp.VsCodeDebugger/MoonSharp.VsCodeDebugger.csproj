@@ -17,7 +17,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <EmbeddedResource Include="ILLink.Descriptors.xml" LogicalName="ILLink.Descriptors.xml" />
         <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
         <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" />
         <None Include="nuget-readme.md" Pack="true" PackagePath="README.md" />

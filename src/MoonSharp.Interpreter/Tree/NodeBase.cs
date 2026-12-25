@@ -5,12 +5,9 @@ namespace MoonSharp.Interpreter.Tree
 {
 	abstract class NodeBase
 	{
-		public Script Script { get; private set; }
-		protected ScriptLoadingContext LoadingContext { get; private set; }
-
+		// A node keeps nothing of the load: a source of 5 KB makes 2,500 of them.
 		public NodeBase(ScriptLoadingContext lcontext)
 		{
-			Script = lcontext.Script;
 		}
 
 

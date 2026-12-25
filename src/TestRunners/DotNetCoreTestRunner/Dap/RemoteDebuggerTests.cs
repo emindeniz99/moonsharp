@@ -261,7 +261,8 @@ namespace DotNetCoreTestRunner.Dap
 				string watches = client.ReadUntil("none.field");
 				StringAssert.Contains("type=\"error\"", watches);
 				StringAssert.Contains("type=\"number\"", watches);
-				StringAssert.Contains("Waiting debugger", http.GetStringAsync("").Result);
+				// The server sends the watches a moment before it waits.
+				Assert.IsTrue(System.Threading.SpinWait.SpinUntil(() => http.GetStringAsync("").Result.Contains("Waiting debugger"), 10000));
 				client.Send("<Command cmd=\"refresh\" arg=\"\" />");
 			}
 

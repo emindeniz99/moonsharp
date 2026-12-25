@@ -41,7 +41,7 @@ static class Reload
 	{
 		new Kind { Name = "function", Make = "return M.f", Check = "return p(5) == 5 + v" },
 		new Kind { Name = "module", Make = "return M", Check = "return p.f(5) == 5 + v and p.data()[1] == v" },
-		new Kind { Name = "closure", Make = "return M.closure()", Check = "return p() % 1000 == v" },
+		new Kind { Name = "closure", Make = "return M.closure()", Check = "return p() % 1000 == v % 1000" },
 		new Kind { Name = "suspended", Make = "local co = coroutine.create(M.body) coroutine.resume(co) return co", Check = "local ok, a, b = coroutine.resume(p, 7) return ok and a == v and b == 7", Once = true },
 		new Kind { Name = "not started", Make = "return coroutine.create(M.body)", Check = "local ok, a = coroutine.resume(p) return ok and a == v", Once = true },
 		new Kind { Name = "wrapped", Make = "local f = coroutine.wrap(M.body) f() return f", Check = "local a, b = p(3) return a == v and b == 3", Once = true },
@@ -226,6 +226,7 @@ static class Reload
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		int seed = args.Length > 0 ? int.Parse(args[0]) : 1, rounds = args.Length > 1 ? int.Parse(args[1]) : 300;
 
 		if (typeof(Closure).GetField("Chunk", s_Any) == null)

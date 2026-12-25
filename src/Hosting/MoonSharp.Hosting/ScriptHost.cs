@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.CoreLib;
@@ -16,15 +17,16 @@ namespace MoonSharp.Hosting
 	///
 	/// Every method returns a result envelope as JSON text and never throws for script problems:
 	///   { "ok": true,  "value": ..., "output": "...", "timing": { "compileMs": n, "runMs": n } }
-	///   { "ok": false, "error": { "kind": "...", "message": "...", "chunk": "...", "line": n, "stack": [...] }, "output": "..." }
-	/// kind is "syntax", "runtime", "input", "output", "host" or "interrupted".
+	///   { "ok": false, "error": { "kind": "...", "message": "...", "chunk": "...", "line": n, "column": n, "endLine": n, "endColumn": n,
+	///                             "variable": { "kind": "...", "name": "..." }, "stack": [...], "frames": [...] }, "output": "..." }
+	/// kind is "syntax", "runtime", "memory", "input", "output", "host" or "interrupted".
 	///
 	/// A ScriptHost is not thread-safe. Use one per thread, or a pool.
 	/// </summary>
 	public sealed class ScriptHost
 	{
 		/// <summary>Version of the JSON contract. Bump it when a value mapping or the envelope changes.</summary>
-		public const int ContractVersion = 1;
+		public static readonly int ContractVersion = 1;
 
 		readonly Script m_Script;
 		readonly LuaJson m_Json;
@@ -45,7 +47,7 @@ namespace MoonSharp.Hosting
 		/// no browser equivalent (opening stdin throws PlatformNotSupportedException on WebAssembly).
 		/// Using one set everywhere keeps a script from working on the server and failing in the browser.
 		/// </summary>
-		public const CoreModules PortableModules = CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods;
+		public static readonly CoreModules PortableModules = CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods;
 
 		/// <summary>A context with the default options.</summary>
 		public ScriptHost()
@@ -128,7 +130,7 @@ namespace MoonSharp.Hosting
 		/// <summary>
 		/// Bytes the values of the context may take, or 0 for no limit: <see cref="Interpreter.Script.MemoryLimit"/>.
 		/// What a call prints and the JSON of its result may take as much each, and an error is cut there. A script
-		/// that needs more gets the runtime error "not enough memory", which pcall catches.
+		/// that needs more gets the error "not enough memory" (kind "memory"), which pcall catches.
 		/// </summary>
 		public long MemoryLimit
 		{
@@ -338,7 +340,7 @@ namespace MoonSharp.Hosting
 			if (m_Output.Length > MaxText)
 			{
 				m_Output.Length = before;
-				throw new ScriptRuntimeException("not enough memory");
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -403,8 +405,8 @@ namespace MoonSharp.Hosting
 		{
 			string kind;
 			string message = ex.Message;
-			string chunk = null;
-			int line = -1;
+			var position = new ScriptPosition();
+			IReadOnlyList<ScriptStackFrame> frames = null;
 			var stack = new List<string>();
 			int stackLength = 0;
 			int max = Math.Max(MaxText, 4096); // room for the message when the limit itself is the mistake
@@ -418,46 +420,29 @@ namespace MoonSharp.Hosting
 			}
 			else if (interpreterEx != null)
 			{
-				kind = ex is SyntaxErrorException ? "syntax" : ex is ScriptInterruptedException ? "interrupted" : "runtime";
+				kind = interpreterEx.Kind.ToString().ToLowerInvariant();
 				message = (ex is ScriptInterruptedException ? m_Interruption : interpreterEx.DecoratedMessage) ?? ex.Message;
 
-				// The position that the interpreter put in front of the message. The text of a message is the
-				// script's: error("other.lua:(99,1): ...", 0) has no position.
-				if (interpreterEx.ChunkName != null)
-				{
-					chunk = interpreterEx.ChunkName;
-					line = interpreterEx.Line;
-				}
+				// The text of a message is the script's: error("other.lua:(99,1): ...", 0) has no position.
+				position = new ScriptPosition(interpreterEx.ChunkName, interpreterEx.Line, interpreterEx.Column, interpreterEx.EndLine, interpreterEx.EndColumn);
+				frames = interpreterEx.ScriptStack;
 
 				if (interpreterEx.CallStack != null)
 				{
-					var frames = interpreterEx.CallStack;
+					var calls = interpreterEx.CallStack;
 
 					// A script chooses how long the names of its functions and chunks are.
-					for (int i = 0; i < frames.Count && stackLength <= max; i++)
+					for (int i = 0; i < calls.Count && stackLength <= max; i++)
 					{
-						// Endless recursion has 65,000 frames. The first and the last 50 tell where it began and what it repeats.
-						if (i == 50 && frames.Count > 100)
+						// Endless recursion has 131,072 frames, of which the exception keeps 200. The first and the last 50 tell where it began and what it repeats.
+						if (i == 50 && calls.Count > 100)
 						{
 							stack.Add("...");
-							i = frames.Count - 50;
+							i = calls.Count - 50;
 						}
 
-						stack.Add((frames[i].Name ?? "?") + " " + (frames[i].Location != null ? frames[i].Location.FormatLocation(m_Script) : "[clr]"));
+						stack.Add((calls[i].Name ?? "?") + " " + (calls[i].Location != null ? calls[i].Location.FormatLocation(m_Script) : "[clr]"));
 						stackLength += stack[stack.Count - 1].Length;
-					}
-				}
-
-				// The interruption message has no position; report where the script was stopped. Neither has an
-				// error object (error with a table or nil); report where it was raised.
-				if ((ex is ScriptInterruptedException || (chunk == null && interpreterEx.ErrorValue.Type != DataType.String)) && interpreterEx.CallStack != null && interpreterEx.CallStack.Count > 0)
-				{
-					SourceRef at = interpreterEx.CallStack[0].Location;
-
-					if (at != null && !at.IsClrLocation)
-					{
-						chunk = m_Script.GetSourceCode(at.SourceIdx).Name;
-						line = at.FromLine;
 					}
 				}
 			}
@@ -466,20 +451,34 @@ namespace MoonSharp.Hosting
 				// Trusted host code threw (for example a CLR callback). Report it instead of crashing the host.
 				kind = "host";
 				message = ex.GetType().FullName + ": " + ex.Message;
+				frames = ex.Data[InterpreterException.ScriptStackKey] as IReadOnlyList<ScriptStackFrame>;
+				ScriptStackFrame at = frames == null ? null : frames.FirstOrDefault(f => f.ChunkName != null);
+
+				if (at != null)
+					position = new ScriptPosition(at);
 			}
 
 			sb.Append("{\"ok\":false,\"error\":{\"kind\":");
 			LuaJson.WriteString(kind, sb);
 			sb.Append(",\"message\":");
 			LuaJson.WriteString(message, sb, max);
-			sb.Append(",\"chunk\":");
+			sb.Append(',');
+			position.Write(sb, max);
+			sb.Append(",\"variable\":");
 
-			if (chunk != null)
-				LuaJson.WriteString(chunk, sb, max);
+			if (interpreterEx != null && interpreterEx.VariableKind != null)
+			{
+				sb.Append("{\"kind\":");
+				LuaJson.WriteString(interpreterEx.VariableKind, sb);
+				sb.Append(",\"name\":");
+				WriteText(interpreterEx.VariableName, sb, max);
+				sb.Append('}');
+			}
 			else
+			{
 				sb.Append("null");
+			}
 
-			sb.Append(",\"line\":").Append(line >= 0 ? line.ToString(CultureInfo.InvariantCulture) : "null");
 			sb.Append(",\"stack\":[");
 
 			for (int i = 0; i < stack.Count; i++)
@@ -488,9 +487,95 @@ namespace MoonSharp.Hosting
 				LuaJson.WriteString(stack[i], sb, max);
 			}
 
+			sb.Append("],\"frames\":[");
+			AppendFrames(sb, frames, max);
 			sb.Append("]}");
 			AppendOutput(sb, printed);
 			sb.Append('}');
+		}
+
+		// The same calls as data: the first and the last 50, as in "stack".
+		static void AppendFrames(StringBuilder sb, IReadOnlyList<ScriptStackFrame> frames, int max)
+		{
+			int start = sb.Length;
+
+			for (int i = 0; frames != null && i < frames.Count && sb.Length - start <= max; i++)
+			{
+				if (i > 0) sb.Append(',');
+
+				if (i == 50 && frames.Count > 100)
+				{
+					int omitted = 0;
+
+					for (; i < frames.Count - 50; i++)
+						omitted += Math.Max(frames[i].Omitted, 1);
+
+					WriteOmitted(omitted, sb);
+					sb.Append(',');
+				}
+
+				// In the middle of a long stack of which most is the library's.
+				if (frames[i].Omitted > 0)
+				{
+					WriteOmitted(frames[i].Omitted, sb);
+					continue;
+				}
+
+				sb.Append("{\"function\":");
+				WriteText(frames[i].FunctionName, sb, max);
+				sb.Append(',');
+				new ScriptPosition(frames[i]).Write(sb, max);
+				sb.Append('}');
+			}
+		}
+
+		static void WriteOmitted(int count, StringBuilder sb)
+		{
+			sb.Append("{\"omitted\":").Append(count.ToString(CultureInfo.InvariantCulture)).Append('}');
+		}
+
+		static void WriteText(string text, StringBuilder sb, int max)
+		{
+			if (text != null)
+				LuaJson.WriteString(text, sb, max);
+			else
+				sb.Append("null");
+		}
+
+		// A place in a script as the members of an error or a frame: null for what is not known.
+		readonly struct ScriptPosition
+		{
+			readonly string m_Chunk;
+			readonly int m_Line, m_Column, m_EndLine, m_EndColumn;
+
+			public ScriptPosition(string chunk, int line, int column, int endLine, int endColumn)
+			{
+				m_Chunk = chunk;
+				m_Line = line;
+				m_Column = column;
+				m_EndLine = endLine;
+				m_EndColumn = endColumn;
+			}
+
+			public ScriptPosition(ScriptStackFrame frame)
+				: this(frame.ChunkName, frame.Line, frame.Column, frame.EndLine, frame.EndColumn)
+			{
+			}
+
+			public void Write(StringBuilder sb, int max)
+			{
+				sb.Append("\"chunk\":");
+				WriteText(m_Chunk, sb, max);
+				Write(sb, "line", m_Line);
+				Write(sb, "column", m_Column);
+				Write(sb, "endLine", m_EndLine);
+				Write(sb, "endColumn", m_EndColumn);
+			}
+
+			static void Write(StringBuilder sb, string name, int value)
+			{
+				sb.Append(",\"").Append(name).Append("\":").Append(value > 0 ? value.ToString(CultureInfo.InvariantCulture) : "null");
+			}
 		}
 
 		static double ElapsedMs(long start)

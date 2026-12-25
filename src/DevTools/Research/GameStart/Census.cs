@@ -88,7 +88,7 @@ static partial class GameStart
 		foreach (var g in grown.OrderByDescending(g => g.bytes).Take(14)) Console.WriteLine("{0,9} {1,9:F1} KB  {2}", g.n, g.bytes / 1024.0, g.Key);
 
 		// Which fields the instructions use, and how many of their constants are different.
-		object byteCode = typeof(Script).GetField("m_ByteCode", Fields).GetValue(s);
+		object byteCode = typeof(Closure).GetField("Chunk", Fields).GetValue(chunk.Function);
 		var code = ((System.Collections.IEnumerable)byteCode.GetType().GetField("Code").GetValue(byteCode)).Cast<object>().ToList();
 		foreach (FieldInfo f in code[0].GetType().GetFields(Fields).Where(f => !f.FieldType.IsEnum))
 		{

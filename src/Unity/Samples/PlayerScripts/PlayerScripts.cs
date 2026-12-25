@@ -40,8 +40,8 @@ namespace MoonSharp.Samples
 		string Run(string code)
 		{
 			// A new Script for each run: no script finds what another one left. It has no files, no programs, no load and
-			// no bytecode, and its libraries are read-only. SoftSandbox adds pcall, metatables, coroutines and json.
-			var script = Script.CreateSandboxed(CoreModules.Preset_SoftSandbox, milliseconds, memory);
+			// no bytecode, and its libraries are read-only.
+			var script = Script.CreateSandboxed(timeLimitMs: milliseconds, memoryLimit: memory);
 			var output = new StringBuilder();
 
 			script.Options.DebugPrint = line =>

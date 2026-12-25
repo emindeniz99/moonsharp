@@ -37,6 +37,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static string ChangeCase(ScriptExecutionContext executionContext, string s, char from)
 		{
+			if (s.Length > 1 << 20)
+				return ChangeCaseOfLong(executionContext, s, from);
+
 			int i = 0;
 
 			while (i < s.Length && (uint)(s[i] - from) > 25)
@@ -69,7 +72,33 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 			catch (OutOfMemoryException)
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
+			}
+		}
+
+		// In blocks, so that the limits are asked on the way.
+		static string ChangeCaseOfLong(ScriptExecutionContext executionContext, string s, char from)
+		{
+			executionContext.CheckBuffer(s.Length);
+
+			try
+			{
+				char[] chars = s.ToCharArray();
+
+				for (int i = 0; i < chars.Length; i++)
+				{
+					if ((i & 4095) == 0)
+						executionContext.LibraryWork(4096 >> 4);
+
+					if ((uint)(chars[i] - from) <= 25)
+						chars[i] = (char)(chars[i] ^ 0x20);
+				}
+
+				return new string(chars);
+			}
+			catch (OutOfMemoryException)
+			{
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 

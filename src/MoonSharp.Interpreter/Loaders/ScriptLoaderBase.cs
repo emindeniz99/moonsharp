@@ -71,10 +71,18 @@ namespace MoonSharp.Interpreter.Loaders
 		{
 			string[] paths = GetModulePaths(globalContext);
 
-			if (paths == null || (modname.Length < 256 && paths.Length < 256))
+			if (paths == null)
+				return null;
+
+			long length = 0;
+
+			foreach (string path in paths)
+				length += 16 + FileNameLength(path, modname);
+
+			if (length < 1 << 16)
 				return ResolveModuleName(modname, paths);
 
-			// A script chose a long name or many paths: one after the other, so that its limits are asked between them.
+			// A script chose a long name, long paths or many: one after the other, so that its limits are asked between them.
 			foreach (string path in paths)
 			{
 				CountPath(globalContext.OwnerScript, path, modname, 0);
@@ -104,13 +112,7 @@ namespace MoonSharp.Interpreter.Loaders
 		/// </summary>
 		internal static void CountPath(Script script, string path, string modname, int written)
 		{
-			long length = path.Length;
-
-			if (modname.Length > 1)
-				foreach (char c in path)
-					if (c == '?')
-						length += modname.Length - 1;
-
+			long length = FileNameLength(path, modname);
 			CoreLib.StringLib.LongText.CheckLength(written + length + 16);
 
 			if (script != null)
@@ -118,6 +120,18 @@ namespace MoonSharp.Interpreter.Loaders
 				script.CheckBuffer(written + (int)length + 16);
 				script.MainProcessor.WorkInCall(16 + (int)(length >> 3));
 			}
+		}
+
+		static long FileNameLength(string path, string modname)
+		{
+			long length = path.Length;
+
+			if (modname.Length > 1)
+				foreach (char c in path)
+					if (c == '?')
+						length += modname.Length - 1;
+
+			return length;
 		}
 
 		string[] GetModulePaths(Table globalContext)

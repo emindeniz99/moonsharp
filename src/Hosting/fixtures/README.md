@@ -88,8 +88,8 @@ owner decided ([docs/ROADMAP.md](../../../docs/ROADMAP.md#the-language-and-its-l
   compare by value. To pin exact text, such as a number's formatting or an object's
   key order, return a string from the script.
 - `expectError` checks `kind` (`syntax`, `runtime`, `input`, `output`, `host`,
-  `interrupted`),
-  `messageContains`, `line` and `chunk`. Each field is optional. Most cases put the whole
+  `interrupted`, `memory`), `messageContains`, `line` and `chunk`, and compares `column`, `endLine`, `endColumn`,
+  `variable` and `frames` as `expect` does. Each field is optional. Most cases put the whole
   message in `messageContains`, position included.
 - `expectOutput` (optional) is what the script printed, exactly.
 - `note` is for people; runners ignore it.

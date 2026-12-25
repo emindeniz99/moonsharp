@@ -198,7 +198,7 @@ namespace MoonSharp.Hosting.Native
 			LuaJson.WriteString(kind, sb);
 			sb.Append(",\"message\":");
 			LuaJson.WriteString(message, sb);
-			sb.Append(",\"chunk\":null,\"line\":null,\"stack\":[]},\"output\":\"\"}");
+			sb.Append(",\"chunk\":null,\"line\":null,\"column\":null,\"endLine\":null,\"endColumn\":null,\"variable\":null,\"stack\":[],\"frames\":[]},\"output\":\"\"}");
 			return sb.ToString();
 		}
 

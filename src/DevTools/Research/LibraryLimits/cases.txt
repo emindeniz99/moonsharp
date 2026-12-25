@@ -60,3 +60,5 @@ warn on || s = ('a'):rep(3e6) warn('@on') || warn('', s) || 5.5
 maxn holes || t = {} for i = 1, 1e5 do t['k' .. i] = i end for i = 2, 1e5 do t['k' .. i] = nil end || return table.maxn(t) || 5.2
 concat long || s = ('x'):rep(1e6) t = {} for i = 1, 500 do t[i] = s end || return #table.concat(t)
 rep long || s = ('x'):rep(1e6) || return #s:rep(500)
+require ? path || LUA_PATH = ('?'):rep(2e5) n = ('n'):rep(255) || return (pcall(require, n))
+upper long || s = ('a'):rep(4e6) || return #s:upper()

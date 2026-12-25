@@ -1688,12 +1688,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLess(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_integers;
 					case ROp.LtIJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1714,12 +1710,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLess(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_integers;
 					case ROp.LeIJf:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1740,12 +1732,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_integers;
 					case ROp.LeIJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1766,12 +1754,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_integers;
 					case ROp.EqIJf:
 					case ROp.EqIJt:
 						{
@@ -1860,27 +1844,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.ForPrepI:
 						{
-							SavePc(pc);
+							int a = bp + ins.A;
+							int runs = ForIntegers(ref items[a], ref items[a + 1], ref items[a + 2]);
 
-							for (int k = 0; k < 3; k++)
-								m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.A + k]);
+							if (runs < 0)
+							{
+								SavePc(pc);
+								address = ForPrep(a, resume, NO_ADDRESS);
 
-							CodeInstruction prepare = new CodeInstruction() { NumVal = NO_ADDRESS };
-							address = ExecForPrep(ref prepare, resume);
+								if (address != resume && address != NO_ADDRESS)
+									goto transfer; // an error
 
-							if (address != resume && address != NO_ADDRESS)
-								goto transfer; // an error
+								items = m_ValueStack.Items;
+								runs = address == resume ? 1 : 0;
+							}
 
-							items = m_ValueStack.Items;
-							int top = m_ValueStack.Count;
-
-							for (int k = 0; k < 3; k++)
-								items[bp + ins.A + k].Set(ref items[top - 3 + k]);
-
-							m_ValueStack.Count = bp + p.FrameSize;
-
-							if (address == resume)
-								items[bp + ins.B].Set(ref items[bp + ins.A + 2]);
+							if (runs != 0)
+								items[bp + ins.B].Set(ref items[a + 2]);
 							else
 								pc = ins.C;
 						}
@@ -1954,6 +1934,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (v.Type == DataType.Number)
 							{
 								items[bp + ins.A].SetNumber(-v.Number);
+								continue;
+							}
+
+							if (v.Type == LuaValue.IntegerType)
+							{
+								items[bp + ins.A].SetInteger(unchecked(-v.Integer));
 								continue;
 							}
 
@@ -2604,20 +2590,40 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 				goto finish;
 
+			comparison_of_integers:
+				{
+					// An integer and a float (hp > 0), or no numbers. One place for the four instructions keeps this method small.
+					int op = ins.Op - ROp.LtIJf;
+					int less = MixedLess(ref l, ref r, op >= 2);
+
+					if (less >= 0)
+					{
+						if (less == (op & 1))
+							pc = ins.C;
+
+						continue;
+					}
+
+					SavePc(pc);
+					m_ValueStack.PushCopies(ref l, ref r);
+					address = op < 2 ? ExecLess(ref m_AnyInstruction, resume) : ExecLessEq(ref m_AnyInstruction, resume);
+				}
+				goto finish;
+
 			arithmetic_of_integers:
 				{
 					// An integer and a float, or as above.
 					int op = ins.Op - ROp.AddI;
 					l = ref items[bp + ins.B];
 					r = ref (op >= 6 ? ref K[ins.C] : ref items[bp + ins.C]);
-					OpCode operation = StackArithmeticOfIntegers(op % 6);
+					op %= 6;
 
-					if (IsNumber(l.Type) && IsNumber(r.Type) && NumberArithmetic(operation, ref l, ref r, ref items[bp + ins.A]))
+					if (MixedArithmetic(op, ref l, ref r, ref items[bp + ins.A]))
 						continue;
 
 					SavePc(pc);
 					m_ValueStack.PushCopies(ref l, ref r);
-					address = ExecArithmetic55(operation, resume);
+					address = ExecArithmetic55(StackArithmeticOfIntegers(op), resume);
 				}
 				goto finish;
 
@@ -2796,9 +2802,62 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// null for one that has none yet, or that another script owns: the general call finds that out.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private RegisterProto RegisterCodeOf(Closure closure)
 		{
 			return closure.OwnerScript == m_Script ? closure.Register : null;
+		}
+
+		// The next two are not inlined, and ask for the types themselves: in the loop their variables cost each call 2%, and what
+		// they inline makes .NET stop inlining in the instructions of a call.
+
+		/// <summary>
+		/// Whether l &lt; r, or l &lt;= r, as 1 or 0. -1 when one of them is no number.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private static int MixedLess(ref LuaValue l, ref LuaValue r, bool orEqual)
+		{
+			if (!IsNumber(l.Type) || !IsNumber(r.Type))
+				return -1;
+
+			double x = l.Type == LuaValue.IntegerType ? (double)l.Integer : l.Number;
+			double y = r.Type == LuaValue.IntegerType ? (double)r.Integer : r.Number;
+
+			// The float nearest to an integer is never on the other side of a float: only when both come out equal can the
+			// rounding hide which is less. A nan equals nothing, and nothing is less.
+			if (x != y)
+				return x < y ? 1 : 0;
+
+			return (orEqual ? NumberLessEq(ref l, ref r) : NumberLess(ref l, ref r)) ? 1 : 0;
+		}
+
+		/// <summary>
+		/// The operators from ROp.AddI on. False when one of the two is no number, and for an integer division by zero.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private static bool MixedArithmetic(int op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
+		{
+			if (!IsNumber(l.Type) || !IsNumber(r.Type))
+				return false;
+
+			if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
+				return NumberArithmetic(StackArithmeticOfIntegers(op), ref l, ref r, ref result);
+
+			double x = l.Type == LuaValue.IntegerType ? (double)l.Integer : l.Number;
+			double y = r.Type == LuaValue.IntegerType ? (double)r.Integer : r.Number;
+
+			switch (op)
+			{
+				case 0: x += y; break;
+				case 1: x -= y; break;
+				case 2: x *= y; break;
+				case 3: x /= y; break;
+				case 4: x = LuaInteger.Modulo(x, y); break;
+				default: x = Math.Floor(x / y); break;
+			}
+
+			result.SetNumber(x);
+			return true;
 		}
 
 		private static OpCode StackArithmeticOfIntegers(int op)

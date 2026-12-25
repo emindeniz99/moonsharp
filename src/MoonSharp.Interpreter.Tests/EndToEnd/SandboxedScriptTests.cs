@@ -28,11 +28,66 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = Script.CreateSandboxed();
 			Assert.AreEqual("", s.DoString(@"
 				local found = ''
-				for _, name in ipairs { 'io', 'os', 'debug', 'load', 'loadstring', 'loadfile', 'dofile', 'require', 'dynamic' } do
+				for _, name in ipairs { 'io', 'debug', 'load', 'loadstring', 'loadfile', 'dofile', 'require', 'dynamic' } do
 					if _G[name] ~= nil then found = found .. name .. ' ' end
+				end
+				for _, name in ipairs { 'execute', 'exit', 'getenv', 'remove', 'rename', 'setlocale', 'tmpname' } do
+					if os[name] ~= nil then found = found .. name .. ' ' end
 				end
 				return found").String);
 			AssertWorks(s);
+		}
+
+		// A script that misses one of these makes its host leave the safe call.
+		[Test]
+		public void Sandboxed_HasWhatScriptsUseAndTheHardListIsOneArgument()
+		{
+			const string count = @"
+				local n = 0
+				for _, f in pairs { pcall or 0, error or 0, setmetatable or 0, coroutine or 0, os and os.time or 0, json or 0 } do
+					if f ~= 0 then n = n + 1 end
+				end
+				return n";
+			Assert.AreEqual(6, Script.CreateSandboxed().DoString(count).Number);
+
+			Script hard = Script.CreateSandboxed(CoreModules.Preset_HardSandbox);
+			Assert.AreEqual(1, hard.DoString(count).Number, "error is a basic function");
+			AssertWorks(hard);
+		}
+
+		// What docs/safe-scripts.md says about a C# function that gets a table.
+		[Test]
+		public void Sandboxed_ReadingATableFromCSharpRunsNoCodeOfTheScript()
+		{
+			Script s = Script.CreateSandboxed();
+			int ran = 0;
+			s.Globals["ran"] = (Action)(() => ran++);
+			DynValue v = s.DoString(@"
+				local function f(result) return function() ran() return result end end
+				return setmetatable({ 1, 2 }, { __index = f(7), __len = f(99), __pairs = f(nil), __eq = f(true), __tostring = f('x'), __call = f(1) })");
+			DynValue other = s.DoString("return setmetatable({}, { __eq = function() ran() return true end })");
+			int pairs = 0;
+
+			Assert.IsTrue(v.Table.Get("missing").IsNil());
+			Assert.IsNull(v.Table["missing"]);
+			Assert.IsNull(v.Table.RawGet("missing"));
+			Assert.AreEqual(2, v.Table.Length);
+
+			foreach (TablePair pair in v.Table.Pairs)
+				pairs++;
+
+			Assert.AreEqual(2, pairs);
+			Assert.AreEqual(2, v.ToObject<List<int>>().Count);
+			Assert.IsFalse(v.Equals(other));
+			v.ToPrintString();
+			Assert.AreEqual(0, ran);
+
+			Assert.AreEqual(1, s.Call(v).Number);
+			Assert.AreEqual(1, ran);
+			s.Globals["show"] = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)((c, a) => DynValue.NewString(a.AsStringUsingMeta(c, 0, "show")));
+			s.Globals["v"] = v;
+			Assert.AreEqual("x", s.DoString("return show(v)").String);
+			Assert.AreEqual(2, ran);
 		}
 
 		[Test]

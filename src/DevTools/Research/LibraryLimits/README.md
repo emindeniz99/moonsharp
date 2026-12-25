@@ -15,5 +15,5 @@ dotnet run -c Release --project src/DevTools/Research/LibraryLimits -p:Repositor
 The last one tests a branch that does not have this folder. A new fast path in the library needs a line here that goes through it.
 `LibraryLimitTests` has the same faults as unit tests that count and do not measure; `src/TestRunners/LibraryLoops` reads the source for new ones.
 
-2026-12-24, .NET 10, 4 cores of a shared Xeon at 2.1 GHz: 212 runs, longest wait 147 ms. Before the repairs a pattern with a long set did not end in
+2026-12-24, .NET 10, 4 cores of a shared Xeon at 2.1 GHz: 110 runs for each engine, longest wait 134 ms. Before the repairs a pattern with a long set did not end in
 20 s, `require` with a long path list allocated 3.5 GB, and `math.fmod(1, s)` in a loop waited 8.5 s.

@@ -163,6 +163,7 @@ static class Host
 		Is("the last of two", Place(Code + Inline("{}") + "\n" + data), "src/enemy.ts:11:3");
 		Is("nothing after it", Place(Code + "\n//# sourceMappingURL="), "dist/game.js:1:20");
 		Is("as it is", Place(Code + "\n//# sourceMappingURL=data:application/json," + Uri.EscapeDataString(s_Map)), "src/enemy.ts:11:3");
+		Is("as it is, in small letters and with a % that is none", Place(Code + "\n//# sourceMappingURL=data:application/json," + Uri.EscapeDataString(s_Map.Replace("enemy", "é%zz%")).Replace("%C3%A9", "%c3%a9").Replace("%25", "%")), "src/é%zz%.ts:11:3");
 		Is("with a charset", Place(Code + "\n" + data.Replace("json;", "json;charset=utf-8;")), "src/enemy.ts:11:3");
 		Is("no base64", Place(Code + "\n//# sourceMappingURL=data:application/json;base64,%%%"), "dist/game.js:1:20");
 		Is("no comma", Place(Code + "\n//# sourceMappingURL=data:application/json"), "dist/game.js:1:20");

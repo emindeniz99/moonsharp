@@ -385,7 +385,7 @@ namespace JsEngine
 			url = url.Replace('\\', '/');
 
 			if (url.StartsWith("file:///", StringComparison.Ordinal))
-				return Uri.UnescapeDataString(url.Substring(url.Length > 9 && url[9] == ':' ? 8 : 7));
+				return Unescape(url.Substring(url.Length > 9 && url[9] == ':' ? 8 : 7));
 
 			if (url.StartsWith("/", StringComparison.Ordinal) || url.IndexOf(':') >= 0)
 				return url;
@@ -456,8 +456,27 @@ namespace JsEngine
 			bool isBase64 = url.Substring(0, comma).EndsWith(";base64", StringComparison.OrdinalIgnoreCase);
 			url = url.Substring(comma + 1);
 
-			try { return !isBase64 ? Uri.UnescapeDataString(url) : Encoding.UTF8.GetString(Convert.FromBase64String(url)); }
+			try { return !isBase64 ? Unescape(url) : Encoding.UTF8.GetString(Convert.FromBase64String(url)); }
 			catch (FormatException) { return null; }
+		}
+
+		// %20 is a blank. Not with Uri, which brings 70 KB into a game that has no other use for it.
+		static string Unescape(string s)
+		{
+			byte[] bytes = Encoding.UTF8.GetBytes(s);
+			int length = 0;
+
+			for (int k = 0; k < bytes.Length; k++, length++)
+			{
+				int high = bytes[k] == '%' && k + 2 < bytes.Length ? "0123456789ABCDEF".IndexOf((char)(bytes[k + 1] & ~(bytes[k + 1] >> 1 & 32))) : -1;
+				int low = high >= 0 ? "0123456789ABCDEF".IndexOf((char)(bytes[k + 2] & ~(bytes[k + 2] >> 1 & 32))) : -1;
+				bytes[length] = low >= 0 ? (byte)(16 * high + low) : bytes[k];
+
+				if (low >= 0)
+					k += 2;
+			}
+
+			return Encoding.UTF8.GetString(bytes, 0, length);
 		}
 
 		// ---- JSON, without an object for each value ----

@@ -340,14 +340,14 @@ namespace JsEngine
 				return true;
 			}
 
-			var far = elements.Data as Dictionary<int, Value>;
+			var far = elements.Data as Dictionary<int, Cell>;
 
 			if (far != null && far.ContainsKey(at))
 			{
 				if (value.IsHole)
 					far.Remove(at);
 				else
-					far[at] = value;
+					far[at].Value.Set(ref value);
 
 				return true;
 			}
@@ -522,7 +522,7 @@ namespace JsEngine
 				if (!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null)
 					places.Add(k);
 
-			var far = elements.Data as Dictionary<int, Value>;
+			var far = elements.Data as Dictionary<int, Cell>;
 
 			if (far != null)
 			{

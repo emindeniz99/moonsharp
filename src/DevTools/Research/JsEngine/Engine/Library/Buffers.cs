@@ -953,7 +953,7 @@ namespace JsEngine
 
 				int length = view.Length, call = own + 2;
 				Value self = r.Argument(at, count, 1);
-				var kept = how == Visit.Filter ? new List<double>() : null;
+				var kept = how == Visit.Filter ? new Rows<double>() : null;
 
 				if (how == Visit.Map && !ConstructLike(r, at, view, own, length, out made))
 					return false;
@@ -1018,7 +1018,7 @@ namespace JsEngine
 						return false;
 
 					for (int k = 0; k < kept.Count; k++)
-						made.Set(k, kept[k]);
+						made.Set(k, kept.Items[k]);
 
 					if (!r.Work(kept.Count >> 2))
 						return false;

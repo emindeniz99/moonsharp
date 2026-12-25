@@ -471,7 +471,7 @@ namespace JsEngine
 					items.Add(Value.Of(NumberText(k)));
 			}
 
-			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
+			var far = elements != null ? elements.Data as Dictionary<int, Cell> : null;
 
 			if (far != null)
 			{

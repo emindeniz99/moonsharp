@@ -29,7 +29,7 @@ namespace JavaScriptRegExp
 			internal bool MayHoldStrings;
 		}
 
-		struct Place { internal int Choice, Item; }
+		sealed class Place { internal int Choice, Item; } // never changed
 
 		sealed class Property
 		{
@@ -166,10 +166,8 @@ namespace JavaScriptRegExp
 		{
 			Deeper();
 			ChoiceNode choice = null;
-			Place place;
-			place.Choice = m_Choices++;
-			place.Item = 0;
-			m_Path.Add(place);
+			int number = m_Choices++;
+			m_Path.Add(new Place { Choice = number });
 			Node node = Sequence();
 			while (Take('|'))
 			{
@@ -179,8 +177,7 @@ namespace JavaScriptRegExp
 					choice.Items.Add(node);
 					node = choice;
 				}
-				place.Item++;
-				m_Path[m_Path.Count - 1] = place;
+				m_Path[m_Path.Count - 1] = new Place { Choice = number, Item = choice.Items.Count };
 				choice.Items.Add(Sequence());
 			}
 			m_Path.RemoveAt(m_Path.Count - 1);

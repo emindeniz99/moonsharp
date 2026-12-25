@@ -405,7 +405,7 @@ namespace JsEngine
 			return twice ? null : found;
 		}
 
-		void NamesOf(Module m, SortedSet<string> names, HashSet<Module> seen, bool withDefault)
+		void NamesOf(Module m, HashSet<string> names, HashSet<Module> seen, bool withDefault)
 		{
 			if (!seen.Add(m))
 				return;
@@ -428,8 +428,10 @@ namespace JsEngine
 			var data = new NamespaceCells { Own = new Cell { Value = Value.Of(o) } };
 			m.Namespace = o;
 			o.Data = data;
-			var names = new SortedSet<string>(StringComparer.Ordinal);
-			NamesOf(m, names, new HashSet<Module>(), true);
+			var all = new HashSet<string>();
+			NamesOf(m, all, new HashSet<Module>(), true);
+			var names = new List<string>(all);
+			names.Sort(string.CompareOrdinal);
 			Value on = Value.Of(o), none = Value.Undefined;
 
 			foreach (string name in names)

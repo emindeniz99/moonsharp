@@ -41,7 +41,7 @@ namespace JsEngine
 	{
 		public static byte[] Pack(List<int> positions)
 		{
-			var bytes = new List<byte>();
+			var bytes = new Rows<byte>();
 			int last = 0, from = -1;
 
 			for (int k = 0; k < positions.Count; k++)
@@ -67,7 +67,7 @@ namespace JsEngine
 			return bytes.ToArray();
 		}
 
-		static void Put(List<byte> bytes, int n)
+		static void Put(Rows<byte> bytes, int n)
 		{
 			for (; n > 127; n >>= 7)
 				bytes.Add((byte)(n & 127 | 128));

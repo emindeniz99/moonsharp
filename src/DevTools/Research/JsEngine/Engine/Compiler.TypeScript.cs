@@ -13,10 +13,10 @@ namespace JsEngine
 		{
 			public readonly HashSet<Variable> Made = new HashSet<Variable>(); // enums and namespaces whose object is made
 			// The members of the enums so far whose value is known, for `B = A | 2`, and of a const enum for its uses.
-			public readonly Dictionary<Variable, Dictionary<string, Value>> Enums = new Dictionary<Variable, Dictionary<string, Value>>();
+			public readonly Dictionary<Variable, Dictionary<string, Cell>> Enums = new Dictionary<Variable, Dictionary<string, Cell>>();
 			public readonly HashSet<Variable> ConstEnums = new HashSet<Variable>();
 			// const x = "a": an enum member with this value has no way back from the value to its name.
-			public readonly Dictionary<Variable, Value> Constants = new Dictionary<Variable, Value>();
+			public readonly Dictionary<Variable, Cell> Constants = new Dictionary<Variable, Cell>();
 		}
 
 		TypeScriptFile m_Types;
@@ -26,7 +26,7 @@ namespace JsEngine
 			Value v;
 
 			if (id != null && id.Variable != null && d.Init != null && EnumValue(d.Init, null, out v))
-				m_Types.Constants[id.Variable] = v;
+				m_Types.Constants[id.Variable] = new Cell { Value = v };
 		}
 
 		static void RefuseForms(Program program, string source, string file)
@@ -123,10 +123,10 @@ namespace JsEngine
 		void Enum(TSEnumDeclaration e, Variable holder = null)
 		{
 			int o = SharedObject(e.Id, holder);
-			Dictionary<string, Value> known = null;
+			Dictionary<string, Cell> known = null;
 
 			if (!m_Types.Enums.TryGetValue(e.Id.Variable, out known))
-				m_Types.Enums.Add(e.Id.Variable, known = new Dictionary<string, Value>());
+				m_Types.Enums.Add(e.Id.Variable, known = new Dictionary<string, Cell>());
 
 			if (e.Const)
 				m_Types.ConstEnums.Add(e.Id.Variable);
@@ -144,7 +144,7 @@ namespace JsEngine
 				next = isKnown && value.IsNumber ? Value.Of(value.Number + 1) : Value.Undefined;
 
 				if (isKnown)
-					known[name] = value;
+					known[name] = new Cell { Value = value };
 				else
 					known.Remove(name);
 
@@ -176,9 +176,9 @@ namespace JsEngine
 						}
 
 						if (inside != null && id.Variable.Holder == inside.Object)
-							return m_Types.Enums[inside.Id.Variable].TryGetValue(id.Name, out v);
+							return Known(m_Types.Enums[inside.Id.Variable], id.Name, out v);
 
-						return m_Types.Constants.TryGetValue(id.Variable, out v);
+						return Known(m_Types.Constants, id.Variable, out v);
 					}
 				case NodeKind.MemberExpression: return IsEnumMember((MemberExpression)e, false, out v);
 				case NodeKind.TemplateLiteral:
@@ -256,16 +256,24 @@ namespace JsEngine
 			return false;
 		}
 
+		static bool Known<T>(Dictionary<T, Cell> values, T key, out Value v) where T : class
+		{
+			Cell cell;
+			bool isThere = values.TryGetValue(key, out cell);
+			v = isThere ? cell.Value : Value.Undefined;
+			return isThere;
+		}
+
 		// E.A or E["A"] of an enum that was compiled before this place.
 		bool IsEnumMember(MemberExpression m, bool onlyConst, out Value v)
 		{
 			var id = m.Object as Identifier;
 			var text = m.Property as StringLiteral;
-			Dictionary<string, Value> known;
+			Dictionary<string, Cell> known;
 			v = Value.Undefined;
 
 			return id != null && id.Variable != null && !m.Optional && (m.Name != null || text != null) && (!onlyConst || m_Types.ConstEnums.Contains(id.Variable))
-				&& m_Types.Enums.TryGetValue(id.Variable, out known) && known.TryGetValue(m.Name ?? text.Value, out v);
+				&& m_Types.Enums.TryGetValue(id.Variable, out known) && Known(known, m.Name ?? text.Value, out v);
 		}
 
 		bool IsConstEnumMember(MemberExpression m, out Value v)

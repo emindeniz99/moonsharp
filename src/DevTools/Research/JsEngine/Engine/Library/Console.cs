@@ -14,7 +14,7 @@ namespace JsEngine
 		// How many characters one call prints before the rest becomes "...", how many of an object, and how deep the objects in it are shown.
 		public int ConsoleLength = 100000, ConsoleObjectLength = 10000, ConsoleDepth = 2;
 
-		readonly Dictionary<string, long> m_Timers = new Dictionary<string, long>();
+		readonly Dictionary<string, System.Diagnostics.Stopwatch> m_Timers = new Dictionary<string, System.Diagnostics.Stopwatch>();
 		readonly Dictionary<string, int> m_Counters = new Dictionary<string, int>();
 		string m_Indentation = "";
 
@@ -87,7 +87,7 @@ namespace JsEngine
 				if (r.m_Timers.Count >= MostLabels)
 					r.m_Timers.Clear();
 
-				r.m_Timers[label] = System.Diagnostics.Stopwatch.GetTimestamp();
+				r.m_Timers[label] = System.Diagnostics.Stopwatch.StartNew();
 				return r.Return(to, Value.Undefined);
 			});
 			Method(o, "timeEnd", 0, (r, at, n, to) => r.PrintTime(at, n, to, "timeEnd"));
@@ -144,7 +144,7 @@ namespace JsEngine
 		bool PrintTime(int at, int count, int to, string method)
 		{
 			string label, text = "";
-			long start;
+			System.Diagnostics.Stopwatch since;
 
 			if (!LabelArgument(at, count, out label))
 				return false;
@@ -157,10 +157,10 @@ namespace JsEngine
 				return Return(to, Value.Undefined);
 			}
 
-			if (!m_Timers.TryGetValue(label, out start))
+			if (!m_Timers.TryGetValue(label, out since))
 				return Print(ConsoleLevel.Warn, "Warning: No such label '" + label + "' for console." + method + "()", to);
 
-			double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+			double ms = since.Elapsed.TotalMilliseconds;
 
 			if (method == "timeEnd")
 				m_Timers.Remove(label);
@@ -705,7 +705,7 @@ namespace JsEngine
 					if (!a.Items[k].IsHole)
 						output.Add("'" + k + "': " + Show(ref a.Items[k], depth + 1));
 
-				var far = a.Data as Dictionary<int, Value>;
+				var far = a.Data as Dictionary<int, Cell>;
 
 				if (far != null)
 				{
@@ -717,8 +717,7 @@ namespace JsEngine
 						if (IsFull)
 							break;
 
-						Value v = far[k];
-						output.Add("'" + k + "': " + Show(ref v, depth + 1));
+						output.Add("'" + k + "': " + Show(ref far[k].Value, depth + 1));
 					}
 				}
 

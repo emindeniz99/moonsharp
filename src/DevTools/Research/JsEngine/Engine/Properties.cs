@@ -680,9 +680,14 @@ namespace JsEngine
 					return true;
 			}
 
-			var far = o.Data as Dictionary<int, Value>;
-			value = Value.Undefined;
-			return far != null && far.TryGetValue(at, out value);
+			var far = o.Data as Dictionary<int, Cell>;
+			Cell cell = null;
+
+			if (far != null)
+				far.TryGetValue(at, out cell);
+
+			value = cell != null ? cell.Value : Value.Undefined;
+			return cell != null;
 		}
 
 		static Accessor AccessorAt(JsObject o, int at)
@@ -1115,8 +1120,8 @@ namespace JsEngine
 					if (isArray)
 						return Fail("RangeError", "arrays with holes as large as this are not there yet");
 
-					Charge(64);
-					((Dictionary<int, Value>)(o.Data ?? (o.Data = new Dictionary<int, Value>())))[at] = value;
+					Charge(100);
+					((Dictionary<int, Cell>)(o.Data ?? (o.Data = new Dictionary<int, Cell>())))[at] = new Cell { Value = value };
 					return true;
 				}
 
@@ -1239,7 +1244,7 @@ namespace JsEngine
 					elements.Odd.Remove(at);
 				}
 
-				var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
+				var far = elements != null ? elements.Data as Dictionary<int, Cell> : null;
 
 				if (far != null)
 					far.Remove(at);

@@ -878,11 +878,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(5, s.DoString("return 5").Number);
 		}
 
+		public class Member
+		{
+			public int Value = 7;
+		}
+
 		// The function that called C# is the running one again after C# called another chunk: for the position of an error
 		// that the C# function raises then, and for the rest of an instruction that the interrupt handler came into.
 		[Test]
 		public void Chunk_IsTheRunningOneAgainAfterACallFromCSharp()
 		{
+			UserData.RegisterType<Member>();
 			Script s = new Script(CoreModules.Preset_Complete);
 			DynValue other = s.DoString(new string('\n', 40) + "return function() local t = { 9, 8, 7 } return #t end", null, "other");
 
@@ -891,6 +897,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Globals["fail"] = (Action)(() => { call(); throw new ScriptRuntimeException("late"); });
 				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local a = 1\nfail()\nreturn a", null, "two"));
 				StringAssert.StartsWith("two:(2,", ex.DecoratedMessage);
+
+				// The names of register code are found through the stack code of the running chunk.
+				s.Globals["call"] = call;
+				s.Globals["o"] = new Member();
+				Assert.AreEqual(12, s.DoString("local n = 0 call() n = o.Value call() o.Value = n + 5 return o.Value", null, "three").Number);
 
 				int handled = 0;
 				s.Options.InterruptHandler = executed => { handled++; call(); return false; };

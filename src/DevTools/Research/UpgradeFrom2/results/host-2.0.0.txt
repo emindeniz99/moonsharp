@@ -181,7 +181,7 @@ HideMembers: ERROR chunk_13:(1,0-22): cannot access field X of userdata<Unregist
 hard sandbox: nil	nil	nil	nil	nil	table	table	table	nil	nil	nil	nil
 lua locations: ERROR chunk_1:2: attempt to index a nil value
 tail calls: deep, stats True
-recursion: EXCEPTION IndexOutOfRangeException: Inde
+recursion: EXCEPTION IndexOutOfRangeException: Index was outside the bounds of the array.
 other thread: IndexOutOfRangeException
 platform: StandardPlatformAccessor std aot False
 limited: ERROR chunk_1:(1,0-51): attempt to call a nil value

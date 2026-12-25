@@ -557,7 +557,7 @@ namespace JsEngine
 				}
 
 				if (f.Scope.Dynamic != null && f.Scope.BodyStart > 0)
-					f.Scope.BodyDynamic = EvalVariables(f.Scope);
+					f.Scope.BodyDynamic = EvalVariables(f.Scope, f.Scope.BodyDynamic);
 			});
 
 			if (m_Kind == FunctionKind.Constructor && !isEarly)

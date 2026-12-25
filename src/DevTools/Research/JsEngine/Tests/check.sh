@@ -47,4 +47,5 @@ echo "random calls of arrays and maps: $lines lines the same"
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do # nothing may end the host
   python3 "$here/hostile.py" "$seed" 20000 > "$tmp/f.js"; got=$("${app[@]}" run "$tmp/f.js" 20000 500000000 2>&1 | grep -v "^unhandled" | tail -1); [ "$got" = "done true" ] || { echo "hostile $seed: ${got:0:300}"; bad=1; }
 done; echo "hostile calls: ${SEEDS:-5} times 20,000"
+"$here/left-out.sh" NONE || bad=1 # nothing but the core: the whole of it is left-out.sh without an argument
 exit $bad

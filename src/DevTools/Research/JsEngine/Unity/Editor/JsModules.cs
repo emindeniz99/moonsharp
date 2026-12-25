@@ -21,7 +21,7 @@ namespace JsEngine.Editor
 		// A line for each folder in Modules of the package. The sizes are those of Modules/README.md in the repository.
 		internal static readonly Module[] All =
 		{
-			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 0, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
+			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 109, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
 		};
 
 #if UNITY_EDITOR // the tests compile this for a player too
@@ -43,19 +43,30 @@ namespace JsEngine.Editor
 			return new SettingsProvider("Project/JavaScript Engine", SettingsScope.Project, new[] { "JavaScript", "TypeScript", "Temporal", "module" }) { guiHandler = search => Show() };
 		}
 
+		// No module but a part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.
+		internal static readonly Module Debugger = new Module
+		{
+			Name = "Debugger and profiler in release builds too", Symbol = "JSENGINE_DEBUGGER", KB = 0,
+			Text = "to look for a fault in a finished game. Who can connect to its port can run any code in the game. The editor and development builds have them without this tick"
+		};
+
 		static void Show()
 		{
 			EditorGUILayout.LabelField("Parts of JavaScript that only games with the tick contain. KB is what each adds to the download of a phone. Unity compiles after each change.", EditorStyles.wordWrappedLabel);
 
 			foreach (Module m in All)
-			{
-				bool isOn = IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup));
+				Show(m);
 
-				if (EditorGUILayout.ToggleLeft(m.Name + ": " + m.Text + (m.KB > 0 ? ". " + m.KB + " KB" : ""), isOn) != isOn)
-					Set(m, !isOn);
-			}
-
+			Show(Debugger);
 			TypeErrors.Show();
+		}
+
+		static void Show(Module m)
+		{
+			bool isOn = IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup));
+
+			if (EditorGUILayout.ToggleLeft(m.Name + ": " + m.Text + (m.KB > 0 ? ". " + m.KB + " KB" : ""), isOn) != isOn)
+				Set(m, !isOn);
 		}
 
 		static bool IsOn(Module m, NamedBuildTarget target)

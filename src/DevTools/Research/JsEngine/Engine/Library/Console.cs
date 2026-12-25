@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_CONSOLE_TEXT // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -20,6 +21,17 @@ namespace JsEngine
 		string m_Indentation = "";
 
 		const int MostLabels = 1000;
+
+		void VisitConsole(MemoryMeter meter)
+		{
+			if (m_Timers != null)
+				foreach (string label in m_Timers.Keys)
+					meter.Add(label);
+
+			if (m_Counters != null)
+				foreach (string label in m_Counters.Keys)
+					meter.Add(label);
+		}
 
 		void SetupConsole()
 		{
@@ -1032,3 +1044,87 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using System;
+using System.Text;
+
+namespace JsEngine
+{
+	public enum ConsoleLevel { Debug, Log, Info, Warn, Error }
+
+	// The console without the text of objects: each argument as String() gives it, and no counters, timers and tables.
+	sealed partial class Runtime
+	{
+		public Action<ConsoleLevel, string> Console;
+		public int ConsoleLength = 100000;
+
+		void VisitConsole(MemoryMeter meter) { }
+
+		void SetupConsole()
+		{
+			var o = new PlainObject(ObjectShape);
+			Define(Global, NameOf("console", true), Flags.Writable | Flags.Configurable, Value.Of(o));
+			Method(o, "log", 0, (r, at, n, to) => r.Print(ConsoleLevel.Log, at, 0, n, "", to));
+			Method(o, "dir", 0, (r, at, n, to) => r.Print(ConsoleLevel.Log, at, 0, Math.Min(n, 1), "", to));
+			Method(o, "info", 0, (r, at, n, to) => r.Print(ConsoleLevel.Info, at, 0, n, "", to));
+			Method(o, "warn", 0, (r, at, n, to) => r.Print(ConsoleLevel.Warn, at, 0, n, "", to));
+			Method(o, "error", 0, (r, at, n, to) => r.Print(ConsoleLevel.Error, at, 0, n, "", to));
+			Method(o, "debug", 0, (r, at, n, to) => r.Print(ConsoleLevel.Debug, at, 0, n, "", to));
+			Method(o, "trace", 0, (r, at, n, to) => r.Print(ConsoleLevel.Error, at, 0, n, "Trace: ", to));
+			Method(o, "assert", 0, (r, at, n, to) => n > 0 && r.Stack[at + 1].Truthy ? r.Return(to, Value.Undefined) : r.Print(ConsoleLevel.Error, at, 1, n, "Assertion failed ", to));
+		}
+
+		bool Print(ConsoleLevel level, int at, int first, int count, string before, int to)
+		{
+			if (Console == null)
+				return Return(to, Value.Undefined);
+
+			var text = new StringBuilder(before);
+
+			for (int k = first; k < count; k++)
+			{
+				Value v = Stack[at + 1 + k];
+				string one = v.Is(Tag.Symbol) || v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error ? Show(v) : ToText(ref v);
+
+				if (one == null)
+					return false;
+
+				text.Append(k > first ? " " : "").Append(one, 0, Math.Min(one.Length, Math.Max(0, ConsoleLength - text.Length)));
+			}
+
+			if (m_Stopped || !Work(100 + text.Length))
+				return false;
+
+			Console(level, text.ToString());
+			return Return(to, Value.Undefined);
+		}
+
+		// Calls nothing of the script.
+		sealed class Inspector
+		{
+			readonly Runtime R;
+			public Inspector(Runtime runtime, int depth) { R = runtime; }
+
+			public string Show(Value v)
+			{
+				if (v.Is(Tag.Symbol))
+					return "Symbol(" + ((Name)v.Object).Description + ")";
+
+				if (!v.HasProperties)
+					return R.ToText(ref v);
+
+				if (v.IsFunction)
+					return "[Function: " + ((JsFunction)v.Object).Name + "]";
+
+				JsObject o = R.ObjectOf(ref v);
+				var trace = o.Data as Trace;
+
+				if (o.Kind != ObjectKind.Error)
+					return "[object " + R.TypeName(o) + "]";
+
+				return trace != null ? R.TraceText(trace.Header ?? (trace.Header = R.HeaderOf(o)), trace.Frames) : R.HeaderOf(o);
+			}
+		}
+	}
+}
+#endif

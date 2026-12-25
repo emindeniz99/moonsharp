@@ -10,7 +10,9 @@ namespace JsEngine
 		const int MaxText = 1 << 28;
 
 		public BigIntRules BigInts;
+#pragma warning disable 0649 // a game can leave big integers out
 		JsObject m_BigIntProto;
+#pragma warning restore 0649
 
 		public static string TypeOf(ref Value v)
 		{

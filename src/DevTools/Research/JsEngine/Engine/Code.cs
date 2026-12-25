@@ -262,7 +262,9 @@ namespace JsEngine
 		}
 
 		// For Reload.cs, else null: the functions with this code, and the variables behind their Cells and Values.
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 		public Living Living;
+#endif
 		public Parsing.Variable[] Captured, Taken;
 		public string Name;
 		public Instr[] Code;

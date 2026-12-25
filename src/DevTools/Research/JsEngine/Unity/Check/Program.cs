@@ -130,6 +130,16 @@ static class SampleCheck
 		UpdateSample.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
 		Scene.Stop();
 
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+		// The switch of a component in a finished game, which has no debugger
+		Scene.Play();
+		var asks = new GameObject("Asks").AddComponent<JsBehaviour>();
+		typeof(JsBehaviour).GetField("debugger", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(asks, true);
+		JsGame.Engine.Run("1");
+		Is("no debugger", Lines(), "Warning: JavaScript: a component has the switch Debugger, but this build has no debugger and no profiler for JavaScript. They are in the editor and in development builds, and with the tick in Project Settings > JavaScript Engine");
+		Scene.Stop();
+#endif
+
 		// The importer
 		var context = new AssetImportContext("Assets/Arena/Resources/Brain.ts");
 		new JsEngine.Editor.JsImporter().OnImportAsset(context);
@@ -167,6 +177,7 @@ static class SampleCheck
 			"Android:MINE,JSENGINE_TEMPORAL Server:JSENGINE_TEMPORAL Standalone:JSENGINE_TEMPORAL WebGL:JSENGINE_TEMPORAL iPhone:JSENGINE_TEMPORAL");
 		page.guiHandler("");
 		Is("and off again", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))), "Android:MINE Server: Standalone: WebGL: iPhone:");
+		Is("the tick for the debugger", EditorGUILayout.Shown.Exists(l => l.StartsWith("[ ] Debugger and profiler in release builds too")), true);
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
 			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
 

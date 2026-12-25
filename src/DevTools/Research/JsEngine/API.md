@@ -183,7 +183,7 @@ The engine opens no file. If a module waits for something at its top, `Import` g
 
 ### New code while the game runs
 
-With `EngineOptions.HotReload`, `engine.Reload(name)` asks the loader for a module again, between two frames, while its objects live. False: the text is as before. It is for the editor: each function
+With `EngineOptions.HotReload`, `engine.Reload(name)` asks the loader for a module again, between two frames, while its objects live. False: the text is as before. It is for the editor and development builds, and not in a finished game of Unity: each function
 that a script makes is on a list then, so to make one takes 0.5 µs in place of 0.1. Calls cost the same.
 
 - **Functions and methods** get the new code wherever they are held, also by an event or a delegate of C#. A closure keeps its variables. A class is the same object as before: its instances have the
@@ -285,7 +285,7 @@ socket.Send(script.Invoke("pack").AsBytes());                               // a
 
 ## A debugger
 
-`engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. It is a method and no option
+`engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. **A finished game of Unity does not contain it**, 127 KB of download, and the method is an exception there that says where the tick for it is. The editor and development builds have it. It is a method and no option
 of `EngineOptions`, so a game that does not call it does not contain the code. `engine.WaitForDebugger(ms)` is for scripts that run at the start.
 
 ## In Unity

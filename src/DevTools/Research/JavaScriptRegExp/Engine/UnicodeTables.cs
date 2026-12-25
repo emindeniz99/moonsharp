@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_UNICODE_PATTERNS && !JSENGINE_NO_REGEXP // a tick of a Unity game: LeftOut.cs
 // Written by make-tables.mjs from the data of Unicode 17.0.0 (Unicode License v3). Do not edit.
 namespace JavaScriptRegExp
 {
@@ -760,3 +761,4 @@ namespace JavaScriptRegExp
 		};
 	}
 }
+#endif

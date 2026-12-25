@@ -1035,6 +1035,21 @@ namespace JsEngine
 			if (c.SuperClass != null)
 				heritage = Expr(c.SuperClass, Temporary());
 
+			foreach (Node n in c.Body)
+			{
+				var p = n as PropertyDefinition;
+
+				if (p == null || !p.Computed)
+					continue;
+
+				var key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
+				NewVariable(key);
+				int save = m_Next;
+				WriteVariable(key, Operand(p.Key), true);
+				m_Next = save;
+				m_FieldKeys[p] = key;
+			}
+
 			var code = new ClassCode { Name = name };
 
 			if (constructor != null)

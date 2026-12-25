@@ -20,6 +20,8 @@ namespace JsEngine
 			return m_Bytes;
 		}
 
+		public void Count(long bytes) { m_Bytes += bytes; }
+
 		public void Add(object o)
 		{
 			if (o != null && m_Seen.Add(o))
@@ -98,6 +100,9 @@ namespace JsEngine
 					m_Bytes += 32;
 					Add(pair.Getter);
 					Add(pair.Setter);
+					break;
+				case IHeld held:
+					held.Visit(this);
 					break;
 				case Rope rope:
 					m_Bytes += 40;

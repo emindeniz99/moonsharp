@@ -38,21 +38,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public static void Clear(ByteCode chunk)
 		{
-			if (chunk.Traps == null)
-				return;
+			if (chunk.Traps != null)
+			{
+				foreach (KeyValuePair<int, TrapSite> t in chunk.Traps)
+					chunk.Code[t.Key].FusedOpCode = t.Value.Fused;
 
-			foreach (KeyValuePair<int, TrapSite> t in chunk.Traps)
-				chunk.Code[t.Key].FusedOpCode = t.Value.Fused;
-
-			chunk.Traps = null;
+				chunk.Traps = null;
+			}
 
 			foreach (RegisterProto p in chunk.Registers)
-			{
-				if (p != null)
-				{
-					p.Run = p.Code;
-				}
-			}
+				p.Run = p.Code;
 		}
 
 		/// <summary>
@@ -69,12 +64,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			for (int a = 0; a < chunk.Count; a++)
 			{
-				if (chunk.Code[a].OpCode == OpCode.Meta)
+				if (chunk.Code[a].OpCode != OpCode.Meta)
+					continue;
+
+				RegisterProto registers = chunk.RegisterCodeAt(a);
+
+				if (registers == null)
 					a = Function(chunk, a);
+				else if (HasBreakpoint(chunk, registers))
+					Registers(registers);
 			}
 
 			if (chunk.Traps.Count == 0)
 				chunk.Traps = null;
+		}
+
+		static bool HasBreakpoint(ByteCode chunk, RegisterProto p)
+		{
+			SourceRef header = p.IsChunk ? null : chunk.SourceAt(p.FirstSource);
+
+			if (header != null && header.Breakpoint)
+				return true;
+
+			foreach (RStatement s in p.Statements)
+			{
+				SourceRef here = chunk.SourceAt(s.Source);
+
+				if (CanStop(here, header) && here.Breakpoint)
+					return true;
+			}
+
+			return false;
 		}
 
 		static bool Jumps(OpCode op)
@@ -133,7 +153,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// A fused instruction runs others with it, and a jump goes on over the jumps that follow it
 			// (InstructionFusion): both would pass a trap. So the function runs its instructions one by one, as it does
 			// for a debugger that looks. Its Meta too: the instructions that set the frame up can be the first statement's.
-			RegisterProto registers = code[meta].FusedOpCode == OpCode.RegEnter ? chunk.Registers[code[meta].NumVal3] : null;
 			SourceRef current = null;
 			bool first = true;
 
@@ -158,12 +177,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (site.IsTrap)
 					code[a].FusedOpCode = OpCode.Trap;
-				else if (code[a].FusedOpCode != OpCode.RegEnter)
+				else
 					code[a].FusedOpCode = code[a].OpCode;
 			}
-
-			if (registers != null)
-				Registers(registers);
 
 			return end;
 		}

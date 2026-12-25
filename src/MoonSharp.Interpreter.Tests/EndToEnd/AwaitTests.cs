@@ -82,12 +82,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Task<DynValue> run = host.Run("local t = {} return pcall(function() for i = 1, 100 do t[i] = get('a') end end)");
 			int waits = 0;
 
-			// 40 KB each: 26 of them fill the megabyte
+			// 40 KB each: 26 of them fill the megabyte, and a script close to its limit gets a quarter more once
 			for (; !run.IsCompleted; waits++)
 				host.Pending["a"].SetResult(new string('x', 20000));
 
 			StringAssert.EndsWith("not enough memory", run.Result.Tuple[1].String, "after " + waits + " waits");
-			Assert.Less(waits, 30);
+			Assert.Less(waits, 34);
 		}
 
 		[Test]

@@ -163,19 +163,32 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		}
 
 		/// <summary>
+		/// The block of the innermost loop of the function around the statement, or null.
+		/// </summary>
+		internal BuildTimeScopeBlock CurrentLoop
+		{
+			get
+			{
+				var tree = m_ScopeTreeHead;
+
+				while (tree != null && !tree.IsLoop)
+					tree = tree.Parent;
+
+				return tree;
+			}
+		}
+
+		/// <summary>
 		/// False when no loop of the function is around the statement.
 		/// </summary>
 		internal bool RegisterContinue(Tree.Token token)
 		{
-			var tree = m_ScopeTreeHead;
+			var loop = CurrentLoop;
 
-			while (tree != null && !tree.IsLoop)
-				tree = tree.Parent;
+			if (loop != null)
+				loop.RegisterContinue(token);
 
-			if (tree != null)
-				tree.RegisterContinue(token);
-
-			return tree != null;
+			return loop != null;
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)

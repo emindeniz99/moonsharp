@@ -198,7 +198,7 @@ namespace MoonSharp.UnityImporterCheck
 				compiler.Dump(compiler.LoadString("return 1", null, "Assets/a.lua"), bytecode);
 				string how = "True,False," + (int)compiler.Options.LuauFeatures + "," + (int)compiler.Options.LanguageVersion;
 				Equal("bytecode that a player loads", "", Refusal(() => CompiledScripts.CheckForPlayer(bytecode.ToArray(), "Assets/a.lua", how)));
-				Equal("bytecode that a player would refuse", "Assets/a.lua: the bytecode of this script would not load in a player: bad binary format (Invalid block length)",
+				Equal("bytecode that a player would refuse", "Assets/a.lua: the bytecode of this script would not load in a player: bad binary format (the chunk ends too early)",
 					Refusal(() => CompiledScripts.CheckForPlayer(bytecode.ToArray().Take((int)bytecode.Length - 1).ToArray(), "Assets/a.lua", how)));
 
 				Settings("lineNumbers = false");

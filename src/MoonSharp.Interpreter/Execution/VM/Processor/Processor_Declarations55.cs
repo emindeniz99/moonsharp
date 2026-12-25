@@ -6,14 +6,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// and the check of 'global name = value'.
 	sealed partial class Processor
 	{
-		private void ExecDeclaration55(ref CodeInstruction i)
+		private static void CheckNewGlobal(ref LuaValue value, object name)
 		{
-			if (i.OpCode == OpCode.GlobalDef)
-			{
-				if (m_ValueStack.Pop().ToScalar().Type != DataType.Nil)
-					throw new ScriptRuntimeException("global '{0}' already defined", m_RunningChunk.NameOf(ref i));
-			}
-			else if (i.NumVal != 0)
+			if (value.ToScalar().Type != DataType.Nil)
+				throw new ScriptRuntimeException("global '{0}' already defined", name);
+		}
+
+		/// <summary>
+		/// The table of '...', which is on the value stack, takes its place, or with <paramref name="pack"/> false the values of
+		/// that table the place of the table.
+		/// </summary>
+		private void ExecVarArgTable(bool pack)
+		{
+			if (pack)
 			{
 				// The extra arguments as a table with their count in n (ltm.c, createvarargtab).
 				LuaValue extra = m_ValueStack.Pop();

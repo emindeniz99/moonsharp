@@ -88,7 +88,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			bc.Emit_Load(m_Ref);
-			Address = bc.GetJumpPointForLastInstruction();
 
 			// '...' of a function with a named vararg parameter is what its table holds now.
 			if (m_FromVarArgTable)
@@ -98,7 +97,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public void CompileAssignment(Execution.VM.ByteCode bc, int stackofs, int tupleidx)
 		{
 			bc.Emit_Store(m_Ref, stackofs, tupleidx);
-			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public int CompileCompoundAssignment(Execution.VM.ByteCode bc, Execution.VM.OpCode op, Expression value, Statements.AssignmentStatement statement, int line)
@@ -108,10 +106,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			bool readLast = IsLocal(this) && op != Execution.VM.OpCode.Concat && !value.IsConstant;
 
 			if (!readLast)
-			{
 				bc.Emit_Load(m_Ref);
-				statement.ReadAddress = bc.GetJumpPointForLastInstruction();
-			}
 
 			value.Compile(bc);
 
@@ -121,10 +116,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				bc.Emit_Swap(0, 1);
 			}
 
-			statement.OperatorAddress = bc.Emit_Operator(op);
-			bc.SetLuaLine(statement.OperatorAddress, line);
+			bc.SetLuaLine(bc.Emit_Operator(op), line);
 			bc.Emit_Store(m_Ref, 0, 0);
-			Address = bc.GetJumpPointForLastInstruction();
 			return 1;
 		}
 

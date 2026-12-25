@@ -114,8 +114,8 @@ download loads it. The scripts in the app itself may be bytecode ([game-start.md
 of the file against its line in the manifest, then the load. Every load checks the code of a dump before it runs
 ([safe-scripts.md](safe-scripts.md), "Dumps are checked"), so `script.DoStream(stream)` after the two steps is safe and is what to use. Only
 when the load of your scripts is too slow, and only after both steps, `script.LoadVerifiedDump(stream)` loads the same bytes without that
-check: 12.5 ms instead of 20.3 for 836 KB of bytecode on a desktop (.NET 8, x64; no phone was measured), where the hash of the same
-bytes takes 0.8 ms. It trusts every byte. Bytes from a download are verified only after the check of the signature: a hash that came
+check: 6.6 ms instead of 12.5 for 500 KB of bytecode on a desktop (.NET 10, x64; no phone was measured), where the hash of 836 KB
+takes 0.8 ms. It trusts every byte. Bytes from a download are verified only after the check of the signature: a hash that came
 with them, in a manifest whose signature was not checked, proves nothing. One wrong byte in such a file can end the process, not only
 the script, or read what no script may. Never call it for a file of a player, a mod, or anything that the hash step did not cover.
 

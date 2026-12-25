@@ -1,5 +1,5 @@
-Fault: the compiler drops the stack of operators while the expression around a long operand still needs it
-Test: unit LoadBuffersTests.Load_AnOperandIsALongChain
+Fault: the compiler of stack code drops the stack of operators while the expression around a long operand still needs it
+Test: unit LoadBuffersTests.Load_AnOperandIsALongChain REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs
 --- a/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs

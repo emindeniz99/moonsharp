@@ -88,6 +88,17 @@ MoonSharp's ([measured](research/2026-12-24-il2cpp-older-unity.md)):
   throws `ExecutionEngineException` when it is called, from a script or from C#. One over reference types works. Write the
   function in C# instead.
 
+And two things about speed, measured as IL2CPP code on Linux x64, not on a phone ([numbers](research/2026-12-24-il2cpp-older-unity.md#speed-20223-against-60000)):
+
+| 2022.3.62f3 against 6000.0.85f1 | Time |
+|---|---:|
+| Nine small games in Lua, incremental collector on | the same, 0.99 to 1.02 for each |
+| `pcall` around `error`, `assert`, or a script's own mistake | the same |
+| `pcall` around a library function that throws, such as `string.rep()` without an argument | 1.9 times as long |
+
+The last one is Unity's, and a C# method that throws goes the same way: 2022.3 searches its table of symbols for every method on the stack of an exception, on Linux and Android. So check arguments before the call where a script
+would otherwise catch such errors in every frame.
+
 ## Scripts on a thread with a small stack
 
 A script that calls itself through C# (`string.gsub` or `table.sort` with a Lua function, a delegate) stops with "C stack overflow" after 200

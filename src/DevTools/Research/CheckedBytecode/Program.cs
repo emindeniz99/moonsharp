@@ -27,14 +27,11 @@ static class P
 		foreach (var kv in refused.OrderByDescending(k => k.Value.Count)) Console.WriteLine(kv.Value.Count + "  " + kv.Key + "\n      e.g. " + kv.Value[0]);
 		return refused.Count == 0 ? 0 : 1;
 	}
-	// time <rounds> <files...>: loading every file from source, from its dump without the check and with it.
-	// With REGISTER_VM=1 the dumps have the block of register code: "no check" is then a Script without the option,
-	// which does not read the block, and "checked" one with it, which reads, checks and takes the register code.
+	// time <rounds> <files...>: loading every file from source, from its dump without the check (Script.LoadVerifiedDump) and with it.
 	static int Time(string[] argv)
 	{
 		int rounds = int.Parse(argv[1]); var sources = new List<string>(); var dumps = new List<byte[]>(); long sourceBytes = 0, dumpBytes = 0;
-		var check = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor").GetField("s_CheckDumps", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-		bool locations = Environment.GetEnvironmentVariable("NOLOCATIONS") == null; bool registers = Script.DefaultOptions.RegisterVm; if (registers) check = null;
+		bool locations = Environment.GetEnvironmentVariable("NOLOCATIONS") == null;
 		foreach (string file in argv.Skip(2))
 		{
 			string code = File.ReadAllText(file); var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52); DynValue fn;
@@ -42,27 +39,25 @@ static class P
 			var ms = new MemoryStream(); try { s.Dump(fn, ms, locations); } catch (ArgumentException) { continue; } sources.Add(code); dumps.Add(ms.ToArray()); sourceBytes += code.Length; dumpBytes += ms.Length;
 		}
 		Console.WriteLine(sources.Count + " files, " + sourceBytes + " bytes of source, " + dumpBytes + " bytes of dumps");
-		if (registers) Console.WriteLine("dumps with register code: 'no check' loads them without the block, 'checked' reads, checks and takes it"); else if (check == null) Console.WriteLine("no switch for the check in this build (research.patch adds it): all three dump rows are loads with the check");
 		var t = new double[4][]; for (int k = 0; k < 4; k++) t[k] = new double[rounds];
 		var clock = new System.Diagnostics.Stopwatch();
 		for (int r = -2; r < rounds; r++)
 		{
 			for (int k = 0; k < 4; k++)
 			{
-				int kind = (k + Math.Max(r, 0)) % 4; var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52); if (check != null) check.SetValue(null, kind == 2); if (registers) s.Options.RegisterVm = kind == 0 || kind == 2;
+				int kind = (k + Math.Max(r, 0)) % 4; var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
 				var streams = dumps.Select(d => new MemoryStream(d)).ToList();
 				GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
 				clock.Restart();
 				for (int rep = 0; rep < 3; rep++)
 				{
 					if (kind == 0) foreach (string code in sources) s.LoadString(code, null, "x");
-					else foreach (MemoryStream ms in streams) { ms.Position = 0; s.LoadStream(ms, null, "x"); }
+					else foreach (MemoryStream ms in streams) { ms.Position = 0; if (kind == 2) s.LoadStream(ms, null, "x"); else s.LoadVerifiedDump(ms, null, "x"); }
 				}
 				clock.Stop();
 				if (r >= 0) t[kind][r] = clock.Elapsed.TotalMilliseconds / 3;
 			}
 		}
-		if (check != null) check.SetValue(null, true);
 		string[] names = { "source", "dump, no check", "dump, checked", "dump, no check" };
 		var med = new double[4];
 		for (int k = 0; k < 4; k++) { Array.Sort(t[k]); med[k] = t[k][rounds / 2]; Console.WriteLine(names[k].PadRight(16) + " median " + med[k].ToString("F2") + " ms   min " + t[k][0].ToString("F2") + "   max " + t[k][rounds - 1].ToString("F2")); }

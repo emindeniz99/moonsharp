@@ -789,8 +789,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// One format number for both (it follows the eight bytes of the mark, as a 0x7F and 16 bits), and
 				// a flag in the byte after it for Lua 5.5 (4), beside the one for source locations (1). Each mode
 				// loads its own.
-				Assert.AreEqual(new byte[] { 0x7F, 0x71, 1, (byte)(locations ? 1 : 0) }, new byte[] { dump52[8], dump52[9], dump52[10], dump52[11] });
-				Assert.AreEqual(new byte[] { 0x7F, 0x71, 1, (byte)(locations ? 5 : 4) }, new byte[] { dump55[8], dump55[9], dump55[10], dump55[11] });
+				Assert.AreEqual(new byte[] { 0x7F, 0x72, 1, (byte)(locations ? 1 : 0) }, new byte[] { dump52[8], dump52[9], dump52[10], dump52[11] });
+				Assert.AreEqual(new byte[] { 0x7F, 0x72, 1, (byte)(locations ? 5 : 4) }, new byte[] { dump55[8], dump55[9], dump55[10], dump55[11] });
 				Assert.AreEqual(2, lua52.Call(lua52.LoadStream(new System.IO.MemoryStream(dump52))).Number);
 				Assert.AreEqual(2, lua55.Call(lua55.LoadStream(new System.IO.MemoryStream(dump55))).Number);
 
@@ -1134,7 +1134,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (bool locations in new bool[] { true, false })
 			{
 				byte[] dump = DumpOf(script, code, locations);
-				Assert.AreEqual(new byte[] { 0x7F, 0x71, 1, (byte)((locations ? 7 : 6) | (script.Options.RegisterVm ? 8 : 0)) }, new byte[] { dump[8], dump[9], dump[10], dump[11] });
+				Assert.AreEqual(new byte[] { 0x7F, 0x72, 1, (byte)((locations ? 7 : 6) | (script.Options.RegisterVm ? 8 : 0)) }, new byte[] { dump[8], dump[9], dump[10], dump[11] });
 
 				// A Lua 5.5 script with the option runs it. One without it refuses the dump as it refuses the source,
 				// and so does a Lua 5.2 script.

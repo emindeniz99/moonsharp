@@ -15,10 +15,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal Token m_CompoundOperator; // of a compound assignment, which has one target and one value
 		internal bool m_IsLocal;
 
-		// Of a compound assignment: where it reads its target and where its operator is.
-		internal int ReadAddress = -1, OperatorAddress = -1;
-		internal int ToCloseAddress = -1; // of the mark of its <close> variable
-
 		// 'local x <const>', 'local x <close>' and Lua 5.5's 'local <const> x, y': the attribute, or null.
 		internal static string Attribute(ScriptLoadingContext lcontext)
 		{
@@ -34,6 +30,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			CheckTokenType(lcontext, TokenType.Op_GreaterThan);
 			return attribute.Text;
 		}
+
+		internal override SourceRef Place { get { return m_Ref; } }
 
 		public AssignmentStatement(ScriptLoadingContext lcontext, Token startToken)
 			: base(lcontext)
@@ -156,10 +154,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				SymbolRefExpression symbol = target as SymbolRefExpression;
 
 				if (symbol != null && symbol.ToClose)
-				{
 					symbol.EmitToClose(bc);
-					ToCloseAddress = bc.GetJumpPointForLastInstruction();
-				}
 			}
 		}
 

@@ -12,9 +12,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (source != null)
 				return source;
 
-			instructionPtr = StackAddress(instructionPtr);
+			instructionPtr = PlaceAddress(instructionPtr);
 
-			if (m_RunningChunk != null && instructionPtr >= 0 && instructionPtr < m_RunningChunk.Count)
+			if (m_RunningChunk != null && m_RunningChunk.IsAddress(instructionPtr))
 			{
 				return m_RunningChunk.SourceOf(instructionPtr);
 			}
@@ -27,7 +27,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private SourceRef CallLocation(ref CallStackItem frame, int below)
 		{
-			return frame.CallingSourceRef ?? RegisterSource(frame.ReturnAddress - 1, below) ?? ReturnPoint(StackAddress(frame.ReturnAddress - 1, below), below).Source;
+			return frame.CallingSourceRef ?? RegisterSource(frame.ReturnAddress - 1, below) ?? ReturnPoint(PlaceAddress(frame.ReturnAddress - 1, below), below).Source;
 		}
 
 		/// <summary>
@@ -50,7 +50,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			Closure caller = m_ExecutionStack.Peek().Function;
 			ByteCode chunk = caller != null ? caller.Chunk : ChunkAt(1);
-			return chunk != null && returnAddress <= chunk.Count ? RegisterSource(returnAddress - 1) ?? chunk.SourceOf(StackAddress(returnAddress - 1)) : null;
+			return chunk != null && returnAddress <= chunk.Count ? RegisterSource(returnAddress - 1) ?? chunk.SourceOf(PlaceAddress(returnAddress - 1)) : null;
 		}
 
 		/// <summary>
@@ -89,6 +89,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
+		/// <summary>
+		/// The position of the last instruction of the register frame, up to where it is, that has one: those with which a chunk begins and
+		/// ends have none. Else that of its first statement.
+		/// </summary>
+		private static SourceRef NearestPlace(ref CallStackItem frame)
+		{
+			ByteCode chunk = frame.Function.Chunk;
+			RegisterProto p = frame.Function.Register;
+			SourceRef place = null;
+
+			for (int pc = Math.Min(frame.SavedPc, p.Code.Length) - 1; pc >= 0 && place == null; pc--)
+				place = chunk.SourceAt(p.SourceNumber(pc));
+
+			return place ?? chunk.SourceAt(p.FirstSource);
+		}
+
 		private void FillDebugData(InterpreterException ex, int ip)
 		{
 			// adjust IP
@@ -97,15 +113,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ip = m_SavedInstructionPtr;
 				EnterTopChunk(); // it is a return address
 			}
-			else
+			else if (!ByteCode.IsPosition(ip))
 				ip -= 1;
 
 			SourceRef sref = RegisterSource(ip);
-			ip = StackAddress(ip);
-			ex.InstructionPtr = ip;
+			ip = PlaceAddress(ip);
+			ex.Address = ip;
 
 			if (sref == null)
 				sref = GetCurrentSourceRef(ip);
+
+			if (sref == null && m_ExecutionStack.Count > 0 && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) != 0)
+				sref = NearestPlace(ref m_ExecutionStack.Peek());
 
 			// A chunk starts with instructions that have no position (BeginFn, then _ENV set up). An error
 			// there, the value stack overflowing as a chunk starts (a cyclic require), is reported at the
@@ -124,7 +143,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (ex.NameAt > 0 && m_ExecutionStack.Count > 0)
 				ex.NameTheFunction(m_ExecutionStack.Peek().ClrFunction?.Name);
 
-			ex.DecorateMessage(m_Script, sref, ip);
+			ex.DecorateMessage(m_Script, sref, ex.InstructionPtr);
 
 			// The innermost level sees every frame; outer levels see what is left after the inner ones
 			// unwound. Building the list again at each of N nested levels costs O(N^2).

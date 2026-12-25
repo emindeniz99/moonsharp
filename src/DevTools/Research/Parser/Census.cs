@@ -248,10 +248,10 @@ static class Census
 				Count("register constants", ((Array)Get(p, "K")).Length);
 				Count("register caches", ((Array)Get(p, "Caches")).Length);
 				Count("statements", ((Array)Get(p, "Statements")).Length);
-				Count("empty arrays of functions", new[] { "Code", "Stack", "Sources", "K", "Caches", "Statements", "Scopes", "Names" }.Count(f => ((Array)Get(p, f)).Length == 0));
+				Count("empty arrays of functions", new[] { "Code", "Sources", "K", "Caches", "Statements", "Scopes", "Names" }.Count(f => ((Array)Get(p, f)).Length == 0));
 				s_Seen.Add(p);
 				Add("register: the RegisterProto objects", p);
-				foreach (string field in new[] { "Code", "Stack", "Sources", "K", "Caches", "Keys", "Statements", "Scopes", "Names" })
+				foreach (string field in new[] { "Code", "Sources", "K", "Caches", "Keys", "Statements", "Scopes", "Names" })
 					Walk("register: " + field, Get(p, field), true);
 			}
 

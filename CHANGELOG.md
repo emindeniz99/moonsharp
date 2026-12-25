@@ -52,7 +52,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   ([docs/registration.md](docs/registration.md#a-list-of-what-a-script-can-reach)).
 - `Script.TimeLimitMs` stops a call, or the compiling of a text, that takes too long, without an `InterruptHandler` of your own and a clock to set before each call.
 - `Script.LoadVerifiedDump(stream)` loads bytecode without the check of its code, for bytes that the host has verified itself (a signature,
-  a hash from a signed manifest): 12.5 ms instead of 20.3 for 836 KB of dumps. Every other load checks a dump, and nothing a script calls
+  a hash from a signed manifest): 6.6 ms instead of 12.5 for 500 KB of dumps. Every other load checks a dump, and nothing a script calls
   reaches this one. [docs/script-updates.md](docs/script-updates.md#limits) has the order: signature, hash, load.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
@@ -126,9 +126,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
   No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
   where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
-- A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
-  memory for its code. `ScriptOptions.RegisterVm = false` turns it off ([docs/register-code.md](docs/register-code.md)).
-  Bytecode holds the register code too, which a load checks like the stack code before it runs.
+- A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. `ScriptOptions.RegisterVm = false`
+  turns it off ([docs/register-code.md](docs/register-code.md)). No stack code is made beside it: a load takes half the time that it took with
+  both, and code and bytecode half the room. Compile stored bytecode again: that of before is refused.
 - In a Lua 5.5 script a float and an integer together are nearly as fast as two of one kind: `hp > 0` with a float in `hp` took nine
   times the instructions. So are loops with a step other than 1.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions

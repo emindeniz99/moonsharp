@@ -13,6 +13,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		// The return is where a value waits to be closed (Lua 5.4).
 		internal bool m_Closes;
 
+		internal override SourceRef Place { get { return m_Ref; } }
+
 		public ReturnStatement(ScriptLoadingContext lcontext, Expression e, SourceRef sref)
 			: base(lcontext)
 		{
@@ -72,7 +74,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					bc.Emit_Ret(0);
 				}
 
-				EndAddress = bc.GetJumpPointForLastInstruction();
 			}
 		}
 	}

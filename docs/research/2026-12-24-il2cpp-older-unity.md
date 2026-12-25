@@ -61,6 +61,59 @@ runs no earlier than a catch block, so the order stays. The native stack for 190
 | `string.gsub` | 516 KB | 520 KB |
 | `coroutine.wrap` | 389 KB | 389 KB |
 
+## Unity 2022.3 again, with today's engine (2026-12-25)
+
+Branch `test/unity-2022`, `next` at 121698ab with `fix/il2cpp-power`. 2022.3.62f3, stripping High, incremental collector with 3 ms, Lua code on the register engine unless
+the table says otherwise. The C++ is compiled by clang 18 with the flags of [UnityLocal](../../src/DevTools/Research/UnityLocal/README.md), not by Unity's own compiler.
+
+[C]
+
+| Program | Lua | Passed, failed, skipped | |
+|---|---|---|---|
+| Suite, x64, with the search for [missing write barriers](2026-12-24-incremental-collector.md) | 5.5 | 2,739, 0, 106 | 8,013,557,727 references searched, none without its barrier |
+| | 5.2 | 2,739, 0, 106 | 7,860,536,523 |
+| Suite, x64, stack engine | 5.5 and 5.2 | 2,737, 2, 106 | before the repair of the two tests below |
+| Suite, ARM64 under qemu | 5.5 | running | the first 2,207 tests: only the two below failed |
+| | 5.2 | running | the same |
+| Samples of the package, x64 and ARM64 | 5.5 | 398 of 398 checks | on x64 also with the search |
+| Soak, 100,000 frames, x64 | 5.5 | | nothing without its barrier |
+| Suite on 6000.0.85f1, x64, for comparison | 5.5 and 5.2 | 2,737, 2, 106 | the same two |
+
+**Nothing of the library failed, and no failure is left.** Two tests had failed in every IL2CPP run and stood here as known. `StringFormat_MatchesGoldenFile` wants the sign that 0/0 has on x64, and
+il2cpp writes `double.NaN` without it: the test makes its number with the sign now. `AppendMode_OpensAPipe` started `mkfifo`, and `Process.Start` fails: it calls the function of libc there, so appending
+to a pipe has run as IL2CPP code for the first time. Both pass on x64 and on ARM64. The others of the table above were repaired before.
+
+### Speed: 2022.3 against 6000.0
+
+[C] The nine games of [VmLoops](../../src/DevTools/Research/VmLoops/README.md), Linux x64, an Intel Xeon at 2.10 GHz, one core, both versions in turns in a new order each time, 180 turns over four
+link orders. Times are the best for each link order and then the mean; ratios are taken within a turn, then the median. Below 1, 2022.3 is faster.
+
+| Game | 2022.3, ns | 6000.0, ns | 2022.3 / 6000.0 | The same, collector at once | 2022.3: register / stack engine | 6000.0 against itself |
+|---|---:|---:|---:|---:|---:|---:|
+| `game_behaviour` | 382 | 361 | 1.000 | 0.984 | 0.541 | 1.005 |
+| `game_entities` | 5,153 | 5,010 | 1.020 | 1.008 | 0.513 | 1.001 |
+| `game_events` | 491 | 491 | 1.004 | 1.046 | 0.553 | 1.004 |
+| `game_inventory` | 7,783 | 7,729 | 0.993 | 1.008 | 0.593 | 1.006 |
+| `game_parse` | 1,786 | 1,791 | 0.999 | 1.027 | 0.457 | 1.002 |
+| `game_particles` | 2,914 | 2,870 | 1.003 | 0.993 | 0.579 | 1.003 |
+| `game_path` | 103,916 | 104,303 | 1.016 | 1.009 | 0.625 | 1.012 |
+| `game_results` | 172 | 166 | 0.993 | 0.989 | 0.707 | 1.005 |
+| `game_vectors` | 801 | 774 | 1.002 | 1.018 | 0.772 | 1.002 |
+| **nine games** | | | **1.003** | **1.009** | **0.587** | **1.004** |
+
+With the collector that does its work at once, 2022.3 is 0.84 of the time of the incremental one, as on 6000.0. So the numbers of the pages, measured with 6000.0, hold for 2022.3.
+
+**One thing is slower: an error that is a .NET exception** [C]. `string.rep()` without its argument, caught by `pcall`, takes 15.3 µs instead of 8.1, 1.86 times as long. `error`, `assert` and errors of the
+VM, which throw nothing, take the same (0.97 to 1.00), and so does a `pcall` without an error. When an exception is thrown, libil2cpp of 2022.3 asks the system for the address of the program
+again for each managed method on the stack (`os/Posix/Image.cpp`, `dladdr`), and that searches the table of symbols. 6000.0 remembers it. Android uses the same file; macOS and iOS have
+another one, which remembers it in both versions. Control: a preloaded `dladdr` that remembers its last answer brings 2022.3 to 10.6 µs where 6000.0 takes 10.4, and the endless recursions of
+`EndlessRecursions.cs`, which throw through hundreds of methods, from 11.5 s to 4.2 (6000.0: 2.8). How much it costs on a phone is not measured [U]. A C# method that throws goes the same way and was not measured. A game that catches errors of the library or of
+C# methods in every frame should check its arguments first.
+
+il2cpp of 6000.0.85f1 crashed again once in nine conversions, and the same command then worked.
+
+Not run: the engine, the editor, a phone, Unity's own C++ compiler, 2021.3 with this commit.
+
 ## What was ours, and is fixed
 
 | What a game would have seen | Unity | Cause |

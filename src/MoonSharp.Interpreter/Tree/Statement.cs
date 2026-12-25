@@ -1,4 +1,5 @@
-﻿using MoonSharp.Interpreter.Execution;
+﻿using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Tree.Expressions;
 using MoonSharp.Interpreter.Tree.Statements;
 
@@ -6,9 +7,8 @@ namespace MoonSharp.Interpreter.Tree
 {
 	abstract class Statement : NodeBase
 	{
-		// Register code: where the stack code of this statement starts, and where that of a loop ends.
-		internal int Address = -1;
-		internal int EndAddress = -1;
+		// Where the statement stands, for a debugger, an error and a traceback; null for one without code.
+		internal virtual SourceRef Place { get { return null; } }
 
 		public Statement(ScriptLoadingContext lcontext)
 			: base(lcontext)

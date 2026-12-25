@@ -3,14 +3,21 @@ Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction REGISTER
 Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index ecc283c0..2b573409 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -2308,7 +2308,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -2575,15 +2575,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 								pc += ins.C;
+ 							}
+ 						}
+ 						continue;
  					case ROp.ForEachPrep:
  						SavePc(pc);
- 						RegisterForEachPrep(bp + ins.A, ins.N != 0, p.Stack[pc - 1] + 1);
+ 						RegisterForEachPrep(bp + ins.A, ins.N != 0, ins.B);
 -						items = m_ValueStack.Items;
  						continue;
  					case ROp.ForEach:
  						{
+ 							m_ExecutionStack.Peek().SavedPc = pc;
+ 							int state = bp + ins.A;
+ 							int step = RegisterForEach(state, bp + ins.B, ins.N);
+ 

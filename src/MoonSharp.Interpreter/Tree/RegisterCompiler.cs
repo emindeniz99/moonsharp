@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Execution.Scopes;
@@ -10,24 +11,25 @@ using MoonSharp.Interpreter.Tree.Statements;
 namespace MoonSharp.Interpreter.Tree
 {
 	/// <summary>
-	/// A function that the stack compiler has compiled.
+	/// A function that waits to be compiled: what the parser knows of it.
 	/// </summary>
 	internal sealed class RegisterCandidate
 	{
 		public Statement Body;
+		public SymbolRef[] Locals; // the parameters first
 		public SymbolRef VarArgTable; // Lua 5.5: t of function f(...t)
 		public int Parameters;
 		public int VarArgs = -1; // the local that holds '...'
-		public int VarArgTableAddress; // of the instruction that makes VarArgTable
-		public int Address; // of its Meta
-		public int Env = -1, EnvAddress; // Script.LoadFunction with an environment: the local _ENV, which the function reads from its first upvalue
+		public string Name; // null for one that a traceback names by its place
+		public SourceRef Begin, End; // 'function' and its 'end', null for a chunk
+		public int Env = -1; // Script.LoadFunction with an environment: the local _ENV, which the function reads from its first upvalue
 		public bool IsChunk;
 		public bool Closes; // Lua 5.5: a local with <close>
 	}
 
 	/// <summary>
-	/// Compiles functions to register code (RegisterProto.cs) after the stack
-	/// compiler. A function with something in it that is not supported keeps only its stack code.
+	/// Compiles the functions of a chunk to register code (RegisterProto.cs), from the syntax tree: all of them, or none when one has more
+	/// than MaxRegisters.
 	///
 	/// Register allocation follows Lua 5.2's lcode.c in spirit (ideas only, no code): temporaries are a stack
 	/// above the locals, and a call has its function and arguments in consecutive registers at the top, so the
@@ -35,14 +37,10 @@ namespace MoonSharp.Interpreter.Tree
 	/// </summary>
 	internal sealed class RegisterCompiler
 	{
-		sealed class Unsupported : Exception
+		// The chunk gets stack code. Lua refuses the function: it has 255 registers, and 200 locals.
+		sealed class TooManyRegisters : Exception
 		{
-			public Unsupported(string reason) : base(reason) { }
 		}
-
-		// Functions compiled, and why the others were not. The probe t1 reads them by reflection.
-		internal static int s_Compiled;
-		internal static readonly Dictionary<string, int> s_Fallbacks = new Dictionary<string, int>();
 
 		// The calls of this class inside each other. The parser stops at 200 levels of blocks and expressions, of which one is two here
 		// at most, but for operators of many priorities in each other. Chains are no levels (Shorten).
@@ -53,9 +51,12 @@ namespace MoonSharp.Interpreter.Tree
 		ByteCode m_Bc;
 		bool m_Lua55;
 		readonly GrowingArray<RInstr> m_Code = new GrowingArray<RInstr>();
-		readonly List<int> m_Stack = new List<int>();
 		readonly List<int> m_Sources = new List<int>();
 		readonly GrowingArray<RFunction> m_Functions = new GrowingArray<RFunction>();
+		// The functions of the load in the order in which their register code follows: one after all those that were met before it. The
+		// address of the first.
+		readonly List<RegisterCandidate> m_Candidates = new List<RegisterCandidate>();
+		int m_FirstAddress;
 		readonly GrowingArray<LuaValue> m_K = new GrowingArray<LuaValue>();
 		// The constants by their hash: for each bucket the index of one, plus 1, and for each constant the index of the next.
 		// Three dictionaries, for numbers, integers and strings, were 34 KB of code in an IL2CPP player.
@@ -69,78 +70,87 @@ namespace MoonSharp.Interpreter.Tree
 		readonly List<string> m_Keys = new List<string>();
 		int m_Next, m_Max; // registers
 		int m_Depth;
-		int m_Address; // of the stack instruction that the next register instruction stands for
-		int m_Marked;  // of the statement that is compiled
+		// Where the statement that is compiled stands, and the number of that position (ByteCode.SourceAt), which each instruction
+		// has that names no line.
+		Place m_Place;
+		int m_Position;
 		readonly GrowingArray<RScope> m_Scopes = new GrowingArray<RScope>();
 		readonly GrowingArray<RNames> m_Names = new GrowingArray<RNames>();
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
 
 		/// <summary>
-		/// Compiles the functions of the last load.
+		/// Compiles a chunk, or the function of Script.LoadFunction, with the functions in it. Returns the address where it starts, or -1
+		/// when one of them has more registers than an instruction can name.
 		/// </summary>
-		internal static void CompileAll(ByteCode bc)
+		internal static int CompileAll(ByteCode bc, RegisterCandidate main)
 		{
-			List<RegisterCandidate> candidates = bc.RegisterCandidates;
+			Script script = bc.Script;
+			RegisterCompiler compiler = script.RegisterCompiler ?? new RegisterCompiler();
+			script.RegisterCompiler = null; // the interrupt handler can load inside this load
+			compiler.m_Bc = bc;
+			compiler.m_Lua55 = script.Lua55;
+			int first = compiler.m_FirstAddress = bc.Count;
+			List<RegisterCandidate> candidates = compiler.m_Candidates;
+			candidates.Add(main);
 
-			if (candidates.Count > 0)
+			try
 			{
-				bc.Script.AllowRegisters();
-				RegisterCompiler compiler = bc.Script.RegisterCompiler ?? new RegisterCompiler();
-				bc.Script.RegisterCompiler = null; // the interrupt handler can load inside this load
-				compiler.m_Bc = bc;
-				compiler.m_Lua55 = bc.Script.Lua55;
-				int work = 0;
-
-				foreach (RegisterCandidate c in candidates)
+				for (int k = 0; k < candidates.Count; k++)
 				{
-					try
+					int count = candidates.Count;
+					compiler.m_Far = compiler.m_TooFar = false;
+					RegisterProto p = compiler.Compile(candidates[k]);
+
+					if (compiler.m_TooFar)
 					{
-						bc.AddRegisterCode(c.Address, compiler.Compile(c));
-						System.Threading.Interlocked.Increment(ref s_Compiled);
-						bc.Script.CountCode(bc); // the memory limit can end the load here
-						work += compiler.m_Code.Count;
-
-						if (work >= 4096)
-						{
-							bc.Script.MainProcessor.CountLoadWork(work / 4);
-							work = 0;
-						}
+						candidates.RemoveRange(count, candidates.Count - count);
+						compiler.m_Far = true;
+						compiler.m_TooFar = false;
+						p = compiler.Compile(candidates[k]);
 					}
-					catch (Unsupported e)
-					{
-						InstructionFusion.FuseFunction(bc, c.Address);
 
-						lock (s_Fallbacks)
-						{
-							int count;
-							s_Fallbacks.TryGetValue(e.Message, out count);
-							s_Fallbacks[e.Message] = count + 1;
-						}
-					}
+					bc.AddRegisterCode(p);
+					compiler.CountLoad(compiler.m_Code.Count % CountInterval, 0);
 				}
+			}
+			catch (TooManyRegisters)
+			{
+				bc.DropRegisterCode();
+				return -1;
+			}
 
-				// Not after a long function: nothing counts this memory.
-				if (compiler.m_Code.Capacity <= 1024 && compiler.m_K.Capacity <= 1024)
-				{
-					compiler.Clear();
-					compiler.m_Bc = null;
-					bc.Script.RegisterCompiler = compiler;
-				}
+			candidates.Clear();
+
+			// Not after a long function: nothing counts this memory.
+			if (compiler.m_Code.Capacity <= 1024 && compiler.m_K.Capacity <= 1024 && candidates.Capacity <= 1024)
+			{
+				compiler.Clear();
+				compiler.m_Bc = null;
+				script.RegisterCompiler = compiler;
 			}
 
 			bc.SealRegisters();
+			return first;
+		}
+
+		// The limits of the script see a long function while it is compiled.
+		const int CountInterval = 1024;
+
+		void CountLoad(int instructions, int unfinished)
+		{
+			m_Bc.UnfinishedBytes = (long)(MemoryMeter.ValueBytes + 4) * unfinished;
+			m_Bc.Script.CountCode(m_Bc); // the memory limit can end the load here
+			m_Bc.Script.MainProcessor.CountLoadWork(2 * instructions); // one stands for about two of stack code, in time too
 		}
 
 		void Clear()
 		{
 			m_Code.Clear();
-			m_Stack.Clear();
 			m_Sources.Clear();
 			m_Functions.Clear();
 			m_K.Clear();
 			m_Keys.Clear();
 			m_Statements.Clear();
-			m_Marked = -1;
 			m_Scopes.Clear();
 			m_Names.Clear();
 			m_WaitingOperands.Clear();
@@ -155,32 +165,28 @@ namespace MoonSharp.Interpreter.Tree
 
 		RegisterProto Compile(RegisterCandidate c)
 		{
-			// BeginFn follows Meta.
-			int symbols = m_Bc.Code[c.Address + 1].Ref;
-
 			Clear();
 			m_Nil = m_True = m_False = -1;
 			m_Depth = 0;
 			m_Breaks = m_Continues = -1;
-			m_Symbols = m_Bc.SymbolLists[symbols];
+			m_LoopScope = null;
+			m_Symbols = c.Locals;
 			m_Next = m_Max = m_Locals = m_Symbols.Length;
-			m_Address = c.Address;
-
-			if (m_Locals > MaxRegisters)
-				throw new Unsupported("too many locals");
+			m_Place = new Place(c.Begin);
+			int first = m_Position = NumberOf(0);
 
 			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)
 				Declare(k);
 
 			if (c.Env >= 0)
 			{
-				Emit(c.EnvAddress, ROp.GetUpval, c.Env, 0, 0);
+				Emit(ROp.GetUpval, c.Env, 0, 0);
 				Declare(c.Env);
 			}
 
 			if (c.VarArgTable != null)
 			{
-				Emit(c.VarArgTableAddress, ROp.VarArgTbl, c.VarArgTable.i_Index, c.VarArgs, 1, 1);
+				Emit(ROp.VarArgTbl, c.VarArgTable.i_Index, c.VarArgs, 1, 1);
 				Declare(c.VarArgTable.i_Index);
 			}
 
@@ -190,24 +196,25 @@ namespace MoonSharp.Interpreter.Tree
 			else
 				Statement(c.Body); // |x| x
 
-			m_Address = c.Address + m_Bc.Code[c.Address].NumVal; // the last Ret
+			m_Place = new Place(c.End);
+			m_Position = NumberOf(0);
 
 			if (c.Closes)
 				Emit(ROp.CloseFrom, 0, 0, 0);
 
-			Mark(m_Address); // a debugger stops at 'end'
+			Mark(); // a debugger stops at 'end'
 			Emit(ROp.Ret0, 0, 0, 0);
 
-			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Keys.Count > short.MaxValue || m_Functions.Count > short.MaxValue)
-				throw new Unsupported("too long");
+			// A chunk stands where its first statement does.
+			for (int pc = 0; c.IsChunk && pc < m_Sources.Count && m_Bc.SourceAt(first) == null; pc++)
+				first = m_Sources[pc] < 0 ? ~m_Sources[pc] : m_Sources[pc];
 
 			RInstr[] code = m_Code.ToArray();
 
-			RegisterProto p = new RegisterProto()
+			return new RegisterProto()
 			{
 				Code = code,
 				Run = code,
-				Stack = m_Stack.ToArray(),
 				Sources = m_Sources.ToArray(),
 				K = m_K.ToArray(),
 				Caches = m_Keys.Count > 0 ? new FieldCache[m_Keys.Count] : NoItems<FieldCache>.Array,
@@ -216,39 +223,79 @@ namespace MoonSharp.Interpreter.Tree
 				Statements = m_Statements.ToArray(),
 				Scopes = m_Scopes.ToArray(),
 				Names = m_Names.ToArray(),
-				SymbolList = symbols,
+				Name = c.Name,
+				NameSource = c.Name == null && !c.IsChunk ? first : -1,
+				FirstSource = first,
+				LastSource = m_Position,
+				SymbolList = m_Bc.AddSymbolList(m_Symbols),
 				Parameters = c.Parameters,
 				Locals = m_Locals,
 				FrameSize = m_Max,
 				VarArgs = c.VarArgs,
 				IsChunk = c.IsChunk,
 			};
-
-			m_Bc.NameAndPlace(p, c.Address);
-			return p;
 		}
 
 		// ---- emission ----
 
 		int Emit(ROp op, int a, int b, int c, int n = 0)
 		{
-			// A list of jumps goes through their targets while the function is compiled: they have to fit too.
-			if (m_Code.Count > short.MaxValue)
-				throw new Unsupported("too long");
-
 			m_Code.Add(new RInstr() { Op = op, A = (short)a, B = (short)b, C = (short)c, N = (sbyte)n });
-			m_Stack.Add(m_Address);
-			m_Sources.Add(m_Bc.SourceIndexOf(m_Address));
+			m_Sources.Add(m_Position);
+
+			if (m_Code.Count % CountInterval == 0)
+				CountLoad(CountInterval, m_Code.Count + m_K.Count);
+
 			return m_Code.Count - 1;
 		}
 
-		int Emit(int address, ROp op, int a, int b, int c, int n = 0)
+		struct Place
 		{
-			int save = m_Address;
-			m_Address = address;
+			public SourceRef Source;
+			public int Number, Line, LineNumber; // of Source, and of the last line of it that somebody asked for; -1 before that
+
+			public Place(SourceRef source)
+			{
+				Source = source;
+				Number = LineNumber = -1;
+				Line = 0;
+			}
+		}
+
+		int NumberOf(int line)
+		{
+			if (line == 0 || m_Place.Source == null || m_Place.Source.FromLine == line)
+				return m_Place.Number >= 0 ? m_Place.Number : m_Place.Number = m_Bc.AddPosition(m_Place.Source);
+
+			if (m_Place.Line != line)
+			{
+				m_Place.Line = line;
+				m_Place.LineNumber = m_Bc.AddPosition(m_Place.Source, line);
+			}
+
+			return m_Place.LineNumber;
+		}
+
+		// The line where an assignment ends, which its stores have in Lua.
+		int StoreLine
+		{
+			get { return m_Place.Source.ToLine; }
+		}
+
+		int Emit(int line, ROp op, int a, int b, int c, int n = 0)
+		{
+			int position = m_Position;
+			m_Position = NumberOf(line);
 			int pc = Emit(op, a, b, c, n);
-			m_Address = save;
+			m_Position = position;
 			return pc;
+		}
+
+		// Of the last instruction: RegisterProto.IsFlagged.
+		void Flag(bool flag)
+		{
+			if (flag)
+				m_Sources[m_Sources.Count - 1] = ~m_Sources[m_Sources.Count - 1];
 		}
 
 		int Here
@@ -256,12 +303,81 @@ namespace MoonSharp.Interpreter.Tree
 			get { return m_Code.Count; }
 		}
 
+		// A jump says how many instructions it goes on or back, in 16 bits. When one of a function goes farther, the function is compiled
+		// once more with m_Far: each jump is a short one over a JmpX then, which has 32 bits. While a jump waits for its target it has the
+		// way back to the one before it in its list there, 0 for none.
+		bool m_Far, m_TooFar;
+
+		void SetJump(int jump, int distance)
+		{
+			m_TooFar |= distance != (short)distance;
+			m_Code[jump].C = m_TooFar ? (short)0 : (short)distance; // the lists of jumps end, and the function is compiled again
+		}
+
+		int NextJump(int jump)
+		{
+			ref RInstr i = ref m_Code[jump];
+			int back = i.Op == ROp.JmpX ? i.Wide : i.C;
+			return back == 0 ? -1 : jump - back;
+		}
+
 		/// <summary>
-		/// Emits a jump and puts it at the head of the list <paramref name="jumps"/>, linked through C.
+		/// Emits a jump and puts it at the head of the list <paramref name="jumps"/>.
 		/// </summary>
 		void Jump(ref int jumps, ROp op, int a, int b, int n = 0)
 		{
-			jumps = Emit(op, a, b, jumps, n);
+			if (!m_Far)
+			{
+				NearJump(ref jumps, op, a, b, n);
+				return;
+			}
+
+			int exits = -1;
+
+			if (op != ROp.Jmp)
+				NearJump(ref exits, op, a, b, n);
+
+			FarJump(ref jumps, exits);
+		}
+
+		void NearJump(ref int jumps, ROp op, int a, int b, int n = 0)
+		{
+			int jump = Emit(op, a, b, 0, n);
+
+			if (jumps >= 0)
+				SetJump(jump, jump - jumps);
+
+			jumps = jump;
+		}
+
+		/// <summary>
+		/// Emits a JmpX for the list <paramref name="jumps"/> that the jumps of <paramref name="exits"/> go to and what comes from above
+		/// goes past; without exits everything goes there.
+		/// </summary>
+		void FarJump(ref int jumps, int exits)
+		{
+			int past = -1;
+
+			if (exits >= 0)
+			{
+				NearJump(ref past, ROp.Jmp, 0, 0);
+				Patch(exits, Here);
+			}
+
+			int jump = Emit(ROp.JmpX, 0, 0, 0);
+			m_Code[jump].Wide = jumps >= 0 ? jump - jumps : 0;
+			jumps = jump;
+			Patch(past, Here);
+		}
+
+		/// <summary>
+		/// Emits a jump back to <paramref name="target"/>.
+		/// </summary>
+		void JumpBack(ROp op, int a, int b, int target)
+		{
+			int jump = -1;
+			Jump(ref jump, op, a, b);
+			Patch(jump, target);
 		}
 
 		void Patch(int jumps, int target)
@@ -270,15 +386,19 @@ namespace MoonSharp.Interpreter.Tree
 			// debugger which way the function came.
 			if (jumps >= 0 && target == Here && m_Statements.Count > 0 && m_Statements[m_Statements.Count - 1].Pc == Here)
 			{
-				Emit(ROp.Jmp, 0, 0, Here + 1);
+				Emit(ROp.Jmp, 0, 0, 0); // to the next one
 				target = Here;
 			}
 
 			while (jumps >= 0)
 			{
-				ref RInstr i = ref m_Code[jumps];
-				int next = i.C;
-				i.C = (short)target;
+				int next = NextJump(jumps);
+
+				if (m_Code[jumps].Op == ROp.JmpX)
+					m_Code[jumps].Wide = target;
+				else
+					SetJump(jumps, target - jumps - 1);
+
 				jumps = next;
 			}
 		}
@@ -292,7 +412,7 @@ namespace MoonSharp.Interpreter.Tree
 				m_Max = m_Next;
 
 			if (m_Next > MaxRegisters)
-				throw new Unsupported("too many registers");
+				throw new TooManyRegisters();
 
 			return r;
 		}
@@ -315,7 +435,7 @@ namespace MoonSharp.Interpreter.Tree
 
 					return m_False >= 0 ? m_False : m_False = AddConstant(LuaValue.False);
 				default:
-					throw new Unsupported("constant type");
+					throw new InternalErrorException("Unsupported constant {0}", v.Type);
 			}
 		}
 
@@ -339,6 +459,7 @@ namespace MoonSharp.Interpreter.Tree
 					return k;
 			}
 
+			m_Bc.AddString(v.Object as string);
 			int added = AddConstant(v);
 
 			if (added >= m_Buckets.Length)
@@ -373,7 +494,15 @@ namespace MoonSharp.Interpreter.Tree
 			if (v.Type == DataType.Nil)
 				Emit(ROp.LoadNil, register, 0, 0);
 			else
-				Emit(v.Type == DataType.Number && !v.IsInteger ? ROp.LoadN : ROp.LoadK, register, Constant(v), 0);
+				LoadConstant(register, Constant(v), v.Type == DataType.Number && !v.IsInteger);
+		}
+
+		void LoadConstant(int register, int constant, bool number)
+		{
+			if (constant <= short.MaxValue)
+				Emit(number ? ROp.LoadN : ROp.LoadK, register, constant, 0);
+			else
+				m_Code[Emit(ROp.LoadKX, register, 0, 0)].Wide = constant;
 		}
 
 		void Move(int to, int from)
@@ -442,7 +571,30 @@ namespace MoonSharp.Interpreter.Tree
 		int Operand(Expression e)
 		{
 			LiteralExpression literal = e as LiteralExpression;
-			return literal != null ? ~Constant(literal.Value) : Expr(e, -1);
+			return literal != null ? Operand(Constant(literal.Value)) : Expr(e, -1);
+		}
+
+		int Operand(int constant)
+		{
+			if (constant <= short.MaxValue)
+				return ~constant;
+
+			int register = Temporary();
+			LoadConstant(register, constant, false);
+			return register;
+		}
+
+		/// <summary>
+		/// The number of the constant for an instruction that takes a number only as one, or -1 for any other operand: a function can have
+		/// more constants than an instruction has room for.
+		/// </summary>
+		int NumberOperand(Expression e, bool integers)
+		{
+			if (!(integers ? IsNumeral(e) : IsNumber(e)))
+				return -1;
+
+			int constant = Constant(((LiteralExpression)e).Value);
+			return constant <= short.MaxValue ? constant : -1;
 		}
 
 		static bool IsNumber(Expression e)
@@ -462,18 +614,71 @@ namespace MoonSharp.Interpreter.Tree
 			return e.m_Name ?? ConstantKey(e).String;
 		}
 
-		// What a Closure instruction makes: the entry of the inner function and the upvalues it takes, from the Closure
-		// instruction of the stack code at the address.
-		int Function(int address)
+		void Closure(FunctionDefinitionExpression e, int register, string name = null)
 		{
-			m_Functions.Add(new RFunction() { Address = m_Bc.Code[address].NumVal, Upvalues = m_Bc.SymbolLists[m_Bc.Code[address].Ref] });
-			return m_Functions.Count - 1;
+			m_Functions.Add(new RFunction() { Address = m_FirstAddress + m_Candidates.Count, Upvalues = e.Upvalues() });
+			m_Candidates.Add(e.Candidate(name));
+			Place place = m_Place;
+			m_Place = new Place(e.m_Begin);
+			m_Code[Emit(0, ROp.Closure, register, 0, 0)].Wide = m_Functions.Count - 1;
+			m_Place = place;
 		}
 
 		int Cache(string name)
 		{
+			m_Bc.AddKey(name);
 			m_Keys.Add(name);
 			return m_Keys.Count - 1;
+		}
+
+		// An instruction has 16 bits for the number of its cache. A function with more accesses to fields has the others without one.
+		bool HasCaches
+		{
+			get { return m_Keys.Count <= short.MaxValue; }
+		}
+
+		void GetField(int line, int to, int table, string name, bool brackets = false)
+		{
+			if (HasCaches)
+			{
+				Emit(line, ROp.GetField, to, table, Cache(name));
+				Flag(brackets);
+				return;
+			}
+
+			int save = m_Next;
+			m_Next = Math.Max(m_Next, table + 1); // the caller may have given back the register of the table
+			Emit(line, m_Lua55 ? ROp.GetTableI : ROp.GetTable, to, table, Operand(Constant(DynValue.NewString(name))));
+			Flag(!brackets);
+			m_Next = save;
+		}
+
+		void SetField(int line, int table, string name, int source, bool brackets = false)
+		{
+			if (HasCaches)
+			{
+				Emit(line, ROp.SetField, table, Cache(name), source);
+				Flag(brackets);
+				return;
+			}
+
+			int save = m_Next;
+			Emit(line, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, Operand(Constant(DynValue.NewString(name))), source);
+			Flag(!brackets);
+			m_Next = save;
+		}
+
+		/// <summary>
+		/// The register of a global's _ENV when that is a local, or when it has no instruction of its own.
+		/// </summary>
+		int EnvOf(SymbolRef global)
+		{
+			if (global.i_Env.i_Type != SymbolRefType.Upvalue)
+				return global.i_Env.i_Index;
+
+			int env = Temporary();
+			Emit(ROp.GetUpval, env, global.i_Env.i_Index, 0);
+			return env;
 		}
 
 		internal static bool IsFieldName(IndexExpression e)
@@ -487,7 +692,7 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			// The parser left some stack when it was as deep; to look at every level would take longer than most functions do.
 			if (++m_Depth > MaxDepth || (m_Depth > 100 && !Processor.HasStackLeft(m_Depth / 2)))
-				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceOf(m_Address), "chunk has too many syntax levels");
+				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceAt(m_Position), "chunk has too many syntax levels");
 		}
 
 		void Block(Statement s, bool endScopes = true)
@@ -509,11 +714,11 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		void Declare(int local, int written = -1)
 		{
-			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here, FromAddress = m_Marked });
+			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here, FromStatement = m_Statements.Count - 1 });
 		}
 
 		/// <summary>
-		/// The address after the first instruction from <paramref name="start"/> on that writes the register. It can have parts of a
+		/// The instruction after the first one from <paramref name="start"/> on that writes the register. It can have parts of a
 		/// value from there on: a table that is filled, an operand.
 		/// </summary>
 		int FirstWrite(int start, int register)
@@ -553,24 +758,33 @@ namespace MoonSharp.Interpreter.Tree
 				if (s.To == int.MaxValue)
 				{
 					s.To = Here;
-					s.ToAddress = m_Marked;
+					s.ToStatement = m_Statements.Count - 1;
 				}
 			}
 		}
 
-		void Mark(int address)
+		/// <summary>
+		/// A statement starts here: a debugger can stop, with the locals that are in scope.
+		/// </summary>
+		void Mark()
 		{
-			m_Address = m_Marked = address;
-			m_Statements.Add(new RStatement() { Pc = Here, Address = address, Temporaries = m_Next - m_Locals });
+			m_Position = NumberOf(0);
+			Temporary(0); // the locals alone can be too many
+			m_Statements.Add(new RStatement() { Pc = Here, Source = m_Position, Temporaries = m_Next - m_Locals });
 		}
 
 		void Statement(Statement s)
 		{
-			if (s is EmptyStatement)
+			if (s is EmptyStatement || (s is GlobalStatement && s.Place == null))
 				return;
 
-			if (s.Address >= 0 && !(s is LabelStatement))
-				Mark(s.Address);
+			Place outer = m_Place;
+
+			if (s.Place != null)
+				m_Place = new Place(s.Place);
+
+			if (!(s is LabelStatement))
+				Mark();
 
 			int save = m_Next;
 
@@ -582,18 +796,19 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (assignment.m_IsLocal)
 				{
+					int toClose = -1; // of all the variables one can have <close>
+
 					foreach (IVariable v in assignment.m_LValues)
 					{
 						int local = ((SymbolRefExpression)v).m_Ref.i_Index;
 						Declare(local, FirstWrite(start, local));
-					}
-				}
 
-				if (assignment.ToCloseAddress >= 0)
-				{
-					foreach (IVariable v in assignment.m_LValues)
 						if (((SymbolRefExpression)v).ToClose)
-							Emit(assignment.ToCloseAddress, ROp.ToClose, ((SymbolRefExpression)v).m_Ref.i_Index, 0, 0);
+							toClose = local;
+					}
+
+					if (toClose >= 0)
+						Emit(ROp.ToClose, toClose, 2 * toClose + 1, 0);
 				}
 			}
 			else if (s is FunctionCallStatement)
@@ -612,7 +827,9 @@ namespace MoonSharp.Interpreter.Tree
 				Repeat((RepeatStatement)s);
 			else if (s is ScopeBlockStatement)
 			{
-				BlockAndClose(((ScopeBlockStatement)s).m_Block, ((ScopeBlockStatement)s).m_StackFrame);
+				ScopeBlockStatement block = (ScopeBlockStatement)s;
+				m_Place = outer;
+				BlockAndClose(block.m_Block, block.m_StackFrame, block.m_End);
 			}
 			else if (s is GlobalStatement)
 				Global((GlobalStatement)s);
@@ -632,9 +849,10 @@ namespace MoonSharp.Interpreter.Tree
 			else if (s is LabelStatement)
 				Label((LabelStatement)s);
 			else
-				throw new Unsupported("statement: " + s.GetType().Name);
+				throw new InternalErrorException("Unsupported statement {0}", s);
 
 			m_Next = save;
+			m_Place = outer;
 		}
 
 		void Assignment(AssignmentStatement s)
@@ -688,7 +906,7 @@ namespace MoonSharp.Interpreter.Tree
 					if (target.m_Ref.i_Type == SymbolRefType.Local)
 						Expr(values[0], target.m_Ref.i_Index);
 					else
-						Store(target.m_Ref, Operand(values[0]), target.Address);
+						Store(target.m_Ref, Operand(values[0]), StoreLine);
 
 					return;
 				}
@@ -705,7 +923,7 @@ namespace MoonSharp.Interpreter.Tree
 				int single = value != null && value.i_Captured && !(IsQuiet(e.m_BaseExp) && (IsFieldName(e) || IsQuiet(e.m_IndexExp)))
 					? Expr(values[0], Temporary()) : Operand(values[0]);
 				int k0 = 0;
-				int t0 = Table(e, ref k0, false);
+				int t0 = Table(e, ref k0, false, StoreLine);
 				Store(e, t0, k0, single);
 				return;
 			}
@@ -725,7 +943,7 @@ namespace MoonSharp.Interpreter.Tree
 					Discard(values[k]);
 
 				int key = 0;
-				int table = Table((IndexExpression)targets[0], ref key, false);
+				int table = Table((IndexExpression)targets[0], ref key, false, StoreLine);
 				Store((IndexExpression)targets[0], table, key, source);
 				return;
 			}
@@ -756,7 +974,7 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = 0; k < targets.Length; k++)
 			{
 				if (targets[k] is IndexExpression)
-					tables[k] = Table((IndexExpression)targets[k], ref keys[k], true);
+					tables[k] = Table((IndexExpression)targets[k], ref keys[k], true, StoreLine);
 			}
 
 			int from = Temporary(targets.Length);
@@ -780,7 +998,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (targets[k] is IndexExpression)
 					Store((IndexExpression)targets[k], tables[k], keys[k], from + k, true);
 				else
-					Store(((SymbolRefExpression)targets[k]).m_Ref, from + k, ((SymbolRefExpression)targets[k]).Address);
+					Store(((SymbolRefExpression)targets[k]).m_Ref, from + k, StoreLine);
 			}
 		}
 
@@ -804,9 +1022,9 @@ namespace MoonSharp.Interpreter.Tree
 				key = Operand(e.m_IndexExp);
 
 			if (IsFieldName(e))
-				Emit(e.Address, ROp.SetField, table, Cache(FieldName(e)), value);
+				SetField(StoreLine, table, FieldName(e), value, e.m_Name == null);
 			else
-				Emit(e.Address, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, value);
+				Emit(StoreLine, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, value);
 		}
 
 		void CompoundAssignment(AssignmentStatement s, string name)
@@ -826,16 +1044,16 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					// Read after the value, as in the stack code.
 					result = symbol.m_Ref.i_Index;
-					Operator(s.OperatorAddress, op, result, result, value);
+					Operator(s.m_CompoundOperator.FromLine, op, result, result, value);
 					return;
 				}
 
-				int before = local ? OperandBefore(symbol, value, false) : Symbol(symbol.m_Ref, Temporary(), s.ReadAddress);
+				int before = local ? OperandBefore(symbol, value, false) : Symbol(symbol.m_Ref, Temporary(), 0);
 				result = local ? symbol.m_Ref.i_Index : Temporary();
-				Operator(s.OperatorAddress, op, result, before, value);
+				Operator(s.m_CompoundOperator.FromLine, op, result, before, value);
 
 				if (!local)
-					Store(symbol.m_Ref, result, symbol.Address);
+					Store(symbol.m_Ref, result, StoreLine);
 
 				return;
 			}
@@ -844,32 +1062,36 @@ namespace MoonSharp.Interpreter.Tree
 			IndexExpression e = (IndexExpression)s.m_LValues[0];
 			bool again = SymbolRefExpression.IsLocal(e.m_BaseExp) && (IsFieldName(e) || ConstantKey(e) != null || SymbolRefExpression.IsLocal(e.m_IndexExp));
 			int key = 0;
-			int table = Table(e, ref key, !again);
+			int table = Table(e, ref key, !again, StoreLine);
 			int element = Temporary();
 
 			if (IsFieldName(e))
-				Emit(s.ReadAddress, ROp.GetField, element, table, Cache(FieldName(e)));
+				GetField(e.m_Line, element, table, FieldName(e), e.m_Name == null);
 			else
-				Emit(s.ReadAddress, HasOpenKey(e) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, element, table, key, HasOpenKey(e) ? 1 : 0);
+			{
+				Emit(e.m_Line, HasOpenKey(e) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, element, table, key, HasOpenKey(e) ? 1 : 0);
+				Flag(e.m_IndexExp is ExprListExpression);
+			}
 
-			Operator(s.OperatorAddress, op, element, element, value);
+			Operator(s.m_CompoundOperator.FromLine, op, element, element, value);
 			Store(e, table, key, element, !again);
 		}
 
 		/// <summary>
 		/// R(result) = R(left) op value.
 		/// </summary>
-		void Operator(int address, int op, int result, int left, Expression value)
+		void Operator(int line, int op, int result, int left, Expression value)
 		{
 			if (m_Lua55 && op >= 0)
 			{
-				Arithmetic55(address, op == 4 ? 4 : op == 5 ? -1 : op == 6 ? 5 : op, result, left, value);
+				int number = op == 5 ? -1 : NumberOperand(value, true);
+				Arithmetic55(line, op == 5 ? -1 : op == 6 ? 5 : op, result, left, number, number >= 0 ? -1 : Expr(value, Temporary()));
 				return;
 			}
 
-			bool constant = op >= 0 && IsNumber(value);
-			int right = op < 0 ? Operand(value) : constant ? Constant(((LiteralExpression)value).Value) : Expr(value, -1);
-			Emit(address, op < 0 ? ROp.Concat : (ROp)((int)(constant ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
+			int constant = op >= 0 ? NumberOperand(value, false) : -1;
+			int right = op < 0 ? Operand(value) : constant >= 0 ? constant : Expr(value, -1);
+			Emit(line, op < 0 ? ROp.Concat : (ROp)((int)(constant >= 0 ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
 		}
 
 		void Discard(Expression e)
@@ -888,7 +1110,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// The registers of the table and the key of an assignment. With <paramref name="copy"/> they are no locals:
 		/// the assignment has other targets.
 		/// </summary>
-		int Table(IndexExpression e, ref int key, bool copy)
+		int Table(IndexExpression e, ref int key, bool copy, int line)
 		{
 			int table = copy ? Expr(e.m_BaseExp, Temporary()) : OperandBefore(e.m_BaseExp, e.m_IndexExp, false);
 
@@ -896,12 +1118,12 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				int packed = copy ? Temporary() : 0;
 				int save = m_Next;
-				key = OpenKey(e.m_IndexExp, e.Address);
+				key = OpenKey(e.m_IndexExp, line);
 
 				// The other targets and the values need registers, so all the values of the key become one.
 				if (copy)
 				{
-					Emit(e.Address, ROp.Pack, packed, key, 0);
+					Emit(line, ROp.Pack, packed, key, 0);
 					key = packed;
 					m_Next = save;
 				}
@@ -920,13 +1142,13 @@ namespace MoonSharp.Interpreter.Tree
 			return IsMulti(e.m_IndexExp) || e.m_IndexExp is ExprListExpression;
 		}
 
-		int OpenKey(Expression e, int address)
+		int OpenKey(Expression e, int line)
 		{
 			if (IsMulti(e))
 				return Multi(e, -1, Open);
 
 			int first = m_Next;
-			AllOpen(address, first, List(((ExprListExpression)e).Expressions));
+			AllOpen(line, first, List(((ExprListExpression)e).Expressions));
 			return first;
 		}
 
@@ -934,20 +1156,23 @@ namespace MoonSharp.Interpreter.Tree
 		/// The values from <paramref name="first"/> on, <paramref name="count"/> of them as <see cref="List"/> counts, are the open values
 		/// of the next instruction.
 		/// </summary>
-		void AllOpen(int address, int first, int count)
+		void AllOpen(int line, int first, int count)
 		{
-			Emit(address, ROp.Open, first, count < 0 ? -1 - count : count, 0, count < 0 ? 1 : 0);
+			Emit(line, ROp.Open, first, count < 0 ? -1 - count : count, 0, count < 0 ? 1 : 0);
 		}
 
 		void Store(IndexExpression e, int table, int key, int source, bool copy = false)
 		{
 			if (IsFieldName(e))
-				Emit(e.Address, ROp.SetField, table, Cache(FieldName(e)), source);
+				SetField(StoreLine, table, FieldName(e), source, e.m_Name == null);
 			else
-				Emit(e.Address, HasOpenKey(e) ? ROp.SetTableM : m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, source, copy && HasOpenKey(e) ? 1 : 0);
+			{
+				Emit(StoreLine, HasOpenKey(e) ? ROp.SetTableM : m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, source, copy && HasOpenKey(e) ? 1 : 0);
+				Flag(e.m_IndexExp is ExprListExpression);
+			}
 		}
 
-		void Store(SymbolRef symbol, int source, int address)
+		void Store(SymbolRef symbol, int source, int line)
 		{
 			switch (symbol.i_Type)
 			{
@@ -958,10 +1183,17 @@ namespace MoonSharp.Interpreter.Tree
 					Emit(ROp.SetUpval, source, symbol.i_Index, 0);
 					break;
 				default:
-					if (symbol.i_Env.i_Type == SymbolRefType.Upvalue)
-						Emit(address, ROp.SetTabUp, symbol.i_Env.i_Index, Cache(symbol.i_Name), source);
+					if (symbol.i_Env.i_Type == SymbolRefType.Upvalue && HasCaches)
+					{
+						Emit(line, ROp.SetTabUp, symbol.i_Env.i_Index, Cache(symbol.i_Name), source);
+						Flag(true);
+					}
 					else
-						Emit(address, ROp.SetField, symbol.i_Env.i_Index, Cache(symbol.i_Name), source);
+					{
+						int save = m_Next;
+						SetField(line, EnvOf(symbol), symbol.i_Name, source, true);
+						m_Next = save;
+					}
 					break;
 			}
 		}
@@ -973,31 +1205,30 @@ namespace MoonSharp.Interpreter.Tree
 				// The function can capture its own variable, which has a value already for the closure to share.
 				Emit(ROp.LoadNil, s.m_FuncSymbol.i_Index, 0, 0);
 				Declare(s.m_FuncSymbol.i_Index);
-				Emit(s.m_FuncDef.Address, ROp.Closure, s.m_FuncSymbol.i_Index, Function(s.m_FuncDef.Address), 0);
+				Closure(s.m_FuncDef, s.m_FuncSymbol.i_Index, s.m_FriendlyName);
 				return;
 			}
 
 			int f = Temporary();
-			Emit(s.m_FuncDef.Address, ROp.Closure, f, Function(s.m_FuncDef.Address), 0);
+			Closure(s.m_FuncDef, f, s.m_FriendlyName);
+			m_Place = new Place(s.m_FuncDef.m_Begin);
 
 			if (s.m_MethodName == null)
 			{
-				Store(s.m_FuncSymbol, f, s.StoreAddress);
+				Store(s.m_FuncSymbol, f, 0);
 				return;
 			}
 
-			// The stack code: the load of the symbol, one or two instructions, an Index for each accessor and IndexSet.
-			int address = s.StoreAddress + (s.m_FuncSymbol.i_Type == SymbolRefType.Global ? 1 : 0);
-			int table = Symbol(s.m_FuncSymbol, -1, address);
+			int table = Symbol(s.m_FuncSymbol, -1, 0);
 
 			foreach (string accessor in s.m_TableAccessors)
 			{
-				int next = Temporary();
-				Emit(++address, ROp.GetField, next, table, Cache(accessor));
+				int next = table < m_Locals ? Temporary() : table;
+				GetField(0, next, table, accessor);
 				table = next;
 			}
 
-			Emit(address + 1, ROp.SetField, table, Cache(s.m_MethodName), f);
+			SetField(0, table, s.m_MethodName, f);
 		}
 
 		void If(IfStatement s)
@@ -1009,10 +1240,13 @@ namespace MoonSharp.Interpreter.Tree
 				int otherwise = -1;
 
 				if (k > 0)
-					Mark(s.m_Ifs[k].Address); // a debugger stops at 'elseif'
+				{
+					m_Place = new Place(s.m_Ifs[k].Source);
+					Mark(); // a debugger stops at 'elseif'
+				}
 
 				Condition(s.m_Ifs[k].Exp, false, ref otherwise);
-				BlockAndClose(s.m_Ifs[k].Block, s.m_Ifs[k].StackFrame);
+				BlockAndClose(s.m_Ifs[k].Block, s.m_Ifs[k].StackFrame, s.m_End);
 
 				if (k < s.m_IfCount - 1 || s.m_Else != null)
 					Jump(ref ends, ROp.Jmp, 0, 0);
@@ -1022,16 +1256,18 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (s.m_Else != null)
 			{
-				BlockAndClose(s.m_Else.Block, s.m_Else.StackFrame);
+				m_Place = new Place(s.m_Else.Source);
+				BlockAndClose(s.m_Else.Block, s.m_Else.StackFrame, s.m_End);
 			}
 
 			Patch(ends, Here);
 		}
 
-		void BlockAndClose(Statement s, RuntimeScopeBlock scope)
+		void BlockAndClose(Statement s, RuntimeScopeBlock scope, SourceRef end)
 		{
 			int scopes = m_Scopes.Count;
 			Block(s, false);
+			m_Place = new Place(end);
 			CloseBlock(scope); // the __close still sees the locals, in a debugger
 			EndScopes(scopes);
 		}
@@ -1042,7 +1278,7 @@ namespace MoonSharp.Interpreter.Tree
 		void CloseBlock(RuntimeScopeBlock scope)
 		{
 			if (scope != null && scope.HasToBeClosed)
-				Emit(scope.CloseAddress, ROp.CloseFrom, 2 * scope.From + 1, 0, 0);
+				Emit(0, ROp.CloseFrom, 2 * scope.From + 1, 0, 0);
 		}
 
 		void CloseFrom(int key)
@@ -1091,13 +1327,14 @@ namespace MoonSharp.Interpreter.Tree
 		/// The end of an iteration, where 'continue' goes. A debugger stops there, and the locals of the body still have
 		/// their values, but for those that a jump there went over: their scopes end after the jump back.
 		/// </summary>
-		void EndIteration(int address)
+		void EndIteration(SourceRef end)
 		{
-			for (int jump = m_Continues; jump >= 0; jump = m_Code[jump].C)
+			for (int jump = m_Continues; jump >= 0; jump = NextJump(jump))
 				EndSkipped(jump);
 
 			Patch(m_Continues, Here);
-			Mark(address);
+			m_Place = new Place(end);
+			Mark();
 		}
 
 		void LeaveLoop(LoopJumps save, RuntimeScopeBlock scope)
@@ -1125,9 +1362,9 @@ namespace MoonSharp.Interpreter.Tree
 			int scopes = m_Scopes.Count;
 			Block(s.m_Block, false);
 
-			EndIteration(s.EndAddress);
+			EndIteration(s.m_End);
 			Close(s.m_StackFrame);
-			Emit(ROp.Jmp, 0, 0, start);
+			JumpBack(ROp.Jmp, 0, 0, start);
 			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
@@ -1145,13 +1382,13 @@ namespace MoonSharp.Interpreter.Tree
 			// The condition sees the locals of the block.
 			int scopes = m_Scopes.Count;
 			Block(s.m_Block, false);
-			EndIteration(s.EndAddress);
+			EndIteration(s.m_Until);
 
 			if (s.m_StackFrame.HasToBeClosed || Captures(s.m_StackFrame, s.m_StackFrame.From))
 			{
 				int condition = Expr(s.m_Condition, Temporary());
 				Close(s.m_StackFrame);
-				Emit(ROp.JmpIfNot, condition, 0, start);
+				JumpBack(ROp.JmpIfNot, condition, 0, start);
 			}
 			else
 			{
@@ -1194,17 +1431,17 @@ namespace MoonSharp.Interpreter.Tree
 				ToNumber(s.m_Start, b + 2, 1);
 			}
 
-			int end = -1;
+			int end = -1, prepare = Here;
 			Jump(ref end, m_Lua55 ? ROp.ForPrepI : ROp.ForPrep, b, s.m_VarName.i_Index);
 			int body = Here;
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
-			Declare(s.m_VarName.i_Index);
+			Declare(s.m_VarName.i_Index, prepare + 1);
 			Block(s.m_InnerBlock, false);
 
-			EndIteration(s.EndAddress);
+			EndIteration(s.m_RefEnd);
 			Close(s.m_StackFrame);
-			Emit(m_Lua55 ? ROp.ForLoopI : ROp.ForLoop, b, s.m_VarName.i_Index, body);
+			JumpBack(m_Lua55 ? ROp.ForLoopI : ROp.ForLoop, b, s.m_VarName.i_Index, body);
 			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
@@ -1221,13 +1458,11 @@ namespace MoonSharp.Interpreter.Tree
 			int variables = s.m_Names.Length;
 			int first = s.m_Names[0].i_Index;
 
-			for (int k = 1; k < variables; k++)
-				if (s.m_Names[k].i_Index != first + k)
-					throw new Unsupported("order of the variables of for");
-
 			int state = Temporary(6);
-			int wanted = s.ToCloseAddress >= 0 ? 4 : 3; // Lua 5.5: and a value to close
 			Expression[] values = s.m_RValues;
+			// Lua 5.5: and a value to close, the fourth one, or what __iter gives.
+			bool closes = m_Lua55 && (s.m_Generalized || values.Length == 1 || values.Length > 3 || (values.Length == 2 && IsMulti(values[1])));
+			int wanted = closes ? 4 : 3;
 
 			for (int k = 0; k < values.Length; k++)
 			{
@@ -1243,21 +1478,31 @@ namespace MoonSharp.Interpreter.Tree
 				for (int k = values.Length; k < wanted; k++)
 					Emit(ROp.LoadNil, state + k, 0, 0);
 
-			if (s.ToCloseAddress >= 0)
-				Emit(s.ToCloseAddress, ROp.ToClose, state + 3, 0, 0);
+			int closeKey = 2 * s.m_StackFrame.From;
 
-			Emit(s.PrepareAddress, ROp.ForEachPrep, state, 0, 0, s.m_Generalized ? 1 : 0);
+			if (closes)
+				Emit(0, ROp.ToClose, state + 3, closeKey, 0);
+
+			Emit(0, ROp.ForEachPrep, state, m_Lua55 && s.m_Generalized ? closeKey : 0, 0, s.m_Generalized ? 1 : 0);
 
 			int start = Here;
 			int end = -1;
 
 			// A debugger stops at 'for' in each round. Stack code has the three values of the loop there and nothing else.
 			m_Next = state + 3;
-			Mark(s.LoopAddress);
+			Mark();
 			m_Next = state + 6;
-			Jump(ref end, ROp.ForEach, state, first, Math.Min(variables, RInstr.ManyVariables));
-			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
-			Jump(ref end, ROp.IterTest, state, first);
+			// The three instructions have to lie side by side.
+			NearJump(ref end, ROp.ForEach, state, first, Math.Min(variables, RInstr.ManyVariables));
+			Emit(s.m_Line, ROp.IterCall, state + 3, first, variables, 2);
+			NearJump(ref end, ROp.IterTest, state, first);
+
+			if (m_Far)
+			{
+				int exits = end;
+				end = -1;
+				FarJump(ref end, exits);
+			}
 
 			m_Next = state + 3;
 			LoopJumps save = EnterLoop(s.m_StackFrame);
@@ -1269,9 +1514,9 @@ namespace MoonSharp.Interpreter.Tree
 
 			Block(s.m_Block, false);
 
-			EndIteration(s.EndAddress);
+			EndIteration(s.m_RefEnd);
 			Close(s.m_StackFrame);
-			Emit(ROp.Jmp, 0, 0, start);
+			JumpBack(ROp.Jmp, 0, 0, start);
 			EndScopes(scopes);
 			LeaveLoop(save, s.m_StackFrame);
 			Patch(end, Here);
@@ -1287,16 +1532,21 @@ namespace MoonSharp.Interpreter.Tree
 				CloseFrom(s.m_CloseFromKey);
 
 			if (s.RegisterLabel >= 0)
-				Emit(ROp.Jmp, 0, 0, s.RegisterLabel);
+			{
+				JumpBack(ROp.Jmp, 0, 0, s.RegisterLabel);
+			}
 			else
-				s.RegisterJump = Emit(ROp.Jmp, 0, 0, -1);
+			{
+				s.RegisterJump = -1;
+				Jump(ref s.RegisterJump, ROp.Jmp, 0, 0);
+			}
 		}
 
 		void Label(LabelStatement s)
 		{
 			// A goto lands on the label, past a statement without code before it (see Patch).
 			if (m_Statements.Count > 0 && m_Statements[m_Statements.Count - 1].Pc == Here)
-				Emit(ROp.Jmp, 0, 0, Here + 1);
+				Emit(ROp.Jmp, 0, 0, 0); // to the next one
 
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
@@ -1307,17 +1557,24 @@ namespace MoonSharp.Interpreter.Tree
 				}
 			}
 
-			if (((Statement)s).Address >= 0)
-				Mark(((Statement)s).Address);
+			Mark();
+			bool jumpedBackTo = false;
 
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
 				if (jump.RegisterJump < 0)
+				{
 					jump.RegisterLabel = Here;
+					jumpedBackTo = true;
+				}
 			}
 
-			if (Captures(s.m_StackFrame, s.CleanFrom))
-				Emit(ROp.Close, s.CleanFrom, 0, 0);
+			// The locals of the block after the label start again, so a closure that captured one keeps it (lparser.c, movegotosout: a
+			// pending close at the label's level).
+			int from = s.m_StackFrame.From + s.DefinedVarsCount;
+
+			if (jumpedBackTo && Captures(s.m_StackFrame, from))
+				Emit(ROp.Close, from, 0, 0);
 		}
 
 		/// <summary>
@@ -1328,11 +1585,8 @@ namespace MoonSharp.Interpreter.Tree
 			ExprListExpression list = s.m_Expression as ExprListExpression;
 			int first = m_Next;
 			int count = s.m_Expression == null ? 0 : List(list == null ? new Expression[] { s.m_Expression } : list.Expressions);
-			int address = m_Address;
-			m_Address = s.EndAddress;
 			CloseFrom(0);
 			Emit(count == 0 ? ROp.Ret0 : ROp.RetN, first, 0, count);
-			m_Address = address;
 		}
 
 		/// <summary>
@@ -1370,15 +1624,15 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = count - 1; k >= 0; k--)
 			{
 				CheckGlobal(s, k);
-				Store(s.m_Names[k], from + k, s.Addresses[3 * k + 2]);
+				Store(s.m_Names[k], from + k, 0);
 			}
 		}
 
 		void CheckGlobal(GlobalStatement s, int name)
 		{
 			int save = m_Next;
-			int value = Symbol(s.m_Names[name], Temporary(), s.Addresses[3 * name]);
-			Emit(s.Addresses[3 * name + 1], ROp.GlobalDef, value, 0, 0);
+			int value = Symbol(s.m_Names[name], Temporary(), 0);
+			Emit(0, ROp.GlobalDef, value, Operand(Constant(DynValue.NewString(s.m_Names[name].i_Name))), 0);
 			m_Next = save;
 		}
 
@@ -1392,7 +1646,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (s.m_Expression == null)
 			{
-				Emit(s.EndAddress, ROp.Ret0, 0, 0, 0);
+				Emit(0, ROp.Ret0, 0, 0, 0);
 				return;
 			}
 
@@ -1405,15 +1659,15 @@ namespace MoonSharp.Interpreter.Tree
 				if (e is FunctionCallExpression)
 					Call((FunctionCallExpression)e, 0, 0, ROp.CallT);
 				else if (IsVarArgs(e))
-					Emit(s.EndAddress, ROp.RetN, Multi(e, -1, Open), 0, -1);
+					Emit(0, ROp.RetN, Multi(e, -1, Open), 0, -1);
 				else
-					Emit(s.EndAddress, ROp.Ret1, Operand(e), 0, 0);
+					Emit(0, ROp.Ret1, Operand(e), 0, 0);
 
 				return;
 			}
 
 			int first = m_Next;
-			Emit(s.EndAddress, ROp.RetN, first, 0, List(list.Expressions));
+			Emit(0, ROp.RetN, first, 0, List(list.Expressions));
 		}
 
 		/// <summary>
@@ -1489,10 +1743,10 @@ namespace MoonSharp.Interpreter.Tree
 				if (jumpIf != (b.m_Operator == BinaryOperatorExpression.Operator.NotEqual))
 					op++;
 
-				int address = m_Address;
-				m_Address = b.Address;
+				int position = m_Position;
+				m_Position = NumberOf(b.m_Line);
 				Jump(ref jumps, op, l, r);
-				m_Address = address;
+				m_Position = position;
 			}
 			else if (b != null && (b.m_Operator == BinaryOperatorExpression.Operator.And || b.m_Operator == BinaryOperatorExpression.Operator.Or))
 			{
@@ -1628,21 +1882,24 @@ namespace MoonSharp.Interpreter.Tree
 			}
 			else if (e is SymbolRefExpression)
 			{
-				r = Symbol(((SymbolRefExpression)e).m_Ref, to, e.Address);
+				r = Symbol(((SymbolRefExpression)e).m_Ref, to, 0);
 			}
 			else if (e is IndexExpression)
 			{
 				IndexExpression i = (IndexExpression)e;
 				int save = m_Next;
 				int key = 0;
-				int table = Table(i, ref key, false);
+				int table = Table(i, ref key, false, i.m_Line);
 				m_Next = save;
 				r = to >= 0 ? to : Temporary();
 
 				if (IsFieldName(i))
-					Emit(i.Address, ROp.GetField, r, table, Cache(FieldName(i)));
+					GetField(i.m_Line, r, table, FieldName(i), i.m_Name == null);
 				else
-					Emit(i.Address, HasOpenKey(i) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, r, table, key);
+				{
+					Emit(i.m_Line, HasOpenKey(i) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, r, table, key);
+					Flag(i.m_IndexExp is ExprListExpression);
+				}
 			}
 			else if (e is BinaryOperatorExpression)
 			{
@@ -1655,7 +1912,7 @@ namespace MoonSharp.Interpreter.Tree
 				int v = Expr(u.m_Exp, -1);
 				m_Next = save;
 				r = to >= 0 ? to : Temporary();
-				Emit(e.Address, u.m_OpText == "-" ? ROp.Unm : u.m_OpText == "#" ? (m_Lua55 ? ROp.LenI : ROp.Len) : u.m_OpText == "~" ? ROp.BitNot : ROp.Not, r, v, 0);
+				Emit(u.m_Line, u.m_OpText == "-" ? ROp.Unm : u.m_OpText == "#" ? (m_Lua55 ? ROp.LenI : ROp.Len) : u.m_OpText == "~" ? ROp.BitNot : ROp.Not, r, v, 0);
 			}
 			else if (e is FunctionCallExpression)
 			{
@@ -1664,7 +1921,7 @@ namespace MoonSharp.Interpreter.Tree
 			else if (e is FunctionDefinitionExpression)
 			{
 				r = to >= 0 ? to : Temporary();
-				Emit(e.Address, ROp.Closure, r, Function(e.Address), 0);
+				Closure((FunctionDefinitionExpression)e, r);
 			}
 			else if (e is IfExpression)
 			{
@@ -1680,7 +1937,7 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				int save = m_Next;
 				TableConstructor constructor = (TableConstructor)e;
-				string[] names = Names(constructor);
+				string[] names = m_Names.Count <= short.MaxValue ? Names(constructor) : null;
 				bool whole = names != null && constructor.m_PositionalValues.Length == 0; // stored when the values are there
 				r = to >= m_Locals || (to >= 0 && (fresh || whole)) ? to : Temporary();
 				Constructor(constructor, r, names);
@@ -1698,7 +1955,7 @@ namespace MoonSharp.Interpreter.Tree
 			}
 			else
 			{
-				throw new Unsupported("expression: " + e.GetType().Name);
+				throw new InternalErrorException("Unsupported expression {0}", e);
 			}
 
 			if (to >= 0)
@@ -1739,20 +1996,20 @@ namespace MoonSharp.Interpreter.Tree
 				Expr(e.m_Parts[k], Temporary());
 
 				if (!e.m_ConvertLast && !InterpolatedStringExpression.IsText(e.m_Parts[k]))
-					Emit(e.PartAddresses[k], ROp.ToStr, from + k, from + k, 0);
+					Emit(e.m_Lines[k], ROp.ToStr, from + k, from + k, 0);
 			}
 
 			for (int k = 0; k < count && e.m_ConvertLast; k++)
 			{
 				if (!InterpolatedStringExpression.IsText(e.m_Parts[k]))
-					Emit(e.PartAddresses[k], ROp.ToStr, from + k, from + k, 0);
+					Emit(e.m_Lines[k], ROp.ToStr, from + k, from + k, 0);
 			}
 
-			Emit(e.Address, ROp.JoinStr, to, from, count);
+			Emit(e.m_Line, ROp.JoinStr, to, from, count);
 			m_Next = save;
 		}
 
-		int Symbol(SymbolRef symbol, int to, int address)
+		int Symbol(SymbolRef symbol, int to, int line)
 		{
 			if (symbol.i_Type == SymbolRefType.Local)
 			{
@@ -1767,10 +2024,17 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (symbol.i_Type == SymbolRefType.Upvalue)
 				Emit(ROp.GetUpval, r, symbol.i_Index, 0);
-			else if (symbol.i_Env.i_Type == SymbolRefType.Upvalue)
-				Emit(address, ROp.GetTabUp, r, symbol.i_Env.i_Index, Cache(symbol.i_Name));
+			else if (symbol.i_Env.i_Type == SymbolRefType.Upvalue && HasCaches)
+			{
+				Emit(line, ROp.GetTabUp, r, symbol.i_Env.i_Index, Cache(symbol.i_Name));
+				Flag(true);
+			}
 			else
-				Emit(address, ROp.GetField, r, symbol.i_Env.i_Index, Cache(symbol.i_Name));
+			{
+				int save = m_Next;
+				GetField(line, r, EnvOf(symbol), symbol.i_Name, true);
+				m_Next = save;
+			}
 
 			return r;
 		}
@@ -1820,27 +2084,28 @@ namespace MoonSharp.Interpreter.Tree
 				case BinaryOperatorExpression.Operator.BXor: return Bits(e, 2, to);
 				case BinaryOperatorExpression.Operator.Shl: return Bits(e, 3, to);
 				case BinaryOperatorExpression.Operator.Shr: return Bits(e, 4, to);
-				default: throw new Unsupported("operator " + e.m_Operator);
+				default: throw new InternalErrorException("Unsupported operator {0}", e.m_Operator);
 			}
 
 			if (m_Lua55)
 			{
 				left = OperandBefore(e.m_Exp1, e.m_Exp2, false);
-				right = IsNumeral(e.m_Exp2) && op != 5 ? -1 : Expr(e.m_Exp2, -1);
+				int number = op == 5 ? -1 : NumberOperand(e.m_Exp2, true);
+				right = number >= 0 ? -1 : Expr(e.m_Exp2, -1);
 				m_Next = save;
 				int r = to >= 0 ? to : Temporary();
-				Arithmetic55(e.Address, op == 5 ? -1 : op == 6 ? 5 : op, r, left, e.m_Exp2, right);
+				Arithmetic55(e.m_Line, op == 5 ? -1 : op == 6 ? 5 : op, r, left, number, right);
 				return r;
 			}
 
 			// Only a number is a constant operand, and one of the two.
-			bool leftConstant = IsNumber(e.m_Exp1) && !IsNumber(e.m_Exp2);
-			bool rightConstant = IsNumber(e.m_Exp2);
-			left = leftConstant ? Constant(((LiteralExpression)e.m_Exp1).Value) : OperandBefore(e.m_Exp1, e.m_Exp2, false);
-			right = rightConstant ? Constant(((LiteralExpression)e.m_Exp2).Value) : Expr(e.m_Exp2, -1);
+			int leftConstant = IsNumber(e.m_Exp2) ? -1 : NumberOperand(e.m_Exp1, false);
+			left = leftConstant >= 0 ? leftConstant : OperandBefore(e.m_Exp1, e.m_Exp2, false);
+			int rightConstant = NumberOperand(e.m_Exp2, false);
+			right = rightConstant >= 0 ? rightConstant : Expr(e.m_Exp2, -1);
 			m_Next = save;
 			int result = to >= 0 ? to : Temporary();
-			Emit(e.Address, (ROp)((int)(leftConstant ? ROp.AddKR : rightConstant ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
+			Emit(e.m_Line, (ROp)((int)(leftConstant >= 0 ? ROp.AddKR : rightConstant >= 0 ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
 			return result;
 		}
 
@@ -1889,12 +2154,12 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (concat)
 				{
-					Emit(part.Node.Address, ROp.Concat, result, part.Left, right);
+					Emit(part.Node.m_Line, ROp.Concat, result, part.Left, right);
 					JoinAfter(part.Node.m_Exp2 as BinaryOperatorExpression);
 				}
 				else
 				{
-					Emit(part.Node.Address, m_Lua55 ? ROp.PowI : part.Left < 0 ? ROp.PowKR : ROp.PowRR, result, part.Left < 0 ? ~part.Left : part.Left, right);
+					Emit(part.Node.m_Line, m_Lua55 ? ROp.PowI : part.Left < 0 ? ROp.PowKR : ROp.PowRR, result, part.Left < 0 ? ~part.Left : part.Left, right);
 				}
 
 				right = result;
@@ -1924,18 +2189,11 @@ namespace MoonSharp.Interpreter.Tree
 
 		/// <summary>
 		/// R(result) = R(left) op value in a Lua 5.5 chunk; <paramref name="op"/> counts from ROp.AddI, -1 is '^', of
-		/// floats. <paramref name="right"/> is the register of the value when it has one already.
+		/// floats. The value is the constant <paramref name="number"/>, or with -1 in the register <paramref name="right"/>.
 		/// </summary>
-		void Arithmetic55(int address, int op, int result, int left, Expression value, int right = -1)
+		void Arithmetic55(int line, int op, int result, int left, int number, int right)
 		{
-			bool constant = op >= 0 && IsNumeral(value);
-
-			if (constant)
-				right = Constant(((LiteralExpression)value).Value);
-			else if (right < 0)
-				right = Expr(value, Temporary());
-
-			Emit(address, op < 0 ? ROp.PowI : (ROp)((int)(constant ? ROp.AddIK : ROp.AddI) + op), result, left, right);
+			Emit(line, op < 0 ? ROp.PowI : (ROp)((int)(number >= 0 ? ROp.AddIK : ROp.AddI) + op), result, left, number >= 0 ? number : right);
 		}
 
 		int Bits(BinaryOperatorExpression e, int op, int to)
@@ -1945,7 +2203,7 @@ namespace MoonSharp.Interpreter.Tree
 			int right = Expr(e.m_Exp2, -1);
 			m_Next = save;
 			int r = to >= 0 ? to : Temporary();
-			Emit(e.Address, ROp.Bits, r, left, right, op);
+			Emit(e.m_Line, ROp.Bits, r, left, right, op);
 			return r;
 		}
 
@@ -2051,16 +2309,17 @@ namespace MoonSharp.Interpreter.Tree
 				for (int k = 0; k < names.Length; k++)
 				{
 					hashes[k] = Interpreter.Table.StringHash(names[k]);
+					m_Bc.AddKey(names[k]);
 					Expr(e.m_Fields[k].Value, Temporary());
 				}
 
-				Emit(e.m_Fields[names.Length - 1].Address, ROp.NewObject, table, save, m_Names.Count, e.m_Shared ? 1 : 0);
+				Emit(e.m_Fields[names.Length - 1].Line, ROp.NewObject, table, save, m_Names.Count, e.m_Shared ? 1 : 0);
 				m_Names.Add(new RNames() { Keys = names, Hashes = hashes, Positional = positional });
 				m_Next = save;
 			}
 			else
 			{
-				Emit(e.Address, ROp.NewTable, table, Math.Min(e.m_FieldCount, short.MaxValue), positional, e.m_Shared ? 1 : 0);
+				Emit(0, ROp.NewTable, table, Math.Min(e.m_FieldCount, short.MaxValue), positional, e.m_Shared ? 1 : 0);
 			}
 
 			if (e.m_EvaluateAsWritten)
@@ -2073,7 +2332,7 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = 0; k < e.m_FieldCount && names == null; k++)
 			{
 				int key = OperandBefore(e.m_Fields[k].Key, e.m_Fields[k].Value);
-				InitField(e.m_Fields[k].Address, table, key, Operand(e.m_Fields[k].Value));
+				InitField(e.m_Fields[k].Line, table, key, Operand(e.m_Fields[k].Value));
 				m_Next = save;
 			}
 
@@ -2098,7 +2357,7 @@ namespace MoonSharp.Interpreter.Tree
 					}
 				}
 
-				Emit(e.Address, ROp.InitArray, table, first, count, k == values.Length ? 1 : 0);
+				Emit(0, ROp.InitArray, table, first, count, k == values.Length ? 1 : 0);
 				m_Next = save;
 			}
 		}
@@ -2146,7 +2405,7 @@ namespace MoonSharp.Interpreter.Tree
 						// { f(), x = g() }: the fields that follow need registers, so all the values become one.
 						int packed = Temporary();
 						int next = m_Next;
-						Emit(e.Address, ROp.Pack, packed, Multi(value, -1, Open), 0);
+						Emit(0, ROp.Pack, packed, Multi(value, -1, Open), 0);
 						m_Next = next;
 					}
 					else
@@ -2180,10 +2439,10 @@ namespace MoonSharp.Interpreter.Tree
 		void StoreWaiting(TableConstructor e, int table, int[] keys, int[] fields, int from, int to, List<int> runs, bool last)
 		{
 			for (int k = from; k < to; k++)
-				InitField(e.m_Fields[k].Address, table, keys[k], fields[k]);
+				InitField(e.m_Fields[k].Line, table, keys[k], fields[k]);
 
 			for (int k = 0; k < runs.Count; k += 2)
-				Emit(e.Address, ROp.InitArray, table, runs[k], runs[k + 1], last && k == runs.Count - 2 ? 1 : 0);
+				Emit(0, ROp.InitArray, table, runs[k], runs[k + 1], last && k == runs.Count - 2 ? 1 : 0);
 
 			runs.Clear();
 		}
@@ -2196,12 +2455,12 @@ namespace MoonSharp.Interpreter.Tree
 			return e is LiteralExpression ? Operand(e) : Expr(e, Temporary());
 		}
 
-		void InitField(int address, int table, int key, int value)
+		void InitField(int line, int table, int key, int value)
 		{
-			if (key < 0 && ~key <= sbyte.MaxValue && m_K[~key].Type == DataType.String)
-				Emit(address, ROp.InitName, table, Cache((string)m_K[~key].Object), value, ~key);
+			if (key < 0 && m_K[~key].Type == DataType.String && HasCaches)
+				Emit(line, ROp.InitName, table, Cache((string)m_K[~key].Object), value);
 			else
-				Emit(address, ROp.InitField, table, key, value);
+				Emit(line, ROp.InitField, table, key, value);
 		}
 
 		/// <summary>
@@ -2217,7 +2476,7 @@ namespace MoonSharp.Interpreter.Tree
 			int r = to >= 0 ? to : Temporary();
 
 			if (varArgs.m_FromVarArgTable)
-				Emit(varArgs.Address + 1, ROp.VarArgTbl, r, varArgs.m_Ref.i_Index, count);
+				Emit(0, ROp.VarArgTbl, r, varArgs.m_Ref.i_Index, count);
 			else
 				Emit(ROp.VarArg, r, varArgs.m_Ref.i_Index, count);
 
@@ -2238,8 +2497,17 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				int self = Temporary();
 				int o = LocalOf(e.m_Function) != null ? LocalOf(e.m_Function).i_Index : Expr(e.m_Function, self);
-				Emit(e.SelfAddress, ROp.Self, function, o, Cache(e.m_Name));
 				count = 1;
+
+				if (HasCaches)
+				{
+					Emit(e.SourceRef.FromLine, ROp.Self, function, o, Cache(e.m_Name));
+				}
+				else
+				{
+					Move(self, o);
+					GetField(e.SourceRef.FromLine, function, self, e.m_Name);
+				}
 			}
 
 			// The count of a call is a byte. More arguments than it holds are open values, as those of a call in the last place.
@@ -2249,7 +2517,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (many)
 			{
-				AllOpen(e.Address, function + 1, count);
+				AllOpen(e.m_Line, function + 1, count);
 				count = -1;
 			}
 
@@ -2259,7 +2527,8 @@ namespace MoonSharp.Interpreter.Tree
 			if (results == Open)
 				to = function;
 
-			Emit(e.Address, op, function, to, results, count);
+			Emit(e.m_Line, op, function, to, results, count);
+			Flag(e.m_Name != null);
 			m_Next = to == function ? function + 1 : function;
 			return to;
 		}

@@ -178,6 +178,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			converters.SetScriptToClrCustomConversion(DataType.Number, typeof(int), null);
 			converters.SetScriptToClrCustomConversion(DataType.String, typeof(string), null);
 			converters.SetScriptToClrCustomConversion(DataType.UserData, typeof(Spot), null);
+			converters.SetScriptToClrCustomConversion(DataType.String, typeof(Version), null);
 		}
 
 		// A converter counts from the call after it is set until the call after it is removed.

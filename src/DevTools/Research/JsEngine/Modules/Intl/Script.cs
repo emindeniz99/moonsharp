@@ -2,7 +2,7 @@ using System;
 
 namespace JsEngine
 {
-	// The parts of Intl that are written in TypeScript, Script/*.ts: they run when a script reads Intl the first time. Such a text is a function that gets find, which gives a line of
+	// The parts of Intl that are written in TypeScript, Script/*.ts: they run when a script reads Intl the first time. Such a text is a function that gets find and keys, for the lines of
 	// the data files, and gives an object with classes for Intl.
 	sealed partial class IntlLibrary
 	{
@@ -33,20 +33,20 @@ namespace JsEngine
 
 		bool RunScripts()
 		{
-			var find = new JsFunction { Name = "find", Length = 2, Native = Find };
+			JsFunction find = new JsFunction { Name = "find", Length = 2, Native = Find }, keys = new JsFunction { Name = "keys", Length = 2, Native = FindKeys };
 
 			foreach (string text in m_Scripts)
-				if (!RunScript(text, find))
+				if (!RunScript(text, find, keys))
 					return false;
 
 			return true;
 		}
 
-		bool RunScript(string text, JsFunction find)
+		bool RunScript(string text, JsFunction find, JsFunction keys)
 		{
 			int c;
 
-			if (!R.MayCompile(text) || !R.Reserve(2, out c))
+			if (!R.MayCompile(text) || !R.Reserve(3, out c))
 				return false;
 
 			try
@@ -66,8 +66,9 @@ namespace JsEngine
 			var f = (JsFunction)R.Stack[c].Object;
 			R.Stack[c] = Value.Undefined;
 			R.Stack[c + 1] = Value.Of(find);
+			R.Stack[c + 2] = Value.Of(keys);
 
-			if (!R.Call(f, c, 1, c))
+			if (!R.Call(f, c, 2, c))
 				return false;
 
 			var made = (PlainObject)R.Stack[c].Object;
@@ -78,11 +79,19 @@ namespace JsEngine
 			return true;
 		}
 
+		LocaleData DataOf(ref Value locale) { return m_Languages.Locales[Available(WithoutExtensions(R.ToText(ref locale))) ?? m_Default]; }
+
+		// The rest of all keys that begin with a text.
+		bool FindKeys(Runtime r, int at, int n, int to)
+		{
+			Value locale = r.Argument(at, n, 0), start = r.Argument(at, n, 1);
+			return GiveList(DataOf(ref locale).Keys(r.ToText(ref start)), to);
+		}
+
 		bool Find(Runtime r, int at, int n, int to)
 		{
 			Value locale = r.Argument(at, n, 0), key = r.Argument(at, n, 1);
-			LocaleData data;
-			string found = m_Languages.Locales.TryGetValue(Available(WithoutExtensions(r.ToText(ref locale))), out data) ? data.Find(r.ToText(ref key)) : null;
+			string found = DataOf(ref locale).Find(r.ToText(ref key));
 			return found == null ? r.Return(to, Value.Undefined) : r.Return(to, found);
 		}
 	}

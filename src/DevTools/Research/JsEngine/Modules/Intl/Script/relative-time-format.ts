@@ -32,7 +32,7 @@
 		#numbers: Intl.NumberFormat;
 		#plurals: Intl.PluralRules;
 
-		constructor(locales?: any, options: any = undefined) {
+		constructor(locales: any = undefined, options: any = undefined) {
 			const requested = Intl.getCanonicalLocales(locales), nothing: any = undefined;
 			options = options === undefined ? { __proto__: null } : options === null ? nothing.options : Object(options);
 			const localeMatcher = option(options, "localeMatcher", matchers, "best fit") as any, numberingSystem = option(options, "numberingSystem", undefined);

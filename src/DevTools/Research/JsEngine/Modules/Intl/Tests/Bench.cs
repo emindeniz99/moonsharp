@@ -6,12 +6,13 @@ using JsEngine;
 
 static class Bench
 {
-	const string Make = "const f = new Intl.RelativeTimeFormat('tr'), auto = new Intl.RelativeTimeFormat('ar', { numeric: 'auto', style: 'short' }), n = new Intl.NumberFormat('tr'), money = new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }), p = new Intl.PluralRules('ar');";
+	const string Make = "const f = new Intl.RelativeTimeFormat('tr'), auto = new Intl.RelativeTimeFormat('ar', { numeric: 'auto', style: 'short' }), n = new Intl.NumberFormat('tr'), money = new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }), p = new Intl.PluralRules('ar'), d = new Intl.DateTimeFormat('tr', { timeZone: 'UTC' }), full = new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }), date = new Date(1e12);";
 
 	static readonly string[] s_Calls =
 	{
 		"f.format(3, 'day')", "auto.format(-1, 'day')", "auto.format(-11, 'minutes')", "f.formatToParts(-1234.5, 'hour')", "new Intl.RelativeTimeFormat('tr')", "n.format(1234567.89)", "money.format(1234.5)", "p.select(11)",
-		"new Intl.NumberFormat('tr')"
+		"new Intl.NumberFormat('tr')", "d.format(1e12)", "full.format(1e12)", "full.formatToParts(1e12)", "full.formatRange(1e12, 1.001e12)", "date.toLocaleDateString('tr')", "date.toLocaleDateString('tr', { month: 'long', day: 'numeric' })",
+		"new Intl.DateTimeFormat('tr')", "new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short' })"
 	};
 
 	public static int Run(string[] files, string[] scripts)
@@ -33,7 +34,7 @@ static class Bench
 				using Engine one = New(way);
 				made = Math.Min(made, clock.Elapsed.TotalMilliseconds);
 				clock.Restart();
-				one.Run("new Intl.RelativeTimeFormat('tr').format(3, 'day')");
+				one.Run("new Intl.RelativeTimeFormat('tr').format(3, 'day'); new Intl.DateTimeFormat('tr').format(0)");
 				double used = clock.Elapsed.TotalMilliseconds;
 				first = Math.Min(first, used);
 

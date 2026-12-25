@@ -29,6 +29,25 @@ Times are those of an IL2CPP program (Unity 6000.0.85f1, x64, `-O3`), the best o
 
 **test262** was not run for either: this work has no access to `tc39/test262`.
 
+## `DateTimeFormat`
+
+`date-time-format.ts` is the largest class of the rare half, with `toLocaleString` of dates. It needs one more hidden function, `keys(locale, start)`, for the lines that begin with a text, and `Intl.Locale` and `Intl.NumberFormat`,
+which are public. All 23,400 lines of dates and ranges are as in Node, and so are the flags, the order of the options and the errors (`../Tests/shapes.js`). The same IL2CPP program:
+
+| `DateTimeFormat` | C# | TypeScript |
+|---|---:|---:|
+| lines of source | 1,660 | 934 |
+| machine code, ARM64 `-Os`, High, by the names of the functions | 56 KB | 0 |
+| download with zip | some 31 KB, by the ratio of the whole module | 7.5 KB, 17.4 before gzip |
+| `new Intl.DateTimeFormat('tr').format(1e12)`, without the `new` | 0.37 µs | 3.3 µs |
+| the same with `dateStyle: 'full', timeStyle: 'short'` in German | 2.0 µs | 6.3 µs |
+| `formatToParts` of it | 4.3 µs | 5.0 µs |
+| `formatRange` of it | 5.5 µs | 44 µs |
+| `date.toLocaleDateString('tr')` | 0.30 µs | 7.0 µs |
+| `date.toLocaleDateString('tr', { month: 'long', day: 'numeric' })` | 26 µs | 66 µs |
+| `new Intl.DateTimeFormat('tr')` | 24 µs | 56 µs |
+| first use in an engine, of this class and `RelativeTimeFormat` | 0.25 ms | 6.8 ms |
+
 ## What that means for all of Intl
 
 The module has 195 KB of machine code, by the names of the functions in the program at High:
@@ -47,6 +66,6 @@ So the rare half costs a download some 58 KB in C# and some 25 as a text. All of
 3. **Leave the C# of the rare half where it is.** It is written, gives the lines of Node and is 3 times as fast. What it costs is that a change of the standard is made in two places, and the same test files judge both, so a place that was forgotten
    shows. If the lead wants one source more than speed, the C# files of the rare half can go once step 1 is there: then the C# module is 105 KB smaller and brings the text instead. That can be decided with the numbers of `DateTimeFormat`, the
    largest and the most used one of them, which I would therefore write first.
-4. **One set of tests:** `SCRIPT="$PWD/Script/relative-time-format.ts" Tests/check.sh` runs all of them with the texts in place of the C# classes. It passes.
+4. **One set of tests:** `Tests/check.sh` runs all of them twice, all in C# and with the texts in place of the C# classes.
 
 **Open:** a script that replaces `Array.prototype.map` breaks this trial. The module [Package](../../Package/README.md) has the cure, the originals of the library, and the texts of Intl should go through it.

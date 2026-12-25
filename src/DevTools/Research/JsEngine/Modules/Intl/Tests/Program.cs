@@ -12,22 +12,6 @@ static class IntlTests
 		for (int k = 0; k < files.Length; k++)
 			files[k] = File.ReadAllText(files[k]);
 
-		if (args.Length > 0 && args[0] == "limits")
-			return args.Length == 3 ? Limits.Run(files, int.Parse(args[1]), int.Parse(args[2])) : Limits.Run(files, 0, 1);
-
-		if (args.Length > 0 && args[0] == "bench")
-		{
-			var scripts = new string[args.Length - 1];
-			Array.Copy(args, 1, scripts, 0, scripts.Length);
-			return Bench.Run(files, scripts);
-		}
-
-		if (args.Length < 2 || args[0] != "run")
-		{
-			Console.WriteLine("usage: intl-tests run FILE.js [LOCALE], or intl-tests limits");
-			return 64;
-		}
-
 		// --script FILE.ts..: with these parts in TypeScript in place of those in C#.
 		int script = Array.IndexOf(args, "--script");
 
@@ -40,6 +24,22 @@ static class IntlTests
 				files[count++] = File.ReadAllText(args[k]);
 
 			Array.Resize(ref args, script);
+		}
+
+		if (args.Length > 0 && args[0] == "limits")
+			return args.Length == 3 ? Limits.Run(files, int.Parse(args[1]), int.Parse(args[2])) : Limits.Run(files, 0, 1);
+
+		if (args.Length > 0 && args[0] == "bench")
+		{
+			var scripts = new string[args.Length - 1];
+			Array.Copy(args, 1, scripts, 0, scripts.Length);
+			return Bench.Run(files, scripts);
+		}
+
+		if (args.Length < 2 || args[0] != "run")
+		{
+			Console.WriteLine("usage: intl-tests run FILE.js [LOCALE] [--script FILE.ts..], or intl-tests limits [FIRST COUNT] [--script FILE.ts..]");
+			return 64;
 		}
 
 		using var engine = new Engine(new EngineOptions

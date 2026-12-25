@@ -2,7 +2,7 @@
 // Intl.ListFormat: "A, B, and C". The same as ../ListFormat.cs.
 (own: Own) => {
 	"use strict";
-	const { findWide, strictOptions, option, finish, widths, matchers } = own;
+	const { findWide, strictOptions, option, finish, widths, matchers, localesOf, resolve } = own;
 	const types = ["conjunction", "disjunction", "unit"];
 
 	class ListFormat {
@@ -12,12 +12,12 @@
 		#between: string[]; // of two elements, after the first, in the middle and before the last
 
 		constructor(locales: any = undefined, options: any = undefined) {
-			const requested = Intl.getCanonicalLocales(locales);
+			const requested = localesOf(locales);
 			options = strictOptions(options);
 			option(options, "localeMatcher", matchers);
 			this.#type = option(options, "type", types, "conjunction")!;
 			this.#style = option(options, "style", widths, "long")!;
-			this.#locale = new Intl.PluralRules(requested).resolvedOptions().locale;
+			this.#locale = resolve(requested).locale;
 			this.#between = findWide(this.#locale, "list.", this.#style, ["and", "or", "unit"][types.indexOf(this.#type)])!.split("|").map(pattern => pattern.slice(3, -3));
 		}
 

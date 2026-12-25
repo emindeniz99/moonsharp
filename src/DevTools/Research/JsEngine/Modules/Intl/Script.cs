@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace JsEngine
 {
-	// The parts of Intl that are written in TypeScript, Script/*.ts: they run when a script reads Intl the first time. Such a text is a function that gets find and keys, for the lines of
-	// the data files, and gives an object with classes for Intl.
+	// The parts of Intl that are written in TypeScript, Script/*.ts: they run when a script reads Intl the first time. Such a text is a function that gets an
+	// object with what is below, Script/types/own.d.ts, and gives classes for Intl.
 	sealed partial class IntlLibrary
 	{
 		// Until the first touch Intl is a getter. An assignment puts the value there, as for any other global.
@@ -35,21 +35,43 @@ namespace JsEngine
 		bool RunScripts()
 		{
 			PlainObject own = NewObject();
+			Put(own, "player", m_Default);
 
 			foreach (JsFunction f in new[]
 			{
-				new JsFunction { Name = "find", Length = 2, Native = Find }, new JsFunction { Name = "keys", Length = 2, Native = FindKeys }, new JsFunction { Name = "zone", Length = 1, Native = Zone },
+				new JsFunction { Name = "files", Native = GiveFiles }, new JsFunction { Name = "zones", Native = GiveZones }, new JsFunction { Name = "zone", Length = 1, Native = Zone },
 				new JsFunction { Name = "temporal", Length = 1, Native = Temporal }
 			})
 				Put(own, f.Name, Value.Of(f));
 
-			// What the others have in common comes first.
-			foreach (bool isShared in new[] { true, false })
-				foreach (string text in m_Scripts)
-					if (Languages.IsShared(text) == isShared && !RunScript(text, own, isShared ? own : m_Intl))
-						return false;
+			// What the others have in common comes first, in the order that its first line says.
+			string[] shared = Array.FindAll(m_Scripts, Languages.IsShared);
+			Array.Sort(shared, string.CompareOrdinal);
+
+			foreach (string text in shared)
+				if (!RunScript(text, own, own))
+					return false;
+
+			foreach (string text in m_Scripts)
+				if (!Languages.IsShared(text) && !RunScript(text, own, m_Intl))
+					return false;
 
 			return true;
+		}
+
+		// What belongs to no language, English, and what the game gave: the texts themselves, without a copy.
+		bool GiveFiles(Runtime r, int at, int n, int to)
+		{
+			var all = new List<string> { SharedData.Text, EnglishData.Text };
+			all.AddRange(Array.FindAll(m_Files, file => Languages.KindOf(file) != "script"));
+			return GiveList(all, to);
+		}
+
+		bool GiveZones(Runtime r, int at, int n, int to)
+		{
+			var all = new List<string>();
+			m_Zones?.AddNames(all);
+			return GiveList(all, to);
 		}
 
 		// into: gets what the text gives.
@@ -91,32 +113,6 @@ namespace JsEngine
 
 		LocaleData DataOf(ref Value locale) { return m_Languages.Locales[Available(WithoutExtensions(R.ToText(ref locale))) ?? m_Default]; }
 
-		// "ca.n.date" and the like: which file a line is in, by what stands in front of its key (Script/types/own.d.ts). '\0' for that of the language.
-		static char FileOf(ref string key)
-		{
-			if (key.Length < 3 || key[2] != '.' || !(key[0] == 'c' && key[1] == 'a' || key[0] == 'n' && key[1] == 'a' || key[0] == 's' && key[1] == 'h'))
-				return '\0';
-
-			char file = key[0];
-			key = key.Substring(3);
-			return file;
-		}
-
-		// The rest of all keys that begin with a text.
-		bool FindKeys(Runtime r, int at, int n, int to)
-		{
-			Value locale = r.Argument(at, n, 0), start = r.Argument(at, n, 1);
-			string text = r.ToText(ref start);
-			char file = FileOf(ref text);
-
-			if (file != 's')
-				return GiveList(DataOf(ref locale).Keys(text, file == 'c'), to);
-
-			var all = new List<string>();
-			m_Languages.Shared.Keys(text, all);
-			return GiveList(all, to);
-		}
-
 		// (), (name), (name, time) and (name, time, letter, isLong, locale): Script/date-time-format.ts.
 		bool Zone(Runtime r, int at, int n, int to)
 		{
@@ -155,16 +151,6 @@ namespace JsEngine
 			bool hasCalendar = value.Kind != TemporalKind.Time && value.Kind != TemporalKind.Instant;
 			var all = new[] { Value.Of((double)(int)value.Kind), Value.Of(value.Milliseconds), hasCalendar ? Value.Of(value.Calendar) : Value.Undefined, value.ZoneId == null ? Value.Undefined : Value.Of(value.ZoneId) };
 			return r.Room(200) && r.Return(to, r.MakeArray(all, all.Length));
-		}
-
-		bool Find(Runtime r, int at, int n, int to)
-		{
-			Value locale = r.Argument(at, n, 0), key = r.Argument(at, n, 1);
-			string text = r.ToText(ref key), found;
-			char file = FileOf(ref text);
-			LocaleData data = DataOf(ref locale);
-			found = file == 'c' ? data.FindCalendar(text) : file == 'n' ? data.FindName(text) : file == 's' ? m_Languages.Shared.Find(text) : data.Find(text);
-			return found == null ? r.Return(to, Value.Undefined) : r.Return(to, found);
 		}
 	}
 }

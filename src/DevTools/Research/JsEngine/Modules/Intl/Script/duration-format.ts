@@ -1,9 +1,8 @@
 // JsIntl 1 script
-// Intl.DurationFormat: "1 hr, 5 min", "1:05:00". The same as ../DurationFormat.cs. It stands on Intl.NumberFormat and Intl.ListFormat, whoever made them.
+// Intl.DurationFormat: "1 hr, 5 min", "1:05:00". The same as ../DurationFormat.cs.
 (own: Own) => {
 	"use strict";
-	const { find, strictOptions, option, finish, matchers } = own;
-	type Part = { type: string, value: string, unit?: string };
+	const { find, findWide, strictOptions, option, finish, join, add, matchers, localesOf, typeOption, resolve, systems, Digits, NumberFormatter } = own;
 	const units = ["years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds"], byName = [3, 4, 8, 7, 5, 1, 9, 6, 2, 0];
 	const Hours = 4, Minutes = 5, Seconds = 6, Milliseconds = 7, words = ["long", "short", "narrow"], numbers = [...words, "numeric", "2-digit"], isNumber = (style: string) => !words.includes(style);
 
@@ -95,16 +94,17 @@
 		#digits: number | undefined;
 		#styles: string[] = []; // "fraction": a part of the unit before, 7.008 seconds
 		#always: boolean[] = [];
-		#formats: (Intl.NumberFormat | undefined)[] = [];
-		#list: any;
+		#formats: any[] = [];
+		#between: string[]; // of two units, after the first, in the middle and before the last
 
 		constructor(locales: any = undefined, options: any = undefined) {
-			const requested = Intl.getCanonicalLocales(locales);
+			const requested = localesOf(locales);
 			options = strictOptions(options);
-			const localeMatcher: any = option(options, "localeMatcher", matchers, "best fit"), numberingSystem = option(options, "numberingSystem"), resolved = new Intl.NumberFormat(requested, { localeMatcher, numberingSystem }).resolvedOptions();
-			this.#locale = resolved.locale;
-			this.#data = this.#locale.replace(/-u-.*/, "");
-			this.#system = resolved.numberingSystem;
+			option(options, "localeMatcher", matchers);
+			const { data, locale, values } = resolve(requested, systems(typeOption(options, "numberingSystem", "nu")));
+			this.#locale = locale;
+			this.#data = data;
+			this.#system = values[0]!;
 			const style = this.#style = option(options, "style", [...words, "digital"], "short")!;
 			let afterNumber = false, afterFraction = false;
 
@@ -139,16 +139,11 @@
 				throw new RangeError("fractionalDigits value is out of range.");
 
 			this.#digits = digits === undefined ? undefined : Math.floor(+digits);
-			this.#list = new Intl.ListFormat(this.#data, { type: "unit", style: style === "digital" ? "short" : style as any });
+			this.#between = findWide(data, "list.", style === "digital" ? "short" : style, "unit")!.split("|").map(pattern => pattern.slice(3, -3));
 		}
 
 		format(duration: any) {
-			let text = "";
-
-			for (const p of this.#parts(duration))
-				text += p.value;
-
-			return text;
+			return join(this.#parts(duration));
 		}
 
 		formatToParts(duration: any) { return this.#parts(duration); }
@@ -190,17 +185,23 @@
 					break;
 			}
 
-			let at = 0;
-			return this.#list.formatToParts(items.map(() => "")).flatMap((p: Part) => p.type === "element" ? items[at++] : [p]);
+			const [two, start, middle, end] = this.#between, parts: Part[] = [];
+			items.forEach((item, k) => {
+				if (k > 0)
+					add(parts, "literal", items.length === 2 ? two : k === 1 ? start : k === items.length - 1 ? end : middle);
+
+				parts.push(...item);
+			});
+			return parts;
 		}
 
 		#unit(k: number, whole: number, nanos: number, hasFraction: boolean, isNegative: boolean): Part[] {
 			const unit = units[k].slice(0, -1), style = this.#styles[k];
-			const format = this.#formats[k] ??= new Intl.NumberFormat(this.#data, {
-				numberingSystem: this.#system, ...(isNumber(style) ? { useGrouping: false, minimumIntegerDigits: style === "2-digit" ? 2 : 1 } : { style: "unit", unit, unitDisplay: style }),
-				...(hasFraction ? { minimumFractionDigits: this.#digits ?? 0, maximumFractionDigits: this.#digits ?? 9, roundingMode: "trunc" } : {})
-			} as any);
-			return format.formatToParts(`${isNegative ? "-" : ""}${whole}.${String(nanos).padStart(9, "0")}` as any).map(p => ({ type: p.type, value: p.value, unit }));
+			const format = this.#formats[k] ??= Object.assign(new NumberFormatter(this.#data, this.#system), isNumber(style) ? { grouping: false, leastWhole: style === "2-digit" ? 2 : 1 } : { style: "unit", unit, unitDisplay: style },
+				hasFraction ? { leastDecimals: this.#digits ?? 0, mostDecimals: this.#digits ?? 9, mode: "trunc" } : {}).prepare();
+			const d = new Digits().read(`${whole}.${String(nanos).padStart(9, "0")}`);
+			d.isNegative = isNegative;
+			return format.format(d).map((p: Part) => ({ type: p.type, value: p.value, unit }));
 		}
 
 		// FormatNumericUnits: from unit k on.

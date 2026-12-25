@@ -79,11 +79,29 @@ static class Limits
 		return bad == 0 ? 0 : 1;
 	}
 
+	// The limit counts for the preparation too, which takes 20 ms and on a busy machine more than all.
+	static Engine Prepared(string[] files, int ms)
+	{
+		for (int tries = 0; ; tries++)
+		{
+			var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsIntl.For("en-US", files) }, TimeLimitMs = ms, MemoryLimit = Bytes });
+
+			try
+			{
+				engine.Run(Head);
+				return engine;
+			}
+			catch (JsException) when (tries < 5)
+			{
+				engine.Dispose();
+			}
+		}
+	}
+
 	static int Check(string[] files, string script, int ms, string expected)
 	{
-		using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsIntl.For("en-US", files) }, TimeLimitMs = ms, MemoryLimit = Bytes });
+		using Engine engine = Prepared(files, ms);
 		string got = "nothing";
-		engine.Run(Head);
 		long before = GC.GetTotalMemory(true);
 		var watch = Stopwatch.StartNew();
 

@@ -1,8 +1,8 @@
-// JsIntl 1 shared
+// JsIntl 1 shared 2
 // What the other texts here have in common. It gets an object with what C# gives them and puts the functions beside it.
 (own: Own) => {
 	"use strict";
-	const { find } = own;
+	const { find } = own, fallback = Symbol("IntlLegacyConstructedSymbol"); // where an object is that was made without new for one that is of the class by its prototype
 
 	return {
 		// The options of the older classes, where all but null will do, and those of the newer ones, which want an object.
@@ -56,15 +56,68 @@
 		// What all classes have beside their methods.
 		finish(type: any, name: string) {
 			Object.defineProperty(type.prototype, Symbol.toStringTag, { value: "Intl." + name, configurable: true });
-			const { supportedLocalesOf } = { supportedLocalesOf(locales: any, options: any = undefined) { return Intl.NumberFormat.supportedLocalesOf(locales, options); } };
+			const { supportedLocalesOf } = { supportedLocalesOf(locales: any, options: any = undefined) {
+				const requested = own.localesOf(locales);
+				own.option(own.looseOptions(options), "localeMatcher", own.matchers);
+				return requested.filter(locale => own.available(locale) !== undefined);
+			} };
 			Object.defineProperty(type, "supportedLocalesOf", { value: supportedLocalesOf, writable: true, configurable: true });
 			return type;
+		},
+
+		// NumberFormat and DateTimeFormat give an object without new too, so they are functions and no classes. create makes what is behind an object.
+		legacy<T extends object>(name: string, create: (locales: any, options: any) => T, Methods: any): { type: any, of: (self: any, method: string) => T } {
+			const made = new WeakMap<object, T>(), isOne = (self: any) => Object(self) === self && Function.prototype[Symbol.hasInstance].call(type, self);
+			const type: any = { [name]: function (this: any) {
+				const behind = create(arguments[0], arguments[1]), self = new.target ? this : Object.create(type.prototype);
+				made.set(self, behind);
+
+				if (!new.target && isOne(this)) {
+					Object.defineProperty(this, fallback, { value: self });
+					return this;
+				}
+
+				return self;
+			} }[name];
+			const { constructor, ...methods } = Object.getOwnPropertyDescriptors(Methods.prototype);
+			Object.defineProperties(type.prototype, methods);
+			Object.defineProperty(type, "prototype", { writable: false });
+			own.finish(type, name);
+			return {
+				type, of(self, method) {
+					const behind = made.get(self) ?? (isOne(self) ? made.get(self[fallback]) : undefined);
+
+					if (!behind)
+						throw new TypeError(`Method Intl.${name}.prototype.${method} called on incompatible receiver`);
+
+					return behind;
+				}
+			};
 		},
 
 		// Puts functions in the place of others, or beside them.
 		replace(target: any, functions: Record<string, Function>) {
 			for (const name in functions)
 				Object.defineProperty(target, name, { value: functions[name], writable: true, enumerable: false, configurable: true });
+		},
+
+		// Two of one type beside each other are one part.
+		add(to: Part[], type: string, value: string) {
+			const last = to[to.length - 1];
+
+			if (last && last.type === type)
+				last.value += value;
+			else if (value)
+				to.push({ type, value });
+		},
+
+		join(parts: Part[]) {
+			let text = "";
+
+			for (const p of parts)
+				text += p.value;
+
+			return text;
 		},
 
 		widths: ["long", "short", "narrow"], matchers: ["lookup", "best fit"]

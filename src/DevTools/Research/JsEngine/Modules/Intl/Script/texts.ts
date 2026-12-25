@@ -2,7 +2,7 @@
 // Upper and lower case of a language, and toLocaleString of arrays and big integers. The same as ../Texts.cs.
 (own: Own) => {
 	"use strict";
-	const { replace } = own;
+	const { replace, localesOf } = own;
 	const upper = String.prototype.toUpperCase, lower = String.prototype.toLowerCase, below = "[\\u0316-\\u0319\\u031b-\\u0333\\u0339-\\u033c\\u0345\\u0347-\\u0349\\u034d\\u034e\\u0353-\\u0356\\u{101fd}\\u{1d165}]*";
 	// Turkish and Azeri have an i with a dot and one without, and Lithuanian keeps the dot of an i under an accent: https://www.unicode.org/Public/17.0.0/ucd/SpecialCasing.txt
 	const dotted = new RegExp(`I(${below})\\u0307`, "gu"), soft = new RegExp(`([ijįɉɨʝʲϳіјᵢᶖᶤᶨḭịⁱⅈⅉⱼ]${below})\\u0307`, "gu");
@@ -13,7 +13,7 @@
 			throw new TypeError(`String.prototype.toLocale${isUpper ? "Upper" : "Lower"}Case called on null or undefined`);
 
 		let s = `${self}`;
-		const language = (Intl.getCanonicalLocales(locales)[0] ?? new Intl.PluralRules().resolvedOptions().locale).split("-")[0];
+		const language = (localesOf(locales)[0] ?? own.player).split("-")[0];
 
 		if (language === "tr" || language === "az")
 			s = isUpper ? s.replace(/i/g, "İ") : s.replace(dotted, "i$1").replace(/İ/g, "i").replace(/I/g, "ı");
@@ -63,7 +63,7 @@
 
 	if (typeof BigInt !== "undefined") {
 		const value = BigInt.prototype.valueOf;
-		replace(BigInt.prototype, { toLocaleString(this: any, locales: any = undefined, options: any = undefined) { return new Intl.NumberFormat(locales, options).format(value.call(this)); } });
+		replace(BigInt.prototype, { toLocaleString(this: any, locales: any = undefined, options: any = undefined) { return own.numberFormatter(locales, options).text(own.numeric(value.call(this))); } });
 	}
 
 	return {};

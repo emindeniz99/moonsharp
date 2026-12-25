@@ -1,10 +1,9 @@
 // JsIntl 1 script
 // Intl.DateTimeFormat, and toLocaleString of dates and of values of Temporal. The same as ../DateTimeFormat.cs, ../DatePatterns.cs, ../DateTimeFormatter.cs and ../TemporalDates.cs: what is odd here has its reason
-// there. It stands on Intl.NumberFormat and Intl.Locale, whoever made them.
+// there.
 (own: Own) => {
 	"use strict";
-	const { find, keys, zone, temporal, looseOptions, option, labelled, finish, replace } = own;
-	type Part = { type: string, value: string, source?: string };
+	const { find, keys, zone, temporal, looseOptions, option, labelled, legacy, replace, add, join, localesOf, typeOption, resolve, parse, regionOf, groupOf, digitsOf, systems, matchers } = own;
 	type Skeleton = { letters: string[], lengths: number[], types: number[] };
 	type Entry = { pattern: string, skeleton: Skeleton, isNamed: boolean };
 	type Clock = { time: number, era: number, year: number, yearOfEra: number, month: number, day: number, weekday: number, hour: number, minute: number, second: number, milli: number, offset: number }; // offset: in seconds
@@ -670,38 +669,7 @@
 		}
 	}
 
-	// Two of one type beside each other are one part.
-	const add = (to: Part[], type: string, value: string) => {
-		const last = to[to.length - 1];
-
-		if (last && last.type === type)
-			last.value += value;
-		else if (value)
-			to.push({ type, value });
-	};
-
-	const join = (parts: Part[]) => {
-		let text = "";
-
-		for (const p of parts)
-			text += p.value;
-
-		return text;
-	};
-
 	// ---- the options ----
-
-	// In the one form that the value of such an option has.
-	const typeOption = (o: any, key: "calendar" | "numberingSystem") => {
-		const v = option(o, key);
-
-		if (v !== undefined && !/^[a-z\d]{3,8}(-[a-z\d]{3,8})*$/i.test(v))
-			throw new RangeError(`Invalid ${key} : ${v}`);
-
-		return v && new Intl.Locale("en", { [key]: v })[key];
-	};
-
-	const knowsNumbers = (system: string) => new Intl.NumberFormat("en", { numberingSystem: system }).resolvedOptions().numberingSystem === system;
 
 	const offsetName = (minutes: number) => {
 		const size = Math.abs(minutes), two = (n: number) => String(n).padStart(2, "0");
@@ -761,36 +729,17 @@
 	// CreateDateTimeFormat. required and defaults: 1 for the date, 2 for the time, 3 for both.
 	// ownZone: that of a Temporal.ZonedDateTime, which writes it when a script asks for nothing.
 	const create = (locales: any, given: any, required: number, defaults: number, ownZone?: string): Formatter => {
-		const requested = Intl.getCanonicalLocales(locales), o = looseOptions(given), f = new Formatter();
-		option(o, "localeMatcher", ["lookup", "best fit"]);
-		const wishes = [typeOption(o, "calendar"), undefined, typeOption(o, "numberingSystem")];
-		const twelve = o.hour12, cycle = option(o, "hourCycle", cycles), first = Intl.NumberFormat.supportedLocalesOf(requested)[0], tag = first === undefined ? undefined : new Intl.Locale(first);
-		f.data = f.locale = new Intl.NumberFormat(tag ? tag.baseName : []).resolvedOptions().locale;
+		const requested = localesOf(locales), o = looseOptions(given), f = new Formatter();
+		option(o, "localeMatcher", matchers);
+		const calendar = typeOption(o, "calendar", "ca"), system = typeOption(o, "numberingSystem", "nu"), twelve = o.hour12, cycle = option(o, "hourCycle", cycles);
 		// hour12 counts more than hourCycle. In Japan the hours of 12 begin with 0.
-		wishes[1] = twelve === undefined ? cycle : !twelve ? "h23" : f.data.includes("-JP") ? "h11" : "h12";
-		const knows = [(v: string) => hasCalendar(f.data, v), (v: string) => cycles.includes(v), knowsNumbers];
-		let extension = "";
-		// ResolveLocale for ca, hc and nu.
-		const values = ["gregory", undefined, split(f.data, "num")![0]].map((value, k) => {
-			const wanted = [tag?.calendar, tag?.hourCycle, tag?.numberingSystem][k], wish = wishes[k];
-			let more = "";
-
-			if (wanted && knows[k](wanted))
-				value = wanted, more = `-${["ca", "hc", "nu"][k]}-${wanted}`;
-
-			if (wish !== undefined && wish !== value && knows[k](wish))
-				value = wish, more = "";
-
-			extension += more;
-			return value;
-		});
-
-		if (extension)
-			f.locale += "-u" + extension;
-
+		const hours = twelve === undefined ? cycle : !twelve ? "h23" : resolve(requested).data.includes("-JP") ? "h11" : "h12";
+		const { data, locale, values } = resolve(requested, { ca: [calendar, () => "gregory", hasCalendar], hc: [hours, () => undefined, (_: string, value: string) => cycles.includes(value)], ...systems(system) });
+		f.data = data;
+		f.locale = locale;
 		f.system = values[2]!;
 		f.patterns = patternsFor(f.data, values[0]!);
-		const hour = hourLetters[cycles.indexOf(values[1] ?? hourCycleOf(f.data))];
+		const hour = values[1] ? hourLetters[cycles.indexOf(values[1])] : hourOf(data);
 		const wantedZone = o.timeZone;
 
 		if (ownZone !== undefined && wantedZone !== undefined)
@@ -827,7 +776,7 @@
 		f.timeStyle = option(o, "timeStyle", styles);
 
 		if (f.system !== "latn")
-			f.digits = [...new Intl.NumberFormat("en", { numberingSystem: f.system, useGrouping: false }).format(9876543210)].reverse();
+			f.digits = digitsOf(f.system);
 
 		f.asked = skeleton;
 		f.hourLetter = hour;
@@ -908,36 +857,21 @@
 		return made;
 	};
 
-	const hourCycleOf = (locale: string) => new Intl.Locale(locale).getHourCycles()[0];
+	// h or H, for the region of a language: 12 or 24 hours.
+	const allHours = new Map<string, string>();
 
-	// ---- the class ----
+	const hourOf = (locale: string): string => {
+		let hour = allHours.get(locale);
 
-	const formatters = new WeakMap<object, Formatter & { bound?: Function }>(), fallback = Symbol("IntlLegacyConstructedSymbol");
-
-	// Not a class, because Intl.DateTimeFormat() without new gives one too.
-	const DateTimeFormat: any = function DateTimeFormat(this: any) {
-		const f = create(arguments[0], arguments[1], 3, 1), self = new.target ? this : Object.create(DateTimeFormat.prototype);
-		formatters.set(self, f);
-
-		if (!new.target && Object(this) === this && Function.prototype[Symbol.hasInstance].call(DateTimeFormat, this)) {
-			Object.defineProperty(this, fallback, { value: self });
-			return this;
+		if (!hour) {
+			const tag = parse(locale), region = regionOf(tag);
+			allHours.set(locale, hour = (groupOf("hours.", tag.language + "-" + region) ?? groupOf("hours.", region) ?? "H")[0]);
 		}
 
-		return self;
+		return hour!;
 	};
 
-	const formatterOf = (self: any, name: string) => {
-		let f = formatters.get(self);
-
-		if (!f && Object(self) === self && Function.prototype[Symbol.hasInstance].call(DateTimeFormat, self))
-			f = formatters.get(self[fallback]);
-
-		if (!f)
-			throw new TypeError(`Method Intl.DateTimeFormat.prototype.${name} called on incompatible receiver`);
-
-		return f;
-	};
+	// ---- the class ----
 
 	const timeOf = (v: number) => {
 		if (!(Math.abs(v) <= 8.64e15))
@@ -979,7 +913,7 @@
 
 	class Methods {
 		get format() {
-			const f = formatterOf(this, "format");
+			const f = dates.of(this, "format");
 
 			if (!f.bound)
 				Object.defineProperty(f.bound = (date: any) => join(partsOf(f, date)), "name", { value: "" });
@@ -987,12 +921,12 @@
 			return f.bound;
 		}
 
-		formatToParts(date: any) { return partsOf(formatterOf(this, "formatToParts"), date); }
-		formatRange(startDate: any, endDate: any) { return join(rangeOf(formatterOf(this, "formatRange"), startDate, endDate)); }
-		formatRangeToParts(startDate: any, endDate: any) { return rangeOf(formatterOf(this, "formatRangeToParts"), startDate, endDate); }
+		formatToParts(date: any) { return partsOf(dates.of(this, "formatToParts"), date); }
+		formatRange(startDate: any, endDate: any) { return join(rangeOf(dates.of(this, "formatRange"), startDate, endDate)); }
+		formatRangeToParts(startDate: any, endDate: any) { return rangeOf(dates.of(this, "formatRangeToParts"), startDate, endDate); }
 
 		resolvedOptions() {
-			const f = formatterOf(this, "resolvedOptions"), o: any = { locale: f.locale, calendar: f.patterns.calendar, numberingSystem: f.system, timeZone: f.zone };
+			const f = dates.of(this, "resolvedOptions"), o: any = { locale: f.locale, calendar: f.patterns.calendar, numberingSystem: f.system, timeZone: f.zone };
 
 			if (f.hour) {
 				o.hourCycle = cycles[hourLetters.indexOf(f.hour)];
@@ -1020,10 +954,8 @@
 		}
 	}
 
-	const { constructor, ...methods } = Object.getOwnPropertyDescriptors(Methods.prototype);
-	Object.defineProperties(DateTimeFormat.prototype, methods);
-	finish(DateTimeFormat, "DateTimeFormat");
-	Object.defineProperty(DateTimeFormat, "prototype", { writable: false });
+	const dates = legacy<Formatter & { bound?: Function }>("DateTimeFormat", (locales, options) => create(locales, options, 3, 1), Methods);
+
 	// ---- dates ----
 
 	const time = Date.prototype.getTime;
@@ -1075,5 +1007,5 @@
 			replace(proto, functions);
 	});
 
-	return { DateTimeFormat };
+	return { DateTimeFormat: dates.type };
 }

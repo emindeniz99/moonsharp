@@ -143,7 +143,7 @@ Tests/check.sh                  # 50 seconds, with Node 24.22.1: 143,000 lines, 
 Tests/check.sh dates numbers    # some of them
 TEMPORAL_NODE=node26 Tests/check.sh temporal    # needs a Node with Temporal: 26.15.1 has the same ICU
 Tests/faults.py                 # 63 planted faults, 14 of them in the TypeScript, all noticed: 3 minutes
-PROGRAM=". ../Zones ../Temporal" ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
+PROGRAM=". ../Zones $(echo ../Temporal/*.cs)" ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
 Data/fetch.sh; node Data/make.mjs ~/.cache/cldr/48.2.0/x    # the data files anew
 ```
 

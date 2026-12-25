@@ -2,7 +2,7 @@
 // Intl.DisplayNames: the names of languages, regions, scripts, currencies, calendars and parts of a date. The same as ../DisplayNames.cs.
 (own: Own) => {
 	"use strict";
-	const { find, findWide, option, finish, matchers } = own;
+	const { find, findWide, option, finish, matchers, localesOf, resolve, parse } = own;
 	const styles = ["narrow", "short", "long"], types = ["language", "region", "script", "currency", "calendar", "dateTimeField"], fallbacks = ["code", "none"], displays = ["dialect", "standard"];
 	const fields = ["era", "year", "quarter", "month", "weekOfYear", "weekday", "day", "dayPeriod", "hour", "minute", "second", "timeZoneName"];
 
@@ -14,7 +14,7 @@
 		#display: string;
 
 		constructor(locales: any, options: any) {
-			const requested = Intl.getCanonicalLocales(locales);
+			const requested = localesOf(locales);
 
 			if (Object(options) !== options)
 				throw new TypeError("The options of Intl.DisplayNames must be an object");
@@ -29,7 +29,7 @@
 			this.#type = type;
 			this.#fallback = option(options, "fallback", fallbacks, "code")!;
 			this.#display = option(options, "languageDisplay", displays, "dialect")!;
-			this.#locale = new Intl.PluralRules(requested).resolvedOptions().locale;
+			this.#locale = resolve(requested).locale;
 		}
 
 		of(code: any) {
@@ -47,7 +47,7 @@
 			switch (this.#type) {
 				case "language":
 					if (!/[-_][a-z\d][-_]/i.test(code))
-						return Intl.getCanonicalLocales(code)[0];
+						return localesOf(code)[0];
 
 					break;
 				case "region":
@@ -93,18 +93,18 @@
 
 		// "British English", "Chinese (Traditional, Taiwan)".
 		#languageOf(code: string) {
-			const tag: any = new Intl.Locale(code), named = (tag: string) => this.#short("l." + tag) ?? this.#find("l." + tag);
+			const tag = parse(code), named = (tag: string) => this.#short("l." + tag) ?? this.#find("l." + tag);
 			let name: string | undefined, { script, region } = tag;
 
 			if (this.#display === "dialect") {
 				name = script && region ? named(`${tag.language}-${script}-${region}`) : undefined;
 
 				if (name !== undefined)
-					script = region = undefined;
+					script = region = "";
 				else if (script && !region && (name = named(tag.language + "-" + script)) !== undefined)
-					script = undefined;
+					script = "";
 				else if (region && !script && (name = named(tag.language + "-" + region)) !== undefined)
-					region = undefined;
+					region = "";
 			}
 
 			name ??= named(tag.language);
@@ -120,7 +120,7 @@
 			if (region)
 				more.push(this.#regionOf(region) ?? region);
 
-			for (const variant of code.split("-").slice(1).filter(part => /^([a-z\d]{5,8}|\d[a-z\d]{3})$/.test(part)))
+			for (const variant of tag.variants)
 				more.push(this.#find("v." + variant) ?? variant.toUpperCase());
 
 			if (!more.length)

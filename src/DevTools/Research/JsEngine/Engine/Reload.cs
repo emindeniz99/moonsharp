@@ -659,10 +659,10 @@ namespace JsEngine
 		// The collector of Unity takes everything on the stack that looks like the address of an object for one, also what is left there of calls that have ended. So an old function was "held"
 		// that nobody held, and all scripts started again. Calls write over it.
 		[MethodImpl(MethodImplOptions.NoInlining)]
-		static decimal Wipe(int depth)
+		static long Wipe(int depth)
 		{
-			decimal a = depth, b = a + 1, c = b + 1;
-			return depth > 0 ? Wipe(depth - 1) + a + b + c : c;
+			long a = depth * 3L, b = a ^ depth, c = b * a;
+			return depth > 0 ? (Wipe(depth - 1) * a ^ b) + c : c; // not a sum of calls, which clang makes a loop of
 		}
 
 		void Collect()

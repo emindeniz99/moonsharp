@@ -11,7 +11,7 @@ namespace MoonSharp.HardwireCheck
 {
 	static class Program
 	{
-		static readonly Type[] Types = new[] { typeof(Defaults), typeof(Money), typeof(Level), typeof(Circle), typeof(Person), typeof(Point) }.Concat(NumberTargets.Types).ToArray();
+		static readonly Type[] Types = new[] { typeof(Defaults), typeof(Money), typeof(Level), typeof(Circle), typeof(Person), typeof(Point), typeof(Room), typeof(Tile), typeof(Kit) }.Concat(NumberTargets.Types).ToArray();
 
 		// Each call with the result C# gives.
 		static readonly string[] Calls =
@@ -66,17 +66,18 @@ namespace MoonSharp.HardwireCheck
 			generator.BuildCodeModel(UserData.GetDescriptionOfRegisteredTypes());
 			File.WriteAllText("obj/Hardwired.cs", generator.GenerateSourceCode());
 
-			// Money alone has methods that change it.
-			if (logger.Copies.Count == 1 && logger.Copies[0].Contains(typeof(Money).FullName))
+			// Of the structs only Money, and Tile of the sandbox's types, have methods that could change it.
+			if (logger.Copies.Count == 2 && logger.Copies.Exists(c => c.Contains(typeof(Money).FullName)) && logger.Copies.Exists(c => c.Contains(typeof(Tile).FullName)))
 				return 0;
 
-			Console.WriteLine(logger.Copies.Count + " warnings about copies, not one for Money");
+			Console.WriteLine(logger.Copies.Count + " warnings about copies, not one for Money and one for Tile");
 			return 1;
 		}
 #else
 		static int Main()
 		{
 			int failures = 0;
+			string reached = null;
 
 			foreach (string mode in new[] { "reflection", "hardwired" })
 			{
@@ -88,6 +89,21 @@ namespace MoonSharp.HardwireCheck
 				else
 					foreach (Type t in Types)
 						UserData.RegisterType(t, InteropAccessMode.Reflection);
+
+				// What a sandboxed script reaches (SandboxBindingTests): the same, no secret, and no exception of the library.
+				string found = SandboxCrawler.Crawl(Script.CreateSandboxed());
+
+				if (!found.EndsWith("\nSECRETS \nSPRUNG ") || !found.Contains(" room.Name ") || (reached ?? (reached = found)) != found)
+				{
+					failures++;
+					Console.WriteLine(mode + ": a sandboxed script reaches " + found);
+				}
+
+				foreach (string wrong in SandboxCrawler.Misuse(() => Script.CreateSandboxed(), 20000).Take(5))
+				{
+					failures++;
+					Console.WriteLine(mode + ": " + wrong);
+				}
 
 				Script s = new Script();
 				s.Globals["o"] = new Defaults();

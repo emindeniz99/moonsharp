@@ -48,6 +48,17 @@ namespace MoonSharp.Interpreter.Interop
 						|| method.StartsWith("Rset", StringComparison.Ordinal);
 				case "Godot.SceneTree":
 					return method == "CallGroup" || method == "CallGroupFlags" || method == "SetGroup" || method == "SetGroupFlags";
+				case "Godot.Tween": // Node.CreateTween
+					return method == "TweenProperty";
+				case "Godot.MultiplayerApi": // Node.Multiplayer
+					return method == "Rpc";
+				case "Godot.TreeItem":
+					return method == "CallRecursive";
+				case "Godot.UndoRedo":
+					return method == "AddDoProperty" || method == "AddUndoProperty";
+				case "Godot.ClassDB":
+				case "Godot.ClassDBInstance":
+					return method == "ClassCallStatic" || method == "ClassGetProperty" || method == "ClassSetProperty";
 				default:
 					return false;
 			}

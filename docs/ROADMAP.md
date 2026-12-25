@@ -159,7 +159,7 @@ As of 2026-12-24, 22:20 UTC. The branch has the documents.
 | `feat/checked-bytecode` | The code of a dump is checked when it is loaded |
 | `feat/weak-tables` | `__mode`, on top of `perf/chunk-code` |
 | `perf/load-speed` | A load of source makes 18% less garbage on Mono |
-| `docs/register-objects-il2cpp` | Members of C# objects without a detour in register code |
+| `perf/table-memory` | Lists of numbers in 8 bytes a value, smaller tables with fields; members of C# objects without a detour in register code |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
 
 ## Next: the engine
@@ -205,16 +205,18 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)).
 - **Fusion of the stack code** gets no more work (upvalue operands, `repeat ... until`), because only functions without register code run
   it.
-- **Collections**: the buckets of a table inside its entries make tables 11 to 14% smaller; positions as numbers take a quarter off the
-  scripts' part of a collection, but the debugger must keep breakpoints by position
+- **Collections**: positions as numbers take a quarter off the scripts' part of a collection, but the debugger must keep breakpoints by
+  position
   ([note](research/2026-12-24-collection-length.md#three-proposals)).
 
 ### Tables
 
+- A list of numbers, 8 bytes a value, becomes an ordinary table when its last value is removed (`t[#t] = nil`, `table.remove(t)`), so a
+  stack of numbers does not stay small. `next` must still take the key that was removed last.
 - The array part never shrinks: an array of a million elements that is emptied keeps 28 MB until the script takes a new table. Shrinking
   where Lua does was tried, and a table with one named field then grew and shrank in every cycle.
 - An array with a named field allocates when it is emptied and filled again: 61 KB in a cycle of 1,000 elements.
-- Integer keys that arrive from high to low, or in any order, stay in the hash part. Moving them would keep an entry of 60 bytes for the
+- Integer keys that arrive from high to low, or in any order, stay in the hash part. Moving them would keep an entry of 56 bytes for the
   order.
 
 ## Open: correctness and safety
@@ -242,8 +244,7 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **JSON hosts:** a script can still decide through `package.preload`, `package.searchers` and a global what a later `load` of the same
   context gets. One context for one stranger, or a `load` that does not ask `package` ([not fixed](research/2026-12-24-host-attack.md)).
 - **Error texts:** at `a .. .. b` the lexer says `near '.'`, Lua `near '..'`. A cyclic `require` reports its stack overflow at the module or
-  inside `require`, Lua at the call. `debug.traceback` and `debug.getinfo` list a function that ended in a tail call, whose frame the VM
-  keeps.
+  inside `require`, Lua at the call.
 - **Libraries:** 28 from LuaRocks ran against real Lua ([libraries.md](libraries.md)). Not tried: those with C parts, and four without a
   source rock (lume, moses, luafun, tween). The run is not in CI, because it downloads from luarocks.org and lua.org.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
@@ -263,7 +264,7 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
 - **The debug library:** no hooks, no `getlocal` and `setlocal`; `getinfo` without the options `r` and `L`, without `extraargs`;
-  `istailcall` is false after an ordinary tail call; level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
+  level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
   no metatable.
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a

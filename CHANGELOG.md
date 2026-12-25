@@ -170,6 +170,8 @@ positions of errors.
 
 ### Changed
 
+- Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
+  has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text
   of a whole number from 0 to 1023 is kept), `tostring(n)` no array, and the digits of a float no longer go through the
   runtime's formatter and parser. On Mono `'x ' .. i / 3` takes 2,180 instructions where it took 4,162, and in a Lua 5.5
@@ -735,6 +737,9 @@ positions of errors.
 - `error(msg, 2)` names the caller that Lua names when the function between them ended in a tail call
   (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
   reports its parse errors that way.
+- `debug.getinfo(level)` counts the same way: such a function is no level and the function it called says `istailcall`, so a helper
+  that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
+  `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
 - `tostring` of a table, a function, a coroutine or a file writes its number as Lua writes an address: "table: 0x000000e9",
   where it was "table: 000000E9". Tests that look for "0x%x+" find it.

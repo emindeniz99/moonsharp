@@ -86,7 +86,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (33)</summary>
+<details><summary><b>Limits, memory and threads</b> (34)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -121,6 +121,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The memory limit counts all strings from C# and what a chunk keeps](#the-memory-limit-counts-all-strings-from-c-and-what-a-chunk-keeps)
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
+- [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -355,7 +356,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (24)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (25)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -380,6 +381,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`pcall` of a library function names its library in a wrong argument](#pcall-of-a-library-function-names-its-library-in-a-wrong-argument)
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
+- [`debug.getinfo` does not count a function that ended in a tail call](#debuggetinfo-does-not-count-a-function-that-ended-in-a-tail-call)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
@@ -2519,9 +2521,9 @@ Where an answer differs from Lua 5.2:
   `@`, not cut to 60 characters.
 - Option `L` is accepted and adds no `activelines`.
 - `nups` counts `_ENV` for every function, as `debug.getupvalue` does (its last upvalue, when the function uses no global).
-- A tail call keeps the caller's frame, so the caller is still a level and
-  `istailcall` is false. It is true once the VM replaced the frame (deep tail
-  recursion) and for a file that `dofile` runs.
+- A function that ended in a tail call is no level and the function it called says
+  `istailcall`, as in Lua ("`debug.getinfo` does not count a function that ended in a
+  tail call", below).
 - `currentline` is the line where the statement starts, also for a call inside a
   table constructor over several lines. With `ScriptOptions.UseLuaErrorLocations`
   it is Lua's line.
@@ -4847,7 +4849,12 @@ that register code does not have run as before ([register-code.md](register-code
 - An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
-  that the functions on the call stack show their locals as they are.
+  that the functions on the call stack show their locals as they are. Two breakpoints are passed by, once, when the debugger attaches
+  inside a function `f` that is running:
+  - one on the line that called `f`: after `f` returns, the rest of `local r = f(1)`, `f(1) + 1` or `g(f(1), 2)` does not stop. The next line does.
+  - one on the `end` of an `if` block whose last statement is that call.
+
+  Attach before the script starts, or set the breakpoint on the line after. From the next time on, both lines stop.
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
@@ -5344,6 +5351,19 @@ generated again.
 as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
 an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
 
+## Tables take less memory, and the memory limit counts less for them
+
+**Before:** each value in the array part of a table took 24 bytes and each entry of the hash part 60, in two arrays.
+
+**After:** a list that only ever got numbers of one kind, all floats or in Lua 5.5 all integers, one after the other from `t[1]` on, takes 8 bytes a value.
+An entry of the hash part takes 56, in one array. Anything else that is stored in such a list, a string, a number of the other kind, or a nil
+where a value was, makes it an ordinary table again, once and for good. Order, length and values are the same as before.
+
+`table.unpack` checks the memory limit for the values it is about to make, not only for the list of them. A call that went over the limit by up to
+40 bytes a value stops before it starts.
+
+**Affected:** hosts that compare `Script.MeasureMemory()` or the place of a "not enough memory" error across versions.
+
 ## `pcall` of a library function names its library in a wrong argument
 
 **Before:** `pcall(string.rep)` gave "bad argument #1 to 'rep' (string expected, got no value)". Lua 5.2 and 5.5 say `'string.rep'` there:
@@ -5448,10 +5468,25 @@ is the function that called `check`. Here the frame stays (below `ScriptOptions.
 
 **After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
 the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
-`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
-still list the frame ([docs/lua-differences.md](lua-differences.md)).
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there.
 
 **Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `debug.getinfo` does not count a function that ended in a tail call
+
+**Before:** after `local function log(m) return write(m) end`, `debug.getinfo(2, "Sl")` inside `write` was `log` at its `return`, and
+`debug.getinfo(1, "t").istailcall` was false. In Lua 5.2 and 5.5 `log` has no frame any more: level 2 is the function that called `log`.
+`debug.traceback()` listed `log` like any other function.
+
+**After:** the levels are Lua's, as `error` counts them (above): `log` is no level, `debug.getinfo(2, "Sl")` in `write` is the function
+that called `log`, with the line of that call, and `write` says `istailcall = true`. The level of `debug.traceback(msg, level)` counts
+the same way. The traceback itself still has the line of `log`, now with `(tail call)` behind it, where Lua writes
+`(...tail calls...)` and no line: the interpreter keeps that frame and Lua cannot, and `return spawn(x)` is often the line that the reader
+of an error looks for. The same with register code and on the stack engine, and across chunks.
+
+**Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
+now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
+`(tail call)` at the end of some lines.
 
 ## `require` names the module that does not compile
 

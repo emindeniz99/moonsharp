@@ -402,7 +402,7 @@ namespace JsEngine
 				throw new ArgumentNullException(nameof(bytes));
 
 			Hold();
-			bool isMade = Used.ViewBytes(bytes, out view);
+			bool isMade = Used.ViewBytes(bytes.Array, bytes.Offset, bytes.Count, out view);
 			LetGo();
 			return isMade ? new JsValue(this, view) : throw new InvalidOperationException("the engine has no typed arrays: JsLibrary.TypedArrays in EngineOptions.Libraries");
 		}

@@ -10,7 +10,7 @@
     <PublishAot Condition="'$(NativeAot)' == 'true'">true</PublishAot>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../TypeCheck/*.cs" />
+    <Compile Include="../TypeCheck/*.cs;../Modules/DeterministicMath/*.cs" />
     <ProjectReference Include="../Engine/Engine.csproj" />
     <ProjectReference Include="../Modules/Jsx/JsEngine.Jsx.csproj" />
     <ProjectReference Include="../Modules/Packages/JsEngine.Packages.csproj" />

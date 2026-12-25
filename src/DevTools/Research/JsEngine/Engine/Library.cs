@@ -565,7 +565,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool NumberArgument(int at, int count, int k, out double d)
+		internal bool NumberArgument(int at, int count, int k, out double d)
 		{
 			if (k < count)
 			{

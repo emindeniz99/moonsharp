@@ -107,7 +107,7 @@ namespace JsEngine
 
 		// The code of a text, as Runtime.CodeOf gives it, or null: compile it. wanted: then what to Keep when that has gone well, or null.
 		// form: what else the code depends on, such as the settings of JSX, or null.
-		public abstract JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, string[] parameters, string form, out object wanted);
+		public abstract JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, string[] parameters, string form, Action<FunctionCode> seen, out object wanted);
 		public abstract void Keep(object wanted);
 		public abstract void Begin(); // to write, now that the scripts have started
 	}

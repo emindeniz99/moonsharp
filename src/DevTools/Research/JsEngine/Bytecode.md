@@ -53,7 +53,7 @@ through a backup; on a PC every program of the player can. What such code can do
 - A key that is not in the game, from the server after the login or from the keystore of the phone, stops that too.
 - A game that must not rely on either has no cache, or checks what matters on its server.
 
-**JSX and packages of npm:** the settings of JSX are in the hash, since they change the code. Modules of CommonJS are kept too. A [source map](Modules/SourceMaps/README.md) in the script stays in the kept text, and errors name the same files as from the text.
+**JSX and packages of npm:** the settings of JSX are in the hash, since they change the code. Modules of CommonJS are kept too, and those of [`JsPackage`](Modules/Package/README.md), whose functions get the original library when they are read. A [source map](Modules/SourceMaps/README.md) in the script stays in the kept text, and errors name the same files as from the text.
 
 ## The format
 
@@ -101,7 +101,7 @@ So bytecode is for the game's own scripts: signed, or from its own server.
 ## Tests
 
 `Tests/bytecode.sh` ([README](Tests/README.md)): every file of `Tests/`, the nine games, the library, the modules, TypeScript and random programs print the same from a text and from a file, and what was loaded is saved once more and gives the same bytes. Without the text in the file 17 files
-print other messages, which are in `Tests/bytecode-places.txt`: the name of what is not a function, and the text of a function. 66 files made by hand, one for each rule, end as they should. 49 planted faults are all noticed, 10 of them in the cache.
+print other messages, which are in `Tests/bytecode-places.txt`: the name of what is not a function, and the text of a function. 66 files made by hand, one for each rule, end as they should. 50 planted faults are all noticed, 11 of them in the cache.
 
 **100,000 damaged files** of 14 scripts, their hash made right again, under 100 ms and 16 MB, then saved, and with a profile (.NET, 2026-12-25): 32% are found when they are loaded, 37% while they run and 1% by `Save`, 17% give a value and 9% an error of the script, 4% meet the limit
 for memory and 0.2% that for time. None ends in another way or takes longer than 161 ms. 20,000 on IL2CPP gave the same, and so did 20,000 with version 4 of the format. Earlier runs found five faults, among them one endless recursion of the library, which would have ended the game.

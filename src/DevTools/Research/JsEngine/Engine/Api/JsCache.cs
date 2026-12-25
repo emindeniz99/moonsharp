@@ -114,7 +114,7 @@ namespace JsEngine
 				return hash;
 			}
 
-			public override JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, string[] parameters, string form, out object wanted)
+			public override JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, string[] parameters, string form, Action<FunctionCode> seen, out object wanted)
 			{
 				string key = Prefix + Hash(text, form != null ? Hash(form, 1) : 0).ToString("x16") + (into != null ? "-m" : parameters != null ? "-c" : "-s") + (isTypeScript ? "t" : "");
 				byte[] bytes = null;
@@ -127,7 +127,7 @@ namespace JsEngine
 				if (bytes != null && bytes.Length == 0)
 					return null;
 
-				JsFunction f = bytes != null ? r.LoadKept(bytes, text, isTypeScript, name, into, parameters != null) : null;
+				JsFunction f = bytes != null ? r.LoadKept(bytes, text, isTypeScript, name, into, parameters != null, seen) : null;
 
 				if (f != null)
 					Interlocked.Increment(ref Loaded);

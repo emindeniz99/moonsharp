@@ -239,6 +239,7 @@ namespace JsEngine
 		}
 
 		public bool IsPackage; // a module of CommonJS
+		public Action<FunctionCode> Seen; // or null; ModuleSource.Compiled
 		public override string Importer { get { return IsModule || IsPackage ? Name : ""; } }
 
 		public override string Source
@@ -702,6 +703,10 @@ namespace JsEngine
 			code.IsPlain = !code.HasRest && !code.RestOnStack && !code.ArgumentsStay && code.Arguments < 0;
 			code.PlainCount = code.IsPlain ? code.Parameters : -1;
 			code.IsUnread = false;
+
+			if (Seen != null)
+				Seen(code);
+
 			return true;
 		}
 

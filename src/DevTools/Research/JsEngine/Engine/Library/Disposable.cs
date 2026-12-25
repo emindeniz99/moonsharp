@@ -1,4 +1,4 @@
-#if !JSENGINE_NO_WEAKREF // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_WEAKREF || JSENGINE_WEB // a tick of a Unity game: LeftOut.cs
 #if !JSENGINE_NO_USING // a tick of a Unity game: LeftOut.cs
 using System.Collections.Generic;
 

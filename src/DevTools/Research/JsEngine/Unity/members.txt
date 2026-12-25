@@ -45,7 +45,6 @@ System.ArraySegment`1::!0[] ToArray()
 System.ArraySegment`1::!0[] get_Array()
 System.ArraySegment`1::Int32 get_Count()
 System.ArraySegment`1::Int32 get_Offset()
-System.ArraySegment`1::Void .ctor(!0[])
 System.ArraySegment`1::Void .ctor(!0[], Int32, Int32)
 System.AsyncCallback
 System.Attribute
@@ -267,7 +266,6 @@ System.Double::String ToString(String, System.IFormatProvider)
 System.Double::static Boolean IsInfinity(Double)
 System.Double::static Boolean IsNaN(Double)
 System.Double::static Boolean IsNegative(Double)
-System.Double::static Boolean TryParse(String, System.Globalization.NumberStyles, System.IFormatProvider, Double&)
 System.Double::static Double Parse(String, System.Globalization.NumberStyles, System.IFormatProvider)
 System.Enum
 System.Environment
@@ -548,6 +546,9 @@ System.Security.Cryptography.HashAlgorithm::Byte[] ComputeHash(Byte[])
 System.Security.Cryptography.HashAlgorithm::Byte[] TransformFinalBlock(Byte[], Int32, Int32)
 System.Security.Cryptography.HashAlgorithm::Byte[] get_Hash()
 System.Security.Cryptography.HashAlgorithm::Int32 TransformBlock(Byte[], Int32, Int32, Byte[], Int32)
+System.Security.Cryptography.RandomNumberGenerator
+System.Security.Cryptography.RandomNumberGenerator::Void GetBytes(Byte[], Int32, Int32)
+System.Security.Cryptography.RandomNumberGenerator::static System.Security.Cryptography.RandomNumberGenerator Create()
 System.Security.Cryptography.SHA256
 System.Security.Cryptography.SHA256::static System.Security.Cryptography.SHA256 Create()
 System.Single

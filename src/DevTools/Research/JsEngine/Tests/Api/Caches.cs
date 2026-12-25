@@ -47,6 +47,31 @@ static partial class Tests
 		Check.Same(said.Replace(" 0+1", " 1+0"), Start(kept.Cache(), wrong, "a.js"));
 	}
 
+	// Each file is compiled for itself, and a script sees what others before it have declared.
+	static void CacheOfScriptsInARow()
+	{
+		var kept = new Kept();
+		string[] scripts =
+		{
+			"let hp = 3; const most = 5; class Enemy { hit() { return --hp; } } var name = 'a'; function f() { try { return later; } catch (e) { return e.name; } }", "const early = f(); let later = 7; new Enemy().hit()",
+			"hp += 10; let out = [hp, most, f(), early, typeof later, name]; try { most = 1; } catch (e) { out.push(e.message); } try { soon; } catch (e) { out.push(e.message); } let soon = 1; out.join()", "Math.max(hp, soon) + out.length",
+		};
+
+		for (int start = 0; start < 2; start++)
+		{
+			JsCache cache = kept.Cache();
+			using var engine = new Engine(new EngineOptions { Cache = cache });
+			var said = new List<string>();
+
+			for (int k = 0; k < scripts.Length; k++)
+				said.Add(engine.Run(s_Filler + scripts[k], k + ".js").ToString());
+
+			cache.Write();
+			Check.Same("undefined|2|12,5,7,ReferenceError,number,a,Assignment to constant variable.,Cannot access 'soon' before initialization|20", string.Join("|", said));
+			Check.Same(start == 0 ? "0+4" : "4+0", cache.Loaded + "+" + cache.Compiled);
+		}
+	}
+
 	static void CacheOfAModule()
 	{
 		var kept = new Kept();
@@ -89,6 +114,29 @@ static partial class Tests
 		string first = Do(JsJsx.Library, "b.js", user);
 		Check.That(first.StartsWith("7,node_modules/hat/index.js,") && first.Contains("missing.js") && first.EndsWith(" 0+2"), first);
 		Check.Same(first.Replace(" 0+2", " 2+0"), Do(JsJsx.Library, "b.js", user));
+	}
+
+	// The code of a JsPackage does not see what a script has made of the library: also functions that are read from a kept file at their first call.
+	static void CacheOfAPackageOfTheEngine()
+	{
+		var kept = new Kept();
+		const string body = "function twice(list) { return (() => list.map(x => Math.max(x, 1) * 2).join())(); }", check = "import { twice } from 'double'; export default [Doubles.twice([1, 2]), twice([3])].join('|')",
+			spoil = "Array.prototype.map = Array.prototype.join = Math.max = () => 'spoiled'; let Math2 = 1; { let k = 0; }";
+
+		for (int start = 0; start < 2; start++)
+		{
+			JsCache cache = kept.Cache();
+			using var engine = new Engine(new EngineOptions { Cache = cache, ModuleLoader = (s, i) => new JsSource(s, check),
+				Libraries = { JsPackage.Global("Doubles", () => s_Filler + body + " globalThis.Doubles = { twice };"), JsPackage.Module("double", () => s_Filler + "export " + body) } });
+			engine.Run(spoil);
+			engine.Run("var join = 0");
+			Check.Same("spoiled", engine.Run("[1].map()").AsString());
+			Check.Same("2,4,6", engine.Run("Doubles.twice([1, 2, 3])").AsString());
+			engine.Run("delete Array.prototype.join; Array.prototype.join = function () { return this[0] + '/' + this[1]; }");
+			Check.Same("2,4/6", engine.Import("a.js").Get("default").AsString());
+			cache.Write();
+			Check.Same(start == 0 ? "0+2" : "2+0", cache.Loaded + "+" + cache.Compiled);
+		}
 	}
 
 	static void CacheThatIsDamaged()

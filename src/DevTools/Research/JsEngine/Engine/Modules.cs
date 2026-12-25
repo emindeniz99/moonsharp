@@ -93,6 +93,9 @@ namespace JsEngine
 		public byte[] Bytes; // compiled code in place of the text, and what reads it
 		public BytecodeLoader Loader;
 		public bool IsTypeScript;
+#if JSENGINE_PACKAGE
+		public Action<FunctionCode> Compiled; // sees the code of a package before it runs
+#endif
 	}
 
 	sealed partial class Runtime
@@ -103,6 +106,11 @@ namespace JsEngine
 
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
 		public Func<string, string, ModuleSource> ModuleLoader;
+#if JSENGINE_PACKAGE
+
+		// Of packages that the game downloads: Stack[to] = the promise of an import that waits, or false if this is none.
+		public Func<string, int, bool> ImportLater;
+#endif
 
 		// Loads a module with all that it imports and runs it. The promise of its namespace; call RunJobs after it. A module that is wrong is a rejection too.
 		public JsObject ImportModule(string specifier, string referrer = "")
@@ -159,6 +167,11 @@ namespace JsEngine
 		// Stack[to] = the promise that import(specifier) is. later: the module runs after the script that asks for it, as import() has it.
 		public bool Import(string specifier, string type, string referrer, int to, bool later = false)
 		{
+#if JSENGINE_PACKAGE
+			if (ImportLater != null && ImportLater(specifier, to))
+				return !m_Stopped;
+
+#endif
 			JsObject promise = NewPromise();
 			Module m = null;
 			var added = new List<string>();
@@ -337,19 +350,27 @@ namespace JsEngine
 
 			string text = source.Text, name;
 			bool isTypeScript = source.IsTypeScript;
+			System.Action<FunctionCode> compiled = null;
 
 			if (text == null && source.Loader(this, source.Bytes, source.Name, m, out text, out isTypeScript, out name) == null && (text == null || !MayCompile(text)))
 				return false;
 
 			try
 			{
+#if JSENGINE_PACKAGE
+				compiled = source.Compiled;
+				IsPackage = compiled != null;
+#endif
 				if (source.Text != null)
 				{
-					if (CodeOf(text, isTypeScript, m.Name, m) == null)
+					if (CodeOf(text, isTypeScript, m.Name, m, null, compiled) == null)
 						return false;
 				}
 				else if (text != null)
 					Compiler.CompileModule(this, m, text, isTypeScript);
+
+				if (compiled != null)
+					compiled(m.Code);
 			}
 			catch (JsError e)
 			{
@@ -359,6 +380,12 @@ namespace JsEngine
 			{
 				return Fail("SyntaxError", e.Message + " (" + m.Name + ")");
 			}
+#if JSENGINE_PACKAGE
+			finally
+			{
+				IsPackage = false;
+			}
+#endif
 
 			m_Modules[m.Name] = m;
 			added.Add(m.Name);

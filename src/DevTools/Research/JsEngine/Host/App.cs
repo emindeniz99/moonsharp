@@ -144,6 +144,9 @@ static class App
 		Library.Buffers.Install(runtime);
 		Library.BigInts.Install(runtime);
 		InstallJsx(runtime, Environment.GetEnvironmentVariable("JS_JSX") ?? "react");
+
+		if (Environment.GetEnvironmentVariable("JS_MATH") == "same")
+			JsDeterministicMath.Library.Install(runtime);
 		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");
 
 		if (debug != null)

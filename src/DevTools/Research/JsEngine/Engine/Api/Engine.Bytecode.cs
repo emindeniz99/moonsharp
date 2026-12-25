@@ -184,15 +184,16 @@ namespace JsEngine
 
 		public CodeCache Cache; // or null
 
-		// The code of a script, or of a module into this one, from the cache or by the compiler. parameters: as for Compiler.CompileScript. Null: a limit.
-		public JsFunction CodeOf(string text, bool isTypeScript, string name, Module into, string[] parameters = null)
+		// The code of a script, or of a module into this one, from the cache or by the compiler. parameters: as for Compiler.CompileScript. seen: is called with each function that is
+		// read later. Null: a limit.
+		public JsFunction CodeOf(string text, bool isTypeScript, string name, Module into, string[] parameters = null, Action<FunctionCode> seen = null)
 		{
 			object wanted = null;
 			JsFunction made = null;
 
 			// A debugger and Reload need what only the compiler knows.
 			if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload)
-				made = Cache.Find(this, text, isTypeScript, name, into, parameters, parameters != null ? string.Join(",", parameters) : JsxFormOf(this, name), out wanted);
+				made = Cache.Find(this, text, isTypeScript, name, into, parameters, parameters != null ? string.Join(",", parameters) : JsxFormOf(this, name), seen, out wanted);
 
 			if (made != null || m_Stopped || !MayCompile(text))
 				return made;
@@ -214,7 +215,7 @@ namespace JsEngine
 		static readonly JsFunction s_IsThere = new JsFunction(); // what a loader gives for a module: that it is there
 
 		// What an earlier start has kept for this text. Null: it is another one, or damaged, and nothing has happened.
-		public JsFunction LoadKept(byte[] bytes, string text, bool isTypeScript, string name, Module into, bool isPackage)
+		public JsFunction LoadKept(byte[] bytes, string text, bool isTypeScript, string name, Module into, bool isPackage, Action<FunctionCode> seen)
 		{
 			if (!Room(200 + 2L * bytes.Length))
 				return null;
@@ -228,6 +229,7 @@ namespace JsEngine
 
 				HasBytecode = true;
 				file.IsPackage = isPackage;
+				file.Seen = seen;
 
 				if (into == null)
 					return file.Script();

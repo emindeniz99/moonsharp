@@ -112,7 +112,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   phone and keeps that for later starts, which take 20 to 45% of the time then. A change of the instructions needs a line in `Bytecode.Table` and a new `Bytecode.Version`: `Tests/bytecode.sh` says so.
 - **Threads:** [who may call what](API.md#threads).
 - **Numbers and dates.** No runtime reads or writes a number for the engine: Mono misreads some and throws for `1e999`. `Numerals.cs`, beside the parser, finds the shortest digits, exact ones for
-  `toFixed` and its like, and the nearest number of a text. Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes
+  `toFixed` and its like, and the nearest number of a text ([Numbers](#numbers)). Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.
 - **Long literals** (`Data.cs`). A list or an object of 32 and more numbers, texts and other such literals is one constant that one instruction copies: 100,000 items are no problem, and mixed lists are cut
   into pieces. Everything else in a function is limited to 65,535 instructions and 32,767 constants, registers, names and functions, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
@@ -212,6 +212,7 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 12. A large part of the language that few games need is a [module](Modules/README.md), with an assembly of its own. A smaller group that few scripts need is a nested class of `Runtime` that `Library.<Group>.Install(runtime)` makes, as `Buffers.cs` does. The core may name only an abstract class of `Objects.cs`
    (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
 13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
+    A `double` becomes 8 or 16 bits only by way of `int`: `(short)d` of a larger number is another one on ARM64. Numbers become texts through `r.NumberText` and `Numerals`, never `ToString`.
 14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 24 packages of npm as they come, with the module [Packages](Modules/Packages/README.md), against Node 24: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
     mathjs, decimal.js and others. `packages.txt` has version, hash and what each needs; they are downloaded into a cache, never committed, and install nothing. Run it after a change of properties, shapes or the compiler: it found what test262 does not.
 
@@ -284,6 +285,61 @@ NativeAOT program from 8,092 to 8,110 KB (against 0dcd77b7). The nine games take
 
 Before the other groups of the library JsEngine.dll with the parser had 390 KB (`netstandard2.1`, Release), of which regular expressions and texts are 156 and their tables of Unicode about 65.
 
+## Numbers
+
+**Text.** `toString`, also with a radix, `toFixed`, `toPrecision`, `toExponential`, `parseFloat`, `parseInt`, `Number(text)` and `JSON` give what Node 24.22.1 gives, on every platform. 1,000,000 numbers (random bits,
+halfway cases, denormals, neighbours of powers, 17 digits; `Tests/digits.js`, seeds 1 to 100 with 10,000 each) went through all of them on .NET 10, NativeAOT, Unity 6000.0.85f1's own Mono and as IL2CPP code for x64
+and ARM64 (qemu): not one digit differs. No class library is asked, so there is nothing that a platform could do its own way.
+
+**`+`, `-`, `*`, `/`, `%`, `Math.sqrt` and all that rounds** are the same on every device, by the rules of the hardware (IEEE 754). il2cpp calls a function for each operation, so clang joins no product and sum.
+A NaN has the same bits in a buffer everywhere.
+
+**`Math.sin` and its like are not.** The library of the device's system answers, and each has its own last digit: `Math.cos(0.1)` is 0.9950041652780258 on Linux and ...257 in Node. How many of 20,000 results are another
+number, always by one or two last places (three for `cbrt`), 2026-12-25:
+
+| | the engine on Linux, against Node | glibc 2.39 against Android's (NDK r27c) | Android's against Node | musl 1.2.4 against Node |
+|---|---:|---:|---:|---:|
+| `sin`, `cos` | 3.3%, 3.1% | 3.1%, 2.9% | 0.9%, 0.9% | 0.9%, 0.9% |
+| `tan`, `asin`, `acos`, `atan` | 3.7%, 5.3%, 6.8%, 5.0% | the same shares | 0 | 0 |
+| `atan2` | 17.3% | 17.3% | 0 | 0.01% |
+| `exp`, `log` | 8.9%, 6.2% | 0 | 8.9%, 6.2% | 8.8%, 6.2% |
+| `log10` | 2.4% | 11.3% | 11.4% | 11.4% |
+| `sinh`, `cosh`, `tanh` | 2.0%, 8.0%, 0.2% | 0.1%, 0, 0.2% | 1.9%, 8.0%, 0 | 0.4%, 8.3%, 4.6% |
+| `asinh`, `acosh`, `atanh` | 2.7%, 3.2%, 0.04% | 0.01%, 0, 0.04% | 2.7%, 3.2%, 0 | 2.9%, 3.3%, 0.03% |
+| `pow`, `**` | 0 | 0 | 0 | 0.04% |
+| `log2`, `log1p`, `expm1`, `cbrt`: made from the others | 11%, 13%, 10%, 15% | | | |
+| `hypot`, `sqrt` | 0 | 0 | 0 | 0 |
+
+.NET, Mono and IL2CPP on one x64 PC gave the same numbers, since all ask glibc; IL2CPP for ARM64 with glibc differs from that in 4% of `cbrt` and 0.02% of `asinh`. But glibc also chooses by processor: without FMA
+instructions 0.1% of `sin` differ and 0.04% of `pow`, so two PCs can disagree. A Web build has a library made from musl. Not measured, because they are not to be had here: the libraries of Apple and Windows and
+those of real phones, whose Android has its own version. Expect the same of them.
+
+**For a game that runs in lockstep on several devices, or replays inputs**, one last digit is enough: it grows until a comparison goes the other way. Such a game needs
+
+- the module [DeterministicMath](Modules/DeterministicMath/README.md): all of the table in C#, the same bits everywhere;
+- `RandomSeed`, and no `Date.now()`, `performance.now()` or timers in what must repeat;
+- no numbers from Unity that are not the same either: `Mathf.Sin`, physics, `Time.deltaTime`.
+
+**The speed of numbers and texts**, ns for one number in a loop of `sink += ('' + a[i]).length`, of which 20 are the loop's and 36 QuickJS-ng's; the best of 4 runs in turn on one core, x64, 2026-12-25; QuickJS-ng v0.19.0 with `clang -O2`. *Before* is what toString with a radix, `toPrecision` and
+`toExponential` took until they stopped to make arrays and to write digits that nobody sees:
+
+| | NativeAOT | IL2CPP | before | QuickJS-ng |
+|---|---:|---:|---:|---:|
+| `'' + x`: 0 to 7,000; 9 digits | 92, 94 | 117, 129 | 76, 74; 121, 137 | 92, 96 |
+| `'' + 123.45` | 109 | 156 | | 375 |
+| `'' + x` with 17 digits; `1.2e-100` | 180, 195 | 273, 297 | | 312, 1,750 |
+| `toFixed(2)`, `toFixed(0)` | 102, 96 | 144, 137 | | 117, 102 |
+| `toPrecision(4)`, `toExponential(3)` | 102, 106 | 148, 152 | 359, 367; 469, 453 | 129, 133 |
+| `toString(16)` of 9 digits | 137 | 141 | 609; 2,125 | 82 |
+| `toString(36)` of a fraction | 250 | 305 | 672; 2,250 | 391 |
+| `+'4242'`, `+'123.45'` | 62, 66 | 60, 66 | | 98, 152 |
+| `+` of 17 digits, `+'1.2e-100'` | 109, 164 | 133, 211 | | 211, 641 |
+| `parseFloat('123.45')`, `parseInt('123456789')` | 62, 86 | 66, 109 | | 160, 129 |
+| `JSON.stringify` of 1,000 whole numbers, of 123.45, of 17 digits | 55, 68, 144 | 106, 102, 250 | | 78, 359, 289 |
+| `JSON.parse` of the same | 38, 53, 109 | 44, 66, 141 | | 82, 109, 156 |
+
+Behind QuickJS-ng are the whole numbers as a text (from 0 to 1,023 the text is kept, which costs nothing) and `toString(16)`: as IL2CPP code a third of that is the new text, and each character that is written is checked.
+
 ## Typed arrays
 
 **Safe.** The data is one `byte[]`. A number is read and written through a span of its own few bytes, whose bounds .NET and IL2CPP check, or through an index; there is no `Unsafe` and no
@@ -322,7 +378,7 @@ and `DataView` ask for the prototype of `new.target` after their arguments and n
 **`BigInt64Array`, `BigUint64Array`** and the four methods of `DataView` are there with `Library.BigInts` too. Their elements never go through a `double`: some processors change the bits of a NaN on the way. They add 15 KB of
 NativeAOT code (`buffers-big.js`, 170 lines as in Node). `Uint8Array` and the others take 0 to 4% longer in a loop that does nothing else, and the games the same time.
 
-**Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
+**Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it is a second name for `ArrayBuffer`. The module [Atomics](Modules/Atomics/README.md) has it for libraries that ask.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is a property, as in every other engine.
 
 ## Bits and bytes
@@ -381,7 +437,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 208 faults, one at a time, and says which test notices each.
+`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 231 faults, one at a time, and says which test notices each.
 `robust.sh` runs a minute of random programs against Node, broken texts and hosts that call at the wrong time; its first run, over some hundred thousand of each, is in [Tests](Tests/README.md#what-the-random-programs-found).
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:

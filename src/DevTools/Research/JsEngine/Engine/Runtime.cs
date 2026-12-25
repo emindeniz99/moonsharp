@@ -128,7 +128,7 @@ namespace JsEngine
 
 		// The next one of the prototypes. There can be a million, so each is a step.
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		JsObject Above(JsObject o)
+		internal JsObject Above(JsObject o)
 		{
 			m_Countdown--;
 			return o.Shape.Proto;

@@ -1,4 +1,4 @@
-#if !JSENGINE_NO_TYPED_ARRAYS // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_TYPED_ARRAYS || JSENGINE_ATOMICS || JSENGINE_WEB // a tick of a Unity game: LeftOut.cs
 using System;
 
 namespace JsEngine
@@ -6,7 +6,7 @@ namespace JsEngine
 	// Uint8Array.fromBase64, fromHex, and toBase64, toHex, setFromBase64, setFromHex of its objects.
 	sealed partial class Runtime
 	{
-		sealed partial class BufferLibrary
+		internal sealed partial class BufferLibrary
 		{
 			const string Base64Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 			const string NoBase64 = "The string to be decoded is not correctly encoded";

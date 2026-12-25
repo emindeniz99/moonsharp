@@ -636,7 +636,11 @@ test syntax.js
 - Fail("Invalid optional chain from new expression");
 + { }
 
-# ---- big integers ----
+== unpack-named-pair: for (const p of map) { const [k, v] = p; .. } and p is gone
+file Engine/Runtime.cs
+test pairs.js
+- if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
++ if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
 
 == bigint-sum-carry: the carry from the lower 64 bits into the higher ones is lost
 file Engine/Library/BigIntSmall.cs
@@ -1558,6 +1562,13 @@ file Engine/Api/JsCache.cs
 test api
 - string key = Prefix + Hash(text, form != null ? Hash(form, 1) : 0).ToString("x16") + (into != null ? "-m" : parameters != null ? "-c" : "-s") + (isTypeScript ? "t" : "");
 + string key = Prefix + Hash(text, 0).ToString("x16") + (into != null ? "-m" : parameters != null ? "-c" : "-s") + (isTypeScript ? "t" : "");
+
+== cache-original: a kept package of the engine sees what a script has made of the library
+file Engine/BytecodeFile.cs
+test api
+- if (Seen != null)
+- Seen(code);
++
 
 == cache-package: import() in a kept package of npm does not know whose it is
 file Engine/Api/Engine.Bytecode.cs

@@ -82,7 +82,7 @@ namespace JsEngine
 			int slot = o.Shape.Find(name);
 
 			if (slot >= 0)
-				o.Slots[slot].Set(ref value);
+				o.Slot(slot).Set(ref value);
 			else
 				AddProperty(o, name, ref value);
 		}
@@ -115,7 +115,7 @@ namespace JsEngine
 		Shape MakeInstance(JsFunction f)
 		{
 			JsObject properties = PropertiesOf(f);
-			JsObject proto = (JsObject)properties.Slots[properties.Shape.Find("prototype")].Object;
+			JsObject proto = (JsObject)properties.Slot(properties.Shape.Find("prototype")).Object;
 			return f.Instance = new Shape(proto);
 		}
 
@@ -143,7 +143,7 @@ namespace JsEngine
 			f.Name = c.Name;
 			f.IsClass = true;
 			JsObject properties = PropertiesOf(f);
-			JsObject proto = (JsObject)properties.Slots[properties.Shape.Find("prototype")].Object;
+			JsObject proto = (JsObject)properties.Slot(properties.Shape.Find("prototype")).Object;
 
 			for (int k = 0; k < c.Names.Length; k++)
 				Put(c.Statics[k] ? properties : proto, c.Names[k], Value.Of(MakeClosure(function.Functions[c.Functions[k]], bp, cells)));
@@ -163,8 +163,9 @@ namespace JsEngine
 
 		JsObject MakeRegExp(RegExpProgram program)
 		{
-			var o = new JsObject(RegExpShape) { Slots = new Value[1], Data = program };
-			o.Slots[0].SetNumber(0);
+			var o = new JsObject(RegExpShape) { Data = program };
+			o.Make(1);
+			o.Slot(0).SetNumber(0);
 			return o;
 		}
 
@@ -203,7 +204,7 @@ namespace JsEngine
 
 			c.Shape = Global.Shape;
 			c.Slot = slot;
-			result.Set(ref Global.Slots[slot]);
+			result.Set(ref Global.Slot(slot));
 		}
 
 		// The object where the search for a property of a value begins.
@@ -235,7 +236,7 @@ namespace JsEngine
 			// The cache of a method of a string or a function: the loop looks at objects only.
 			if (start.Shape == c.Shape && c.Epoch == Epoch && c.Slot >= 0)
 			{
-				result.Set(ref (c.Holder ?? start).Slots[c.Slot]);
+				result.Set(ref (c.Holder ?? start).Slot(c.Slot));
 				return;
 			}
 
@@ -252,7 +253,7 @@ namespace JsEngine
 				if (slot >= 0)
 				{
 					Remember(ref c, start.Shape, o == start ? null : o, slot, null);
-					result.Set(ref o.Slots[slot]);
+					result.Set(ref o.Slot(slot));
 					return;
 				}
 			}
@@ -288,7 +289,7 @@ namespace JsEngine
 				else if (name == "prototype")
 					((JsFunction)v.Object).Instance = null;
 
-				o.Slots[slot].Set(ref value);
+				o.Slot(slot).Set(ref value);
 				return;
 			}
 
@@ -378,7 +379,7 @@ namespace JsEngine
 
 				if (slot >= 0)
 				{
-					result.Set(ref o.Slots[slot]);
+					result.Set(ref o.Slot(slot));
 					return;
 				}
 			}
@@ -760,18 +761,18 @@ namespace JsEngine
 				throw new JsError("TypeError: RegExp.prototype.exec called on something else");
 
 			string s = count == 0 ? "undefined" : r.ToText(ref r.Stack[at + 1]);
-			double last = program.Global ? r.ToNumber(ref o.Slots[0]) : 0;
+			double last = program.Global ? r.ToNumber(ref o.Slot(0)) : 0;
 			int from = last > 0 ? last > s.Length ? s.Length + 1 : (int)last : 0;
 			int[] places = from <= s.Length ? program.Match(s, from) : null;
 
 			if (places == null)
 			{
-				o.Slots[0].SetNumber(0);
+				o.Slot(0).SetNumber(0);
 				return Value.Null;
 			}
 
 			if (program.Global)
-				o.Slots[0].SetNumber(places[1]);
+				o.Slot(0).SetNumber(places[1]);
 
 			var items = new Value[program.Groups];
 
@@ -781,10 +782,11 @@ namespace JsEngine
 				else
 					items[k].SetEmpty(Tag.Undefined);
 
-			var result = new JsObject(r.MatchShape, items, items.Length) { Slots = new Value[3] };
-			result.Slots[0].SetNumber(places[0]);
-			result.Slots[1].SetObject(Tag.String, s);
-			result.Slots[2].SetEmpty(Tag.Undefined);
+			var result = new JsObject(r.MatchShape, items, items.Length);
+			result.Make(3);
+			result.Slot(0).SetNumber(places[0]);
+			result.Slot(1).SetObject(Tag.String, s);
+			result.Slot(2).SetEmpty(Tag.Undefined);
 			return Value.Of(result);
 		}
 	}

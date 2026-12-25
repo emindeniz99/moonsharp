@@ -358,6 +358,13 @@ namespace JsEngine
 	sealed class JsObject
 	{
 		public Shape Shape;
+#if JS_INLINE
+		// The first four values, so that a small object is one allocation.
+		public const int Inline = 4;
+		Value m_S0, m_S1, m_S2, m_S3;
+#else
+		public const int Inline = 0;
+#endif
 		public Value[] Slots;
 		// The elements, for arrays and for objects with small whole numbers as keys. Holes between them are Tag.Hole.
 		public Value[] Items;
@@ -380,14 +387,40 @@ namespace JsEngine
 			IsArray = true;
 		}
 
+		public int Room { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return Slots.Length + Inline; } }
+
+		// The value of the k-th name of the shape.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public ref Value Slot(int k)
+		{
+#if JS_INLINE
+			if (k >= Inline)
+				return ref Slots[k - Inline];
+
+			if (k < 2)
+				return ref (k == 0 ? ref m_S0 : ref m_S1);
+
+			return ref (k == 2 ? ref m_S2 : ref m_S3);
+#else
+			return ref Slots[k];
+#endif
+		}
+
+		// Room for count values.
+		public void Make(int count)
+		{
+			if (count > Inline)
+				Slots = new Value[count - Inline];
+		}
+
 		public void AddSlot(Shape next, ref Value value)
 		{
 			int k = Shape.Count;
 
-			if (k == Slots.Length)
-				Array.Resize(ref Slots, k < 4 ? 4 : 2 * k);
+			if (k == Room)
+				Array.Resize(ref Slots, Slots.Length < 4 ? 4 : 2 * Slots.Length);
 
-			Slots[k].Set(ref value);
+			Slot(k).Set(ref value);
 			Shape = next;
 		}
 

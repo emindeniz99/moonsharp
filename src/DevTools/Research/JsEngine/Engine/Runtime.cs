@@ -161,7 +161,7 @@ namespace JsEngine
 							ref PropertyCache c = ref caches[i.C];
 
 							if (Global.Shape == c.Shape && c.Slot >= 0)
-								stack[bp + i.A].Set(ref Global.Slots[c.Slot]);
+								stack[bp + i.A].Set(ref Global.Slot(c.Slot));
 							else
 								ReadGlobal(ref c, function.Names[i.C], ref stack[bp + i.A]);
 						}
@@ -253,14 +253,14 @@ namespace JsEngine
 								{
 									if (c.Holder == null && c.Slot >= 0)
 									{
-										stack[bp + i.A].Set(ref o.Slots[c.Slot]);
+										stack[bp + i.A].Set(ref o.Slot(c.Slot));
 										continue;
 									}
 
 									if (c.Epoch == Epoch)
 									{
 										if (c.Slot >= 0)
-											stack[bp + i.A].Set(ref c.Holder.Slots[c.Slot]);
+											stack[bp + i.A].Set(ref c.Holder.Slot(c.Slot));
 										else
 											stack[bp + i.A].SetEmpty(Tag.Undefined);
 
@@ -286,7 +286,7 @@ namespace JsEngine
 									if (i.B != i.A + 1)
 										stack[bp + i.A + 1].Set(ref v);
 
-									stack[bp + i.A].Set(ref c.Holder.Slots[c.Slot]);
+									stack[bp + i.A].Set(ref c.Holder.Slot(c.Slot));
 									continue;
 								}
 							}
@@ -311,13 +311,13 @@ namespace JsEngine
 								{
 									if (c.Next == null)
 									{
-										o.Slots[c.Slot].Set(ref value);
+										o.Slot(c.Slot).Set(ref value);
 										continue;
 									}
 
-									if (c.Epoch == Epoch && c.Slot < o.Slots.Length && !o.IsProto)
+									if (c.Epoch == Epoch && c.Slot < o.Room && !o.IsProto)
 									{
-										o.Slots[c.Slot].Set(ref value);
+										o.Slot(c.Slot).Set(ref value);
 										o.Shape = c.Next;
 										continue;
 									}
@@ -655,8 +655,8 @@ namespace JsEngine
 							JsFunction f = (JsFunction)callee.Object;
 							var o = new JsObject(f.Instance ?? MakeInstance(f));
 
-							if (f.InstanceSlots > 0)
-								o.Slots = new Value[f.InstanceSlots];
+							if (f.InstanceSlots > JsObject.Inline)
+								o.Slots = new Value[f.InstanceSlots - JsObject.Inline];
 
 							stack[a + 1].SetObject(Tag.Object, o);
 							m_Frames[m_FrameCount - 1].Pc = pc;
@@ -719,15 +719,11 @@ namespace JsEngine
 							var o = new JsObject(literal.Shape ?? MakeLiteral(literal));
 							int count = literal.Keys.Length;
 
-							if (count > 0)
-							{
-								var slots = new Value[count];
+							if (count > JsObject.Inline)
+								o.Slots = new Value[count - JsObject.Inline];
 
-								for (int k = 0; k < slots.Length; k++)
-									slots[k].Set(ref stack[bp + i.B + k]);
-
-								o.Slots = slots;
-							}
+							for (int k = 0; k < count; k++)
+								o.Slot(k).Set(ref stack[bp + i.B + k]);
 
 							stack[bp + i.A].SetObject(Tag.Object, o);
 						}

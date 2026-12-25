@@ -60,9 +60,9 @@ static class App
 
 		foreach (string name in games.Shape.Keys)
 		{
-			var f = (JsFunction)games.Slots[games.Shape.Find(name)].Object;
+			var f = (JsFunction)games.Slot(games.Shape.Find(name)).Object;
 			JsObject properties = runtime.PropertiesOf(f);
-			double n = Math.Max(1, Math.Floor(properties.Slots[properties.Shape.Find("steps")].Number * scale));
+			double n = Math.Max(1, Math.Floor(properties.Slot(properties.Shape.Find("steps")).Number * scale));
 			Value result = runtime.Call(f, Value.Undefined, Value.Of(n));
 
 			if (check)

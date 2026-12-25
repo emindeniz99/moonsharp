@@ -165,6 +165,18 @@ namespace JsEngine
 			return Look(heap => heap.WaysTo(kind, count));
 		}
 
+		/// <summary>
+		/// Writes everything that lives in this engine, and who holds whom, as a .heapsnapshot: the page Memory of Chrome's developer tools loads it and shows what each object keeps alive altogether.
+		/// The places of <see cref="RecordHeap"/> are not in it.
+		/// </summary>
+		public void WriteHeapSnapshot(System.IO.TextWriter to)
+		{
+			if (to == null)
+				throw new ArgumentNullException(nameof(to));
+
+			Look<object>(heap => { heap.Write(to); return null; });
+		}
+
 		T Look<T>(Func<Runtime.Heap, T> question) where T : class
 		{
 			Hold();

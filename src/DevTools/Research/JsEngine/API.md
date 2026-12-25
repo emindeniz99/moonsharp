@@ -222,6 +222,29 @@ System.IO.File.WriteAllText(path + ".cpuprofile", profile.ToCpuProfile()); // fo
 
 It looks at the scripts about a thousand times a second and costs next to nothing; before `StartProfiling` and after `Stop` it costs nothing at all. [Profiler.md](Profiler.md) says how to read the numbers.
 
+## Who keeps this alive?
+
+```csharp
+using var engine = new Engine();
+engine.RecordHeap();                                            // before the first script, and only in development
+engine.Run("class Enemy { }\nconst listeners = [];\nfunction round() { const enemy = new Enemy(); listeners.push(() => enemy); }", "enemy.js");
+JsValue round = engine.Global.Get("round");
+round.Call();
+
+JsHeap before = engine.CountHeap();
+
+for (int k = 0; k < 10; k++)
+	round.Call();
+
+Debug.Log(engine.CountHeap().Since(before));                    // +10 Enemy made at round (enemy.js:3)
+Debug.Log(engine.WhoKeepsAll("Enemy"));                         // 11  listeners[*] -> function (anonymous) (enemy.js:3) -> enemy
+```
+
+`CountHeap` runs the garbage collector and counts what is left, by the class of the objects and by the place that made them. `Since` is the difference of two counts. `WhoKeeps(value)` gives the
+shortest way to one object, of a script or of C#, and `WhoKeepsAll(kind)` those to all objects of a kind. A way that starts with `C#` is an event, a delegate or a `JsValue` of the game that holds something of a script.
+`WriteHeapSnapshot` writes a `.heapsnapshot` for the page *Memory* of Chrome's developer tools. [Heap.md](Heap.md) says how to read them, and what they do not see. A finished Unity game does not contain any of it: these
+calls belong in `#if UNITY_EDITOR || DEVELOPMENT_BUILD`.
+
 ## Threads
 
 An engine is for one thread at a time, and it does not care which. Two engines share nothing that changes, so two threads can each have their own.
@@ -337,6 +360,7 @@ Engine..ctor(): public constructor
 Engine..ctor(EngineOptions options): public constructor
 Engine.Attach(object o, JsValue type): public JsValue
 Engine.Compile(string code, string fileName = "script.js"): public CompiledScript
+Engine.CountHeap(): public JsHeap
 Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
@@ -346,12 +370,17 @@ Engine.NewBytes(ArraySegment<byte> bytes): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
+Engine.RecordHeap(): public void
 Engine.Reload(string name): public bool
 Engine.Run(string code, string fileName = "script.js"): public JsValue
 Engine.StartDebugger(int port = 0): public int
 Engine.StartProfiling(): public JsProfile
 Engine.Tick(double deltaSeconds = 0): public void
 Engine.WaitForDebugger(int milliseconds): public bool
+Engine.WhoKeeps(JsValue value): public string
+Engine.WhoKeeps(object exported): public string
+Engine.WhoKeepsAll(string kind, int count = 10): public string
+Engine.WriteHeapSnapshot(TextWriter to): public void
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }
@@ -387,6 +416,18 @@ JsExportAttribute.Only: public string[] { get; set; }
 JsExportAttribute.TypeScript: public string { get; set; }
 JsExportAttribute.Types: public Type[] { get; }
 JsExportAttribute: sealed class : Attribute
+JsHeap.Bytes: public long { get; }
+JsHeap.Lines: public IReadOnlyList<JsHeapLine> { get; }
+JsHeap.Since(JsHeap before): public JsHeap
+JsHeap.ToString(): public override string
+JsHeap.ToString(int count): public string
+JsHeap: sealed class
+JsHeapLine.Bytes: public long { get; }
+JsHeapLine.Count: public int { get; }
+JsHeapLine.Kind: public string { get; }
+JsHeapLine.Place: public string { get; }
+JsHeapLine.ToString(): public override string
+JsHeapLine: sealed class
 JsHiddenAttribute..ctor(): public constructor
 JsHiddenAttribute: sealed class : Attribute
 JsLibrary.BigIntegers: public static JsLibrary { get; }

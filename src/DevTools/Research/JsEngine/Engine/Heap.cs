@@ -31,6 +31,8 @@ namespace JsEngine
 			readonly long m_Own; // bytes of the engine beside the nodes
 			List<object> m_Inner; // not null: only what one object holds is wanted
 			int m_From;
+			object m_Indexed; // whose things m_Index has
+			readonly Dictionary<object, int> m_Index = new Dictionary<object, int>(ByReference.Comparer);
 
 			public Heap(Runtime runtime, JsRegistry registry)
 			{
@@ -245,6 +247,109 @@ namespace JsEngine
 			// Where it was made, or "".
 			string PlaceOf(object o) { return m_Places != null ? m_Places.Of(o) : ""; }
 
+			// ---- the file for Chrome ----
+
+			static readonly string[] s_NodeTypes = { "hidden", "string", "object", "code", "closure", "synthetic", "bigint", "object shape" }, s_EdgeTypes = { "context", "element", "property", "internal" };
+
+			// A .heapsnapshot: all nodes, all edges in the order of the nodes that they start from, and the texts of both. A node is five numbers and an edge three, and an edge names the place of
+			// its node among the numbers. The meta says what they are, so Chrome's tool reads files with other fields too. Its first node holds all that nothing else has to hold.
+			public void Write(System.IO.TextWriter to)
+			{
+				var texts = new Dictionary<string, int>();
+				var edges = new StringBuilder();
+				var step = new StringBuilder();
+				int edgeCount = 0;
+				Func<string, int> number = s =>
+				{
+					int k;
+
+					if (!texts.TryGetValue(s, out k))
+						texts.Add(s, k = texts.Count);
+
+					return k;
+				};
+				Action<int, int, int> edge = (type, name, id) => edges.Append(edgeCount++ == 0 ? "" : ",").Append(type).Append(',').Append(name).Append(',').Append(5 * (id + 2)).Append('\n');
+
+				// The first two are the engine and C#.
+				int roots = 1, held = 0;
+				edges.Append("3,").Append(number("C#")).Append(",5\n");
+				edgeCount = 1;
+
+				for (int by = -1; by >= -2; by--)
+					for (int id = 0; id < m_Nodes.Count; id++)
+						if (m_Parents[id] == by)
+						{
+							edge(2, number(by == -1 ? RootName(m_Nodes[id]) : HostName(m_Nodes[id])), id);
+							roots += by == -1 ? 1 : 0;
+							held += by == -2 ? 1 : 0;
+						}
+
+				var nodes = new StringBuilder();
+				nodes.Append("5,").Append(number("")).Append(",1,").Append(m_Own).Append(',').Append(roots).Append("\n,5,").Append(number("C#")).Append(",3,0,").Append(held).Append('\n');
+
+				for (int id = 0; id < m_Nodes.Count; id++)
+				{
+					object from = m_Nodes[id];
+					var seen = new HashSet<object>(ByReference.Comparer);
+					int first = edgeCount;
+					m_Inner = new List<object>();
+					m_Meter.Weigh(from);
+
+					foreach (object o in m_Inner)
+					{
+						if (!seen.Add(o))
+							continue;
+
+						if (from is JsArray a)
+						{
+							int k = IndexOf(a, a.Near, n => a.Items[n].Object, o);
+
+							if (k >= 0)
+							{
+								edge(1, k, m_Ids[o]);
+								continue;
+							}
+						}
+
+						AddStep(step.Clear(), from, o, false);
+						string name = step.ToString();
+						edge(name.Length == 0 ? 3 : name[0] == '.' ? 2 : 0, number(name.Length == 0 ? "(part)" : name.TrimStart('.', ' ', '-', '>')), m_Ids[o]);
+					}
+
+					string kind = KindOf(from);
+					int nodeType = from is string || from is Rope ? 1 : from is JsFunction ? 4 : from is JsObject ? 2 : from is FunctionCode ? 3 : from is BigInt ? 6 : from is Shape ? 7 : 0;
+					string text = from is string s ? Shortened(s) : from is JsFunction f ? f.Name ?? "" : kind ?? "(part)";
+					nodes.Append(',').Append(nodeType).Append(',').Append(number(text)).Append(',').Append(2 * id + 5).Append(',').Append(m_Bytes[id]).Append(',').Append(edgeCount - first).Append('\n');
+				}
+
+				m_Inner = null;
+				to.Write("{\"snapshot\":{\"meta\":{\"node_fields\":[\"type\",\"name\",\"id\",\"self_size\",\"edge_count\"],\"node_types\":[[\"" + string.Join("\",\"", s_NodeTypes)
+					+ "\"],\"string\",\"number\",\"number\",\"number\"],\"edge_fields\":[\"type\",\"name_or_index\",\"to_node\"],\"edge_types\":[[\"" + string.Join("\",\"", s_EdgeTypes)
+					+ "\"],\"string_or_number\",\"node\"],\"trace_function_info_fields\":[],\"trace_node_fields\":[],\"sample_fields\":[],\"location_fields\":[]},\"node_count\":" + (m_Nodes.Count + 2)
+					+ ",\"edge_count\":" + edgeCount + ",\"trace_function_count\":0},\n\"nodes\":[");
+				to.Write(nodes);
+				to.Write("],\n\"edges\":[");
+				to.Write(edges);
+				to.Write("],\n\"trace_function_infos\":[],\"trace_tree\":[],\"samples\":[],\"locations\":[],\n\"strings\":[");
+				bool isFirst = true;
+
+				foreach (string s in texts.Keys) // in the order in which they came: nothing was removed
+				{
+					to.Write(isFirst ? "\"" : ",\n\"");
+					isFirst = false;
+
+					foreach (char c in s)
+						if (c < ' ' || c == '"' || c == '\\' || c > '~')
+							to.Write("\\u" + ((int)c).ToString("x4"));
+						else
+							to.Write(c);
+
+					to.Write('"');
+				}
+
+				to.Write("]}\n");
+			}
+
 			// ---- the ways ----
 
 			// null: nothing holds it, not even C#.
@@ -325,7 +430,11 @@ namespace JsEngine
 						k = MostSteps / 2;
 					}
 
-					AddStep(text, m_Nodes[steps[k + 1]], m_Nodes[steps[k]], k + 1 < last ? m_Nodes[steps[k + 2]] : null, isPattern);
+					object o = m_Nodes[steps[k]];
+					AddStep(text, m_Nodes[steps[k + 1]], o, isPattern);
+
+					if (o is JsFunction f)
+						text.Append(" -> ").Append(Described(f));
 				}
 
 				return text.ToString();
@@ -388,86 +497,90 @@ namespace JsEngine
 				return (f.IsClass ? "class " : "function ") + name + (f.Code != null ? " (" + PlaceIn(f.Code, f.Code.Start) + ")" : "");
 			}
 
-			// from holds o; before holds from.
-			void AddStep(StringBuilder text, object from, object o, object before, bool isPattern)
+			// from holds o.
+			void AddStep(StringBuilder text, object from, object o, bool isPattern)
 			{
+				int k;
+
 				switch (from)
 				{
 					case JsFunction f:
-						{
-							int k = f.Cells != null ? Array.IndexOf(f.Cells, o as Cell) : -1;
+						if (o is Cell && f.Cells != null && (k = Array.IndexOf(f.Cells, (Cell)o)) >= 0)
+							text.Append(" -> ").Append(NameOf(f.Code.Captured, k));
+						else if (f.Values != null && (k = Array.FindIndex(f.Values, v => v.Object == o)) >= 0)
+							text.Append(" -> ").Append(NameOf(f.Code.Taken, k));
+						else if (!AddProperty(text, f, o))
+							text.Append(o == f.Home ? ".super" : f.Native != null && f.Native.Target == o ? " -> what it is bound to" : "");
 
-							if (o is Cell && k >= 0)
-								text.Append(" -> ").Append(NameOf(f.Code.Captured, k));
-							else if (f.Values != null && (k = IndexOf(f.Values, f.Values.Length, o)) >= 0)
-								text.Append(" -> ").Append(NameOf(f.Code.Taken, k));
-							else if (!AddProperty(text, f, o, isPattern))
-								text.Append(o == f.Home ? ".super" : f.Native != null && f.Native.Target == o ? " -> what it is bound to" : "");
-						}
+						break;
+					case JsArray a when (k = IndexOf(a, a.Near, n => a.Items[n].Object, o)) >= 0:
+						text.Append('[').Append(isPattern ? "*" : k.ToString()).Append(']');
 						break;
 					case JsObject p:
-						AddProperty(text, p, o, isPattern);
+						AddProperty(text, p, o);
 						break;
 					case Accessor pair:
 						text.Append(o == pair.Getter ? " (getter)" : o == pair.Setter ? " (setter)" : "");
 						break;
 					case Table t:
-						{
-							int k = t.Values != null ? IndexOf(t.Values, t.End, o) : -1;
+						if (t.Values != null && (k = IndexOf(t, t.End, n => t.Values[n].Object, o)) >= 0)
+							text.Append(".get(").Append(isPattern ? "*" : KeyText(ref t.Keys[k])).Append(')');
+						else
+							text.Append(t.Values != null ? ".keys()" : ".values()");
 
-							if (k >= 0)
-								text.Append(".get(").Append(isPattern ? "*" : KeyText(ref t.Keys[k])).Append(')');
-							else
-								text.Append(t.Values != null ? ".keys()" : ".values()");
-						}
 						break;
-					case Generator g:
-						if (o != g.Function)
-							text.Append(" -> a variable of the waiting ").Append(Described(g.Function));
-
+					case Generator g when o != g.Function:
+						text.Append(" -> a variable of the waiting ").Append(Described(g.Function));
 						break;
 					case PromiseData promise:
 						text.Append(o == promise.Value.Object ? " -> its result" : " -> what waits for it");
 						break;
-					case BoundFunction bound:
-						text.Append(o == bound.This.Object ? " (this)" : o == bound.Target ? "" : " (an argument)");
+					case BoundFunction bound when o != bound.Target:
+						text.Append(o == bound.This.Object ? " (this)" : " (an argument)");
 						break;
-					case Shape shape:
-						if (o == shape.Proto)
-							text.Append(".__proto__");
-
+					case Shape shape when o == shape.Proto:
+						text.Append(".__proto__");
 						break;
-					case FunctionCode code:
-						if (!(o is FunctionCode))
-							text.Append(" -> a constant");
-
+					case FunctionCode _ when !(o is FunctionCode):
+						text.Append(" -> a constant");
 						break;
 				}
-
-				if (o is JsFunction called)
-					text.Append(" -> ").Append(Described(called));
 			}
 
-			bool AddProperty(StringBuilder text, JsObject p, object o, bool isPattern)
+			bool AddProperty(StringBuilder text, JsObject p, object o)
 			{
-				var a = p as JsArray;
-				var items = p.Data as JsArray;
-				int k;
+				int k = p.Shape != null ? IndexOf(p, p.Shape.Count, n => p.Slot(n).Object, o) : -1;
 
-				if (a != null && (k = IndexOf(a.Items, a.Near, o)) >= 0)
+				if (k >= 0)
+					AddName(text, p.Shape.KeyOf(k));
+
+				return k >= 0;
+			}
+
+			// Which of the things of an owner o is, or -1. Of a large one it remembers all, since who asks for one asks for the others too.
+			int IndexOf(object owner, int count, Func<int, object> at, object o)
+			{
+				int k = 0;
+
+				if (count > 32)
 				{
-					text.Append('[').Append(isPattern ? "*" : k.ToString()).Append(']');
-					return true;
-				}
-
-				for (k = 0; p.Shape != null && k < p.Shape.Count; k++)
-					if (p.Slot(k).Object == o)
+					if (m_Indexed != owner)
 					{
-						AddName(text, p.Shape.KeyOf(k));
-						return true;
+						m_Indexed = owner;
+						m_Index.Clear();
+
+						for (; k < count; k++)
+							if (at(k) != null && !m_Index.ContainsKey(at(k)))
+								m_Index.Add(at(k), k);
 					}
 
-				return false;
+					return m_Index.TryGetValue(o, out k) ? k : -1;
+				}
+
+				while (k < count && at(k) != o)
+					k++;
+
+				return k < count ? k : -1;
 			}
 
 			static void AddName(StringBuilder text, Name name)
@@ -493,15 +606,6 @@ namespace JsEngine
 			string KeyText(ref Value key)
 			{
 				return key.HasProperties ? KindOf(key.Object) : key.IsText ? "\"" + Shortened(Rope.TextOf(key.Object)) + "\"" : m_Runtime.TextOf(key);
-			}
-
-			static int IndexOf(Value[] all, int count, object o)
-			{
-				for (int k = 0; k < count && k < all.Length; k++)
-					if (all[k].Object == o)
-						return k;
-
-				return -1;
 			}
 
 			// Known only of what was compiled while a HeapPlaces was there.

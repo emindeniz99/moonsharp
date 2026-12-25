@@ -32,6 +32,12 @@ static partial class Tests
 		Check.Same("game[\"the boss\"]" + Made, Way("const game = { 'the boss': spawn('a') };", "game['the boss']"));
 		Check.Same("many.e6" + Made, Way("const many = { }; for (let k = 0; k < 9; k++) many['e' + k] = spawn(k);", "many.e6")); // beyond the four in the object itself
 		Check.Same("game[Symbol(boss)]" + Made, Way("const boss = Symbol('boss'), game = { [boss]: spawn('a') };", "game[boss]"));
+		// Some of the first hundred have no object, so the number among those that have one is another.
+		Check.Same("game.all[77]" + Made, Way("const game = { all: [] }; for (let k = 0; k < 100; k++) game.all.push(k % 7 ? k : spawn(k));", "game.all[77]"));
+		Check.Same("byId.get(77)" + Made, Way("const byId = new Map(); for (let k = 0; k < 100; k++) byId.set(k, k % 7 ? k : spawn(k));", "byId.get(77)"));
+		Check.Same("globalThis.boss = Troll, made at enemy.ts:7", Way("class Troll extends Enemy { } globalThis.boss = new Troll('a'); globalThis.boss = (x => x)(boss);", "boss"));
+		// Shorter would be cave.__proto__.boss, which nobody means.
+		Check.Same("game.a.b.c.d.e.boss" + Made, Way("const cave = Object.create({ boss: spawn('a') }), game = { a: { b: { c: { d: { e: { boss: cave.boss } } } } } };", "cave.boss"));
 		// The shortest one.
 		Check.Same("near.x" + Made, Way("const far = { a: { b: { c: spawn('a') } } }; const near = { x: far.a.b.c };", "near.x"));
 	}
@@ -171,6 +177,9 @@ static partial class Tests
 		Check.Same("1 2 3 4 5 6 7 8 9 10 11 12 13 14 15", string.Join(" ", lines));
 		Check.Same("globalThis.x = Date, made at all.js:9", engine.WhoKeeps(engine.Run("globalThis.x = all.date; delete all.date; delete others.date; x")));
 		Check.Same("TypeError", engine.Run("error[0].name").AsString());
+		// The instruction that fails is one that makes an object.
+		Check.Same("1,2,3", engine.Run("[() => new (class { constructor() { throw 1; } })(), () => (() => { throw 2; })(), () => { try { return new (class { constructor() { throw 1; } })(); } catch { throw 3; } }]"
+			+ ".map(f => { try { return new Array(f()); } catch (e) { return e; } }).join()").AsString());
 	}
 
 	// A function of C# asks while the script that called it runs.
@@ -189,12 +198,51 @@ static partial class Tests
 		Check.Same(0, CountOf(engine.CountHeap(), "Enemy"));
 	}
 
+	// Chrome's tool reads it: the numbers of the nodes and edges have to fit, or it fails without a word.
+	static void HeapSnapshotFile()
+	{
+		using var engine = new Engine();
+		engine.RecordHeap();
+		engine.Run(Leaky + "const all = [spawn('\"\\\\\\n\u00fc')], byName = new Map([['a', all[0]]]);", "enemy.ts");
+		JsValue kept = Kept(engine);
+		var text = new System.IO.StringWriter();
+		engine.WriteHeapSnapshot(text);
+		using System.Text.Json.JsonDocument file = System.Text.Json.JsonDocument.Parse(text.ToString());
+		System.Text.Json.JsonElement meta = file.RootElement.GetProperty("snapshot");
+		int[] numbers(string name) => file.RootElement.GetProperty(name).EnumerateArray().Select(n => n.GetInt32()).ToArray();
+		int[] nodes = numbers("nodes"), edges = numbers("edges");
+		string[] strings = file.RootElement.GetProperty("strings").EnumerateArray().Select(s => s.GetString()).ToArray();
+		Check.Same(meta.GetProperty("node_count").GetInt32() * 5, nodes.Length);
+		Check.Same(meta.GetProperty("edge_count").GetInt32() * 3, edges.Length);
+		Check.That(strings.Contains("\"\\\n\u00fc"), "texts");
+		Check.Same(engine.CountHeap().Bytes, Enumerable.Range(0, nodes.Length / 5).Sum(k => (long)nodes[5 * k + 3]));
+
+		// Who holds the two enemies: name -> the number of the edge or its text.
+		var holders = new List<string>();
+		int edge = 0;
+
+		for (int k = 0; k < nodes.Length; k += 5)
+			for (int n = 0; n < nodes[k + 4]; n++, edge += 3)
+			{
+				Check.That(edges[edge + 2] % 5 == 0 && edges[edge + 2] < nodes.Length, "an edge leads to a node");
+
+				if (nodes[edges[edge + 2]] == 2 && strings[nodes[edges[edge + 2] + 1]] == "Enemy")
+					holders.Add(strings[nodes[k + 1]] + ":" + (edges[edge] == 1 ? "#" + edges[edge + 1] : strings[edges[edge + 1]]));
+			}
+
+		Check.Same(edges.Length, edge);
+		Check.Same("(part):get(\"a\") Array:#0 C#:C#", string.Join(" ", holders.OrderBy(h => h, StringComparer.Ordinal)));
+		GC.KeepAlive(kept);
+	}
+
 	static void HeapWrongUse()
 	{
 		var engine = new Engine();
 		Check.Throws<ArgumentException>(() => engine.WhoKeeps((JsValue)5));
 		Check.Throws<ArgumentNullException>(() => engine.WhoKeepsAll(null));
 		Check.Throws<ArgumentNullException>(() => engine.CountHeap().Since(null));
+		Check.Throws<ArgumentNullException>(() => engine.WhoKeeps((object)null));
+		Check.Throws<ArgumentNullException>(() => engine.WriteHeapSnapshot(null));
 		Check.Same(null, engine.WhoKeeps(new object()));
 		engine.Dispose();
 		Check.Throws<ObjectDisposedException>(() => engine.CountHeap());

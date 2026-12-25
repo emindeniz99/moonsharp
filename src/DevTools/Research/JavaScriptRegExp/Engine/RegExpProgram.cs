@@ -31,16 +31,26 @@ namespace JavaScriptRegExp
 		/// <summary>What it cost to compile it, about one for each number that was looked at.</summary>
 		public int Cost { get; private set; }
 
-		public RegExpProgram(string pattern, string flags)
+		/// <summary>Throws a <see cref="RegExpSyntaxException"/>.</summary>
+		public RegExpProgram(string pattern, string flags) : this(Parser.Read(pattern, flags)) { }
+
+		/// <summary>Null and the error, without an exception, unless compiling the pattern would take too long.</summary>
+		public static RegExpProgram Make(string pattern, string flags, out string error)
 		{
-			JavaScriptRegExp.Cost.Start();
-			Source = pattern;
-			Flags = Parser.ParseFlags(flags);
-			Parser parser = new Parser(pattern, Flags);
-			Node node = parser.Parse();
+			Parser parser = Parser.Read(pattern, flags);
+			error = parser.Error;
+			return error == null ? new RegExpProgram(parser) : null;
+		}
+
+		RegExpProgram(Parser parser)
+		{
+			if (parser.Error != null)
+				throw new RegExpSyntaxException(parser.Error);
+			Source = parser.Source;
+			Flags = parser.Flags;
 			Unicode = (Flags & (RegExpFlags.Unicode | RegExpFlags.UnicodeSets)) != 0;
 			Compiler compiler = new Compiler(Unicode, parser.Groups);
-			compiler.Compile(node);
+			compiler.Compile(parser.Root);
 			Code = compiler.Code;
 			Data = compiler.Data;
 			Registers = compiler.Registers;

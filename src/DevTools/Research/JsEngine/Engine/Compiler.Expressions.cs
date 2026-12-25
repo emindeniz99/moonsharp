@@ -7,10 +7,26 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
+		JsError m_Refused; // the first wrong pattern, in the compiler of the whole text
+
 		Pattern PatternOf(RegExpLiteral e)
 		{
-			try { return new Pattern(e.Pattern, e.Flags); }
-			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw Refused(error.Message); }
+			string error;
+			Pattern p = null;
+
+			try { p = Pattern.Make(e.Pattern, e.Flags, out error); }
+			catch (JavaScriptRegExp.RegExpSyntaxException tooLarge) { error = tooLarge.Message; }
+
+			if (error == null)
+				return p;
+
+			Compiler whole = this;
+
+			while (whole.m_Parent != null)
+				whole = whole.m_Parent;
+
+			whole.m_Refused = whole.m_Refused ?? Refused(error);
+			return Pattern.Make("", "", out error);
 		}
 
 		// ---- conditions ----

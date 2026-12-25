@@ -20,13 +20,16 @@ namespace JsEngine
 		// isGlobal: var or a function.
 		public bool IsLexical(string name) { return m_ScriptVariables.ContainsKey(name); }
 
-		public void CheckDeclaration(string name, bool isGlobal)
+		// Null, or the error.
+		public JsError CheckDeclaration(string name, bool isGlobal)
 		{
 			Name known = NameOf(name, false);
 			int slot = isGlobal || known == null ? -1 : Global.Shape.Find(known);
 
 			if (m_ScriptVariables.ContainsKey(name) || slot >= 0 && (Global.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
-				throw new JsError("SyntaxError: Identifier '" + name + "' has already been declared") { Name = "SyntaxError", Text = "SyntaxError: Identifier '" + name + "' has already been declared" };
+				return new JsError("SyntaxError: Identifier '" + name + "' has already been declared") { Name = "SyntaxError", Text = "SyntaxError: Identifier '" + name + "' has already been declared" };
+
+			return null;
 		}
 
 		public void Declare(Many<ScriptVariable> added)

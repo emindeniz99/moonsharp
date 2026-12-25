@@ -664,6 +664,48 @@ static partial class Tests
 		Check.Same(1.0, engine.Run("1").AsNumber()); // and here again, one after the other
 	}
 
+	// An error that a script catches is a value and a jump. A .NET exception takes 10 us as IL2CPP code, and 30 with Unity 2022.3, which looks for its own address again for each
+	// method on the stack. .NET tells about each one that is thrown, also when the engine catches it.
+	static void ErrorsThatScriptsCatchAreNoExceptions()
+	{
+#if !ENABLE_IL2CPP
+		using var engine = new Engine(new EngineOptions { ModuleLoader = (name, from) => new JsSource(name, name == "wrong" ? "let a; let a;" : "/(/") });
+		engine.Global.Set("tell", engine.NewFunction("tell", a => { Check.Same("SyntaxError", a[0].AsString()); return default; }));
+		int me = Thread.CurrentThread.ManagedThreadId, thrown = 0;
+		string first = null;
+		EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> see = (sender, e) =>
+		{
+			if (Thread.CurrentThread.ManagedThreadId == me && thrown++ == 0)
+				first = e.Exception.ToString();
+		};
+		string[] wrong = { "throw 1", "throw new Error('a')", "null.x", "undefined()", "nothing", "const c = 1; c = 2", "'a'.repeat(-1)", "new Array(-1)", "JSON.parse('{')", "Symbol() + ''", "[].reduce(x => x)",
+			"(function f() { f(); })()", "decodeURI('%')", "new Proxy({}, { get() { throw 2; } }).a", "[1, 2].sort(() => { throw 3; })", "Reflect.construct(1)", "class A { constructor() { this.#p; } #p = null.x; } new A()",
+			"new RegExp('(')", "new RegExp('a', 'gg')", "new RegExp('[b-a]', 'v')", "new RegExp('\\\\p{X}', 'u')", "'a'.match('[')", "eval('(')", "eval('/(/')", "(0, eval)('let a; let a')", "(0, eval)('var x = () => { /[b-a]/ }')",
+			"new Function('(')", "new Function('a', 'return /(?<a>.)(?<a>.)/')", "{ let taken; eval('var taken'); }", "(0, eval)('var NaN2; let NaN2')", "(function* () { try { yield; } finally { null.x; } })().return() + null.x" };
+
+		engine.Run("1"); // what the first run makes
+		AppDomain.CurrentDomain.FirstChanceException += see;
+
+		try
+		{
+			foreach (string one in wrong)
+			{
+				engine.Global.Set("text", one);
+				Check.That(engine.Run("(() => { try { (0, eval)(text); } catch (e) { return true; } return false; })()").AsBoolean(), one);
+				Check.That(thrown == 0, one + ": " + first);
+			}
+
+			engine.Run("for (const name of ['wrong', 'pattern']) import(name).catch(e => tell(e.name)); Promise.reject(1).catch(() => { });");
+			engine.Tick(0);
+			Check.That(thrown == 0, "import: " + first);
+		}
+		finally
+		{
+			AppDomain.CurrentDomain.FirstChanceException -= see;
+		}
+#endif
+	}
+
 	static void NoGarbage()
 	{
 		using var engine = new Engine(new EngineOptions { TimeLimitMs = 1000, MemoryLimit = 100000000 });

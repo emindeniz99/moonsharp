@@ -13,9 +13,16 @@ namespace JsEngine
 		public readonly bool Moves; // g or y: lastIndex counts
 		public Shape Groups; // of the object with the named groups
 
-		public Pattern(string source, string flags)
+		// Null and the error for a wrong pattern. RegExpSyntaxException: the pattern would take too long to compile.
+		public static Pattern Make(string source, string flags, out string error)
 		{
-			Program = new RegExpProgram(source, flags);
+			RegExpProgram program = RegExpProgram.Make(source, flags, out error);
+			return program == null ? null : new Pattern(program);
+		}
+
+		Pattern(RegExpProgram program)
+		{
+			Program = program;
 			RegExpFlags all = Program.Flags;
 			Moves = (all & (RegExpFlags.Global | RegExpFlags.Sticky)) != 0;
 			Flags = "";
@@ -359,14 +366,19 @@ namespace JsEngine
 			if (!Room(400 + 40L * source.Length) || !Work(100 + 4 * source.Length))
 				return false;
 
+			string error;
+
 			try
 			{
-				p = new Pattern(source, flags);
+				p = Pattern.Make(source, flags, out error);
 			}
 			catch (RegExpSyntaxException e)
 			{
-				return Fail("SyntaxError", e.Message == "Invalid regular expression flags" ? "Invalid flags supplied to RegExp constructor '" + flags + "'" : e.Message);
+				error = e.Message;
 			}
+
+			if (error != null)
+				return Fail("SyntaxError", error == "Invalid regular expression flags" ? "Invalid flags supplied to RegExp constructor '" + flags + "'" : error);
 
 			// Classes like \p{L} in it are many numbers.
 			return Room(4L * (p.Program.Code.Length + p.Program.Data.Length)) && Work(p.Program.Cost >> 2);

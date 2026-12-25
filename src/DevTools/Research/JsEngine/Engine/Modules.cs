@@ -294,18 +294,23 @@ namespace JsEngine
 				return ok;
 			}
 
+			JsError refused;
+
 			try
 			{
-				Compiler.CompileModule(this, m, source.Text, source.IsTypeScript);
+				refused = Compiler.TryCompileModule(this, m, source.Text, source.IsTypeScript);
 			}
 			catch (JsError e)
 			{
-				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
+				refused = e;
 			}
 			catch (NotSupportedException e)
 			{
 				return Fail("SyntaxError", e.Message + " (" + m.Name + ")");
 			}
+
+			if (refused != null)
+				return !m_Stopped && FailRefused(refused); // a big integer in it can meet a limit
 
 			m_Modules[m.Name] = m;
 			added.Add(m.Name);

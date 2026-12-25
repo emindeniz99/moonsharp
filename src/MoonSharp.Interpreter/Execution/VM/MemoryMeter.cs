@@ -15,9 +15,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		// An object with its header and fields, and one element of an array of structs.
 		internal const int TableBytes = 104, ClosureBytes = 72, CallbackBytes = 136, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
-			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 60, InstructionBytes = 36,
-			FieldSiteBytes = 88, SymbolBytes = 56, SourceRefBytes = 64, ChunkBytes = 500, NameBytes = 40,
+			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 56, InstructionBytes = 36,
+			FieldSiteBytes = 96, SymbolBytes = 56, SourceRefBytes = 64, SourceBytes = 88, ChunkBytes = 500, NameBytes = 40,
 			TokenBytes = 128; // of the syntax tree while a chunk is compiled, measured: 100 to 170
+
+		// The chunks that the script can reach.
+		internal readonly List<ByteCode> Chunks = new List<ByteCode>();
 
 		internal static long StringBytes(int length)
 		{
@@ -109,6 +112,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Counts an object of the library of <paramref name="bytes"/> bytes, once.
+		/// </summary>
+		internal void Add(object o, long bytes)
+		{
+			if (IsNew(o))
+				Bytes += bytes;
+		}
+
+		/// <summary>
 		/// <see cref="Add(ref LuaValue)"/> for the key of a table's entry <paramref name="entry"/>.
 		/// </summary>
 		internal void AddKey(ref LuaValue key, int entry)
@@ -191,8 +203,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case Table table:
 					table.Measure(this);
 					break;
+				case ByteCode chunk:
+					Bytes += chunk.Bytes;
+					Chunks.Add(chunk);
+
+					foreach (string s in chunk.LongStrings)
+						Add(s);
+
+					if (!chunk.Text.IsHeldBySource)
+						Bytes += chunk.Text.ChargedBytes;
+
+					break;
 				case Closure closure:
 					Bytes += ClosureBytes + 8L * closure.Upvalues.Length;
+					Add(closure.Chunk);
 
 					foreach (Upvalue upvalue in closure.Upvalues)
 						Add(upvalue);
@@ -203,7 +227,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					upvalue.Measure(this);
 					break;
 				case ValueStack stack:
-					Bytes += (long)ValueBytes * stack.Items.Length;
+					Bytes += (long)ValueBytes * stack.CountedLength;
 					Add(stack.Items, 0, Math.Min(stack.DeadFrom, stack.Count));
 					Add(stack.Items, stack.DeadTo, stack.Count);
 					break;

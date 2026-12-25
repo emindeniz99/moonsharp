@@ -153,6 +153,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			// The frame of the level. pcall calls error without a frame, so level 1, the caller, is on top then.
 			int frame = level - (executionContext.LentByProcessor ? 0 : 1);
 
+			// A function that ended in a tail call has no frame in Lua: "return raise(msg)" with error(msg, 2)
+			// in raise names the caller of the function that says so, not that function. A tail call of a C function
+			// keeps the frame, in Lua too.
+			for (int i = 1; i <= frame && i < stacktrace.Length; i++)
+			{
+				if (stacktrace[i].FrameIndex >= 0 && stacktrace[i].Address >= 0 && cor.CalledAsTailCall(stacktrace[i - 1]))
+					frame++;
+			}
+
 			WatchItem wi = level > 0 && frame < stacktrace.Length ? stacktrace[frame] : null;
 
 			// The location of a C# function (address -1) is the call of it, which is not where the error is.
@@ -178,11 +187,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count < 1) throw ScriptRuntimeException.BadArgumentValueExpected(0, "tostring");
 
 			DynValue v = args[0];
-			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
+			DynValue meta = executionContext.GetMetamethod(v, "__tostring");
 
-			if (tail == null || tail.IsNil())
-				return executionContext.Result(v.ToPrintStringPlain());
+			// Before the call is prepared: its array of arguments would be garbage for every number.
+			if (meta == null)
+				return executionContext.Result(v.ToPrintStringPlain(executionContext.GetScript()));
 
+			DynValue tail = DynValue.NewTailCallReq(meta, v);
 			tail.TailCallData.Continuation = s_FirstResult;
 
 			return tail;
@@ -311,7 +322,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (executionContext.Lua55)
 					throw ScriptRuntimeException.BadArgument(0, "tonumber", DataType.String, DataType.Number, false);
 				else
-					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
+					ee = DynValue.NewString(NumberFormatting.ToLua52String(args[0].Number));
 
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");

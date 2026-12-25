@@ -1,5 +1,5 @@
 // Runs the shared fixture suites (src/Hosting/fixtures) with the same rules as the .NET and Java runners.
-import { MoonSharpRuntime, HostResult, ScriptContext, toJson } from "./moonsharp.js";
+import { MoonSharpRuntime, HostError, HostResult, Position, ScriptContext, toJson } from "./moonsharp.js";
 
 export interface CaseReport { name: string; pass: boolean; detail: string | null }
 export interface SuiteReport { suite: string; cases: CaseReport[] }
@@ -7,7 +7,7 @@ export interface SuiteReport { suite: string; cases: CaseReport[] }
 interface Case {
   name: string; op?: string; module?: string; function?: string;
   args?: unknown[]; argsJson?: string; expect?: unknown; expectOutput?: string;
-  expectError?: { kind?: string; messageContains?: string; line?: number; chunk?: string };
+  expectError?: { kind?: string; messageContains?: string } & Partial<Position> & Partial<Pick<HostError, "variable" | "frames">>;
   chunk?: string; source?: string; input?: unknown; inputJson?: string;
 }
 
@@ -77,6 +77,10 @@ export function check(c: Case, r: HostResult): string | null {
     return `error message: expected to contain "${e.messageContains}", got "${r.error.message}"`;
   if (e.line !== undefined && e.line !== r.error.line) return `error line: expected ${e.line}, got ${r.error.line}`;
   if (e.chunk !== undefined && e.chunk !== r.error.chunk) return `error chunk: expected ${e.chunk}, got ${r.error.chunk}`;
+  for (const name of ["column", "endLine", "endColumn", "variable", "frames"] as const) {
+    const difference = name in e ? diff(e[name], r.error[name], `error.${name}`) : null;
+    if (difference !== null) return difference;
+  }
   return null;
 }
 

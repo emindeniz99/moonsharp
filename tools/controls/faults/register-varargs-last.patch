@@ -1,0 +1,17 @@
+Fault: register code: f(...) passes one value too many
+Test: unit CallPathTests.CallPath_VarArgsShapesFollowLua52 REGISTER_VM=1
+Test: unit CallPathTests.CallPath_VarArgsShapesFollowLua52 REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..171d4c17 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2465,7 +2465,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 							if (ins.N < 0 && arguments > 0 && !items[a + arguments].IsSingle)
+ 							{
+-								arguments += RegisterVarArg(items[a + arguments].Number, a + arguments, -1, bp + p.FrameSize) - 1;
++								arguments += RegisterVarArg(items[a + arguments].Number, a + arguments, -1, bp + p.FrameSize);
+ 								items = m_ValueStack.Items;
+ 							}
+ 

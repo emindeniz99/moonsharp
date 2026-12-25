@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      The VS Code debugger package as Unity compiles it, for each kind of build:
+          dotnet run -c Release                                    a release build: the members are there and do nothing
+          dotnet run -c Release -p:Symbol=DEVELOPMENT_BUILD        the server works; also UNITY_EDITOR and MOONSHARP_DEBUG_SERVER
+      The server of the .NET build is there as "real", to compare the public members with.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+        <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;$(Symbol)</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\..\MoonSharp.VsCodeDebugger\**\*.cs" Exclude="..\..\MoonSharp.VsCodeDebugger\obj\**;..\..\MoonSharp.VsCodeDebugger\bin\**" LinkBase="Package" />
+        <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+        <ProjectReference Include="..\..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj" Aliases="real" />
+    </ItemGroup>
+
+</Project>

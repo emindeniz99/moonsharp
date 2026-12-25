@@ -27,3 +27,6 @@ the place where the registers end, which nobody would clear (`STACK STRESS: nobo
 Every charge of memory measures, as it can under a memory limit, and every call replaces the call stack.
 Two moves are no push. The stack gives back what a message handler grew into (`ValueStack.Limit`): here it moves each time. And it goes back to its old array
 when an interrupt handler has called Lua in the middle of an instruction (`MoveBack`): here it goes there and back at every count of library or string work, for short strings too.
+A `...` moves the stack at any length; in earnest it does so only when it is longer than the frame has room for. An array of more than 4,096 slots does not move, which would take hours in a deep recursion;
+the next push below 2,048 makes it small again, so that what comes after a stack overflow is looked at too. `../RegisterVm/open.py` has a getter in C# that calls Lua. A review had planted faults
+that the tool did not see: `...` with few values, and a field read after such a getter. It reports both within 60 programs now.

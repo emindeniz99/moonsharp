@@ -455,7 +455,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Options.RegisterVm = k == 1;
 				s.LoadString("local a = 1");
 				long before = s.MeasureMemory();
-				s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("a = a + b ", 1000)));
+				s.Registry["f"] = s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("a = a + b ", 1000)));
 				held[k] = s.MeasureMemory() - before;
 			}
 
@@ -803,6 +803,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"if i == 2 then attach() break end", "if i == 2 then attach() return i end", "if i == 2 then return attach() end",
 				"local z <close> = setmetatable({}, { __close = function() attach() log('z' .. i) end })",
 				"fs[#fs + 1] = function() i = i + 1 return i end attach()", "pcall(function() local z <close> = c('z') attach() error('x') end)",
+				"do local q = i * 10 fs[#fs + 1] = function() return q end end attach()", // register code closes q at the end of the loop
 				"",
 			};
 			int programs = 0;
@@ -1138,6 +1139,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"a = call(change)", "call(change)", "a = call(change) + call(change)", "hold = change a = obj.Value", "hold = change a = obj.Value + obj.Value", "hold = change obj.Value = 3",
 				"hold = change a = obj:Run(1)", "hold = change a = obj[2]", "a = obj.Plain", "a = obj.Plain b = obj.Text", "a = call(change, 1, 2, 3, 4, 5, 6, 7, 8, 9)", "a = short(1, 2, 3, 4, 5, 6, 7, 8, 9) big(change)",
 				"hold = change a = 1 + obj.Value",
+				// an iterator that is no function, and a return of more values than the stack takes one by one
+				"for k in setmetatable({}, { __call = function(_, s, c) return not c and z or nil end }) do a = k end", "a = { hundreds() } b = #a",
 			};
 
 			var source = new StringBuilder(@"
@@ -1145,6 +1148,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function deep(n) local a, b, c, d, e, f = 1, 2, 3, 4, 5, 6 if n == 0 then return 0 end return deep(n - 1) + a end
 				local function big(change) deep(40) change() return 6, 7, 8 end
 				local function many() local t = {} for i = 1, 90 do t[i] = i end return table.unpack(t) end
+				local function hundreds() local t = {} for i = 1, 300 do t[i] = i end return table.unpack(t) end
 				local function none() end
 				local function short(p) return p end
 				local function named(change, ...rest) big(change) return rest.n, ... end
@@ -1436,6 +1440,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The same when each function has code of its own load, and the load with the large frame came first: no frame of the
+		// Script may be larger than what the search takes for the largest.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void RegisterVm_LetsGoOfTheRegistersOfACallerInAnotherChunk(bool lua55)
+		{
+			string tables = string.Join(", ", System.Linq.Enumerable.Repeat("{}", 100));
+
+			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = true;
+				int above = -1;
+				s.Globals["measured"] = (Action)(() =>
+				{
+					s.MeasureMemory();
+					above = ObjectsInSlots(s).FindAll(o => o is Table t && t.Length == 0 && t.MetaTable == null && t != s.Globals).Count;
+				});
+
+				s.DoString("local function f() end function big(n) even(n) f({}, " + tables + ", f({}, " + tables + ")) end");
+				s.DoString("function even(n) if n > 0 then odd(n - 1) else finish() end end");
+				s.DoString("function odd(n) if n > 0 then even(n - 1) else finish() end end");
+				s.DoString("local sort = table.sort function finish() sort({ 2, 1 }, function(a, b) return a < b end) end");
+				s.DoString("big(" + depth + ") measured()");
+				Assert.AreEqual(0, above, "after a measurement, at a depth of " + depth);
+				AssertNoObjects(s);
+			}
+		}
+
+		// A handler in a handler of a stack overflow got more values, and the frames of the first one. Register code has more room for
+		// values and meets the limit of frames: the inner handler had none left and the message was "error in error handling".
+		[Test]
+		public void RegisterVm_AHandlerInAHandlerOfAStackOverflow()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, version);
+				s.Options.RegisterVm = registers;
+				Assert.AreEqual("bottom bottom bottom", s.DoString(@"
+					local function inf(n) return 1 + inf(n) end
+					local function deep(k)
+						if k == 0 then return 'bottom' end
+						return (select(2, xpcall(inf, function() return deep(k - 1) end, 1)))
+					end
+					return deep(1) .. ' ' .. deep(2) .. ' ' .. deep(5)").String);
+			}
+		}
+
 		[Test]
 		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
 		{
@@ -1561,6 +1614,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_AMeasurementInTheLastInstructionOfABlockKeepsItsLocals()
+		{
+			// So near the limit every few closures or strings measure the memory, before the instruction reads the local.
+			foreach (string body in new[] {
+				"local f do local t = { i } f = function() return t end end if f()[1] ~= i then return i end",
+				"local s do local t = 'x' .. i s = t .. t end if s ~= 'x' .. i .. 'x' .. i then return i end",
+			})
+			{
+				for (int kilobytes = 100; kilobytes < 400; kilobytes += 10)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = true;
+					s.MemoryLimit = kilobytes * 1024;
+					Assert.AreEqual(0, s.DoString("for i = 1, 5000 do " + body + " end return 0").Number, body);
+				}
+			}
+		}
+
+		[Test]
 		public void RegisterVm_AFreeTemporaryDoesNotCountForTheMemoryLimit()
 		{
 			// Each fits with stack code. The strings have 2 MB, the sum of those in use is below the limit.
@@ -1662,6 +1734,87 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 		}
 
+		public class Unit
+		{
+			public int Id;
+			public string Name;
+			public Unit Target;
+			public Script Script;
+			public double Speed { get { return 2; } set { Id += (int)Script.Call(Script.Globals.Get("deep"), 30).Number; } }
+			public int ReadOnly { get { return 1; } }
+			public override bool Equals(object obj)
+			{
+				if (Id == 9)
+					throw new ScriptRuntimeException("no equality");
+
+				return obj is Unit && ((Unit)obj).Id == Id;
+			}
+			public override int GetHashCode() { return Id; }
+		}
+
+		// Says with an __eq of its own what is equal.
+		public class Tagged
+		{
+			public int Id;
+			[MoonSharpUserDataMetamethod("__eq")]
+			public static bool Same(Tagged a, Tagged b) { return a.Id == -b.Id; }
+			public override bool Equals(object obj) { throw new InvalidOperationException("not asked"); }
+			public override int GetHashCode() { return Id; }
+		}
+
+		// Objects are compared and their members read and written without a call set up for it.
+		[Test]
+		public void RegisterVm_ObjectsAsOnTheStackEngine()
+		{
+			string[,] cases =
+			{
+				{ "return a == b, a ~= b, a == c, a ~= c, a == a, a == 1, 1 == a, a == nil", "true\tfalse\tfalse\ttrue\ttrue\tfalse\tfalse\tfalse" },
+				{ "return t1 == t2, t1 ~= t2, t1 == t3, a == Unit, Unit == a, Unit == Unit", "true\tfalse\tfalse\tfalse\tfalse\ttrue" },
+				{ "a.Target = b if a.Target == b then a.Name = 'hit' end while a.Target ~= b do end return a.Name, a.Target.Id", "hit\t1" },
+				{ "a.Target = nil a.Name = nil return a.Target, a.Name, a.Target == nil, a.Name == b", "nil\tnil\ttrue\tfalse" },
+				{ "local function f(x) a.Speed = 3 return x + 1 end local r = f(1) return r, a.Id", "2\t31" },
+				{ "return bad == a", "c:(1,0-15): no equality" },
+				{ "return pcall(function() return bad == a end)", "false\tc:(1,24-39): no equality" },
+				{ "return a.Missing", "c:(1,0-16): cannot access field Missing of userdata<Unit>: it has no public member of that name" },
+				{ "a.Missing = 1", "c:(1,0-13): cannot access field Missing of userdata<Unit>: it has no public member of that name" },
+				{ "a.Id = 'x'", "c:(1,0-10): cannot convert a string to a clr type System.Int32" },
+				{ "a.ReadOnly = 1", "c:(1,0-14): userdata member ReadOnly cannot be assigned to." },
+			};
+
+			UserData.RegisterType<Unit>();
+			UserData.RegisterType<Tagged>();
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (bool registers in new[] { false, true })
+					for (int k = 0; k < cases.GetLength(0); k++)
+					{
+						string code = cases[k, 0];
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.RegisterVm = registers;
+						s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
+						s.Globals["a"] = new Unit { Id = 1, Script = s };
+						s.Globals["b"] = new Unit { Id = 1 };
+						s.Globals["c"] = new Unit { Id = 2 };
+						s.Globals["bad"] = new Unit { Id = 9 };
+						s.Globals["Unit"] = typeof(Unit);
+						s.Globals["t1"] = new Tagged { Id = 5 };
+						s.Globals["t2"] = new Tagged { Id = -5 };
+						s.Globals["t3"] = new Tagged { Id = 5 };
+						string got;
+
+						try
+						{
+							got = s.DoString(code, null, "c").ToPrintString(s);
+						}
+						catch (ScriptRuntimeException ex)
+						{
+							got = ex.DecoratedMessage.Replace(typeof(Unit).FullName, "Unit");
+						}
+
+						Assert.AreEqual(cases[k, 1], got, code + " " + version + (registers ? " registers" : " stack"));
+					}
+		}
+
 		[Test]
 		public void RegisterVm_ArgumentsThatAHandlerDoesNotTakeAreLetGo()
 		{
@@ -1694,6 +1847,226 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			Assert.IsTrue(iterations[1] > iterations[0] * 3 / 2, string.Format("register {0}, stack {1}", iterations[1], iterations[0]));
+		}
+
+		[Test]
+		public void RegisterVm_AnIntegerAndAFloatNextToEachOther()
+		{
+			const string Source = @"
+				local values = { 0, -0.0, 1, 1.0, 1.5, -1, -1.5, 2^53, 9007199254740991, 9007199254740992, 9007199254740993, 9007199254740994.0, -2^53, -9007199254740993,
+					2^63, -2^63, 9223372036854774784.0, 9223372036854775296, 9223372036854775295, math.maxinteger, math.mininteger, math.mininteger + 1, 1e300, math.huge, -math.huge, 0/0 }
+				local out = {}
+				for _, x in ipairs(values) do
+					for _, y in ipairs(values) do
+						local bits = ''
+						if x < y then bits = bits .. 1 else bits = bits .. 0 end
+						if x <= y then bits = bits .. 1 else bits = bits .. 0 end
+						if x > y then bits = bits .. 1 else bits = bits .. 0 end
+						if x >= y then bits = bits .. 1 else bits = bits .. 0 end
+						if x < y or bits == '' then bits = bits .. 1 end
+						if x <= y or bits == '' then bits = bits .. 1 end
+						local function op(f) local ok, v = pcall(f) return ok and v == v and string.format('%s %q', math.type(v), v) or ok and 'nan' or v end
+						out[#out + 1] = table.concat({ bits, op(function() return x + y end), op(function() return x - y end), op(function() return x * y end), op(function() return x / y end),
+							op(function() return x % y end), op(function() return x // y end), op(function() return -x end) }, ' ')
+					end
+				end
+				return table.concat(out, '\n')";
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(Source).String;
+				// What Lua 5.5.1 says where the nearest float of the integer is the float: 2^53 + 1 and 2^53, maxinteger and 2^63.
+				Assert.AreEqual("false false true true true true false false", s.DoString(@"
+					local i, f, m, g, r = 9007199254740993, 2^53, math.maxinteger, 2^63, {}
+					local function p(x) r[#r + 1] = tostring(x) end
+					if i < f then p(true) else p(false) end if i <= f then p(true) else p(false) end if f < i then p(true) else p(false) end if f <= i then p(true) else p(false) end
+					if m < g then p(true) else p(false) end if m <= g then p(true) else p(false) end if g < m then p(true) else p(false) end if g <= m then p(true) else p(false) end
+					return table.concat(r, ' ')").String);
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+		}
+
+		[Test]
+		public void RegisterVm_AnIntegerAndAFloatNeedNoStackCode()
+		{
+			// The instructions of the stack code take their operands from above the registers. Marks there show whether one ran:
+			// for a comparison that took 543 machine instructions instead of 60.
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = true;
+			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(s);
+			object stack = processor.GetType().GetField("m_ValueStack", any).GetValue(processor);
+			var itemsOf = stack.GetType().GetField("Items", any);
+			var countOf = stack.GetType().GetField("Count", any);
+			Type value = itemsOf.FieldType.GetElementType();
+			var number = value.GetField("Number", any);
+
+			s.Globals["mark"] = (Action<bool>)(set =>
+			{
+				Array items = (Array)itemsOf.GetValue(stack);
+				object v = Activator.CreateInstance(value);
+
+				if (set)
+				{
+					number.SetValue(v, -77.5);
+					value.GetField("Type", any).SetValue(v, DataType.Number);
+				}
+
+				for (int k = (int)countOf.GetValue(stack) + 1; k < items.Length; k++)
+					items.SetValue(v, k);
+			});
+
+			s.Globals["used"] = (Func<bool, int>)(_ =>
+			{
+				Array items = (Array)itemsOf.GetValue(stack);
+				int used = 0;
+
+				for (int k = (int)countOf.GetValue(stack) + 1; k < items.Length; k++)
+					if ((double)number.GetValue(items.GetValue(k)) != -77.5)
+						used++;
+
+				return used;
+			});
+
+			Func<string, string, string, int> run = (x, y, body) => (int)s.DoString("local x, y = " + x + ", " + y
+				+ " local z mark(true) " + body + " local n = used(true) mark(false) return n").Number;
+
+			Assert.AreNotEqual(0, run("'1'", "2", "z = x + y"), "a string takes the way of the stack code");
+
+			foreach (string body in new string[] { "if x < y then z = 1 end", "if x <= y then z = 1 end", "if not (x < y) then z = 1 end", "if x > y or x >= y then z = 1 end",
+				"if x < 1 then z = 1 end", "if 1.0 <= x then z = 1 end", "z = x + y", "z = x - y", "z = x * y", "z = x / y", "z = x % y", "z = x // y", "z = x + 1", "z = x * 0.5", "z = -x",
+				"for i = x, y do z = i break end", "for i = x, 1, -1 do z = i break end", "for i = y, x, 1 do z = i break end", "for i = 1, x, 2 do z = i break end" })
+			{
+				Assert.AreEqual(0, run("3", "4", body), body + " with two integers");
+				Assert.AreEqual(0, run("3", "2.5", body), body + " with an integer and a float");
+				Assert.AreEqual(0, run("2.5", "3", body), body + " with a float and an integer");
+				Assert.AreEqual(0, run("3", "3.0", body), body + " with equal numbers");
+			}
+		}
+
+		// Loops at the ends of the integers, each left after three rounds: r(...) runs one and notes what its variable was.
+		const string LoopStarts = @"
+			local max, min, out = math.maxinteger, math.mininteger, {}
+			local function r(a, b, c)
+				local seen = {}
+				local ok, e = pcall(function() for i = a, b, c do seen[#seen + 1] = string.format('%s:%q', math.type(i), i) if #seen == 3 then break end end end)
+				out[#out + 1] = table.concat(seen, ' ') .. (ok and '' or ' ' .. e:gsub('^.-:%d+: ', ''))
+			end
+			r(min, max, 1) r(max, min, -1) r(min, max, max) r(max, min, min) r(min, max, min) r(max - 1, max, 1) r(min + 1, min, -1)
+			r(max, max, 1) r(min, min, -1) r(max, min, 1) r(min, max, -1) r(max - 1, max, 2) r(min + 1, min, -2) r(1, max, max) r(-1, min, min) r(0, -1, 1) r(0, 1, -1)
+			r(5, 1, -2) r(1, 6, 2) r(1, 2.5, 1) r(1, 2^53, 1) r(max - 1, math.huge, 1) r(min + 1, -math.huge, -1) r(1, -math.huge, 1) r(max - 1, 2^63, 1) r(min + 1, -2^63, -1)
+			r(1.0, 3, 1) r(1, 3, 1.0) r(2^53, 2^53 + 4, 1) r(1, 2, 0.5) r(3, 1.0, -1) r(1, 0/0, 1) r(0/0, 1, 1) r(1, 2, 0/0) r(1, 2, 0) r(1, 2, 0.0) r(1.0, 2, 0)
+			r('1', 2, 1) r(1, '2', 1) r(1, 'x', 1) r(1, 2, {}) r(nil, 2, 1)
+			local n = 0 for i = 1, 10, 3 do n = n * 100 + i end out[#out + 1] = tostring(n)
+			n = 0 for i = #out, 1, -1 do n = n + i end out[#out + 1] = tostring(n)
+			return table.concat(out, '\n')";
+
+		[Test]
+		public void RegisterVm_StartsLoopsAtTheEndsOfTheIntegers()
+		{
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(LoopStarts).String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+			string[] lines = results[1].Split('\n');
+			// The first runs 2^64 times, and counts 2^64 - 1 more after its start.
+			Assert.AreEqual("integer:0x8000000000000000 integer:-9223372036854775807 integer:-9223372036854775806", lines[0]);
+			Assert.AreEqual("integer:9223372036854775807 integer:9223372036854775806 integer:9223372036854775805", lines[1]);
+			Assert.AreEqual("integer:0x8000000000000000 integer:-1 integer:9223372036854775806", lines[2]);
+			Assert.AreEqual("integer:9223372036854775807 integer:-1", lines[3]);
+			Assert.AreEqual("", lines[4]);
+			Assert.AreEqual("integer:9223372036854775806 integer:9223372036854775807", lines[5]);
+			Assert.AreEqual("integer:5 integer:3 integer:1", lines[17]);
+			Assert.AreEqual("1040710", lines[lines.Length - 2]);
+		}
+
+		[Test]
+		public void RegisterVm_StopsInsideMixedNumbersAndLoopStarts()
+		{
+			const string Source = @"
+				local out, x, y, n = {}, 9007199254740993, 2.0^53, 0/0
+				local function p(v) out[#out + 1] = tostring(v) end
+				for i = 3, 1, -1 do if i < 1.5 then p(i) end if 2.5 <= i then p(i + 0.5) end end
+				for i = 1, 2.5 do p(i % 1.5) end for i = 1, 2, 0.5 do p(i // 1) end for i = 1, 3 do p(-i) end for i = 3, 1 do p('no') end
+				if x < y then p(1) end if y < x then p(2) end if x <= y then p(3) end if x > n or x <= n or n >= x then p(4) end
+				p(x + 1.0) p(x * 0.5) p(x / 2.0) p(math.mininteger < -2^63) p(math.maxinteger < 2^63) p(-math.mininteger)
+				return table.concat(out, ' ')";
+
+			for (int k = 0; k < 2; k++)
+			{
+				// A limit that ends the script after every number of instructions, and a script in order after it.
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				DynValue f = s.LoadString(Source);
+				string expected = s.Call(f).String;
+				Assert.AreEqual("3.5 1 1.0 0.5 1.0 1.0 2.0 -1 -2 -3 2 9007199254740992.0 4503599627370496.0 4503599627370496.0 false true -9223372036854775808", expected);
+
+				for (int limit = 1; limit < 400; limit++)
+				{
+					Coroutine co = s.CreateCoroutine(f).Coroutine;
+					co.AutoYieldCounter = limit;
+					DynValue v = co.Resume();
+
+					if (limit % 2 == 0) // the others are left where the limit stopped them
+						while (v.Type == DataType.YieldRequest)
+							v = co.Resume();
+
+					Assert.IsTrue(v.Type == DataType.YieldRequest || v.String == expected, "after " + limit);
+				}
+
+				Assert.AreEqual(expected, s.Call(f).String);
+			}
+		}
+
+		[Test]
+		public void RegisterVm_AppendsLikeTheStackVm()
+		{
+			// The register engine stores t[#t + 1] = v itself when all keys came one after the other (Table.TryAppend).
+			const string Source = @"
+				local out = {}
+				local function p(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				local function show(t) local n = 0 for k, v in pairs(t) do p(k, v) n = n + 1 end p('#' .. #t, n) for i, v in ipairs(t) do p(v) end end
+				local function fill(t, n, f) for i = 1, n do t[#t + 1] = f(i) end return t end
+				local text, whole, float, mixed = function(i) return 'v' .. i end, function(i) return i end, function(i) return i + 0.5 end, function(i) return i % 3 == 0 and 'x' or i % 3 == 1 and i or i / 2 end
+				for _, f in ipairs({ text, whole, float, mixed }) do
+					show(fill({}, 9, f)) show(fill({ 1, 2 }, 5, f)) show(fill({ 'a' }, 5, f)) show(fill({ x = 1 }, 5, f)) show(fill({ 1, nil, 3 }, 5, f)) show(fill({ nil, nil, 3 }, 3, f))
+					local t = fill({}, 6, f) t[#t] = nil t[#t] = nil show(fill(t, 4, f)) t.name = 'n' show(fill(t, 3, f)) t[3] = nil show(fill(t, 2, f))
+					t = fill({}, 6, f) t[2] = nil t[#t + 1] = f(7) p(t[7], #t) show(t) t[2] = f(2) show(t) t = fill({}, 6, f) t[2] = nil t[7] = f(7) t[2] = f(2) show(t)
+					t = fill({}, 3, f) t[6] = f(6) t[4] = f(4) p(#t) t[5] = f(5) p(#t) t[7] = f(7) show(t)
+					t = {} for i = 1, 5 do t[i] = f(i) end t[0] = 0 t[6] = f(6) show(t) t[7.0] = f(7) t[8] = nil t[9] = nil show(t)
+					t = fill({}, 5, f) for k in pairs(t) do t[k] = nil end t[1] = f(1) show(t) table.remove(t) table.insert(t, f(2)) show(fill(t, 2, f))
+				end
+				local log = {} local m = setmetatable({}, { __newindex = function(t, k, v) log[#log + 1] = k rawset(t, k, v) end }) fill(m, 6, text) p(#log, #m) m[2] = 'again' p(#log)
+				local len = setmetatable({ 1, 2, 3 }, { __len = function() return 1 end }) len[#len + 1] = 'two' p(rawlen(len), len[2])
+				p(pcall(function() local t = { 1 } t[#t + 1] = nil return #t end)) p(pcall(function() local t = { 1 } t[math.maxinteger] = 1 t[math.mininteger] = 2 t[-1] = 3 return #t, t[math.maxinteger] end))
+				return table.concat(out, ' ')";
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(Source).String;
+
+				// A table that the host made read-only, and a value of another script.
+				s.Globals["fixed"] = new Table(s, DynValue.NewNumber(1), DynValue.NewNumber(2)) { ReadOnly = true };
+				Table other = new Table(new Script());
+				s.Globals["give"] = (Func<DynValue>)(() => DynValue.NewTable(other));
+				results[k] += s.DoString("return tostring(pcall(function() fixed[#fixed + 1] = 3 end)) .. ' ' .. #fixed").String;
+				results[k] += s.DoString("local t = { 'a', 'b', 'c' } t[4] = nil return tostring(pcall(function() t[#t] = give() end)) .. #t").String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
 		}
 	}
 }

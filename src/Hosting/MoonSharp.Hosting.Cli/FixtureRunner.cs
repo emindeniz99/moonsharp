@@ -278,6 +278,14 @@ namespace MoonSharp.Hosting.Cli
 			if (chunk != null && chunk != (string)error["chunk"])
 				return string.Format("error chunk: expected {0}, got {1}", chunk, error["chunk"]?.ToJsonString() ?? "null");
 
+			foreach (string name in new[] { "column", "endLine", "endColumn", "variable", "frames" })
+			{
+				string difference = expectError.AsObject().ContainsKey(name) ? Diff(expectError[name], error[name], "error." + name) : null;
+
+				if (difference != null)
+					return difference;
+			}
+
 			return null;
 		}
 

@@ -1,4 +1,4 @@
-﻿#if (!PCL) && ((!UNITY_5) || UNITY_STANDALONE)
+﻿#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_DEBUG_SERVER // see ReleaseBuild.cs
 
 using System;
 using System.Collections.Generic;
@@ -253,10 +253,10 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				supportsFunctionBreakpoints: false,
 				supportsConditionalBreakpoints: true,
 				supportsEvaluateForHovers: true,
-				exceptionBreakpointFilters: new object[]
+				exceptionBreakpointFilters: new[]
 				{
-					new { filter = "all", label = "All errors", @default = false },
-					new { filter = "uncaught", label = "Uncaught errors", @default = true },
+					ProtocolObject.Object("filter", "all", "label", "All errors", "default", false),
+					ProtocolObject.Object("filter", "uncaught", "label", "Uncaught errors", "default", true),
 				},
 				supportsExceptionInfoRequest: true,
 				supportsDelayedStackTraceLoading: true,
@@ -648,7 +648,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			// An exception of a C# function, with the C# lines it came through.
 			Exception clr = error.InnerException is InterpreterException ? null : error.InnerException;
 
-			SendResponse(response, new ExceptionInfoResponseBody(clr?.GetType().FullName ?? "runtime", error.Message, StopOnAllErrors ? "always" : "unhandled",
+			SendResponse(response, new ExceptionInfoResponseBody(clr?.GetType().FullName ?? error.Kind.ToString().ToLowerInvariant(), error.Message, StopOnAllErrors ? "always" : "unhandled",
 				new ExceptionDetails(error.DecoratedMessage ?? error.Message, clr?.GetType().Name, clr?.GetType().FullName, null, clr?.StackTrace, null)));
 		}
 

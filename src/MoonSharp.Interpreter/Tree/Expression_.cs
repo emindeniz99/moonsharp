@@ -92,29 +92,29 @@ namespace MoonSharp.Interpreter.Tree
 			return null;
 		}
 
-		internal static List<Expression> ExprListAfterFirstExpr(ScriptLoadingContext lcontext, Expression expr1)
+		internal static Expression[] ExprListAfterFirstExpr(ScriptLoadingContext lcontext, Expression expr1)
 		{
-			List<Expression> exps = new List<Expression>();
+			int first = lcontext.Expressions.Count;
 
-			exps.Add(expr1);
+			lcontext.Expressions.Add(expr1);
 
 			while ((lcontext.Lexer.Current.Type == TokenType.Comma))
 			{
 				lcontext.Lexer.Next();
-				exps.Add(Expr(lcontext));
+				lcontext.Expressions.Add(Expr(lcontext));
 			}
 
-			return exps;
+			return lcontext.Expressions.Take(first);
 		}
 
 
-		internal static List<Expression> ExprList(ScriptLoadingContext lcontext)
+		internal static Expression[] ExprList(ScriptLoadingContext lcontext)
 		{
-			List<Expression> exps = new List<Expression>();
+			int first = lcontext.Expressions.Count;
 
 			while (true)
 			{
-				exps.Add(Expr(lcontext));
+				lcontext.Expressions.Add(Expr(lcontext));
 
 				if (lcontext.Lexer.Current.Type != TokenType.Comma)
 					break;
@@ -122,7 +122,7 @@ namespace MoonSharp.Interpreter.Tree
 				lcontext.Lexer.Next();
 			}
 
-			return exps;
+			return lcontext.Expressions.Take(first);
 		}
 
 		internal static Expression Expr(ScriptLoadingContext lcontext)
@@ -184,20 +184,21 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (isPrimary && T.IsBinaryOperator())
 			{
-				object chain = BinaryOperatorExpression.BeginOperatorChain();
+				int chain = lcontext.ChainCount;
+				BinaryOperatorExpression.Operator operators = 0;
 
-				BinaryOperatorExpression.AddExpressionToChain(chain, e);
+				BinaryOperatorExpression.AddExpressionToChain(lcontext, e);
 
 				while (T.IsBinaryOperator())
 				{
-					BinaryOperatorExpression.AddOperatorToChain(chain, T);
+					operators |= BinaryOperatorExpression.AddOperatorToChain(lcontext, T);
 					lcontext.Lexer.Next();
 					Expression right = SubExpr(lcontext, false);
-					BinaryOperatorExpression.AddExpressionToChain(chain, right);
+					BinaryOperatorExpression.AddExpressionToChain(lcontext, right);
 					T = lcontext.Lexer.Current;
 				}
 
-				e = BinaryOperatorExpression.CommitOperatorChain(chain, lcontext);
+				e = BinaryOperatorExpression.CommitOperatorChain(lcontext, chain, operators);
 			}
 
 			lcontext.LeaveSyntaxLevel();
@@ -268,7 +269,6 @@ namespace MoonSharp.Interpreter.Tree
 						break;
 					case TokenType.Brk_Open_Square:
 						{
-							Token openBrk = lcontext.Lexer.Current;
 							lcontext.Lexer.Next(); // skip bracket
 							Expression index = Expr(lcontext);
 
@@ -279,7 +279,7 @@ namespace MoonSharp.Interpreter.Tree
 								index = new ExprListExpression(explist, lcontext);
 							}
 
-							CheckMatch(lcontext, openBrk, TokenType.Brk_Close_Square, "]");
+							CheckTokenType(lcontext, TokenType.Brk_Close_Square);
 							e = new IndexExpression(e, index, lcontext);
 						}
 						break;
@@ -320,7 +320,7 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Name:
 					return new SymbolRefExpression(T, lcontext);
 				default:
-					throw new SyntaxErrorException(T, "unexpected symbol near '{0}'", T.Text)
+					throw new SyntaxErrorException(T, "unexpected symbol near {0}", Near(T))
 					{
 						IsPrematureStreamTermination = (T.Type == TokenType.Eof)
 					};

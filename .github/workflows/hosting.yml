@@ -186,3 +186,8 @@ jobs:
       - name: Browser first-load budget
         working-directory: src/Hosting/browser
         run: node test/budget.mjs ${{ matrix.wwwroot }} ../fixtures ${{ matrix.build }}
+
+      # The interpreter alone, trimmed as far as a page can be: its standard library has to be left.
+      - name: Trimmed library in Chromium
+        if: matrix.build == 'interpreter'
+        run: NODE_PATH="$PWD/src/Hosting/browser/node_modules" src/DevTools/TrimTest/run-smoke.sh

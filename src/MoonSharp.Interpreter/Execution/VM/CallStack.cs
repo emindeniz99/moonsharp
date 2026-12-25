@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		CallStackItem[] m_Items;
 		int m_Count;
 		int m_MaxCapacity;
+		int m_BeforeReserve, m_Reserve; // as in ValueStack
 		readonly Script m_Script;
 
 		public CallStack(int initialCapacity, int maxCapacity, Script script)
@@ -20,6 +21,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Script = script;
 			m_Items = new CallStackItem[initialCapacity];
 			m_MaxCapacity = maxCapacity;
+		}
+
+		/// <summary>
+		/// A stack with the same frames and no room for more.
+		/// </summary>
+		public CallStack Copy()
+		{
+			var copy = new CallStack(m_Count, m_MaxCapacity, m_Script) { m_Count = m_Count };
+			Array.Copy(m_Items, copy.m_Items, m_Count);
+			return copy;
 		}
 
 		/// <summary>
@@ -59,8 +70,41 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptRuntimeException("stack overflow");
 
 			int newCapacity = Math.Max(m_Count + 1, Math.Min(m_Items.Length * 2, m_MaxCapacity));
-			m_Script.Charge((long)MemoryMeter.FrameBytes * newCapacity);
-			Array.Resize(ref m_Items, newCapacity);
+			long bytes = (long)MemoryMeter.FrameBytes * newCapacity;
+
+			if (m_Count < m_Reserve && bytes > m_Script.MemoryLeft)
+				newCapacity = m_Reserve;
+			else
+				m_Script.Charge(bytes);
+
+			Move(newCapacity);
+		}
+
+		private void Move(int capacity)
+		{
+			CallStackItem[] old = m_Items, items = new CallStackItem[capacity];
+			Array.Copy(old, items, m_Count);
+			m_Items = items;
+
+			// As in ValueStack: a word that Mono or IL2CPP finds somewhere may still point into it, and would keep all functions.
+			Array.Clear(old, 0, m_Count);
+		}
+
+		/// <summary>
+		/// <see cref="ValueStack.BeginReserve"/> for frames.
+		/// </summary>
+		public void BeginReserve(int frames)
+		{
+			m_BeforeReserve = m_Items.Length;
+			m_Reserve = m_Items.Length + frames;
+		}
+
+		public void EndReserve()
+		{
+			if (m_Items.Length == m_Reserve && m_Count <= m_BeforeReserve)
+				Move(m_BeforeReserve);
+
+			m_Reserve = 0;
 		}
 
 		/// <summary>
@@ -74,10 +118,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal void Measure(MemoryMeter meter)
 		{
-			meter.Bytes += (long)MemoryMeter.FrameBytes * m_Items.Length;
+			meter.Bytes += (long)MemoryMeter.FrameBytes * (m_Items.Length == m_Reserve ? m_BeforeReserve : m_Items.Length);
 
 			for (int i = 0; i < m_Count; i++)
+			{
 				meter.Add(m_Items[i].Function);
+				meter.Add(m_Items[i].ClrFunction); // that of coroutine.wrap holds a coroutine
+
+				if (m_Items[i].Handlers != null)
+				{
+					meter.Add(m_Items[i].Handlers.Continuation);
+					meter.Add(m_Items[i].Handlers.ErrorHandler);
+					meter.Add(m_Items[i].Handlers.ErrorHandlerBeforeUnwind);
+				}
+			}
 		}
 
 		/// <summary>

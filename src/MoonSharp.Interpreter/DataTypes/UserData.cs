@@ -21,6 +21,8 @@ namespace MoonSharp.Interpreter
 	/// </summary>
 	public sealed class UserData : RefIdObject
 	{
+		internal override int CountedBy { get; set; }
+
 		private UserData()
 		{
 			// This type can only be instantiated using one of the Create methods
@@ -151,6 +153,26 @@ namespace MoonSharp.Interpreter
 			return TypeDescriptorRegistry.RegisterType_Impl(type, accessMode, friendlyName, null);
 		}
 
+
+		/// <summary>
+		/// Shows scripts a member of a registered type that they do not see otherwise, because a class of Unity or Godot has
+		/// it: a method that calls C# by a name in text, such as SendMessage, or an inherited static member, such as Destroy.
+		/// Call it after the registration, before scripts on other threads use the type. <see cref="MoonSharpShowMemberAttribute"/>
+		/// does the same without code.
+		/// </summary>
+		/// <param name="type">The registered type.</param>
+		/// <param name="memberName">The name of the member, with all its overloads.</param>
+		/// <exception cref="System.ArgumentException">The type is not registered, or has no public member of that name.</exception>
+		public static void ShowMember([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type type, string memberName)
+		{
+			var descriptor = TypeDescriptorRegistry.IsTypeRegistered(type) ? GetDescriptorForType(type, false) as DispatchingUserDataDescriptor : null;
+
+			if (descriptor == null)
+				throw new ArgumentException(string.Format("{0} is not registered: call UserData.RegisterType first", type.FullName), "type");
+
+			if (!EngineMembers.Show(descriptor, type, memberName))
+				throw new ArgumentException(string.Format("{0} has no public member {1}", type.FullName, memberName), "memberName");
+		}
 
 		/// <summary>
 		/// Registers a proxy type.

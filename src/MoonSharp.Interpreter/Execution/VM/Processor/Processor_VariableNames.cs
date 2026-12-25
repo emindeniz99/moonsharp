@@ -14,17 +14,236 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private ScriptRuntimeException NamedTypeError(string operation, DataType type, int address, int depth)
 		{
-			address = StackAddress(address);
-			string kind;
-			string name = VariableName(address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind);
+			string kind, name;
+			bool negation;
+			Closure function = (uint)address < ByteCode.RegisterReturns ? RegisterFunction() : null;
+
+			// Register code names an operand by its register, as Lua does; stack code by the instruction that pushed it.
+			if (function != null)
+			{
+				name = RegisterOperandName(function, depth, out kind, out negation);
+			}
+			else
+			{
+				name = VariableName(m_RunningChunk, address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind);
+				negation = m_RunningChunk.Code[address].OpCode == OpCode.Neg;
+			}
 
 			// The operands of a + b can be constants of the function in Lua, which have no name.
-			if (name == null || (kind == "constant" && operation == ArithmeticOperation && m_RootChunk.Code[address].OpCode != OpCode.Neg))
+			if (name == null || (kind == "constant" && operation == ArithmeticOperation && !negation))
 				return null;
 
 			// Lua 5.4 put the type first.
-			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}')" : "attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString());
+			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}')" : "attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString())
+				{ VariableKind = kind, VariableName = name == UnknownKey ? null : name };
 		}
+
+		// The function of the register frame on top, as StackAddress finds it.
+		private Closure RegisterFunction()
+		{
+			for (int level = 0; level < m_ExecutionStack.Count; level++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
+
+				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+				{
+					m_NamePc = Math.Max(frame.SavedPc - 1, 0);
+					return frame.Function;
+				}
+			}
+
+			return null;
+		}
+
+		int m_NamePc;
+
+		/// <summary>
+		/// The name of the operand of the register instruction that failed: the left one of two for
+		/// <paramref name="depth"/> 1. Lua's varinfo.
+		/// </summary>
+		private string RegisterOperandName(Closure function, int depth, out string kind, out bool negation)
+		{
+			RegisterProto p = function.Register;
+			int pc = m_NamePc;
+			RInstr i = p.Code[pc];
+			int r;
+
+			kind = null;
+			negation = i.Op == ROp.Unm;
+
+			switch (i.Op)
+			{
+				case ROp.Call:
+				case ROp.CallT:
+					r = i.A;
+					break;
+				case ROp.GetField:
+				case ROp.GetTable:
+				case ROp.GetTableI:
+				case ROp.GetTableM:
+				case ROp.Self:
+				case ROp.Len:
+				case ROp.LenI:
+				case ROp.Unm:
+				case ROp.BitNot:
+					r = i.B;
+					break;
+				case ROp.SetField:
+				case ROp.SetTable:
+				case ROp.SetTableI:
+				case ROp.SetTableM:
+					r = i.A;
+					break;
+				case ROp.GetTabUp:
+					kind = "upvalue";
+					return function.GetUpvalueName(i.B);
+				case ROp.SetTabUp:
+					kind = "upvalue";
+					return function.GetUpvalueName(i.A);
+				case ROp.Concat:
+				case ROp.Bits:
+				case ROp.PowI:
+					r = depth == 1 ? i.B : i.C;
+					break;
+				default:
+					if ((i.Op >= ROp.AddRR && i.Op <= ROp.FloorDivRR) || (i.Op >= ROp.AddI && i.Op <= ROp.FloorDivI))
+						r = depth == 1 ? i.B : i.C;
+					else if ((i.Op >= ROp.AddRK && i.Op <= ROp.FloorDivRK) || (i.Op >= ROp.AddIK && i.Op <= ROp.FloorDivIK))
+						r = depth == 1 ? i.B : -1; // a constant has no name
+					else if (i.Op >= ROp.AddKR && i.Op <= ROp.FloorDivKR)
+						r = depth == 1 ? -1 : i.C;
+					else
+						return null;
+					break;
+			}
+
+			return r < 0 ? null : RegisterName(function, p, pc, r, out kind);
+		}
+
+		/// <summary>
+		/// What gave register <paramref name="r"/> the value it has before the instruction at <paramref name="pc"/>
+		/// runs: a local, or for a temporary the instruction that wrote it last. Lua's getobjname.
+		/// </summary>
+		private string RegisterName(Closure function, RegisterProto p, int pc, int r, out string kind)
+		{
+			string name;
+			kind = null;
+
+			if (r < p.Locals)
+			{
+				name = function.Chunk.SymbolLists[p.SymbolList][r].i_Name;
+
+				if (name == WellKnownSymbols.VARARGS)
+					return null;
+
+				// A chunk has its _ENV upvalue in its first local.
+				kind = p.IsChunk && r == 0 && name == WellKnownSymbols.ENV ? "upvalue" : "local";
+				return name;
+			}
+
+			int writer = FindWriter(p, pc, r);
+
+			if (writer < 0)
+				return null;
+
+			RInstr i = p.Code[writer];
+
+			switch (i.Op)
+			{
+				case ROp.Move:
+					return i.B < i.A ? RegisterName(function, p, writer, i.B, out kind) : null;
+				case ROp.LoadK:
+					kind = "constant";
+					return p.K[i.B].Type == DataType.String ? (string)p.K[i.B].Object : null;
+				case ROp.GetUpval:
+					kind = "upvalue";
+					return function.GetUpvalueName(i.B);
+				case ROp.GetTabUp:
+					kind = function.GetUpvalueName(i.B) == WellKnownSymbols.ENV ? "global" : "field";
+					return p.Keys[i.C];
+				case ROp.Self:
+					kind = "method";
+					return p.Keys[i.C];
+				case ROp.GetField:
+					name = p.Keys[i.C];
+					break;
+				case ROp.GetTable:
+				case ROp.GetTableI:
+					// Lua names a key it knows, a string constant, and writes '?' for any other.
+					name = (i.C < 0 ? p.K[~i.C].Object as string : null) ?? UnknownKey;
+					break;
+				case ROp.GetTableM:
+					name = UnknownKey;
+					break;
+				default:
+					return null;
+			}
+
+			string tableKind;
+			string table = RegisterName(function, p, writer, i.B, out tableKind);
+			kind = table == WellKnownSymbols.ENV && (tableKind == "local" || tableKind == "upvalue") ? "global" : "field";
+			return name;
+		}
+
+		// The last instruction before pc that wrote register r, or -1 when a jump can have gone around it (Lua's findsetreg).
+		private static int FindWriter(RegisterProto p, int pc, int r)
+		{
+			RInstr[] code = p.Code;
+			int writer = -1, target = 0;
+
+			for (int k = 0; k < pc; k++)
+			{
+				RInstr i = code[k];
+				bool writes;
+
+				switch (i.Op)
+				{
+					case ROp.Jmp: case ROp.JmpIf: case ROp.JmpIfNot:
+					case ROp.LtJf: case ROp.LtJt: case ROp.LeJf: case ROp.LeJt: case ROp.EqJf: case ROp.EqJt:
+					case ROp.LtIJf: case ROp.LtIJt: case ROp.LeIJf: case ROp.LeIJt: case ROp.EqIJf: case ROp.EqIJt:
+					case ROp.ForPrep: case ROp.ForLoop: case ROp.ForPrepI: case ROp.ForLoopI: case ROp.ForEach: case ROp.IterTest:
+						if (i.C > k && i.C <= pc && i.C > target)
+							target = i.C;
+						continue;
+					case ROp.TestSet:
+						if (i.C > k && i.C <= pc && i.C > target)
+							target = i.C;
+						writes = i.A == r;
+						break;
+					case ROp.Self:
+						writes = r == i.A || r == i.A + 1;
+						break;
+					case ROp.Call:
+						// Its frame, and the C results in B; with none B is 0 and says nothing.
+						writes = r >= i.A || (r >= i.B && r < i.B + i.C);
+						break;
+					case ROp.IterCall:
+						writes = r >= Math.Min(i.A, i.B);
+						break;
+					case ROp.VarArg:
+					case ROp.VarArgTbl:
+						writes = r >= i.A;
+						break;
+					case ROp.Move: case ROp.LoadK: case ROp.LoadN: case ROp.LoadNil: case ROp.GetUpval: case ROp.GetTabUp:
+					case ROp.GetField: case ROp.GetTable: case ROp.GetTableM: case ROp.GetTableI: case ROp.Unm: case ROp.Not:
+					case ROp.Len: case ROp.LenI: case ROp.Concat: case ROp.ToStr: case ROp.JoinStr: case ROp.Bits: case ROp.BitNot:
+					case ROp.PowI: case ROp.Closure: case ROp.NewTable: case ROp.NewObject:
+						writes = i.A == r;
+						break;
+					default:
+						writes = i.A == r && ((i.Op >= ROp.AddRR && i.Op <= ROp.FloorDivKR) || (i.Op >= ROp.AddI && i.Op <= ROp.FloorDivIK));
+						break;
+				}
+
+				if (writes)
+					writer = k < target ? -1 : k;
+			}
+
+			return writer;
+		}
+
+		// What Lua writes for a key that is not a string constant.
+		const string UnknownKey = "?";
 
 		/// <summary>
 		/// The name of the variable, field, method or string constant that gave the operand
@@ -33,10 +252,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <paramref name="kind"/> is what Lua calls it: "global", "local", "method", "field", "upvalue" or
 		/// "constant".
 		/// </summary>
-		private string VariableName(int address, int depth, int entryPoint, out string kind)
+		private static string VariableName(ByteCode chunk, int address, int depth, int entryPoint, out string kind)
 		{
-			CodeInstruction[] code = m_RootChunk.Code;
-			int p = FindProducer(address, depth, entryPoint);
+			CodeInstruction[] code = chunk.Code;
+			int p = FindProducer(chunk, address, depth, entryPoint);
 
 			kind = null;
 
@@ -49,7 +268,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			switch (i.OpCode)
 			{
 				case OpCode.Local:
-					name = m_RootChunk.Symbols[i.Ref].i_Name;
+					name = chunk.Symbols[i.Ref].i_Name;
 
 					if (name == WellKnownSymbols.VARARGS)
 						return null;
@@ -59,27 +278,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 						&& code[entryPoint].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint) ? "upvalue" : "local";
 					break;
 				case OpCode.Upvalue:
-					name = m_RootChunk.Symbols[i.Ref].i_Name;
+					name = chunk.Symbols[i.Ref].i_Name;
 					kind = "upvalue";
 					break;
 				case OpCode.Literal:
-					name = StringConstant(ref i);
+					name = StringConstant(chunk, ref i);
 					kind = "constant";
 					break;
 				case OpCode.Index:
 				case OpCode.IndexN:
 					bool constantKey = i.Ref >= 0;
-					int table = FindProducer(p, constantKey ? 0 : 1, entryPoint);
+					int table = FindProducer(chunk, p, constantKey ? 0 : 1, entryPoint);
 					OpCode op = table < 0 ? OpCode.Invalid : code[table].OpCode;
 
-					int key = constantKey ? p : FindProducer(p, 0, entryPoint);
+					int key = constantKey ? p : FindProducer(chunk, p, 0, entryPoint);
 
 					// Lua names a key it knows, a string constant, and writes '?' for any other.
-					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(ref code[key]) : null) ?? "?";
+					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(chunk, ref code[key]) : null) ?? UnknownKey;
 
 					if (code[address].OpCode == OpCode.ThisCall)
 						kind = "method";
-					else if ((op == OpCode.Local || op == OpCode.Upvalue) && m_RootChunk.Symbols[code[table].Ref].i_Name == WellKnownSymbols.ENV)
+					else if ((op == OpCode.Local || op == OpCode.Upvalue) && chunk.Symbols[code[table].Ref].i_Name == WellKnownSymbols.ENV)
 						kind = "global";
 					else
 						kind = "field";
@@ -109,12 +328,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const string ArithmeticOperation = "perform arithmetic on";
 
 		// Of a Literal or of the key of an Index.
-		private string StringConstant(ref CodeInstruction i)
+		private static string StringConstant(ByteCode chunk, ref CodeInstruction i)
 		{
 			if (i.OpCode == OpCode.Literal)
-				return m_RootChunk.Constants[i.Ref].Object as string;
+				return chunk.Constants[i.Ref].Object as string;
 
-			DynValue key = m_RootChunk.Fields[i.Ref].Key;
+			DynValue key = chunk.Fields[i.Ref].Key;
 			return key.Type == DataType.String ? key.String : null;
 		}
 
@@ -123,9 +342,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// of the stack when the instruction at <paramref name="address"/> runs, or -1 when that is not one
 		/// instruction of the same expression: 'and', 'or' and an if expression leave the value of one of their parts.
 		/// </summary>
-		private int FindProducer(int address, int depth, int entryPoint)
+		private static int FindProducer(ByteCode chunk, int address, int depth, int entryPoint)
 		{
-			CodeInstruction[] code = m_RootChunk.Code;
+			CodeInstruction[] code = chunk.Code;
 			int p = address;
 
 			while (true)

@@ -1,0 +1,10 @@
+local i18n = require 'i18n'
+i18n.set('en.welcome', 'welcome, %{name}')
+i18n.set('en.score', '%<points>.d points')
+i18n.set('en.messages', { one = 'one message', other = '%{count} messages' })
+i18n.load({ fr = { welcome = 'bienvenue, %{name}', messages = { one = 'un message', other = '%{count} messages (fr)' } } })
+print(i18n('welcome', { name = 'Ann' }), i18n('score', { points = 3 }), i18n('messages', { count = 1 }), i18n('messages', { count = 5 }))
+i18n.setLocale('fr')
+print(i18n.getLocale(), i18n('welcome', { name = 'Ann' }), i18n('messages', { count = 1 }), i18n('messages', { count = 0 }), i18n('score', { points = 1 }))
+print(i18n('missing'), i18n('missing', { default = 'fallback' }), i18n.translate('welcome', { name = 'x', locale = 'en' }))
+i18n.setLocale('en-GB') print(i18n('welcome', { name = 'Bob' }))

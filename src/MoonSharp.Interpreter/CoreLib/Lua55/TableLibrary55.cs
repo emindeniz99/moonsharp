@@ -283,6 +283,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 			LuaValue value = args.GetLuaValue(args.Count - 1);
 
+			if (position < end)
+				t.Table.LeaveListFor(ref value);
+
 			for (long i = end; i > position; i--)
 			{
 				Set(executionContext, t, i, Get(executionContext, t, i - 1));
@@ -314,6 +317,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return TableModule.remove(executionContext, args);
 
 			LuaValue removed = Get(executionContext, t, position);
+			LuaValue nil = LuaValue.Nil;
+
+			if (position < size)
+				t.Table.LeaveListFor(ref nil);
 
 			for (; position < size; position++)
 			{
@@ -323,7 +330,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					executionContext.LibraryWork(1024);
 			}
 
-			Set(executionContext, t, position, LuaValue.Nil);
+			Set(executionContext, t, position, nil);
 			return removed.Type == DataType.Nil ? DynValue.Nil : executionContext.Result(removed);
 		}
 
@@ -374,7 +381,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			DynValue t = plain != null ? null : Checked(args, 0, "concat");
 			// In the order of Lua: the length, the separator, the range.
 			long length = plain != null ? plain.Length : Length(executionContext, t);
-			string separator = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.String(args, 1, "concat") : "";
+			string separator = Library55.IsGiven(args, 1) ? Library55.String(args, 1, "concat") : "";
 			long first = Library55.Optional(args, 2, "concat", 1);
 			long last = Library55.Optional(args, 3, "concat", length);
 
@@ -420,7 +427,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			long from = Library55.Integer(args, 1, "move");
 			long end = Library55.Integer(args, 2, "move");
 			long to = Library55.Integer(args, 3, "move");
-			DynValue target = args.Count > 4 && args.TypeAt(4) != DataType.Nil ? Checked(args, 4, "move") : source;
+			DynValue target = Library55.IsGiven(args, 4) ? Checked(args, 4, "move") : source;
 
 			if (end >= from)
 			{
@@ -435,6 +442,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				// Backwards when the ranges overlap and the target is behind the source.
 				bool forward = to > end || to <= from || target.Table != source.Table;
 
+				if (!target.Table.KeepsListFor(source.Table, from, end))
+					LeaveListFor(executionContext, target.Table, to, source.Table, from, count);
+
 				for (long k = 0; k < count; k++)
 				{
 					long i = forward ? k : count - 1 - k;
@@ -446,6 +456,40 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 
 			return target;
+		}
+
+		// A value of another kind ends the form in which the target keeps a list of numbers, and that takes memory. So it comes before
+		// the first store: a refusal in the middle would have overwritten values. table.move(t, 2, #t + 1, 1) stores a nil last.
+		static void LeaveListFor(ScriptExecutionContext executionContext, Table target, long to, Table source, long from, long count)
+		{
+			long length = target.Length;
+			bool gap = false;
+
+			if (to > length || to + (count - 1) < 1)
+				return;
+
+			for (long k = to < 1 ? 1 - to : 0; k < count; k++)
+			{
+				LuaValue key = Key(from + k);
+				LuaValue value = source.RawGetValue(ref key);
+
+				// Behind the list a nil changes nothing, but any value after it ends the form. An __index can give one of any kind.
+				if (to + k > length && value.Type == DataType.Nil && source.MetaTable == null)
+				{
+					gap = true;
+				}
+				else
+				{
+					if (gap)
+						value = LuaValue.Nil;
+
+					if (target.LeaveListFor(ref value))
+						return;
+				}
+
+				if ((k & 1023) == 1023)
+					executionContext.LibraryWork(1024);
+			}
 		}
 
 		static DynValue create(ScriptExecutionContext executionContext, CallbackArguments args)

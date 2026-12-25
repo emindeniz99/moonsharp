@@ -1,10 +1,12 @@
 # Common operations, one loop each
 
-110 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
+111 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
 metamethods, `pcall`, coroutines, strings, `table` functions, and nine game-style programs (`game_*`). They run
 in Lua 5.2 as well, so the time per operation can be compared with the reference interpreter. Measured on .NET 8, on Mono
 and as a NativeAOT program. `numeric.lua` holds the seven numeric loops of the register VM notes; `OPS=<file>` runs it instead.
-`vectors.lua` holds `game_vectors` alone, for the share of the garbage collector.
+`vectors.lua` holds `game_vectors` alone, for the share of the garbage collector. `strings.lua` holds `game_parse` and seven more programs
+that work on text as games do (CSV, a dialogue file, a HUD, joined texts, JSON, `find` and `sub`, characters); `lua strings.lua check` prints
+their results, which every engine must give.
 
 Cited by [2026-12-23-values-in-place.md](../../../../docs/research/2026-12-23-values-in-place.md),
 [2026-12-24-vm-instructions.md](../../../../docs/research/2026-12-24-vm-instructions.md),
@@ -44,9 +46,16 @@ python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12          
 python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12 Table:HashString   # who has a string hashed
 ```
 
+`dotnet $WORK/new/core/ops.dll profiler src/DevTools/Research/VmLoops/ops.lua game_` (or `mono $WORK/new/mono/ops.exe ...`) says what a
+`ScriptProfiler` costs that is on ([docs/profiling.md](../../../../docs/profiling.md)).
+
+`arm64.py` counts what a method such as `Processor_RegisterLoop` does per iteration of a small loop (`arm64.lua`) as IL2CPP code for ARM64:
+instructions, and which variables the compiler keeps on the stack. It needs qemu, no ARM64 machine, and says nothing about time.
+
 `barriers.sh` counts the write barriers that Unity's incremental collector brings into IL2CPP code, per operation of the calls and
 the games, and fails when one has more than `barriers.txt` says. It needs Unity's editor files ([UnityLocal](../UnityLocal/README.md)) and
 no licence; the first build takes about 5 minutes with four compilers. A barrier inside libil2cpp, such as those of `Array.Copy`, is not counted.
+Do not set `INCREMENTAL` for it: the counters take the place of the barriers, and the incremental collector then frees objects in use.
 
 ```sh
 JOBS=4 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT                  # the check
@@ -54,6 +63,15 @@ TOP=10 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT pairs,meta_ 
 ```
 
 `barrier-cost.c` measures what one costs on a processor: `cc -O2 -o cost barrier-cost.c && ./cost`.
+
+`next_address.py PROGRAM` reads the ARM64 assembly of the instruction loops, from IL2CPP or NativeAOT, and fails when a conditional
+select computes the address of the next instruction of the script; clang does that on ARM64 only, and the processor cannot predict it.
+Run it after every change of either loop, on an ARM64 program of [UnityLocal](../UnityLocal/README.md). The stack engine has five such places,
+known and left alone: phones run register code, which must print 0.
+
+`instruction-map.py arm64|x64 BUILD` prints for each register instruction how often the nine games run it, its machine instructions and
+its share of all of them, from an IL2CPP program of UnityLocal under qemu; no processor of that kind is needed. About three minutes.
+[Results](../../../../docs/research/2026-12-24-instruction-map.md).
 
 [tools/arm64/speed.py](../../../../tools/arm64/README.md) builds two commits, runs these loops and the calls of ClrCalls as NativeAOT
 code and on Mono, and prints one table.

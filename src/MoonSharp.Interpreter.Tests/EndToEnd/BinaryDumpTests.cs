@@ -31,7 +31,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void BinDump_BadDumpIsALoadError()
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("good = string.dump(load('local t = { a = 1 } for i = 1, 3 do t[i] = t.a + i end return t[3]'))");
 
 			DynValue r = s.DoString(@"
@@ -106,7 +106,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return fn(9);
 			";
 
-			DynValue res = Script.RunString(script);
+			DynValue res = new Script().AllowingDumps().DoString(script);
 
 			Assert.AreEqual(DataType.Number, res.Type);
 			Assert.AreEqual(81, res.Number);
@@ -121,7 +121,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return fn(9);
 			";
 
-			DynValue res = Script.RunString(script);
+			DynValue res = new Script().AllowingDumps().DoString(script);
 
 			Assert.AreEqual(DataType.Number, res.Type);
 			Assert.AreEqual(81, res.Number);
@@ -587,6 +587,25 @@ return y;
 		}
 
 		// MoonSharp does not check the code of a dump, so one that a script builds or changes can end the process.
+		// A new Script takes a dump from where the host keeps its files, and never from a text: the text can be a player's.
+		[Test]
+		public void BinDump_ATextIsNoBytecodeByDefault()
+		{
+			Script s = new Script();
+			DynValue r = s.DoString("local d = string.dump(function() return 7 end) local f, m = load(d) return d, f == nil, m");
+			Assert.IsTrue(r.Tuple[1].Boolean);
+			StringAssert.Contains("attempt to load a binary chunk (mode is 't')", r.Tuple[2].String);
+
+			string text = r.Tuple[0].String;
+			StringAssert.Contains("attempt to load a binary chunk", Assert.Throws<SyntaxErrorException>(() => s.DoString(text)).Message);
+			StringAssert.Contains("attempt to load a binary chunk", Assert.Throws<SyntaxErrorException>(() => Script.RunString(text)).Message);
+			Assert.AreEqual(7, s.DoStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))).Number);
+
+			MemoryStream bytes = new MemoryStream();
+			s.Dump(s.LoadString("return 8"), bytes);
+			Assert.AreEqual(8, new Script().DoStream(new MemoryStream(bytes.ToArray())).Number);
+		}
+
 		[Lua52]
 		[Test]
 		public void BinDump_HostCanRefuseTheDumpsOfScripts()
@@ -618,16 +637,18 @@ return y;
 			foreach (BinaryChunks option in new[] { BinaryChunks.Allowed, BinaryChunks.FromScriptLoader, BinaryChunks.Refused })
 			{
 				Script s = new Script();
-				Assert.AreEqual(BinaryChunks.Allowed, s.Options.BinaryChunks);
+				Assert.AreEqual(BinaryChunks.FromScriptLoader, s.Options.BinaryChunks);
 				s.Options.BinaryChunks = option;
 				s.Options.ScriptLoader = new DumpLoader(dump);
 
 				string load = option == BinaryChunks.Allowed ? Loads : Refused;
 				string file = option == BinaryChunks.Refused ? Refused : Loads;
 				string mode = option == BinaryChunks.Allowed ? Loads : " attempt to load a binary chunk (mode is ''); ";
+				// require names the module that does not load, as Lua does.
+				string module = option == BinaryChunks.Refused ? " error loading module 'f' from file 'f':\n\t" + Refused.TrimStart() : Loads;
 
 				Assert.AreEqual("load" + load + "reader" + load + "mode" + mode + "loadstring" + load + "loadsafe" + load
-					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + file + "text 8",
+					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + module + "text 8",
 					s.Call(s.LoadString(code), dump).String);
 
 				// The host's own streams and files load dumps too, but for Refused.
@@ -925,7 +946,7 @@ return y;
 		[Test]
 		public void BinaryDump_RefusesAStringItCannotStore()
 		{
-			Script script = new Script(CoreModules.Preset_Complete);
+			Script script = new Script(CoreModules.Preset_Complete).AllowingDumps();
 
 			DynValue r = script.DoString(@"
 				local function lone() return 'a\u{D800}b' end

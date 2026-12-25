@@ -1,5 +1,5 @@
 Fault: the fused t.x = v writes past __newindex
-Test: unit CompilerFusionTests.Tables_FusedAccessesMatchUnfusedOnes
+Test: unit CompilerFusionTests.Tables_FusedAccessesMatchUnfusedOnes REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs

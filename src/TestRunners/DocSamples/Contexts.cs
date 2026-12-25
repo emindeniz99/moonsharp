@@ -42,6 +42,7 @@ namespace DocSamples
 
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
+			["features.md csharp 2"] = new Context { Output = "Runtime\nmain.lua 2:1-22\nfield pet\nmain chunk 2\n" },
 			["README.md csharp 2"] = new Context { Output = "Ann\t6\n1\n" },
 			["README.md lua 1"] = new Context { Before = "player = { Gold = 0 } ", Unchecked = true, Output = "gold: 5" },
 			["README.md csharp 1"] = new Context
@@ -81,7 +82,7 @@ namespace DocSamples
 			["game-start.md csharp 2"] = new Context
 			{
 				After = "Script.DefaultOptions.DebugPrint = Console.WriteLine; string made = Compile(\"print('one')\\nlocal t\\nt.x = 1\", \"main.lua\"); Console.WriteLine(made.Substring(0, 21));"
-					+ "try { new Script().DoString(made, null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
+					+ "try { new Script().DoStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(made)), null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
 				Output = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index a nil value (local 't')",
 				Output52 = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)",
 			},
@@ -96,6 +97,20 @@ namespace DocSamples
 			{
 				Before = "local web = { Get = function(self, url) return 'news' end } local show = print ", Unchecked = true, Output = "news",
 			},
+			// As in the editor: a client gets a connection, and the port is free after OnDestroy.
+			["debugging.md csharp 2"] = new Context
+			{
+				Types = "namespace UnityEngine { public class MonoBehaviour { } }",
+				Before = "const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;",
+				After = "var debugging = new ScriptDebugging(); debugging.Attach(new Script(), \"game\"); debugging.Attach(new Script(), \"mods\");"
+					+ "int port = ((MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer)typeof(ScriptDebugging).GetField(\"server\", Any).GetValue(debugging)).Port;"
+					+ "using (var client = new System.Net.Sockets.TcpClient(\"127.0.0.1\", port)) Console.WriteLine(client.Connected);"
+					+ "typeof(ScriptDebugging).GetMethod(\"OnDestroy\", Any).Invoke(debugging, null);"
+					+ "new MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer(port).Start().Dispose(); Console.WriteLine(\"free\");",
+				Output = "True\nfree",
+				Port = "41912",
+			},
+			["profiling.md csharp 1"] = new Context { Output = "near (game.lua:2)" },
 			["await.md csharp 1"] = new Context { Output = "32" },
 			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },
 			["await.md csharp 3"] = new Context { Output = "6 8" },
@@ -271,8 +286,9 @@ namespace DocSamples
 				Before = "string code = \"while true do end\"; void Log(string text) { Console.WriteLine(text); }",
 				Output = "out of time",
 			},
-			["lua-differences.md lua 1"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
-			["lua-differences.md lua 2"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
+			["lua-differences.md lua 1"] = new Context { Only = "5.5" },
+			["lua-differences.md lua 2"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
+			["lua-differences.md lua 3"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
 			["int64.md csharp 1"] = new Context
 			{
 				Only = "5.5",

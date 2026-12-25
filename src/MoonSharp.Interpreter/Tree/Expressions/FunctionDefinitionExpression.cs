@@ -54,7 +54,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			// here lexer should be at the '(' or at the '|'
 			Token openRound = CheckTokenType(lcontext, isLambda ? TokenType.Lambda : TokenType.Brk_Open_Round);
 
-			List<string> paramnames = BuildParamList(lcontext, pushSelfParam, openRound, isLambda);
+			// The names of the parameters wait until the function has its scope.
+			int firstParam = lcontext.Names.Count;
+			BuildParamList(lcontext, pushSelfParam, openRound, isLambda);
 
 			if (!isLambda)
 				TypeAnnotation.SkipAnnotation(lcontext, true);
@@ -75,7 +77,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
 			}
 
-			m_ParamNames = DefineArguments(paramnames, lcontext);
+			m_ParamNames = DefineArguments(firstParam, lcontext);
 
 			if (m_VarArgTableName != null)
 			{
@@ -92,7 +94,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if(isLambda)
 				m_Statement = CreateLambdaBody(lcontext);
 			else
-				m_Statement = CreateBody(lcontext);
+				m_Statement = CreateBody(lcontext, openRound.FromLine);
 
 			lcontext.LoopStackValues = loopStackValues;
 			lcontext.CallCount = callCount;
@@ -121,31 +123,21 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 
-		private Statement CreateBody(ScriptLoadingContext lcontext)
+		private Statement CreateBody(ScriptLoadingContext lcontext, int line)
 		{
 			Statement s = new CompositeStatement(lcontext);
 
-			if (lcontext.Lexer.Current.Type != TokenType.End)
-				throw new SyntaxErrorException(lcontext.Lexer.Current, "'end' expected near '{0}'", lcontext.Lexer.Current.Text)
-				{
-					IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
-				};
-
-			m_End = lcontext.Lexer.Current.GetSourceRef();
-
-			lcontext.Lexer.Next();
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "function", line).GetSourceRef();
 			return s;
 		}
 
-		private List<string> BuildParamList(ScriptLoadingContext lcontext, bool pushSelfParam, Token openBracketToken, bool isLambda)
+		private void BuildParamList(ScriptLoadingContext lcontext, bool pushSelfParam, Token openBracketToken, bool isLambda)
 		{
 			TokenType closeToken = isLambda ? TokenType.Lambda : TokenType.Brk_Close_Round;
 
-			List<string> paramnames = new List<string>();
-
 			// method decls with ':' must push an implicit 'self' param
 			if (pushSelfParam)
-				paramnames.Add("self");
+				lcontext.Names.Add("self");
 
 			while (lcontext.Lexer.Current.Type != closeToken)
 			{
@@ -153,12 +145,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 				if (t.Type == TokenType.Name)
 				{
-					paramnames.Add(t.Text);
+					lcontext.Names.Add(t.Text);
 				}
 				else if (t.Type == TokenType.VarArgs)
 				{
 					m_HasVarArgs = true;
-					paramnames.Add(WellKnownSymbols.VARARGS);
+					lcontext.Names.Add(WellKnownSymbols.VARARGS);
 
 					// Lua 5.5: '...name' also gives the extra arguments as a table.
 					if (lcontext.Script.Lua55 && lcontext.Lexer.PeekNext().Type == TokenType.Name)
@@ -184,6 +176,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 						throw new SyntaxErrorException(t, "')' expected near ','");
 
 					lcontext.Lexer.Next();
+
+					if (lcontext.Lexer.Current.Type == closeToken)
+						throw new SyntaxErrorException(lcontext.Lexer.Current, "<name> or '...' expected near {0}", Near(lcontext.Lexer.Current));
 				}
 				else
 				{
@@ -194,19 +189,21 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			if (lcontext.Lexer.Current.Type == closeToken)
 				lcontext.Lexer.Next();
-
-			return paramnames;
 		}
 
-		private SymbolRef[] DefineArguments(List<string> paramnames, ScriptLoadingContext lcontext)
+		// More parameters than this are compared through a set of their names.
+		const int ComparedOneByOne = 8;
+
+		private SymbolRef[] DefineArguments(int firstParam, ScriptLoadingContext lcontext)
 		{
-			HashSet<string> names = new HashSet<string>();
+			string[] paramnames = lcontext.Names.Take(firstParam);
+			SymbolRef[] ret = new SymbolRef[paramnames.Length];
+			HashSet<string> names = paramnames.Length > ComparedOneByOne ? new HashSet<string>() : null;
 
-			SymbolRef[] ret = new SymbolRef[paramnames.Count];
-
-			for (int i = paramnames.Count - 1; i >= 0; i--)
+			// A parameter that a later one of its name hides is "name@" and its number.
+			for (int i = paramnames.Length - 1; i >= 0; i--)
 			{
-				if (!names.Add(paramnames[i]))
+				if (names != null ? !names.Add(paramnames[i]) : System.Array.IndexOf(paramnames, paramnames[i], i + 1) >= 0)
 					paramnames[i] = paramnames[i] + "@" + i.ToString();
 			}
 
@@ -295,13 +292,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public int CompileBody(ByteCode bc, string friendlyName)
 		{
-			string funcName = friendlyName ?? ("<" + this.m_Begin.FormatLocation(bc.Script, true) + ">");
-
 			bc.PushSourceRef(m_Begin);
 
 			int jump = bc.Emit_Jump(OpCode.Jump, -1);
 
-			int meta = bc.Emit_Meta(funcName, OpCodeMetadataType.FunctionEntrypoint);
+			int meta = bc.Emit_FunctionEntry(friendlyName);
 
 			bc.Emit_BeginFn(m_StackFrame);
 
@@ -367,7 +362,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return entryPoint;
 		}
 
-		public int Compile(ByteCode bc, Func<int> afterDecl, string friendlyName)
+		/// <summary>
+		/// Compiles the function. <paramref name="declaration"/>, or null, is the statement that stores it under
+		/// its name, between the closure and the body.
+		/// </summary>
+		public int Compile(ByteCode bc, Statements.FunctionDefinitionStatement declaration, string friendlyName)
 		{
 			using (bc.EnterSource(m_Begin))
 			{
@@ -376,7 +375,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					.ToArray();
 
 				int closure = Address = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
-				int ops = afterDecl();
+				int ops = declaration != null ? declaration.CompileStore(bc) : 0;
 
 				bc.SetNumVal(closure, closure + 2 + ops);
 			}
@@ -387,7 +386,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(ByteCode bc)
 		{
-			Compile(bc, () => 0, null);
+			Compile(bc, null, null);
 		}
 	}
 }

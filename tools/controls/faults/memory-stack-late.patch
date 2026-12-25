@@ -1,0 +1,24 @@
+Fault: a value stack is counted after it has grown, so a deep recursion holds up to 2.6 times its memory limit
+Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM=1
+Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM=0
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+index bcc16c5e..9e232662 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+@@ -191,10 +191,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (requiredCapacity <= m_Reserve && bytes > m_Script.MemoryLeft)
+ 					newCapacity = m_Reserve;
+ 				else
++				{
++					Move(newCapacity);
+ 					m_Script.Charge(bytes);
++				}
+ 			}
+ 
+-			Move(newCapacity);
++			if (Items.Length < newCapacity)
++				Move(newCapacity);
+ 		}
+ 
+ 		private void Move(int capacity)

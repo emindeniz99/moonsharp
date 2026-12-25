@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -560,8 +561,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				string expected = null;
 
-				foreach (bool calls in new[] { false, true })
+				foreach (string handler in new[] { "none", "calls", "loads" })
 				{
+					if (handler == "loads" && (depth != 200 || limit != 0))
+						continue; // takes long
+
 					Script s = new Script();
 					bool inside = false;
 					int handled = 0;
@@ -580,9 +584,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						inside = true;
 						handled++;
 
-						if (calls)
+						if (handler != "none")
 							s.Call(grow, depth);
-						else if (s.Globals.Get("onhandler").Type == DataType.Function)
+
+						// The code of the chunk that runs must be the same afterwards, whatever these leave behind.
+						if (handler == "loads")
+							for (int i = 0; i < 40; i++)
+								Assert.AreEqual(i + 1, s.DoString("local v = " + i + " local t = setmetatable({}, { __add = function(_, n) return n + v end }) return t + 1").Number);
+						else if (handler == "none" && s.Globals.Get("onhandler").Type == DataType.Function)
 							s.Call(s.Globals.Get("onhandler"));
 
 						inside = false;
@@ -593,10 +602,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string result = s.DoString("local t = table.pack(coroutine.wrap(function() " + program
 						+ " end)()) for i = 1, t.n do t[i] = tostring(t[i]) end return table.concat(t, ' ')").String;
 
-					if (!calls)
+					if (handler == "none")
 						expected = result;
 					else
-						Assert.AreEqual(expected, result, program + ", " + depth);
+						Assert.AreEqual(expected, result, program + ", " + depth + ", " + handler);
 
 					Assert.Greater(handled, 0, program);
 				}
@@ -669,6 +678,54 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), call);
 				Assert.Less(ex.Instructions, 5000, call);
 			}
+		}
+
+		// Everything that copies a list of any length counts its values, in both engines. A script from source chooses stack code for a
+		// function with one constructor like that of z, so a time limit that comes late there is one that it can get past.
+		[Test]
+		public void Interrupt_CountsTheValuesThatAreNoArguments()
+		{
+			string[] forms =
+			{
+				"local t = { ... }", "local t = { x = 1, 1, ... }", "local t = { ready() }", "local t = { select(2, ...) }", "local t = { pcall(ready) }",
+				"local t = { t = { ... } }", "local v = object[...]", "local v = object[ready()]", "local v = math.max(...)", "local v = indexed[ready()]", "local t = { back(...) }",
+			};
+			// '...' of a named list is read out of its table, and the script sets its length.
+			string[] forms55 = { "local v = named()", "named()", "local v = many(...)" };
+
+			UserData.RegisterType<ManyIndexes>();
+
+			foreach (bool registers in new[] { true, false })
+				foreach (string line in new[] { "", "local z = { none(), x = none() } " })
+					foreach (string form in Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? forms.Concat(forms55) : forms)
+					{
+						Script s = new Script(CoreModules.Preset_Complete);
+						bool armed = false;
+						var values = new DynValue[50000];
+
+						for (int i = 0; i < values.Length; i++)
+							values[i] = DynValue.NewNumber(i);
+
+						DynValue tuple = DynValue.NewTuple(values);
+						s.Options.RegisterVm = registers;
+						s.Options.InterruptHandler = n => armed;
+						s.Globals["arm"] = (System.Action)(() => armed = true);
+						s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
+						s.Globals["object"] = new ManyIndexes();
+						s.DoString("indexed = setmetatable({}, { __index = function() end })");
+						DynValue run = s.DoString("local function none() end local function back(...) return ... end "
+							+ (forms55.Contains(form) ? "local function named(...list) list.n = 50000 " + line + "local v = ... return v end local function many(...list) return list end " : "")
+							+ "return function(...) " + line + "arm() while true do " + form + " end end");
+
+						string what = form + (registers ? " in register code" : " in stack code") + (line == "" ? "" : ", chosen by the script");
+						ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), what);
+						Assert.Less(ex.Instructions, 5000, what);
+					}
+		}
+
+		public class ManyIndexes
+		{
+			public int this[params int[] indexes] { get { return indexes.Length; } }
 		}
 
 		// %b looks for its closing character up to the end of the text, and does so again from every character: one call

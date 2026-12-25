@@ -2,7 +2,7 @@
 # keys, texts and the math library. The same value is a constant, a local, an upvalue, a field or an argument, because each
 # of them takes another way through the VM.
 # usage: numbers.py SEED COUNT [kind,...]
-import random,sys
+import random,re,sys
 r=random.Random(int(sys.argv[1])); N=int(sys.argv[2]); c=r.choice; ri=r.randint; p=lambda q:r.random()<q
 kinds=sys.argv[3].split(',') if len(sys.argv)>3 else None
 INT=['0','1','-1','2','3','-3','5','7','10','-10','63','64','65','255','256','1000','2147483647','2147483648','-2147483648','4294967296','9007199254740991','9007199254740992','9007199254740993','-9007199254740993','4611686018427387904','9223372036854775807','math.mininteger','math.mininteger + 1','9223372036854775806','0xffffffffffffffff','0x7fffffffffffffff','0xf0f0f0f0f0f0f0f0']
@@ -165,6 +165,24 @@ def names():
     def st(d=0):
         return c([lambda:f'local {v()} <const> = {ri(1,9)}',lambda:f'local {v()} = {ri(1,9)}',lambda:f'global {v()}',lambda:f'global {v()} = {ri(1,9)}',lambda:f'global <const> {v()}',lambda:f'global {v()}, {v()} <const>',lambda:'global *',lambda:'global <const> *',lambda:f'global function {v()}() return {v()} end',lambda:f'{v()} = {v()}',lambda:f'{v()} = {ri(1,9)}',lambda:f'P({v()})',lambda:f'P({v()}, {v()})',lambda:f'local function {v()}(...{v()}) {st(d+1)} return {v()} end' if d<2 else 'P(1)',lambda:f'P(pcall(function(...{v()}) {st(d+1)} P({v()}) end, 1, nil, 3))' if d<2 else 'P(2)',lambda:f'do {st(d+1)} {st(d+1)} end' if d<2 else 'P(3)',lambda:f'for {v()} = 1, 2 do {st(d+1)} end' if d<2 else 'P(4)',lambda:f'P(pcall(function(...t) t.n = {c(["1","0","3","nil",chr(34)+"x"+chr(34),"5"])} t[1] = {ri(1,9)} P(select("#", ...)) P(...) return t[{ri(1,3)}], ... end, 7, 8))',lambda:f'{v()} = function() return {v()} end',lambda:f'global P, pcall, select, tostring'])()
     return ('global P, pcall, select\n' if p(.5) else '')+'\n'.join(st() for _ in range(ri(2,6)))
-K=dict(expr=expr,cond=cond,loops=loops,keys=keys,maths=maths,texts=texts,steps=steps,pack=pack,utf=utf,tables=tables,strs=strs,coros=coros,close=close,names=names)
+# --- mixed: an integer and a float that are equal, or next to each other, where a float cannot hold each integer. One of the
+# two is always a variable: two constants are folded.
+def mixed():
+    s=Vars(); o=[]
+    def near():
+        b=c([0,0,1,2,3,-1,-5,10,2**31,2**53,2**53,2**53,-2**53,2**54,2**60,2**62,2**63,2**63,-2**63,-2**63])
+        i=max(-2**63+1,min(2**63-1,b+ri(-3,3))); q=r.random(); f=float(b)
+        f='-0.0' if b==0 and q<.4 else c(['math.huge','-math.huge','0/0']) if q<.15 else repr(f+c([0,0,0,1,-1,.5,-.5,2,-2,1024,-1024]))
+        return (c(['math.mininteger','math.maxinteger']) if q>.95 else str(i)),f
+    for _ in range(ri(2,5)):
+        a,b=near(); lit=r.random()
+        x,y=s.put(a,0 if lit<.5 else .9),s.put(b,.9 if lit<.5 else 0)
+        for _ in range(ri(1,3)):
+            l,m=(x,y) if p(.5) else (y,x)
+            o.append(c([lambda:f'if {l} {c(CMP)} {m} then P("y") else P("n") end',lambda:f'if not ({l} {c(CMP)} {m}) then P("y") else P("n") end',lambda:f'P({l} {c(CMP)} {m}, {m} {c(CMP)} {l})',lambda:f'P({l} {c(AR)} {m})',lambda:f'local x = {l} x = x {c("+-*/%")} {m} P(x, x {c(CMP)} {l})',
+                lambda:f'local n = 0 while {l} {c(CMP)} {m} do n = n + 1 if n > 2 then break end end P(n)',lambda:f'P(-({l}), -({m}), -({l}) {c(CMP)} {m})',lambda:f'if {l} {c(CMP)} {m} {c(["and","or"])} {m} {c(CMP)} {l} then P("y") else P("n") end'])())
+    # Lua subtracts a constant 0 from -0.0 another way (docs/lua-differences.md).
+    return program(re.sub(r' - 0(?![\d.])',' + 0','\n'.join(o)),s)
+K=dict(mixed=mixed,expr=expr,cond=cond,loops=loops,keys=keys,maths=maths,texts=texts,steps=steps,pack=pack,utf=utf,tables=tables,strs=strs,coros=coros,close=close,names=names)
 ks=kinds or list(K)
 print('\n--@@@\n'.join(K[c(ks)]() for _ in range(N)))

@@ -74,10 +74,10 @@ To clean up, delete the two apps and `~/moonsharp-phone`.
 
 | | Do | You should see |
 |---|---|---|
-| 1 | Copy the folder `.upm-staging/org.moonsharp.moonsharp`, which step 2 made in this repository, into `Packages` of the new project and open it | No red line in the Console. Window > Package Manager > In Project: MoonSharp with six samples |
+| 1 | Copy the folder `.upm-staging/org.moonsharp.moonsharp`, which step 2 made in this repository, into `Packages` of the new project and open it | No red line in the Console. Window > Package Manager > In Project: MoonSharp with seven samples |
 | 2 | [The script and the type](../../../README.md#2-write-a-script-and-a-type-for-it) of the README, Play | `gold: 5` |
 | 3 | Write `player.Gld` in line 1 of `main.lua`, Play | A red line that starts with `main.lua:(1,` and names `Gld` |
-| 4 | Import each sample, add its component to a cube, Play | The Lua file is in the component's field by itself. The cube turns; the others show buttons or text, and "Go!" at the end of the one that waits |
+| 4 | Import each sample, add its component to a cube, Play | The Lua file is in the component's field by itself. The cube turns; the others show buttons or text, and "Go!" at the end of the one that waits. "What does a function cost?" writes to the Console every 300 frames, `nearest` first |
 | 5 | In Game rules, change `damage = 8` and save while it plays | The next click on Hit takes the new number |
 | 6 | Turn Domain Reload off (Project Settings > Editor). Play, stop, change a script, Play | The new text runs |
 | 7 | [The class with `[LuaCatsScript]`](../../../docs/luacats.md#in-unity), then MoonSharp > Generate LuaCATS Definitions | A folder `LuaTypes` beside `Assets`; Visual Studio Code with the Lua extension offers `Gold` after `player.` |
@@ -115,11 +115,9 @@ is left, so the two builds also test both levels. To leave no doubt about the sp
   number of half-built objects says whether this phone would show the fault: with
   0 the other two prove less.
 
-The game programs, BENCH and FRAMES run once for each engine that the library
-has. Today that is one. When the library gets Lua 5.5 (`LuaVersion`) or the
-register engine (`ScriptOptions.RegisterVm`), `phone.py` finds the option in the
-source, and the same command runs these too and compares them. A new option needs a
-line in `SWITCHES` (`phone.py`) and one in
+The game programs, BENCH and FRAMES run four times: Lua 5.5 and Lua 5.2, each on the
+[register engine](../../../docs/register-code.md) and on the stack engine, and are compared. `phone.py` finds
+these two options (`LuaVersion`, `ScriptOptions.RegisterVm`) in the source. A new option needs a line in `SWITCHES` (`phone.py`) and one in
 [PhoneEngines.cs](Assets/Phone/PhoneEngines.cs).
 
 ## For developers

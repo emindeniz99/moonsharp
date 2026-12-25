@@ -1,0 +1,15 @@
+Fault: the memory limit does not see a pattern while it is taken apart, so a long one goes far past it
+Test: unit LibraryAllocationTests.Text_PatternsThatAScriptKeepsAreBoundedAndCounted
+
+diff --git a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatternCode.cs b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatternCode.cs
+index e12a4f82..0a8dacf4 100644
+--- a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatternCode.cs
++++ b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatternCode.cs
+@@ -387,7 +387,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
+ 		{
+ 			script.Charge(bytes);
+ 			Bytes += bytes;
+-			script.PatternBytes = Bytes;
+ 		}
+ 
+ 		// The set whose '[' is at start. Returns the place after its ']'.

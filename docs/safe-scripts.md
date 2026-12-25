@@ -23,11 +23,11 @@ catch (ScriptInterruptedException) { Log("out of time"); }
 catch (InterpreterException e) { Log(e.DecoratedMessage); }
 ```
 
-When the scripts need `load`, add `CoreModules.LoadMethods` and set `script.Options.BinaryChunks = BinaryChunks.Refused`.
-Set it too when the text you give to `DoString` or `LoadString` comes from a player: a text from a player is source,
-never bytecode, and with the default `Allowed` a text that starts with `MoonSharp_dump_b64::` runs as a dump.
-`Refused` holds for your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule` too. If you ship bytecode, `FromScriptLoader` allows it there,
-and to `require`, `dofile` and `loadfile` of a script.
+When the scripts need `load`, add `CoreModules.LoadMethods`. A text is source, never bytecode: with the default,
+`BinaryChunks.FromScriptLoader`, `load` refuses a dump, and so do `DoString` and `LoadString` for a text that starts with
+`MoonSharp_dump_b64::`. Do not set `Allowed` where a text can come from a player.
+The default takes bytecode from your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule`, and from `require`, `dofile` and `loadfile`
+of a script: set `script.Options.BinaryChunks = BinaryChunks.Refused` when you ship none, or when a script can write where the loader reads.
 **A dump is trusted input:** in a test, 296 of 9,576 dumps with one changed byte loaded and then failed with a .NET exception.
 A host that loads dumps it did not make itself has no protection: MoonSharp does not check the code of a dump, and
 `pcall` and the limits do not catch what broken code does, because it fails inside the interpreter (wrong stack
@@ -37,6 +37,11 @@ loader that knows only your scripts.
 
 `os.execute`, in `CoreModules.OS_System`, which `Preset_Default` has, starts no program on .NET Core and later, in Unity, or on Mono
 under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
+
+**The types you register are the other half.** A script calls every public member of a registered type, with any argument. Unity's
+classes do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+Do not register `System.Type`, `MethodInfo` or another class of `System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call
+anything.
 
 The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
 create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it and from the host (unless the context was created with `allowBytecode`), and read modules only
@@ -75,10 +80,10 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Replacing `string.format` or the metatable of strings | `MakeLibrariesReadOnly` | error "attempt to modify a read-only table" | `Hostile_OverwritingLibraryFunctions` |
 | Replacing the global `print` | globals of its own for each chunk ([hosting.md](hosting.md#read-only-libraries)) | no error; other chunks keep theirs | `Hostile_OverwritingGlobals` |
 | `load` of a long text, or of a function that never ends | memory | error "not enough memory" | `Hostile_LongLoad` |
-| `load` of short texts in a loop | memory | error "not enough memory", from then on in every call: a `Script` keeps the code of every chunk. Make a new one. | `Hostile_LongLoad` |
-| `load` of a changed dump | `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
+| `load` of short texts in a loop | memory | error "not enough memory" when the script keeps the functions. Of the other chunks a `Script` keeps the name only, 130 bytes or so. When names fill the limit, every call fails from then on: make a new `Script`, or use an instruction limit, which stops the script earlier. | `Hostile_LongLoad` |
+| `load` of a changed dump | the default, or `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
 | A dump in a file that you run with `DoFile` | `BinaryChunks.Refused` | error "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)" | `BinDump_HostCanRefuseTheDumpsOfScripts` |
-| A dump as the text for `DoString` | `BinaryChunks.Refused` or `FromScriptLoader` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |
+| A dump as the text for `DoString` | the default, or `BinaryChunks.Refused` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |
 | Metamethod that calls itself | nothing to set: 200 levels | error "C stack overflow" | `Hostile_MetamethodLoops` |
 | Table that is its own `__index` or `__newindex` | nothing to set | error "loop in gettable", "loop in settable" | `Hostile_MetamethodLoops` |
 | Metamethod that never returns | time | stopped | `Hostile_MetamethodLoops` |
@@ -104,6 +109,7 @@ run the same files.
 - **Scripts that share a `Script` or a context.** They share its memory: one that fills it leaves nothing for the
   others. Read-only libraries protect functions, not globals or your own tables inside tables. Use one `Script` for
   each author.
+  One of them can also decide what a later one gets ([hosting.md](hosting.md#scripts-that-do-not-trust-each-other)).
 - **Library functions in the JSON hosts.** They have no option for read-only libraries, so a script can replace
   `string.format` for later calls in its context.
 - **What `print` writes in a plain `Script`.** It goes to `Options.DebugPrint`, call by call. The JSON hosts limit it.
@@ -111,7 +117,8 @@ run the same files.
   exception can hold 40,000 stack frames. Cut them before you log them.
 - **Load on the machine.** A script may use its whole time limit in every call. Limit how often it is called.
 - **The `debug` module and dumps.** Do not give either to a script that you do not trust.
-- **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 601 KB on Linux x64
-  ([measured](research/2026-12-23-il2cpp-without-unity.md#native-stack)). On a smaller stack the player ends.
+- **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 637 KB on Linux x64 and 705 KB on ARM64
+  ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack) before the register engine). On a smaller stack the player ends. A thread that
+  you start yourself for scripts gets 1 MB or more.
 
-The tests ran on .NET 8. They are part of the suite that Mono, NativeAOT and Unity run.
+The tests that the tables name are part of the suite that runs on .NET, Mono, NativeAOT and as IL2CPP code.

@@ -133,6 +133,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The registry remembers that a class has no descriptor. A Script that brings the type of files back must end that
+		// memory: io.stdout was nil in every later Script, and io.write an error, until some other type was registered.
+		[Test]
+		public void Library_AFileWithoutDescriptorDoesNotHideTheTypeFromTheNextScript()
+		{
+			if ((Script.GlobalOptions.Platform.FilterSupportedCoreModules(CoreModules.Preset_Complete) & CoreModules.IO) == 0)
+				return;
+
+			IRegistrationPolicy policy = UserData.RegistrationPolicy;
+
+			try
+			{
+				UserData.RegistrationPolicy = InteropRegistrationPolicy.Default;
+				Script first = new Script(CoreModules.Preset_Complete);
+				UserData.UnregisterType(FileType().Type);
+
+				// No descriptor now, and the registry remembers that for the class of the standard files.
+				MoonSharp.Interpreter.CoreLib.IoModule.SetDefaultFile(first, MoonSharp.Interpreter.Platforms.StandardFileType.StdOut, new MemoryStream());
+
+				Script second = new Script(CoreModules.Preset_Complete);
+				second.Options.Stdout = new MemoryStream();
+				Assert.AreEqual("file", second.DoString("return io.type(io.stdout)").String);
+				second.DoString("io.write('x')");
+			}
+			finally
+			{
+				UserData.RegistrationPolicy = policy;
+			}
+		}
+
 		private static StandardUserDataDescriptor FileType()
 		{
 			Type type = UserData.GetRegisteredTypes().Single(t => t.Name == "FileUserDataBase");

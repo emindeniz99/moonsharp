@@ -65,7 +65,7 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
 Scripts see no difference. The descriptor has the same members, names and
 overloads as the reflection one, and the same rules apply: overload
 resolution, extension methods, fuzzy names, metamethods, `__new`, nested
-types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`,
+types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`, `[MoonSharpShowMember]`,
 custom converters and `ExactInt64Interop`. The LuaCATS generator
 ([luacats.md](luacats.md)) reads the registered descriptor and, for results, the
 C# method behind it, so its declarations do not change either.
@@ -241,9 +241,9 @@ script as well, but knows only doubles: compile it again.
 
 ## Roslyn version
 
-| Unity | Manual asks for | Compiler it ships (measured by xlua-ng) |
+| Unity | Manual asks for | Compiler it ships (measured by xLua-NG, but for the one of Linux) |
 |---|---|---|
-| 2021.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2021.3.45f2 |
+| 2021.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2021.3.45f2; the editor for Linux of that version has 3.9.0 |
 | 2022.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2022.3.62f3 |
 | Unity 6 | Microsoft.CodeAnalysis.CSharp 4.3 | 4.3.1 in 6000.0 to 6000.3, 4.10.0 in 6000.6 |
 
@@ -292,7 +292,7 @@ compiler packages). Generated code is C# 7.3.
 
 ## Measurements
 
-`src/DevTools/GeneratedInteropBench`, 2026-10-28, commit `e0c1ed4`, Linux x64,
+`src/DevTools/GeneratedInteropBench` (removed since; the last commit with it is `a67f02f9`), 2026-10-28, commit `e0c1ed4`, Linux x64,
 Intel Xeon 2.1 GHz (4 cores, shared machine), .NET 8.0.33, median of 7 runs of
 one million iterations. `loop` is the same Lua loop without interop; subtract
 it to get the interop part.

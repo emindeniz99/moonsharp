@@ -12,6 +12,8 @@ namespace MoonSharp.Interpreter
 	/// </summary>
 	public sealed class CallbackFunction : RefIdObject
 	{
+		internal override int CountedBy { get; set; }
+
 		private static InteropAccessMode m_DefaultAccessMode = InteropAccessMode.LazyOptimized;
 
 		// One descriptor per method and access mode, so converting the same delegate again reuses its
@@ -142,7 +144,13 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// The builtin fast-call id of a library function (Processor_Builtins.cs), or 0.
 		/// </summary>
-		internal int BuiltinId;
+		internal short BuiltinId;
+
+		/// <summary>
+		/// For <see cref="Diagnostics.ScriptProfiler"/>: how many calls it does not time after the last one it timed, and
+		/// how many of them are still to come. Small, because a script can make one such object per call of a method.
+		/// </summary>
+		internal sbyte ProfilerCalls, ProfilerSkip;
 
 		/// <summary>
 		/// Whether this library function only gives strings that it got or found in a table, so that the memory limit

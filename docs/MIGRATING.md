@@ -89,9 +89,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (39)</summary>
-
-<details><summary><b>Limits, memory and threads</b> (37)</summary>
+<details><summary><b>Limits, memory and threads</b> (40)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -130,10 +128,9 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Library calls that worked for seconds now ask the limits](#library-calls-that-worked-for-seconds-now-ask-the-limits)
 - [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
 - [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
+- [A message handler that runs out of memory leaves the error as it was](#a-message-handler-that-runs-out-of-memory-leaves-the-error-as-it-was)
 - [The limits see the time in C# functions](#the-limits-see-the-time-in-c-functions)
 - [A script can go on after a recursion that ran out of memory](#a-script-can-go-on-after-a-recursion-that-ran-out-of-memory)
-
-- [A message handler that runs out of memory leaves the error as it was](#a-message-handler-that-runs-out-of-memory-leaves-the-error-as-it-was)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>

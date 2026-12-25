@@ -14,17 +14,18 @@ namespace JsEngine.Samples
 		// With the version of the game in the name: the next build brings scripts that are newer than these.
 		static string Kept { get { return Path.Combine(Application.persistentDataPath, "scripts-" + Application.version + ".bytes"); } }
 
-		void Awake()
+		// Before the first script of any scene, so the game's own do not start first. Awake can be too late.
+		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+		static void StartKept()
 		{
-			// Before the first script, so the game's own do not start first.
 			if (File.Exists(Kept))
 				Got(File.ReadAllBytes(Kept));
 		}
 
 		void Start() { gameObject.AddComponent<JsBehaviour>().Script = Resources.Load<JsFile>("Greeter"); }
 
-		/// <summary>Runs scripts that came from outside, and keeps them once they have run for a frame.</summary>
-		public void Got(byte[] bytes)
+		/// <summary>Runs scripts that came from outside, and keeps them once each has had its first update.</summary>
+		public static void Got(byte[] bytes)
 		{
 			try
 			{

@@ -35,6 +35,16 @@ namespace JsEngine.Parsing
 		public System.Collections.Generic.ICollection<string> PrivateNames;
 		/// <summary>Whether a function of a block in the text cannot be a var around the call, because of a let of that name.</summary>
 		public Func<string, bool> IsTaken;
+
+		// A Unity game can leave out eval and with. Then a call of eval is one like any other, whose function says so.
+		internal static bool HasEval
+		{
+#if JSENGINE_NO_EVAL
+			get { return false; }
+#else
+			get { return true; }
+#endif
+		}
 	}
 
 	internal sealed partial class Parser
@@ -116,6 +126,13 @@ namespace JsEngine.Parsing
 		/// <summary>The tree of a file, or null and the error.</summary>
 		public static Program Parse(string source, ParserOptions options, out ParseError error)
 		{
+#if JSENGINE_NO_TYPESCRIPT
+			if (options != null && options.TypeScript)
+			{
+				error = new ParseError { Message = LeftOut.Why("TypeScript (.ts)"), Line = 1, Column = 1 };
+				return null;
+			}
+#endif
 			var p = new Parser(source, options ?? new ParserOptions());
 			Program program = p.ParseProgram();
 
@@ -307,7 +324,9 @@ namespace JsEngine.Parsing
 			m_RefScopes[m_RefCount++] = m_Scope;
 		}
 
+#pragma warning disable 0649 // a game can leave TypeScript out
 		bool m_IsAlias; // import a = N.b is read
+#pragma warning restore 0649
 		List<Identifier> m_Twins; // the variable that has the name after an import and something else had it
 
 		// What `declare` says can be said again.
@@ -738,6 +757,12 @@ namespace JsEngine.Parsing
 		// where `arguments` stands in a field's value or a static block, which is an error unless it is a label
 		int m_ArgumentsAt = -1;
 
+		void NoteArguments(string name, int at)
+		{
+			if ((object)name == n_arguments && (m_InClassField || m_InStaticBlock) && m_ArgumentsAt < 0)
+				m_ArgumentsAt = at;
+		}
+
 		void CheckArguments(int from)
 		{
 			if (m_ArgumentsAt >= from)
@@ -1002,6 +1027,9 @@ namespace JsEngine.Parsing
 					{
 						if (m_Strict)
 							Fail("Strict mode code may not include a with statement");
+#if JSENGINE_NO_EVAL
+						Fail(LeftOut.Why("with"));
+#endif
 
 						var n = new WithStatement();
 						L.Next();
@@ -1726,6 +1754,7 @@ namespace JsEngine.Parsing
 			m_Generator = generator;
 			m_ContainsYield = m_ContainsAwait = false;
 			m_Loops = m_Breakables = 0;
+			m_InClassField |= m_InStaticBlock; // an arrow function there has no arguments either, but `await` is a name in it
 			m_InStaticBlock = false;
 			m_InParameters = false;
 

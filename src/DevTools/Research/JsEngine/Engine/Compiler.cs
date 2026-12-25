@@ -1,3 +1,4 @@
+#pragma warning disable 0162 // m_Reload is a constant in a finished game
 using System;
 using System.Collections.Generic;
 using JsEngine.Parsing;
@@ -92,7 +93,11 @@ namespace JsEngine
 		static readonly Variable s_This = new Variable { Name = "this" }, s_Arguments = new Variable { Name = "arguments" }, s_NewTarget = new Variable { Name = "new.target" },
 			s_Callee = new Variable { Name = "the constructor" };
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 		Reloading m_Reload; // for a module that can get another text while it runs, else null
+#else
+		const Reloading m_Reload = null; // and the C# compiler leaves out what asks for it
+#endif
 		readonly Runtime m_Runtime; // for its table of names
 		readonly Compiler m_Parent;
 		readonly FunctionKind m_Kind;
@@ -185,7 +190,9 @@ namespace JsEngine
 			if (parent != null)
 			{
 				m_Private = parent.m_Private;
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 				m_Reload = parent.m_Reload;
+#endif
 				m_Depth = parent.m_Depth;
 				m_Types = parent.m_Types;
 				m_FieldKeys = parent.m_FieldKeys;
@@ -331,6 +338,37 @@ namespace JsEngine
 
 			foreach (FunctionCode inner in code.Functions)
 				SetSource(inner, source, file);
+		}
+
+		static void Refuse(string message, int offset, string source, string file) { throw RefusedAt(message, offset, source, file); }
+
+		public static JsError RefusedAt(string message, int offset, string source, string file)
+		{
+			var error = new ParseError { Message = message, Offset = offset };
+			error.Line = SourceText.LineOf(source, offset, out error.Column);
+			return Refused(error, file);
+		}
+
+		static bool Calculate(Operator o, double x, double y, out Value v)
+		{
+			int i = Runtime.ToInt32(x), n = Runtime.ToInt32(y);
+			v = Value.Undefined;
+
+			switch (o)
+			{
+				case Operator.Add: v = Value.Of(x + y); return true;
+				case Operator.Subtract: v = Value.Of(x - y); return true;
+				case Operator.Multiply: v = Value.Of(x * y); return true;
+				case Operator.Divide: v = Value.Of(x / y); return true;
+				case Operator.BitOr: v = Value.Of((double)(i | n)); return true;
+				case Operator.BitAnd: v = Value.Of((double)(i & n)); return true;
+				case Operator.BitXor: v = Value.Of((double)(i ^ n)); return true;
+				case Operator.ShiftLeft: v = Value.Of((double)(i << (n & 31))); return true;
+				case Operator.ShiftRight: v = Value.Of((double)(i >> (n & 31))); return true;
+				case Operator.ShiftRightUnsigned: v = Value.Of((double)((uint)i >> (n & 31))); return true;
+			}
+
+			return false; // % and ** give a number when they run, which is enough
 		}
 
 		static readonly EvalSite[] s_NoSites = new EvalSite[0];
@@ -789,7 +827,9 @@ namespace JsEngine
 
 			if (m_Reload != null)
 			{
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 				code.Living = new Living();
+#endif
 				code.Captured = m_Captured.ToArray();
 				code.Taken = m_TakenVariables.ToArray();
 			}
@@ -911,6 +951,18 @@ namespace JsEngine
 			return m_Private[((PrivateIdentifier)key).Name];
 		}
 
+		int m_Low; // the first temporary of this statement
+
+		// Where the registers of a method call begin: some places above the numbers of this statement, and each call of a function in one of four places. So a loop finds
+		// the function and the object of its last round there; one object over another, or a number over it, is a write barrier.
+		void LeaveRoom()
+		{
+			int low = m_Low + 3 | 3;
+			m_Next = m_Next > low ? m_Next | 3 : low + 4 * (m_Calls++ & 3);
+		}
+
+		int m_Calls;
+
 		int Temporary(int count = 1)
 		{
 			int r = m_Next;
@@ -1018,7 +1070,7 @@ namespace JsEngine
 		Value BigIntOf(BigIntLiteral e)
 		{
 			if (m_Runtime.BigInts == null)
-				throw Refused("BigInt is not available"); // without Library.BigInts.Install
+				throw Refused(Library.BigInts.Missing);
 
 			// A long one takes time and memory, and a script can compile a text.
 			m_Runtime.StartClock();
@@ -1564,6 +1616,9 @@ namespace JsEngine
 		// A block with `using`: what it declares is disposed of at its end, however it ends.
 		void Using(bool isAsync, Action body)
 		{
+			if (!Runtime.HasUsing)
+				throw Refused(LeftOut.Why("using"));
+
 			int outer = m_Using, own = Temporary(2);
 			Emit(Op.Using, own, 0, 0);
 			m_Using = own;
@@ -1680,6 +1735,7 @@ namespace JsEngine
 
 		void Statement(Statement n)
 		{
+			m_Low = m_Next;
 			int save = m_Next;
 			bool holds = n.Kind >= NodeKind.WhileStatement && n.Kind <= NodeKind.ForOfStatement && Hold(n);
 			int after = m_Next;
@@ -2387,10 +2443,11 @@ namespace JsEngine
 
 			if (isAsync)
 			{
-				int waits = Temporary(), from = Here;
+				int waits = Temporary(), ended = Emit(Op.EqJt, iterator, ~Constant(Value.Undefined), 0), from = Here; // the close of a break failed
 				Emit(Op.AsyncClose, iterator, waits, 0);
 				Emit(Op.Await, waits, waits, 0);
 				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here, Register = waits });
+				Patch(ended, Here);
 				Emit(Op.Throw, error, 0, 0, 1);
 			}
 			else

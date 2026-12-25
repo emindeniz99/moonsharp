@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_UNICODE_PATTERNS && !JSENGINE_NO_REGEXP // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 
@@ -220,3 +221,12 @@ namespace JavaScriptRegExp
 		}
 	}
 }
+#else // left out
+namespace JavaScriptRegExp
+{
+	static class RegExpUnicode
+	{
+		public static void Use() { }
+	}
+}
+#endif

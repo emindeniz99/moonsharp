@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_REGEXP // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -621,7 +622,11 @@ namespace JavaScriptRegExp
 			IUnicodeProperties properties = RegExpProgram.Properties;
 			if (properties == null)
 			{
+#if JSENGINE_NO_UNICODE_PATTERNS
+				Wrong(JsEngine.LeftOut.Why("\\p{..}"));
+#else
 				Wrong("Unicode properties are not in this build");
+#endif
 				return new Property { Set = new CharSet() };
 			}
 			int equals = text.IndexOf('=');
@@ -1081,3 +1086,4 @@ namespace JavaScriptRegExp
 		}
 	}
 }
+#endif

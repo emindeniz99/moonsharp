@@ -614,7 +614,7 @@ namespace JsEngine.Parsing
 								if (a is SpreadElement s0 ? IsArguments(s0.Argument) : IsArguments(a) && callee != null && !callee.Computed && (callee.Name == "apply" || callee.Name == "call") && !Changes(callee.Object))
 									ArgumentsGoOut(-1);
 
-							if (name != null && (object)name.Name == n_eval)
+							if (name != null && (object)name.Name == n_eval && ParserOptions.HasEval)
 							{
 								for (Scope s = m_Scope; s != null; s = s.Parent)
 									s.HasEval = true;
@@ -771,8 +771,7 @@ namespace JsEngine.Parsing
 			else
 				CheckBindingName(id.Name, start);
 
-			if ((object)id.Name == n_arguments && (m_InClassField || m_InStaticBlock) && m_ArgumentsAt < 0)
-				m_ArgumentsAt = start;
+			NoteArguments(id.Name, start);
 
 			if ((object)id.Name == n_await)
 				m_LastAwaitNameAt = start;
@@ -1169,6 +1168,7 @@ namespace JsEngine.Parsing
 						CheckBindingName(id.Name, id.Start);
 						L.Escaped = nowEscaped;
 						AddRef(id);
+						NoteArguments(id.Name, id.Start);
 						p.Shorthand = true;
 						p.Value = id;
 

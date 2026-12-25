@@ -19,3 +19,8 @@ local function two(a) return a, a + 1 end
 local t = { 5, 6 }
 t[two(1)] += 2 t[two(2)] *= t[1]
 return t[1], t[2]
+----
+local function two(a) return a, a + 1 end
+local ok, e = pcall(function(t) return t[two(1), 2, two(3)] end, {})
+local no, f = pcall(function(t, a) a, t[1, 2], t[two(4)] = 5, 6, 7 end, {})
+return ok, e, no, f

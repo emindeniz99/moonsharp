@@ -889,16 +889,13 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		int Table(IndexExpression e, ref int key, bool copy)
 		{
-			if (e.m_IndexExp is ExprListExpression)
-				throw new Unsupported("multi-index");
-
 			int table = copy ? Expr(e.m_BaseExp, Temporary()) : OperandBefore(e.m_BaseExp, e.m_IndexExp, false);
 
 			if (HasOpenKey(e))
 			{
 				int packed = copy ? Temporary() : 0;
 				int save = m_Next;
-				key = Multi(e.m_IndexExp, -1, Open);
+				key = OpenKey(e.m_IndexExp, e.Address);
 
 				// The other targets and the values need registers, so all the values of the key become one.
 				if (copy)
@@ -915,11 +912,30 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		/// <summary>
-		/// t[f()]: a userdata gets all the values.
+		/// t[f()] and t[a, b]: a userdata gets all the values.
 		/// </summary>
 		static bool HasOpenKey(IndexExpression e)
 		{
-			return IsMulti(e.m_IndexExp);
+			return IsMulti(e.m_IndexExp) || e.m_IndexExp is ExprListExpression;
+		}
+
+		int OpenKey(Expression e, int address)
+		{
+			if (IsMulti(e))
+				return Multi(e, -1, Open);
+
+			int first = m_Next;
+			AllOpen(address, first, List(((ExprListExpression)e).Expressions));
+			return first;
+		}
+
+		/// <summary>
+		/// The values from <paramref name="first"/> on, <paramref name="count"/> of them as <see cref="List"/> counts, are the open values
+		/// of the next instruction.
+		/// </summary>
+		void AllOpen(int address, int first, int count)
+		{
+			Emit(address, ROp.Open, first, count < 0 ? -1 - count : count, 0, count < 0 ? 1 : 0);
 		}
 
 		void Store(IndexExpression e, int table, int key, int source, bool copy = false)
@@ -2086,7 +2102,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (many)
 			{
-				Emit(e.Address, ROp.Open, function + 1, count < 0 ? -1 - count : count, 0, count < 0 ? 1 : 0);
+				AllOpen(e.Address, function + 1, count);
 				count = -1;
 			}
 

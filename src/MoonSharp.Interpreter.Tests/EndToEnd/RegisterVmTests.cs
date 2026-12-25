@@ -1034,6 +1034,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Log = "";
 			public int this[int a] { get { Log += "get " + a + ";"; return a; } set { Log += "set " + a + "=" + value + ";"; } }
 			public int this[int a, int b] { get { Log += "get " + a + "," + b + ";"; return a * b; } set { Log += "set " + a + "," + b + "=" + value + ";"; } }
+			public int this[int a, int b, int c] { get { Log += "get " + a + "," + b + "," + c + ";"; return a; } set { Log += "set " + a + "," + b + "," + c + "=" + value + ";"; } }
 			public string Taken() { string log = Log; Log = ""; return log; }
 		}
 
@@ -1066,6 +1067,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		// x[1, 2]: only a C# object takes several indexes.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_SeveralIndexes(bool registers)
+		{
+			const string before = @"
+				function none() end
+				function two() return 1, 2 end
+				function wrong(f, ...) return (select(2, pcall(f, ...)):match('cannot multi%-index.*')) end";
+
+			AssertRuns(registers, before, new[]
+			{
+				new[] { "local x = false if x then x[1, 2] = 3 end return 4", "4" },
+				new[] { "return grid[3, 4], grid[two(), 5], grid[7, two()], grid.Taken()", "12, 5, 7, get 3,4;get 1,5;get 7,1,2;" },
+				new[] { "return grid[8, none()], grid[(two()), (two())], grid.Taken()", "8, 1, get 8;get 1,1;" },
+				new[] { "grid[3, 4] = 5 grid[5, two()] = two() grid[6, none()] = 7 return grid.Taken()", "set 3,4=5;set 5,1,2=1;set 6=7;" },
+				new[] { "local a a, grid[3, 4], grid[two()] = 1, 2, 3 return a, grid.Taken()", "1, set 1,2=3;set 3,4=2;" },
+				new[] { "local function f(...) grid[9, ...], grid[...] = grid[..., 3], 5 return grid.Taken() end return f(2)", "get 2,3;set 2=5;set 9,2=6;" },
+				new[] { "grid[3, 4] += 2 return grid.Taken()", "get 3,4;set 3,4=14;" },
+				new[] { "local g = grid local function change() g = nil return 6 end return g[2, change()], g, grid.Taken()", "12, nil, get 2,6;" },
+				new[] { "return wrong(function(t) return t[1, 2] end, {}), wrong(function(t) t[1, 2] = 3 end, {})", "cannot multi-index a table. userdata expected, cannot multi-index a table. userdata expected" },
+				new[] { "local t = setmetatable({}, { __index = function() end, __newindex = function() end }) return wrong(function() return t[1, 2] end), wrong(function() t[1, 2] = 3 end)",
+					"cannot multi-index through metamethods. userdata expected, cannot multi-index through metamethods. userdata expected" },
+				new[] { "local t = setmetatable({}, { __index = grid, __newindex = grid }) t[4, 5] = 6 return t[2, 3], grid.Taken()", "6, set 4,5=6;get 2,3;" },
+				new[] { "local ok, e = pcall(function() local n n[1, 2] = 3 end) return ok, e:match('attempt to index .*')", Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55
+					? "false, attempt to index a nil value (local 'n')" : "false, attempt to index local 'n' (a nil value)" },
+				new[] { "local co = coroutine.wrap(function() return grid[coroutine.yield(1), coroutine.yield(2)] end) co() co(4) return co(5), grid.Taken()", "20, get 4,5;" },
+			});
+		}
+
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
@@ -1076,7 +1108,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				ifs.Append("if x then ");
 
 			var cases = new[] {
-				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
 				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
 				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },

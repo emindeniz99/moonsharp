@@ -702,6 +702,26 @@ namespace JsEngine
 				Capability made;
 				return r.NewCapability(r.Stack[at], out made) && r.Settle(ref made, false, r.Argument(at, n, 0)) && r.Return(to, ValueOf(made.Promise));
 			});
+			Method(m_Promise, "try", 1, (r, at, n, to) =>
+			{
+				Capability made;
+				int c;
+
+				if (!r.NewCapability(r.Stack[at], out made) || !r.Reserve(n + 1, out c))
+					return false;
+
+				for (int k = 1; k < n; k++)
+					r.Stack[c + k].Set(ref r.Stack[at + 1 + k]);
+
+				JsFunction f;
+				bool ok = r.FunctionArgument(at, n, 0, out f) && r.Call(f, c, n - 1, c);
+
+				if (!ok && r.m_Stopped)
+					return false;
+
+				Value result = ok ? r.Stack[c] : r.Error;
+				return r.Settle(ref made, ok, result) && r.Return(to, ValueOf(made.Promise));
+			});
 			Method(m_Promise, "withResolvers", 0, (r, at, n, to) =>
 			{
 				Capability made;

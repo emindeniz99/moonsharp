@@ -32,7 +32,7 @@ namespace JsEngine
 			Method(FunctionProto, "call", 1, (r, at, n, to) =>
 			{
 				if (!r.Stack[at].IsFunction)
-					return r.FailType(SourceAt(r.m_Frames[r.m_FrameCount - 1].Function.Code, r.m_Pc - 1) + " is not a function");
+					return r.FailType((r.m_FrameCount > 0 ? SourceAt(r.m_Frames[r.m_FrameCount - 1].Function.Code, r.m_Pc - 1) : r.TextOf(r.Stack[at])) + " is not a function"); // no frame: a promise calls it
 
 				var f = (JsFunction)r.Stack[at].Object;
 
@@ -295,11 +295,15 @@ namespace JsEngine
 		bool FunctionFromText(int at, int n, int to, string start)
 		{
 			string parameters = "", body = "", text;
+			long held = m_HeldBytes;
 
 			for (int k = 0; k < n; k++)
 			{
-				if (!ToText(ref Stack[at + 1 + k], out text))
+				if (!ToText(ref Stack[at + 1 + k], out text) || !HoldText(text))
+				{
+					m_HeldBytes = held;
 					return false;
+				}
 
 				if (k == n - 1)
 					body = text;
@@ -307,6 +311,7 @@ namespace JsEngine
 					parameters += (k > 0 ? "," : "") + text;
 			}
 
+			m_HeldBytes = held;
 			string source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
 
 			// Each part has to be right alone: "*/) {" and "/*" are none.

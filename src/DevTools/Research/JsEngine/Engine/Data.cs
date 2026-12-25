@@ -131,8 +131,7 @@ namespace JsEngine
 				return Value.Of(MakeArray(items, items.Length));
 			}
 
-			Shape shape = d.Object.Shape ?? MakeLiteral(d.Object);
-			var o = new PlainObject(shape.IsOwn ? shape.Copy() : shape); // one with many names belongs to one object
+			var o = new PlainObject(d.Object.Shape ?? MakeLiteral(d.Object));
 			o.Make(d.Items.Length);
 
 			for (int k = 0; k < d.Items.Length; k++)

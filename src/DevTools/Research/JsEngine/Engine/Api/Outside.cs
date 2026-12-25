@@ -45,6 +45,7 @@ namespace JsEngine
 		// C# comes in and no script is running: the time begins here.
 		void Begin()
 		{
+			m_HeldBytes = 0;
 			m_Kept.Clear();
 			StartClock();
 

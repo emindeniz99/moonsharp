@@ -56,6 +56,7 @@ namespace JsEngine
 		Name[] m_Buckets = new Name[256];
 		int m_Count;
 		public int Steps; // of a search that was long; who sees it counts them and sets it to 0
+		public bool HasFar; // there is a name for which IsFar is true
 
 		// add: make it if there is none; else null then.
 		public Name Find(string text, bool add)
@@ -111,7 +112,27 @@ namespace JsEngine
 
 			var name = new Name(text, null, hash, unchecked(m_Count * (int)2654435769), false);
 			Put(name);
+			HasFar |= IsFar(text);
 			return name;
+		}
+
+		// A whole number that is a name because it is too large for a place, but that comes among the places when somebody asks for all keys: 1000000000 to 4294967294.
+		public static bool IsFar(string text)
+		{
+			if (text == null || text.Length != 10 || text[0] == '0' || text[0] > '4')
+				return false;
+
+			long number = 0;
+
+			foreach (char c in text)
+			{
+				if (c < '0' || c > '9')
+					return false;
+
+				number = 10 * number + c - '0';
+			}
+
+			return number < uint.MaxValue;
 		}
 
 		void Put(Name n)

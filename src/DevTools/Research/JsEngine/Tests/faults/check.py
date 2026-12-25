@@ -103,7 +103,7 @@ def make_tests(folder):
     tests, games = [], ROOT / "VmLoops/games.js"
     tests += [("games.js", ["check", games], 30, None), ("more.js", ["check", TESTS / "more.js"], 30, None)]
     for f in sorted(TESTS.glob("*.js")):
-        if f.name not in ("more.js", "big.js"):
+        if f.name not in ("more.js", "big.js", "bits-time.js"):  # the last one prints times
             tests.append((f.name, ["run", f], 30, None))
     for f in sorted((TESTS / "library").glob("*.js")):
         whole = folder / ("library-" + f.name)
@@ -111,7 +111,7 @@ def make_tests(folder):
         tests.append(("library/" + f.name, ["run", whole, 20000, 2000000000], 40, None))
     tests += [("failing/" + f.name, ["error", f], 30, None) for f in sorted((TESTS / "failing").glob("*.*s"))]
     tests += [("types.ts", ["run", TESTS / "types.ts"], 30, None), ("modules", ["run", TESTS / "modules/main.mjs"], 30, None)]
-    scripts = [("fuzz.py", [kind, 2000], kind) for kind in ("programs", "regexp", "numbers", "dates", "strings", "bigints")] + [("arrays-fuzz.py", [1000], "arrays")]
+    scripts = [("fuzz.py", [kind, 2000], kind) for kind in ("programs", "regexp", "numbers", "dates", "strings", "bigints", "mixed")] + [("arrays-fuzz.py", [1000], "arrays")]
     for seed in range(1, REPEATS + 1):
         for script, words, kind in scripts:
             f = folder / f"{kind}{seed}.js"

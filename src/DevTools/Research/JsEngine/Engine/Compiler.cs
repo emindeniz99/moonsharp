@@ -1449,6 +1449,9 @@ namespace JsEngine
 							pattern.After = Here;
 					}
 					break;
+				case NodeKind.CallExpression:
+					NoTarget((Expression)target, Unused); // for (f() of list)
+					break;
 				default:
 					throw NotYet("an assignment to " + target.Kind);
 			}
@@ -2289,10 +2292,11 @@ namespace JsEngine
 
 			if (isAsync)
 			{
-				int waits = Temporary(), from = Here;
+				int waits = Temporary(), ended = Emit(Op.EqJt, iterator, ~Constant(Value.Undefined), 0), from = Here; // the close of a break failed
 				Emit(Op.AsyncClose, iterator, waits, 0);
 				Emit(Op.Await, waits, waits, 0);
 				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here, Register = waits });
+				Patch(ended, Here);
 				Emit(Op.Throw, error, 0, 0, 1);
 			}
 			else

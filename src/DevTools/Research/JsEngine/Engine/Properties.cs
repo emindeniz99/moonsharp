@@ -215,6 +215,7 @@ namespace JsEngine
 				return FailType(o.IsClosed ? NameOfObject(o) + " is not extensible" : "Cyclic __proto__ value");
 
 			Rebuild(o, proto, -1, false, 0);
+			m_Deletes++; // for (k in o): what came from the old one is gone
 
 			// The loop writes behind the last element of others without a look at their prototypes.
 			if (o is JsArray && EndsAtProxy(o))
@@ -1279,9 +1280,14 @@ namespace JsEngine
 			if (start.IsClosed)
 				return Refuse("Cannot add property " + name + ", object is not extensible");
 
+			if (start.Kind == ObjectKind.Array && Names.IsFar(name.Text))
+				return TooManyHoles();
+
 			AddProperty(start, name, Flags.All, value);
 			return true;
 		}
+
+		bool TooManyHoles() { return Fail("RangeError", "arrays with holes as large as this are not there yet"); }
 
 		bool SetLength(JsArray o, ref Value value)
 		{
@@ -1312,7 +1318,7 @@ namespace JsEngine
 			}
 
 			if (d > o.Length + 1000000)
-				return Fail("RangeError", "arrays with holes as large as this are not there yet");
+				return TooManyHoles();
 
 			if (!Work((int)Math.Abs(d - o.Length) >> 3))
 				return false;
@@ -1322,8 +1328,8 @@ namespace JsEngine
 
 			if (d < o.Length)
 				o.Length = (int)d;
-			else
-				while (o.Length < d)
+			else if (o.Length < d)
+				for (m_Deletes++; o.Length < d;)
 				{
 					Value hole = Value.Of(Tag.Hole, null);
 
@@ -1385,7 +1391,7 @@ namespace JsEngine
 				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > o.Length + o.Length / 4) // 1 << 11, 1 << 12 .., the flags of an enum, are far
 				{
 					if (isArray)
-						return Fail("RangeError", "arrays with holes as large as this are not there yet");
+						return TooManyHoles();
 
 					Charge(100);
 					((Dictionary<int, Cell>)(o.Data ?? (o.Data = new Dictionary<int, Cell>())))[at] = new Cell { Value = value };
@@ -1419,6 +1425,7 @@ namespace JsEngine
 				else
 				{
 					o.Items[o.Length].SetEmpty(Tag.Hole);
+					m_Deletes++; // for (k in list): there can have been something before the list was made shorter
 				}
 			}
 

@@ -873,7 +873,7 @@ namespace JsEngine
 					level.Keys = m_Names;
 					level.Count = m_Names.Length;
 				}
-				else if (o.Shape.IsOwn || o.Kind == ObjectKind.View || ElementsOf(o) != null)
+				else if (o.Shape.IsOwn || R.m_Names.HasFar || o.Kind == ObjectKind.View || ElementsOf(o) != null)
 				{
 					if (!ReadKeys(level))
 						return false;

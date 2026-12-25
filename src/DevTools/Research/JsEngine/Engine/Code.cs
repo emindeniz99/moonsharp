@@ -9,7 +9,7 @@ namespace JsEngine
 		LoadK,      // R(A) = K[B]
 		GetGlobal,  // R(A) = the global with the name of cache C
 		SetGlobal,  // the global with the name of cache B = RK(C)
-		ToKey,      // R(A) as a key, so that a key that is an object is asked once; N = 1: of R(B), which must not be undefined or null
+		ToKey,      // R(A) as a key, so that a key that is an object is asked once; N = 1: of R(B), which must not be undefined or null; 2: as an operand of +
 		GetValue,   // R(A) = the value B that the closure took with it: Values
 		GetUp,      // R(A) = the variable B of the closure, whose name is K[C]
 		SetUp,      // the variable A of the closure, whose name is K[B], = RK(C); N = 1: that declares it

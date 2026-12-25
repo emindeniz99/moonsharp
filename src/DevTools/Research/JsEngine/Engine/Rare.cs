@@ -481,6 +481,21 @@ namespace JsEngine
 			return (o.Shape.FlagsOf(slot) & Flags.Configurable) != 0 || FailType(name == NamePrototype && o is JsFunction && ((JsFunction)o).IsClass ? "Classes may not have a static property named 'prototype'" : "Cannot redefine property: " + name);
 		}
 
+		// The slots of the names that are whole numbers too large for a place, the smallest first; null if there are none, as nearly always.
+		List<int> FarNames(JsObject o)
+		{
+			List<int> far = null;
+
+			for (int k = 0; m_Names.HasFar && k < o.Shape.Count; k++)
+				if (Names.IsFar(o.Shape.KeyOf(k).Text))
+					(far = far ?? new List<int>()).Add(k);
+
+			if (far != null)
+				far.Sort((x, y) => string.CompareOrdinal(o.Shape.KeyOf(x).Text, o.Shape.KeyOf(y).Text)); // as many digits each
+
+			return far;
+		}
+
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
 		public bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
@@ -518,9 +533,15 @@ namespace JsEngine
 						items.Add(Value.Of(NumberText(place)));
 			}
 
-			for (int k = 0; k < o.Shape.Count; k++)
+			List<int> first = FarNames(o);
+
+			for (int at = first != null ? -first.Count : 0; at < o.Shape.Count; at++)
 			{
+				int k = at < 0 ? first[first.Count + at] : at;
 				string text = o.Shape.KeyOf(k).Text;
+
+				if (at >= 0 && first != null && Names.IsFar(text))
+					continue;
 
 				if (text != null && (seen == null || seen.Add(text)) && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
 					items.Add(Value.Of(text));
@@ -627,19 +648,32 @@ namespace JsEngine
 
 			Charge(100 + 16 * items.Count);
 			Value from = Stack[at];
-			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes, Length = from.IsArray ? ((JsArray)from.Object).Length : 0 } });
+			var keys = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes };
+
+			if (from.IsArray)
+			{
+				var list = (JsArray)from.Object;
+				keys.Length = list.Length;
+
+				// reverse() and others move the holes: look at each key then.
+				for (int k = 0; k < list.Length && keys.Deletes >= 0; k++)
+					if (list.Items[k].IsHole)
+						keys.Deletes = -1;
+			}
+
+			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = keys });
 			Stack[at + 1] = Value.Of(m_StepLibrary);
 			return true;
 		}
 
-		int m_Deletes; // how many times a script deleted a property
+		int m_Deletes; // how many times a script deleted a property, or did something else that can take one away
 
 		// The names that for-in visits: one that is deleted before its turn does not come.
 		sealed class KeyIterator : LibraryIterator
 		{
 			public Value From;
 			public Rows<Value> Keys;
-			public int Deletes, Length; // of an array: it can become shorter in other ways
+			public int Deletes, Length; // Deletes: -1 is to look always. Length of an array: it can become shorter in other ways
 			int m_Next;
 
 			public override int Step(Runtime r, int to)

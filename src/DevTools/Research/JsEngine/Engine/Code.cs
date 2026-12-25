@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 namespace JsEngine
 {
 	// R(x) is slot base + x. R(0) is this, then come the parameters, the other variables and the temporaries. RK(x) is R(x), or the constant
@@ -93,6 +94,8 @@ namespace JsEngine
 		IteratorRest, // R(B) = an array of those that are left
 		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
 		MapArguments, // the elements of the arguments object R(A) are the cells in the C registers from R(B) on
+		Brand,      // the object R(A) gets the private methods of its class; B is the name of the brand
+		MemberClosure, // as Closure, for a class with private names: R(C) is what Class left in R(made + 1)
 		StartAsync, // makes the promise of this async function
 		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
 		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
@@ -170,10 +173,53 @@ namespace JsEngine
 		public int[] Functions;
 		public MemberKind[] Kinds;
 		public bool[] Statics;
+		public Name[] Privates; // its private names and their brand, or null
+		public bool WasMade; // the next time these names are other ones
+
+		public ClassCode Again()
+		{
+			var copy = (ClassCode)MemberwiseClone();
+			copy.WasMade = true;
+			return copy;
+		}
 	}
 
 	sealed class FunctionCode
 	{
+		public int CopiedBytes; // of a copy with other private names
+
+		// The same code for a class that is made again: its private names are new ones.
+		public FunctionCode With(Dictionary<Name, Name> names)
+		{
+			FunctionCode[] functions = System.Array.ConvertAll(Functions, f => f.With(names));
+			bool changes = false;
+
+			for (int k = 0; k < functions.Length; k++)
+				changes |= functions[k] != Functions[k];
+
+			foreach (Name name in Names)
+				changes |= name.IsPrivate && names.ContainsKey(name);
+
+			foreach (Value v in K)
+				changes |= v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object);
+
+			if (!changes)
+				return this;
+
+			var copy = (FunctionCode)MemberwiseClone();
+			copy.Functions = functions;
+			copy.Caches = new PropertyCache[Caches.Length];
+			copy.Names = System.Array.ConvertAll(Names, name => names.ContainsKey(name) ? names[name] : name);
+			copy.K = System.Array.ConvertAll(K, v => v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object) ? Value.Of(Tag.Symbol, names[(Name)v.Object]) : v);
+			copy.Classes = System.Array.ConvertAll(Classes, c => c.Again());
+			copy.CopiedBytes = 300 + 48 * Names.Length + 16 * K.Length;
+
+			foreach (FunctionCode f in functions)
+				copy.CopiedBytes += f.CopiedBytes;
+
+			return copy;
+		}
+
 		public string Name;
 		public Instr[] Code;
 		public Value[] K;

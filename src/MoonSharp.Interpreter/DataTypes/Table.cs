@@ -2673,7 +2673,8 @@ namespace MoonSharp.Interpreter
 		{
 			CheckWritable();
 
-			if (m_List != null && (uint)(key - 1) < (uint)m_Prefix)
+			// Also for a key that the list has lost: it is a dead one of the array then, and goes.
+			if (m_List != null && (uint)(key - 1) < (uint)Math.Max(m_Prefix, m_GrowSkip))
 				LeaveList();
 
 			LuaValue[] arr = m_Array;

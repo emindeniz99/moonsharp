@@ -1018,7 +1018,40 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Concat:
 					ReadRK(pc, i.B);
 					ReadRK(pc, i.C);
+
+					// With N the loop joins this and the next N at once: it takes their left operands now, reads no opcode
+					// and writes the last result alone. So they are Concats that pass on the result of the one before, their
+					// left operands have values here and are no result of the join. Their own N is for a join that starts
+					// at them, and is proved when the way comes to them.
+					if (i.N != 0)
+					{
+						if ((uint)i.N > Processor.MaxJoin - 2 || pc + i.N >= m_R.Length)
+							throw RBad(pc, "a join of more than it has", i.Op);
+
+						for (int k = 1; k <= i.N; k++)
+						{
+							RInstr next = m_R[pc + k];
+
+							if (next.Op != ROp.Concat || next.C != m_R[pc + k - 1].A)
+								throw RBad(pc, "a join with what is no part of it", i.Op);
+
+							for (int before = 0; before < k; before++)
+							{
+								if (next.B == m_R[pc + before].A)
+									throw RBad(pc, "a join that reads its own result", i.Op);
+							}
+
+							ReadRK(pc, next.B);
+						}
+					}
+
 					Write(pc, i.A);
+
+					// The result of the part before is written only when the join is done piece by piece.
+					if (pc > 0 && m_R[pc - 1].Op == ROp.Concat && m_R[pc - 1].N != 0 && m_R[pc - 1].A != i.A
+						&& (m_R[pc - 1].A < m_RLocals || m_R[pc - 1].A < m_Top))
+						SetMark(m_R[pc - 1].A, RUndef);
+
 					return true;
 				case ROp.JoinStr:
 					// Without values the loop would make a string of whatever lies on top of the value stack.

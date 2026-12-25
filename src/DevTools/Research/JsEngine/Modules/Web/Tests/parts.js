@@ -77,6 +77,13 @@
 	form.append("two", new File(["y"], "h", { type: "a/b", lastModified: 5 }));
 	const sent = new Response(form), kind = sent.headers.get("content-type"), sentText = await sent.clone().text(), got = await sent.formData();
 	say("FormData", [...form.keys()], form.get("one"), form.getAll("one").length, form.has("two"), form.get("two").lastModified, codes(sentText.replaceAll(kind.split("boundary=")[1], "BOUNDARY")));
+	const plain = new FormData();
+	plain.append("none", new Blob(["z"]));
+	plain.append("mark", "\uFEFFa\n");
+	plain.append("empty", "");
+	const plainSent = new Response(plain), plainText = await plainSent.clone().text(), plainBack = await plainSent.formData();
+	say("a Blob without a type, a mark, nothing", codes(plainText.replaceAll(plainSent.headers.get("content-type").split("boundary=")[1], "BOUNDARY")), plainBack.get("none").type, codes(plainBack.get("mark")), plainBack.get("empty"));
+	say("endings", codes(await new Blob(["a\r\nb\rc\nd"], { endings: "native" }).text()), codes(await new Blob(["a\r\nb\rc"]).text()));
 	say("and back", [...got].map(([name, v]) => [name, typeof v === "string" ? v : [v.name, v.type, v.size, v instanceof File]]), failure(() => new FormData(1)), await later(() => new Response("x").formData()));
 	say("Blob", blob.size, blob.type, codes(await blob.text()), await blob.slice(1, 4).text(), blob.slice(-3).size, blob.slice(0, 3, "Q/R").type, Object.prototype.toString.call(blob), failure(() => new Blob("text")), failure(() => new File([])));
 	const typed = await new Response("x", { headers: { "content-type": "Q/R; a=b" } }).blob();

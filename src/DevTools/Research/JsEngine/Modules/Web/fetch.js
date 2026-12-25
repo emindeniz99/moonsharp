@@ -438,7 +438,7 @@ function bytesOf(body) {
 		return [view.slice(), null];
 
 	if (body instanceof Blob)
-		return [insideBlob(body).slice(), body.type || null];
+		return [insideBlob(body), body.type || null];
 
 	if (body instanceof FormData) {
 		const boundary = "----form" + Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 8).padEnd(6, "0")).join("");

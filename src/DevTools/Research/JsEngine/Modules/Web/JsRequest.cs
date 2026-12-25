@@ -24,7 +24,7 @@ namespace JsEngine
 		/// <summary>A name in small letters, its value, the next name ..</summary>
 		public string[] Headers { get; internal set; }
 
-		/// <summary>Null without a body.</summary>
+		/// <summary>Null without a body. Do not change the bytes: they can be those of a Blob that the script still has.</summary>
 		public byte[] Body { get; internal set; }
 
 		/// <summary>What the script wants with a redirect: follow, error or manual.</summary>

@@ -39,6 +39,8 @@
 	blobs.onmessage = e => got.push(e.data) === 5 && blobs.close();
 	blobs.send("1"); blobs.send(new Blob(["two"])); blobs.send("3"); blobs.send(new Blob(["four"])); blobs.send(new Uint8Array([53]));
 	await ended;
+	blobs.send(new Blob(["ab"]));
+	is("a Blob after the end", blobs.bufferedAmount, 2);
 	is("Blobs in their order", await Promise.all(got.map(async v => typeof v === "string" ? v : [await v.text(), v instanceof Blob])), ["1", ["two", true], "3", ["four", true], ["5", true]]);
 	const controller = new AbortController(), slow = failure(fetch(server + "slow", { signal: controller.signal }));
 	setTimeout(() => controller.abort(), 50);

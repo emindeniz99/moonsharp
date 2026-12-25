@@ -812,6 +812,10 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- `debug.getlocal` and `debug.setlocal`, in both versions of Lua: the named locals of a level, the parameters of a function. An
+  error handler or a test framework can print the locals of the function that failed.
+- A wrong argument is named as in Lua: "FILE* expected", and in a Lua 5.5 script "got FILE*" for a file and the `__name` of a
+  table's metatable, in every function of the library.
 - Four more things of a Lua 5.5 script from the official tests: `pcall(t)` follows a `__call` that is a table with a `__call`, as
   `t()` does; `global _ENV` compiles and the first global used after it is the error; "number (field 'huge') has no integer
   representation" names the variable; and a message says "My Type" for a table whose metatable has that `__name`. `goto.lua` and

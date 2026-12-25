@@ -8,6 +8,7 @@ reads Lua files with `require` and `dofile`, and has no limits: it is for your o
 A .NET or Unity host that uses `Script`:
 
 ```csharp
+using System;
 using MoonSharp.Interpreter;
 
 var script = Script.CreateSandboxed();
@@ -15,6 +16,7 @@ var script = Script.CreateSandboxed();
 try { script.DoString(code); }
 catch (ScriptInterruptedException) { Log("out of time"); }
 catch (InterpreterException e) { Log(e.DecoratedMessage); }
+catch (Exception e) { Log(e.ToString()); }                    // thrown by a C# function that you gave to the script
 ```
 
 What it sets, and how to name another value:

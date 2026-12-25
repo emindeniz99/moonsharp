@@ -5,7 +5,7 @@ namespace JsEngine
 	// What `import .. from "./enemy"` may mean, for the importer and for the game.
 	static class ModulePaths
 	{
-		static readonly string[] s_Endings = { ".ts", ".mts", ".js", ".mjs" };
+		static readonly string[] s_Endings = { ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs" };
 
 		// The paths to try, in this order. A specifier without a point at its start is a path in the project. As tools for TypeScript do it, ./enemy.js can be enemy.ts.
 		public static List<string> For(string specifier, string importer)
@@ -14,7 +14,12 @@ namespace JsEngine
 			var all = new List<string> { path };
 
 			if (path.EndsWith(".js"))
+			{
 				all.Add(path.Substring(0, path.Length - 3) + ".ts");
+				all.Add(path.Substring(0, path.Length - 3) + ".tsx");
+			}
+			else if (path.EndsWith(".jsx"))
+				all.Add(path.Substring(0, path.Length - 4) + ".tsx");
 			else if (path.EndsWith(".mjs"))
 				all.Add(path.Substring(0, path.Length - 4) + ".mts");
 

@@ -22,6 +22,8 @@ namespace JsEngine.Editor
 		internal static readonly Module[] All =
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 109, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
+			new Module { Name = "Jsx", Symbol = "JSENGINE_JSX", KB = 1, Globals = new string[0], Text = "elements such as <Button color=\"red\" /> in .tsx and .jsx files" },
+			new Module { Name = "Packages", Symbol = "JSENGINE_PACKAGES", KB = 1, Globals = new[] { "require", "process" }, Text = "packages of npm, from the folder node_modules beside Assets" },
 		};
 
 #if UNITY_EDITOR // the tests compile this for a player too

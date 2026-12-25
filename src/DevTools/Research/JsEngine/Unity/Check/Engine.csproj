@@ -4,6 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(Package)/Runtime/**/*.cs" />
-    <Compile Condition="'$(Player)' == 'true'" Include="$(Package)/Modules/**/*.cs" />
+    <Compile Condition="'$(Ticks)' == 'true'" Include="$(Package)/Modules/**/*.cs" />
   </ItemGroup>
 </Project>

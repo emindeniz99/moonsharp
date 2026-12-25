@@ -20,6 +20,11 @@ static class SampleCheck
 		Scene.Assemblies.Add(typeof(SampleCheck).Assembly);
 		Scene.Import = path =>
 		{
+			UnityEngine.Object made;
+
+			if (AssetDatabase.Made.TryGetValue(path.Replace('\\', '/'), out made))
+				return made;
+
 			var asset = new AssetImportContext(path.Replace('\\', '/'));
 			new JsEngine.Editor.JsImporter().OnImportAsset(asset);
 			return asset.mainObject;
@@ -187,16 +192,104 @@ static class SampleCheck
 		typeof(JsEngine.Editor.JsModules).GetMethod("NameParts", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null); // Unity does it: InitializeOnLoadMethod
 		Lines(); Scene.Play();
 		JsBehaviour.Create(new GameObject("modules"), JsGame.Engine.Run("(class extends JsBehaviour { start() { console.log(typeof Temporal.PlainTime); } })")); Frames(2);
-#if UNITY_EDITOR
+#if !JSENGINE_TEMPORAL
 		Is("a forgotten tick", Lines().Split("; ").Last(), "Warning: JavaScript: this game does not contain Temporal. Project Settings > JavaScript Engine has a tick for it");
 #else
 		Is("a tick", Lines(), "function");
 #endif
 		Scene.Stop();
 
+		Packages();
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
 		return s_Bad;
+	}
+
+	static void Write(string path, string text)
+	{
+		Directory.CreateDirectory(Path.GetDirectoryName(path));
+		File.WriteAllText(path, text);
+	}
+
+	// A script in .tsx with packages beside Assets, which a finished game has as an asset.
+	static void Packages()
+	{
+		Write("node_modules/react/package.json", "{ \"exports\": { \"./jsx-runtime\": \"./jsx.js\" } }");
+		Write("node_modules/react/jsx.js", "exports.jsx = (type, props) => `<${type} ${Object.keys(props)}>${props.children}`;");
+		Write("node_modules/greet/package.json", "{ \"main\": \"lib/greet\" }");
+		Write("node_modules/greet/lib/greet.js", "exports.greet = name => `hello ${name}`; if (process.env.NODE_ENV !== 'production') require('./warnings');");
+		Write("node_modules/greet/lib/warnings.js", "");
+		Write("node_modules/greet/README.js", "");
+		Write("Assets/UI/names.json", "{ \"first\": \"Ann\" }");
+		Write("Assets/UI/label.tsx", "export const label = (text: string) => <b title=\"x\">{text}</b>;");
+		const string panel = "import { greet } from 'greet';\nimport names from './names.json';\nimport { label } from './label';\nexport default class Panel extends JsBehaviour {\n\tstart(): void { console.log(label(greet(names.first))); }\n}\n";
+		Write("Assets/UI/Panel.tsx", panel);
+		Lines();
+		var file = (JsFile)Scene.Import("Assets/UI/Panel.tsx");
+#if JSENGINE_PACKAGES && JSENGINE_JSX && UNITY_EDITOR
+		Is("a script with packages", string.Join(" ", file.m_Modules.Select(m => m.Path)) + Lines(), "Assets/UI/Panel.tsx Assets/UI/names.json Assets/UI/label.tsx");
+		File.WriteAllText("Assets/UI/Wrong.tsx", "import 'none';\nimport 'react/other';\n<b>;");
+		Scene.Import("Assets/UI/Wrong.tsx");
+		Is("a mistake in .tsx", Lines(), "import: SyntaxError: JSX element 'b' has no corresponding closing tag (Assets/UI/Wrong.tsx:3:2)");
+		File.WriteAllText("Assets/UI/Wrong.tsx", "import 'none';\nimport 'react/other';");
+		Scene.Import("Assets/UI/Wrong.tsx");
+		Is("packages that are not there", Lines(), "import: Assets/UI/Wrong.tsx: there is no package for import \"none\". Run npm install in the folder of the project, beside Assets; "
+			+ "import: Assets/UI/Wrong.tsx: Package subpath './other' is not defined by \"exports\" in node_modules/react/package.json imported from Assets/UI/Wrong.tsx");
+		File.Delete("Assets/UI/Wrong.tsx");
+
+		var export = (UnityEditor.Build.IPreprocessBuildWithReport)Activator.CreateInstance(typeof(JsEngine.Editor.JsImporter).Assembly.GetType("JsEngine.Editor.PackageExport"));
+		export.OnPreprocessBuild(null);
+		Is("the files for a player", Lines(), "JavaScript: Assets/Resources/JsPackages.asset has 4 files of packages, 0 KB");
+		export.OnPreprocessBuild(null);
+		Is("nothing is new", Lines(), "");
+		var all = (JsFile)AssetDatabase.Made["Assets/Resources/JsPackages.asset"];
+		Is("those that are reached", string.Join(" ", all.m_Modules.Select(m => m.Path)), "node_modules/greet/lib/greet.js node_modules/greet/package.json node_modules/react/jsx.js node_modules/react/package.json");
+		JsScripts scripts = JsEngine.Editor.ScriptExport.All("4");
+		Is("new scripts have them too", string.Join(" ", scripts.Files.Keys.Where(k => !k.StartsWith("Assets/") || k.StartsWith("Assets/UI/"))),
+			"Assets/UI/Panel.tsx Assets/UI/label.tsx Assets/UI/names.json node_modules/greet/lib/greet.js node_modules/greet/package.json node_modules/react/jsx.js node_modules/react/package.json");
+
+#elif JSENGINE_PACKAGES && JSENGINE_JSX
+		Lines();
+		// What the editor writes
+		var all = ScriptableObject.CreateInstance<JsFile>();
+		all.m_Modules = new[] { "react/package.json", "react/jsx.js", "greet/package.json", "greet/lib/greet.js" }.Select(f => new JsFile.Module { Path = "node_modules/" + f, Code = File.ReadAllText("node_modules/" + f) }).ToArray();
+		AssetDatabase.CreateAsset(all, "Assets/Resources/JsPackages.asset");
+		file.m_Modules = new[] { "Panel.tsx", "names.json", "label.tsx" }.Select(f => new JsFile.Module { Path = "Assets/UI/" + f, Code = File.ReadAllText("Assets/UI/" + f) }).ToArray();
+		var scripts = new JsScripts("4", all.m_Modules.Concat(file.m_Modules).ToDictionary(m => m.Path, m => m.Code));
+#endif
+
+#if JSENGINE_PACKAGES && JSENGINE_JSX
+		Action<string, string> play = (what, wanted) =>
+		{
+			Scene.Play();
+			new GameObject("Panel").AddComponent<JsBehaviour>().Script = file;
+			Frames(2);
+			Is(what, Lines(), wanted);
+		};
+#if UNITY_EDITOR
+		play("the editor reads the folder", "<b title,children>hello Ann");
+		Change("Assets/UI/Panel.tsx", panel.Replace("start(): void {", "update(): void { console.log(<i/>); }\n\tstart(): void {"));
+		Frames(3);
+		Is("a change in .tsx", Lines().Contains("<i >undefined"), true);
+		File.WriteAllText("Assets/UI/Panel.tsx", panel);
+		Scene.Stop();
+		Lines();
+#endif
+		Directory.Move("node_modules", "node_modules-away");
+		play("the asset", "<b title,children>hello Ann");
+		var newer = scripts.Files.ToDictionary(f => f.Key, f => f.Value.Replace("hello", "good day"));
+		newer.Remove("node_modules/greet/package.json");
+		newer.Remove("node_modules/greet/lib/greet.js");
+		newer["node_modules/greet/index.js"] = "exports.greet = name => `good day ${name}`;";
+		JsGame.Start(new JsScripts("5", newer));
+		Frames(3);
+		Is("new scripts with a newer package", Lines(), "<b title,children>good day Ann");
+		Scene.Stop();
+#else
+		Is("a script with packages in a project without the tick", Lines(), "import: Assets/UI/Panel.tsx: there is no file for import \"greet\". For a package of npm there is a tick in Project Settings > JavaScript Engine");
+		Scene.Import("Assets/UI/label.tsx");
+		Is("JSX without the tick", Lines(), "import: SyntaxError: Unexpected token '<'. JSX is not in this game: Project Settings > JavaScript Engine (Assets/UI/label.tsx:1:40)");
+#endif
 	}
 
 	// C# was compiled in play mode: static fields begin anew, fields that Unity cannot keep are empty, and OnEnable is called, but not Awake.

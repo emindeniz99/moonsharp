@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using JsEngine.Parsing;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("JsEngine.Editor")] // the importer of Unity asks for a file
+
 namespace JsEngine
 {
 	public sealed partial class JsPackages

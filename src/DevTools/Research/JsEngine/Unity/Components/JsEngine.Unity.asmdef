@@ -3,7 +3,9 @@
   "rootNamespace": "JsEngine",
   "references": [
     "JsEngine",
-    "JsEngine.Temporal"
+    "JsEngine.Temporal",
+    "JsEngine.Jsx",
+    "JsEngine.Packages"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

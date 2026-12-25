@@ -361,7 +361,17 @@ namespace UnityEngine
 
 		public static T Load<T>(string path) where T : Object
 		{
-			string file = Directory.GetFiles("Assets", path + ".*", SearchOption.AllDirectories).Single();
+			Object made;
+
+			if (UnityEditor.AssetDatabase.Made.TryGetValue("Assets/Resources/" + path + ".asset", out made))
+				return (T)made;
+
+			string[] files = Directory.GetFiles("Assets", path + ".*", SearchOption.AllDirectories);
+
+			if (files.Length == 0)
+				return null;
+
+			string file = files[0];
 			return typeof(T) == typeof(Shader) ? (T)(Object)new Shader { name = file } : (T)Scene.Import(file);
 		}
 	}
@@ -534,8 +544,10 @@ namespace UnityEditor
 
 	public static class EditorStyles { public static UnityEngine.GUIStyle wordWrappedLabel { get { return null; } } }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
-	public static class EditorUtility { public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
-	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
+	public static class EditorUtility { public static void SetDirty(UnityEngine.Object target) { } public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
+	public static class AssetDatabase { public static readonly Dictionary<string, UnityEngine.Object> Made = new Dictionary<string, UnityEngine.Object>(); public static void CreateAsset(UnityEngine.Object asset, string path) { Made[path] = asset; } public static void SaveAssets() { } public static bool IsValidFolder(string path) { return false; } public static string CreateFolder(string parentFolder, string newFolderName) { return ""; }
+		public static string[] FindAssets(string filter, string[] folders) { var all = new List<string>(Made.Keys); all.AddRange(Directory.GetFiles("Assets", "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js") || f.EndsWith(".tsx") || f.EndsWith(".jsx"))); return all.ToArray(); }
+		 public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return File.Exists(path) || Made.ContainsKey(path) ? (T)UnityEngine.Scene.Import(path) : null; } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
 namespace Unity.Profiling
@@ -552,8 +564,13 @@ namespace Unity.Profiling
 	}
 }
 
+namespace UnityEditor.Build.Reporting { public class BuildReport { } }
+
 namespace UnityEditor.Build
 {
+	public interface IOrderedCallback { int callbackOrder { get; } }
+	public interface IPreprocessBuildWithReport : IOrderedCallback { void OnPreprocessBuild(Reporting.BuildReport report); }
+
 	public struct NamedBuildTarget
 	{
 		public static readonly NamedBuildTarget Standalone = new NamedBuildTarget { TargetName = "Standalone" }, Server = new NamedBuildTarget { TargetName = "Server" }, iOS = new NamedBuildTarget { TargetName = "iPhone" },

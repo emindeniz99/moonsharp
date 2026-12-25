@@ -26,8 +26,9 @@ DLL = REPO / "src/MoonSharp.Interpreter/bin/Release/netstandard2.0/MoonSharp.Int
 GENERATOR = REPO / "src/MoonSharp.SourceGenerator/bin/Release/netstandard2.0/MoonSharp.SourceGenerator.dll"
 HOST = REPO / "src/Hosting/MoonSharp.Hosting.Cli"
 
-# Projects that need what is not in the repository, and why.
+# Projects that are not built with the others, and why: most need what is not in the repository.
 SKIPPED = {
+    "Research/KnownNumbers/KnownNumbers.csproj": "count.sh builds it against its own copy of the interpreter: the run below",
     "Research/OtherEngines/wslib/wslib.csproj": "the sources of WattleScript",
     "Research/RegisterVm/b1/b1.csproj": "a build of the branch spike/register-vm",
     "Research/RegisterVm/bench/bench.csproj": "a build of the branch spike/register-vm and Lua-CSharp",
@@ -78,6 +79,8 @@ def runs():
         ("memory limit", [*program("Research/MemoryLimit"), "sizes"], 0, "loaded chunks"),
         ("cost of a load", [*program("Research/Parser"), "bytes", REPO, R / "Parser/sources.txt"], 0, "Tree"),
         ("stack reserve", [*program("Research/StackReserve"), "case", "gsub", "256"], 0, ""),
+        # It patches the loop of register code, so it also fails when the text of the loop has changed.
+        ("known numbers", ["env", "WORK=%s" % (work / "numbers"), R / "KnownNumbers/count.sh", "0.01"], 0, "=== strict-5.2"),
         ("loops of the VM", [*program("Research/VmLoops"), "time", R / "VmLoops/ops.lua", "pairs20,empty_,game_", "1", "0.1"], 0, "game_"),
         ("library fuzz", [*program("Research/Lua52/fuzz"), "string.rep"], 0, ""),
         ("programs in many modes", [*program("Research/Lua52/programs/modes"), P52 / "harness.lua", programs, work / "modes.txt"], 0, ""),

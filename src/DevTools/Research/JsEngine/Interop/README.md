@@ -68,6 +68,8 @@ new list for an array of a script; one wrong element is a `TypeError` that names
 
 - The limits count what scripts do. What C# makes for them is not counted: the memory of a `new Enemy()` or of a list that a method builds, and the time in a method. When C# catches the error of a
   limit, the script ends all the same with its next step.
+- An exported object takes no new properties: `enemy.tag = 1` is a TypeError in a module, and in a script without `'use strict'` nothing happens, as in every such object of JavaScript. A `WeakMap` with the
+  object as its key, or a class that extends it, keeps what belongs to it, as long as C# or a script has the object.
 - An enum takes each whole number that fits its type, as a cast does in C#: check it before it is a place in an array.
 - One thread at a time. An event that another thread raises while a script runs is an `InvalidOperationException` there, but this is no lock: two calls can still meet, and then the results are wrong.
   Raise it on the thread of the scripts. A `Task` may end anywhere.

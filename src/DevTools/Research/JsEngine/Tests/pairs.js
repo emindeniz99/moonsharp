@@ -14,9 +14,12 @@ const list = [1, 2, 3];
 try { const [a] = undefined; } catch (e) { show(e.name, e.message); }
 try { const [a] = 5; } catch (e) { show(e.name); }
 // Not the result of the call before it.
+function map0() { return new Map([[1, 2], [3, 4], [5, 6]]); }
 function pair() { return [10, 20]; }
 { pair(); const [a, b] = list; show(a, b); }
 { const p = pair(); pair(); const [a, b] = p; show(a, b); }
+{ const f = l => { pair(); const [a, b] = l; return a + b; }; show(f(list), f(list)); }
+for (let [k, v, z] of map0()) { show(k, v, z === undefined); z = k + "!"; }
 { const t = [1, 2]; t.pop(); const [a, b] = t; show(a, b === undefined); }
 
 const map = new Map([["a", 1], ["b", { n: 2 }], ["c", 3]]);

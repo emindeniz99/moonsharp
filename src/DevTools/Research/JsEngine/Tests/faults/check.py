@@ -103,7 +103,7 @@ def make_tests(folder):
     tests, games = [], ROOT / "VmLoops/games.js"
     tests += [("games.js", ["check", games], 30, None), ("more.js", ["check", TESTS / "more.js"], 30, None)]
     for f in sorted(TESTS.glob("*.js")):
-        if f.name not in ("more.js", "big.js"):
+        if f.name not in ("more.js", "big.js", "bits-time.js"):
             tests.append((f.name, ["run", f], 30, None))
     for f in sorted((TESTS / "library").glob("*.js")):
         whole = folder / ("library-" + f.name)

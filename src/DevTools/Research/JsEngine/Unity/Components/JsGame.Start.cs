@@ -89,6 +89,8 @@ namespace JsEngine
 				return;
 
 			Scripts = before; // it did not begin: the scripts that ran go on
+			s_Failed.Clear();
+			s_Failed.UnionWith(s_FailedBefore);
 			Tell(error);
 		}
 

@@ -18,7 +18,7 @@ ScriptReload other = script.Reload("enemy.lua", text); // or with a text that yo
 your own finds the scripts with `ScriptReload.GetScripts()` and their files with `ScriptReload.GetFiles(script)`. Tested without Unity, on a stub of its editor
 (`UnityImporterCheck`); not yet in an editor.
 
-A file is what the script loader gave (`DoFile`, `require`, `dofile`, `loadfile`), or a text with a name: `DoString(text, null, "enemy.lua")`. A text that a script
+A file is what the script loader gave (`DoFile`, `require`, `dofile`, `loadfile`), or a text with a name: `DoString(text, null, "enemy.lua")`, `DoString(asset.text, null, asset.name)`. A text that a script
 gives to `load` is none.
 
 ## The rule

@@ -568,6 +568,83 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(script.Globals.Get("x").IsNil());
 		}
 
+		// The rule of the page: after a reload the file is as if the new text had been there from the start. For random files that keep no
+		// state, as long as no reload has said that something stays.
+		[Test]
+		public void AReloadIsAsAFreshLoad()
+		{
+			int compared = 0;
+
+			for (int seed = 0; seed < 150; seed++)
+			{
+				Random random = new Random(seed);
+				var lines = new List<string[]>();
+
+				for (int k = 0; k < 8; k++)
+					AddLine(random, lines);
+
+				string text = Text(lines);
+				Script script = NewScript(text);
+
+				for (int step = 0; step < 5; step++)
+				{
+					string[] line = lines[random.Next(lines.Count)];
+					line[2] = random.Next(10).ToString();
+					AddLine(random, lines);
+					string next = Text(lines);
+
+					if (Reload(script, next).Kept.Count > 0)
+						break;
+
+					Script fresh = new Script(m_Version);
+					fresh.DoString(next);
+					Assert.AreEqual(Eval(fresh, "all()"), Eval(script, "all()"), text + "\n---\n" + next);
+					text = next;
+					compared++;
+				}
+			}
+
+			Assert.Greater(compared, 400);
+		}
+
+		// Its place, what it is and a number: a line reads the variables above it.
+		static void AddLine(Random random, List<string[]> lines)
+		{
+			lines.Insert(random.Next(lines.Count + 1), new[] { "v" + lines.Count, random.Next(5).ToString(), random.Next(10).ToString(), random.Next(100).ToString() });
+		}
+
+		static string Text(List<string[]> lines)
+		{
+			var text = new System.Text.StringBuilder("local function show(v) if type(v) == 'function' then return 'f' .. show(v()) end if type(v) ~= 'table' then return tostring(v) end\n"
+				+ "local o = {} for k, x in pairs(v) do o[#o + 1] = k .. '=' .. show(x) end table.sort(o) return '{' .. table.concat(o, ' ') .. (v.m or '') .. '}' end\n");
+			var numbers = new List<string>() { "0" };
+			var tables = new List<string>();
+
+			foreach (string[] line in lines)
+			{
+				int pick = int.Parse(line[3]);
+				string number = numbers[pick % numbers.Count], local = pick % 3 == 0 ? "" : "local ", name = line[0];
+
+				if (line[1] == "0")
+					text.Append(local + name + " = " + line[2] + " + " + number + "\n");
+				else if (line[1] == "1")
+					text.Append(local + name + " = { a = " + line[2] + ", b = { " + number + " }, " + number + " }\n");
+				else if (line[1] == "2")
+					text.Append(local + name + " = setmetatable({ a = " + number + " }, { __index = { m = " + line[2] + " } })\n");
+				else if (line[1] == "3" && tables.Count > 0)
+					text.Append("function " + tables[pick % tables.Count] + "." + name + "() local k = " + line[2] + " return function() return k + " + number + " end end\n");
+				else if (tables.Count > 0)
+					text.Append(tables[pick % tables.Count] + "." + name + " = " + number + "\n");
+
+				if (line[1] == "0")
+					numbers.Add(name);
+				else if (line[1] == "1" || line[1] == "2")
+					tables.Add(name);
+			}
+
+			return text + "function all() return table.concat({ " + string.Join(", ", numbers.Concat(tables).Select(n => "show(" + n + ")")) + " }, ' ') end\n";
+		}
+
 		[Test]
 		public void ToolsFindTheScripts()
 		{

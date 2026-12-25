@@ -146,6 +146,8 @@ script.DoFile("main.lua");   // main.lua may call require 'util'
 - When you rename a script from `.txt` to `.lua`, rename its `.meta` file with it, and
   assign the `TextAsset` fields that point to it again: Unity is expected to give the
   imported script another ID inside the file (not checked in an editor).
+- A script that you save in Play mode goes on in the running game: [script-reload.md](script-reload.md). For that a script that you load from a `TextAsset`
+  needs its name: `script.DoString(asset.text, null, asset.name)`.
 - While a player is built, the files can be bytecode: [game-start.md](game-start.md#compile-the-scripts-when-you-build).
 - Unity copies files in [`StreamingAssets`](https://docs.unity3d.com/2021.3/Documentation/Manual/StreamingAssets.html)
   as they are. A `.lua` file there is not a `TextAsset`; read it with `File` or, on Android

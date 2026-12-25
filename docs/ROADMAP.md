@@ -353,6 +353,9 @@ For app or game logic that a server sends and every client runs. The owner wante
    cost nor its result is measured.
 5. **Memory against Lua-CSharp.** `coroutines` and `strings` of its own suite took 4 to 15 times its bytes in October 2026
    ([numbers](research/lua-csharp-own-bench.md)). Run that suite again before choosing what to cut.
+6. **A changed script in the running game** ([script-reload.md](script-reload.md)). In place: `Script.Reload` and the Unity importer, tested on .NET and on a stub of
+   the editor. Left: a run in a real editor, also with Domain Reload on; a phone that gets the new text from the editor over the network, as `DEVELOPMENT_BUILD`
+   has the code already.
 
 ## Needs the owner
 

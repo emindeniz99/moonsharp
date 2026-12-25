@@ -1461,10 +1461,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
+		static bool s_CallHadMore, s_LoadHadMore;
+
+		// While the first script of a process runs, .NET and Mono compile the loop and the parser: 0.1 to 0.2 s that are not the
+		// script's. So the first call of a process that comes to its time limit gets it once more, and so does the first load.
+		private bool IsOver(ref long deadline, ref bool hadMore)
+		{
+			if (deadline == 0 || Stopwatch.GetTimestamp() < deadline)
+				return false;
+
+			if (hadMore)
+				return true;
+
+			hadMore = true;
+			deadline = DeadlineFromNow();
+			return false;
+		}
+
 		// The time limit first: a handler that the host set for something else does not end it.
 		private bool MustStop(long executed)
 		{
-			if (m_Debug.Deadline != 0 && Stopwatch.GetTimestamp() >= m_Debug.Deadline)
+			if (IsOver(ref m_Debug.Deadline, ref s_CallHadMore))
 				return true;
 
 			Func<long, bool> handler = m_Script.Options.InterruptHandler;
@@ -1691,7 +1708,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_Debug.LoadWork = 0;
 
-				if (Stopwatch.GetTimestamp() >= m_Debug.LoadDeadline)
+				if (IsOver(ref m_Debug.LoadDeadline, ref s_LoadHadMore))
 					throw new ScriptInterruptedException(0);
 			}
 		}

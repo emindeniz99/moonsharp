@@ -41,9 +41,21 @@ namespace MoonSharp.Interpreter.DataStructs
 
 		public T[] ToArray()
 		{
+			if (Count == 0)
+				return NoItems<T>.Array;
+
 			T[] items = new T[Count];
 			Array.Copy(m_Items, items, Count);
 			return items;
 		}
+	}
+
+	/// <summary>
+	/// One empty array for all. Not in <see cref="GrowingArray{T}"/>: il2cpp asks in each method of a class with a static field
+	/// whether it is initialized.
+	/// </summary>
+	internal static class NoItems<T>
+	{
+		public static readonly T[] Array = new T[0];
 	}
 }

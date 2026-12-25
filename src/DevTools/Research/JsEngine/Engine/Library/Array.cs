@@ -196,7 +196,9 @@ namespace JsEngine
 					return r.TakeItems(at, new Rows<double>(), out items) && r.JoinItems((JsObject)self, items, "", out text) && r.Return(to, text);
 				}
 
-				return (plain || r.m_Joining.IndexOf(self as JsObject) >= 0 || r.Snapshot(at, false, false, false, length)) && r.JoinItems(self as JsObject ?? (JsObject)r.Stack[at].Object, r.Stack[at].Object as JsArray, separator, out text) && r.Return(to, text);
+				var o = (JsObject)r.Stack[at].Object;
+				JsArray list = o as JsArray;
+				return (plain || r.m_Joining.IndexOf(o) >= 0 || r.Holes(length, out list)) && r.JoinItems(o, list, separator, out text, !plain) && r.Return(to, text);
 			});
 			Method(ArrayProto, "toString", 0, (r, at, n, to) => r.ArrayText(at, to));
 
@@ -1194,7 +1196,7 @@ namespace JsEngine
 			return Reserve(1, out c) && Get(ref Stack[at], NameOf("join", true), c) && Call(Stack[c].IsFunction ? (JsFunction)Stack[c].Object : m_ObjectText, at, 0, to);
 		}
 
-		bool JoinHole(JsArray o, int k, out Value item)
+		bool JoinHole(JsObject o, int k, out Value item)
 		{
 			int own, before;
 			Value self = Value.Of(o), key = Value.Of((double)k);
@@ -1209,8 +1211,8 @@ namespace JsEngine
 			return ok;
 		}
 
-		// self: whose items they are, if o has copies.
-		bool JoinItems(JsObject self, JsArray o, string separator, out string text)
+		// self: whose items they are, if o has copies. asks: self is no plain array, and o has only its length: each item is a text before the next one is asked for.
+		bool JoinItems(JsObject self, JsArray o, string separator, out string text, bool asks = false)
 		{
 			text = "";
 
@@ -1232,8 +1234,10 @@ namespace JsEngine
 				Value item = Item(o, k);
 				string part = "";
 
+				if (asks)
+					ok = JoinHole(self, k, out item) && Work(1);
 				// Making a text of another one can have put something under the hole.
-				if (item.IsUndefined && k < o.Length && o.Items[k].IsHole && o == self && (o.Odd != null || HasProtoItems(o)))
+				else if (item.IsUndefined && k < o.Length && o.Items[k].IsHole && o == self && (o.Odd != null || HasProtoItems(o)))
 					ok = JoinHole(o, k, out item);
 
 				if (item.IsString)

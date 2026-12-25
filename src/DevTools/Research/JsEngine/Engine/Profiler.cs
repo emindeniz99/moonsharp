@@ -520,22 +520,33 @@ namespace JsEngine
 				public long[] ByLine = new long[0];
 			}
 
-			static string NameOf(Node n) { return n.Code == null ? n.Name : n.Code.IsTop ? "(top of the file)" : string.IsNullOrEmpty(n.Code.Name) ? "(anonymous)" : n.Code.Name; }
+			string NameOf(Node n) { return n.Code == null ? n.Name : n.Code.IsTop ? "(top of the file)" : m_Runtime.WrittenName(n.Code, null, 0) ?? (string.IsNullOrEmpty(n.Code.Name) ? "(anonymous)" : n.Code.Name); }
 
-			static int LineOf(FunctionCode code, int position)
+			string FileAndLine(FunctionCode code)
 			{
+				string file;
 				int line, column;
-				Places.LineOf(code.Source, position, out line, out column);
-				return line;
+				m_Runtime.PlaceOf(code, code.Start, out file, out line, out column);
+				return file + ":" + line;
 			}
 
+
 			// Those of ByPc by the line in the file.
-			static void AddLines(Node n, ref long[] lines)
+			void AddLines(Node n, ref long[] lines)
 			{
+				string own = null, file;
+				int line, column, first = 0;
+
+				if (n.ByPc != null)
+					m_Runtime.PlaceOf(n.Code, n.Code.Start, out own, out first, out column);
+
 				for (int pc = 0; n.ByPc != null && pc < n.ByPc.Length; pc++)
 					if (n.ByPc[pc] > 0)
 					{
-						int line = LineOf(n.Code, Places.Find(n.Code.Places, pc));
+						m_Runtime.PlaceOf(n.Code, Places.Find(n.Code.Places, pc), out file, out line, out column);
+
+						if (file != own)
+							line = first; // a bundler put a function of another file into this one
 
 						if (line >= lines.Length)
 							Array.Resize(ref lines, 2 * line);
@@ -554,7 +565,7 @@ namespace JsEngine
 					object key = (object)n.Code ?? n.Name;
 
 					if (!all.TryGetValue(key, out line))
-						all[key] = line = new Line { Name = NameOf(n), Place = n.Code == null ? n.Name[0] == '(' ? "" : "C#" : n.Code.File + ":" + LineOf(n.Code, n.Code.Start) };
+						all[key] = line = new Line { Name = NameOf(n), Place = n.Code == null ? n.Name[0] == '(' ? "" : "C#" : FileAndLine(n.Code) };
 
 					line.Self += n.Ticks;
 					line.Bytes += n.Bytes;
@@ -661,12 +672,12 @@ namespace JsEngine
 
 				if (n.Code != null)
 				{
-					Places.LineOf(n.Code.Source, n.Code.Start, out line, out column);
-					url = folder == null ? n.Code.File : "file://" + (folder.StartsWith("/", StringComparison.Ordinal) ? "" : "/") + folder.Replace('\\', '/').TrimEnd('/') + "/" + n.Code.File;
+					m_Runtime.PlaceOf(n.Code, n.Code.Start, out url, out line, out column);
+					url = folder == null ? url : "file://" + (folder.StartsWith("/", StringComparison.Ordinal) ? "" : "/") + folder.Replace('\\', '/').TrimEnd('/') + "/" + url;
 				}
 
 				b.AppendFormat(CultureInfo.InvariantCulture, "{{\"id\":{0},\"callFrame\":{{\"functionName\":", n.Id);
-				Quote(b, n.Code != null && !n.Code.IsTop ? n.Code.Name ?? "" : NameOf(n));
+				Quote(b, n.Code != null && !n.Code.IsTop ? m_Runtime.WrittenName(n.Code, null, 0) ?? n.Code.Name ?? "" : NameOf(n));
 				b.Append(",\"scriptId\":\"").Append(n.Code != null ? "1" : "0").Append("\",\"url\":");
 				Quote(b, url);
 				b.AppendFormat(CultureInfo.InvariantCulture, ",\"lineNumber\":{0},\"columnNumber\":{1}}},\"hitCount\":{2}", line - 1, column - 1, n.Samples);

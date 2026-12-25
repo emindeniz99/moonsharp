@@ -214,6 +214,7 @@ System.Collections.IEnumerator::Boolean MoveNext()
 System.Comparison`1
 System.Comparison`1::Void .ctor(Object, IntPtr)
 System.Convert
+System.Convert::static Byte[] FromBase64String(String)
 System.Convert::static String ToBase64String(Byte[], Int32, Int32)
 System.Converter`2
 System.Converter`2::Void .ctor(Object, IntPtr)
@@ -314,6 +315,7 @@ System.IO.Path
 System.IO.Path::static Boolean IsPathRooted(String)
 System.IO.Path::static String Combine(String, String)
 System.IO.Path::static String GetFileNameWithoutExtension(String)
+System.IO.Path::static String GetFullPath(String)
 System.IO.SearchOption
 System.IO.Stream
 System.IO.Stream::Int32 Read(Byte[], Int32, Int32)
@@ -477,6 +479,7 @@ System.Runtime.CompilerServices.CompilationRelaxationsAttribute::Void .ctor(Int3
 System.Runtime.CompilerServices.CompilerGeneratedAttribute
 System.Runtime.CompilerServices.CompilerGeneratedAttribute::Void .ctor()
 System.Runtime.CompilerServices.ConditionalWeakTable`2
+System.Runtime.CompilerServices.ConditionalWeakTable`2::!1 GetOrCreateValue(!0)
 System.Runtime.CompilerServices.ConditionalWeakTable`2::Boolean Remove(!0)
 System.Runtime.CompilerServices.ConditionalWeakTable`2::Boolean TryGetValue(!0, !1&)
 System.Runtime.CompilerServices.ConditionalWeakTable`2::Void .ctor()
@@ -530,8 +533,10 @@ System.String::Int32 IndexOf(String, Int32, Int32, System.StringComparison)
 System.String::Int32 IndexOf(String, Int32, System.StringComparison)
 System.String::Int32 IndexOf(String, System.StringComparison)
 System.String::Int32 IndexOfAny(Char[])
+System.String::Int32 LastIndexOf(Char)
 System.String::Int32 LastIndexOf(Char, Int32)
 System.String::Int32 LastIndexOf(String, Int32, System.StringComparison)
+System.String::Int32 LastIndexOf(String, System.StringComparison)
 System.String::Int32 LastIndexOfAny(Char[])
 System.String::Int32 get_Length()
 System.String::String Normalize(System.Text.NormalizationForm)
@@ -574,6 +579,7 @@ System.StringComparison
 System.StringSplitOptions
 System.Text.Encoding
 System.Text.Encoding::Byte[] GetBytes(String)
+System.Text.Encoding::String GetString(Byte[])
 System.Text.Encoding::String GetString(Byte[], Int32, Int32)
 System.Text.Encoding::static System.Text.Encoding get_ASCII()
 System.Text.Encoding::static System.Text.Encoding get_UTF8()

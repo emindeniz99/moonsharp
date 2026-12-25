@@ -5800,7 +5800,8 @@ keys in a table that took more than half of the limit. On a table that was more 
 lost: the handler of a recursion that had reached `Script.MemoryLimit` mostly had no room to run.
 
 **After:** under a memory limit a message handler and a `__close` have room for 256 values and 64 calls that the limit does not count, one at a
-time in a `Script`, until they return. When that is not enough, `xpcall` gives the error that the handler was called for.
+time in a `Script`, until they return. When that is not enough, `xpcall` gives "not enough memory", as Lua does: for a handler of such an error the
+error itself, with its place, else that of the handler.
 
 **Affected:** scripts and hosts that compare the message of such an error. A handler that fails in another way still gives "error in error handling".
 

@@ -714,7 +714,7 @@ namespace MoonSharp.Interpreter
 		public void PerformMessageDecorationBeforeUnwind(DynValue messageHandler, ScriptRuntimeException exception)
 		{
 			if (messageHandler != null)
-				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorValue, CallingLocation));
+				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorValue, CallingLocation, exception.Kind == ScriptErrorKind.Memory));
 			else
 				exception.DecoratedMessage = exception.DecoratedMessage ?? exception.Message;
 		}

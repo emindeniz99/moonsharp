@@ -1084,7 +1084,7 @@ namespace JsEngine
 
 			if (at >= o.Items.Length)
 			{
-				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > 4L * o.Length)
+				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > o.Length + o.Length / 4) // 1 << 11, 1 << 12 .., the flags of an enum, are far
 				{
 					if (isArray)
 						return Fail("RangeError", "arrays with holes as large as this are not there yet");
@@ -1104,8 +1104,25 @@ namespace JsEngine
 				return SetItem(o, at, ref copy, isArray); // value can have been in the old array
 			}
 
+			var far = isArray ? null : o.Data as Dictionary<int, Value>; // only places behind Length
+
 			for (; o.Length < at; o.Length++)
-				o.Items[o.Length].SetEmpty(Tag.Hole);
+			{
+				Value there;
+
+				if (far != null && far.TryGetValue(o.Length, out there))
+				{
+					o.Items[o.Length].Set(ref there);
+					far.Remove(o.Length);
+				}
+				else
+				{
+					o.Items[o.Length].SetEmpty(Tag.Hole);
+				}
+			}
+
+			if (far != null)
+				far.Remove(at);
 
 			o.Items[at].Set(ref value);
 

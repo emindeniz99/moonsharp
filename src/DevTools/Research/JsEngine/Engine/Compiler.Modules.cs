@@ -13,6 +13,15 @@ namespace JsEngine
 
 		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript, Reloading reload = null)
 		{
+			JsError refused = TryCompileModule(runtime, module, source, typeScript, reload);
+
+			if (refused != null)
+				throw refused;
+		}
+
+		// Null, or what is wrong with the text, as in CompileScript: a script can catch the error of import(..).
+		public static JsError TryCompileModule(Runtime runtime, Module module, string source, bool typeScript, Reloading reload = null)
+		{
 			ParseError error;
 			var options = new ParserOptions { TypeScript = typeScript, Module = true, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && runtime.HasMuchText(source), Names = new NameTable() };
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -22,7 +31,7 @@ namespace JsEngine
 			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
-				throw Refused(error, module.Name);
+				return Refused(error, module.Name);
 
 			RefuseForms(program, source, module.Name);
 			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, module.Name, module.Name, options) : null };
@@ -71,6 +80,9 @@ namespace JsEngine
 				c.Emit(Op.AsyncFail, failed, 0, 0);
 			}
 
+			if (c.m_Refused != null)
+				return c.m_Refused;
+
 			FunctionCode code = c.Finish(module.Name, 0, false);
 			SetSource(code, source, module.Name);
 			code.IsTop = true;
@@ -102,6 +114,8 @@ namespace JsEngine
 			if (!typeScript)
 				foreach (ModuleImport link in links.Values)
 					module.Checks.Add(link);
+
+			return null;
 		}
 
 		Variable External(Variable v)

@@ -136,23 +136,27 @@ namespace JsEngine
 		// A script inside a running one, such as what eval(..) called through another name runs. Its value goes to Stack[to].
 		bool EvaluateInside(string source, int to)
 		{
-			JsFunction f;
+			JsFunction f = null;
+			JsError refused;
 
 			if (!MayCompile(source))
 				return false;
 
 			try
 			{
-				f = Compiler.CompileScript(this, source, false, true);
+				f = Compiler.CompileScript(this, source, false, true, "<anonymous>", null, out refused);
 			}
 			catch (JsError e)
 			{
-				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
+				refused = e;
 			}
 			catch (NotSupportedException e)
 			{
 				return Fail("SyntaxError", e.Message);
 			}
+
+			if (refused != null)
+				return !m_Stopped && FailRefused(refused); // a big integer in it can meet a limit
 
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}

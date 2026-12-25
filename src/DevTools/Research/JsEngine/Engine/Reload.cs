@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using JsEngine.Parsing;
 
@@ -655,9 +656,19 @@ namespace JsEngine
 			return null;
 		}
 
+		// The collector of Unity takes everything on the stack that looks like the address of an object for one, also what is left there of calls that have ended. So an old function was "held"
+		// that nobody held, and all scripts started again. Calls write over it.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static long Wipe(int depth)
+		{
+			long a = depth * 3L, b = a ^ depth, c = b * a;
+			return depth > 0 ? (Wipe(depth - 1) * a ^ b) + c : c; // not a sum of calls, which clang makes a loop of
+		}
+
 		void Collect()
 		{
 			ForgetFrames();
+			Wipe(200);
 			GC.Collect();
 		}
 

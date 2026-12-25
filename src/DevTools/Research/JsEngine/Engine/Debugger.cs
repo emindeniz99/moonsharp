@@ -133,12 +133,12 @@ namespace JsEngine
 
 				for (int k = 0; k < count; k++)
 				{
-					Instr i = code.Items[info.Pcs[k]];
+					Instr i = code.Items[info.Pcs[k]], back = new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) };
 					info.Ops[k] = i.Op;
 					positions.Add(positions.Items[info.Pcs[k]]);
 					positions.Add(positions.Items[info.Pcs[k]]);
-					code.Add(i);
-					code.Add(new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) });
+					code.Add(i.Op == Op.Through ? back : i); // Through does what the instructions behind it do, which are not behind it here; without it they do it
+					code.Add(back);
 				}
 
 				// An error in an island goes where it would go at home. The innermost handler still comes first.

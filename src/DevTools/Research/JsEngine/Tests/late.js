@@ -85,7 +85,7 @@
   // the errors come at the load, though nobody calls the function
   const wrong = ["let a; let a;", "let a; var a;", "return 1 +;", "if (x) { ", "break;", "yield 1; yield = 2; 'use strict'; let let = 1;", "x = { __proto__: 1, __proto__: 2 };", "(a, a) => 1;", "await 1;", "super();", "({ a = 1 });", "for (const x;;) ;",
     "continue nowhere;", "/[/;", "'use strict'; with (x) ;", "'use strict'; 010;", "function f() { 'use strict'; arguments = 1; }", "class A { #a; #a; }", "class A { m() { return this.#nobody; } }", "class A { constructor() {} constructor() {} }", "class A { x = arguments; }",
-    "new.target = 1;", "1 = 2;", "`${`", "import.meta;", "const c;", "try { }", "async () => { for await (x in y) ; };", "function* g() { function f(a = yield) { 'use strict'; } }", "label: label: ;", "\\u{110000};"];
+    "new.target = 1;", "1 = 2;", "`${`", "import.meta;", "const c;", "try { }", "async () => { for await (x in y) ; };", "function* g() { function f(a = yield) { 'use strict'; } }", "label: label: ;", "\\u{110000};", "/(/;", "const f = () => { return /a/gg; };", "[/\\u{110000}/u];"];
   for (const text of wrong) for (const [from, to] of [["function never() { ", " }"], ["const never = () => { ", " };"], ["class Never { m() { ", " } }"]])
     out.push(text + " " + from.slice(0, 5) + ": " + caught(() => { (0, eval)("(function () { " + from + pad + text + to + " })"); return "no error"; }).split(":")[0]);
   log("no error", caught(() => (0, eval)("function never2() { " + pad + " return nobody.knows; } 5")), caught(() => never2()));

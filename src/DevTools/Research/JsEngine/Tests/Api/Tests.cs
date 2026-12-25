@@ -427,7 +427,11 @@ static partial class Tests
 			System.Threading.Thread.Sleep(2);
 		}
 
+#if ENABLE_IL2CPP // its collector takes what ended calls left on the stack for objects: one can seem held
+		Check.That(all.Count(w => w.IsAlive) < 2, "forgotten profiles that stay");
+#else
 		Check.Same(0, all.Count(w => w.IsAlive));
+#endif
 	}
 #endif
 
@@ -465,7 +469,7 @@ static partial class Tests
 		}
 	}
 
-
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 	// The loop stands behind more than 32,767 instructions, which take no time.
 	static void ProfileOfALongFunction()
 	{
@@ -477,6 +481,7 @@ static partial class Tests
 		int all = lines.Sum(l => l.Ticks), before = lines.Where(l => l.Line < 3).Sum(l => l.Ticks);
 		Check.Same("at most a tenth before the loop", all > 20 && before * 10 <= all ? "at most a tenth before the loop" : before + " of " + all);
 	}
+#endif
 
 	static void TimersInTime()
 	{
@@ -842,6 +847,48 @@ static partial class Tests
 		other.Join();
 		Check.Same(5.0, got);
 		Check.Same(1.0, engine.Run("1").AsNumber()); // and here again, one after the other
+	}
+
+	// An error that a script catches is a value and a jump. A .NET exception takes 10 us as IL2CPP code, and 30 with Unity 2022.3, which looks for its own address again for each
+	// method on the stack. .NET tells about each one that is thrown, also when the engine catches it.
+	static void ErrorsThatScriptsCatchAreNoExceptions()
+	{
+#if !ENABLE_IL2CPP
+		using var engine = new Engine(new EngineOptions { ModuleLoader = (name, from) => new JsSource(name, name == "wrong" ? "let a; let a;" : "/(/") });
+		engine.Global.Set("tell", engine.NewFunction("tell", a => { Check.Same("SyntaxError", a[0].AsString()); return default; }));
+		int me = Thread.CurrentThread.ManagedThreadId, thrown = 0;
+		string first = null;
+		EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> see = (sender, e) =>
+		{
+			if (Thread.CurrentThread.ManagedThreadId == me && thrown++ == 0)
+				first = e.Exception.ToString();
+		};
+		string[] wrong = { "throw 1", "throw new Error('a')", "null.x", "undefined()", "nothing", "const c = 1; c = 2", "'a'.repeat(-1)", "new Array(-1)", "JSON.parse('{')", "Symbol() + ''", "[].reduce(x => x)",
+			"(function f() { f(); })()", "decodeURI('%')", "new Proxy({}, { get() { throw 2; } }).a", "[1, 2].sort(() => { throw 3; })", "Reflect.construct(1)", "class A { constructor() { this.#p; } #p = null.x; } new A()",
+			"new RegExp('(')", "new RegExp('a', 'gg')", "new RegExp('[b-a]', 'v')", "new RegExp('\\\\p{X}', 'u')", "'a'.match('[')", "eval('(')", "eval('/(/')", "(0, eval)('let a; let a')", "(0, eval)('var x = () => { /[b-a]/ }')",
+			"new Function('(')", "new Function('a', 'return /(?<a>.)(?<a>.)/')", "{ let taken; eval('var taken'); }", "(0, eval)('var NaN2; let NaN2')", "(function* () { try { yield; } finally { null.x; } })().return() + null.x" };
+
+		engine.Run("1"); // what the first run makes
+		AppDomain.CurrentDomain.FirstChanceException += see;
+
+		try
+		{
+			foreach (string one in wrong)
+			{
+				engine.Global.Set("text", one);
+				Check.That(engine.Run("(() => { try { (0, eval)(text); } catch (e) { return true; } return false; })()").AsBoolean(), one);
+				Check.That(thrown == 0, one + ": " + first);
+			}
+
+			engine.Run("for (const name of ['wrong', 'pattern']) import(name).catch(e => tell(e.name)); Promise.reject(1).catch(() => { });");
+			engine.Tick(0);
+			Check.That(thrown == 0, "import: " + first);
+		}
+		finally
+		{
+			AppDomain.CurrentDomain.FirstChanceException -= see;
+		}
+#endif
 	}
 
 	static void NoGarbage()

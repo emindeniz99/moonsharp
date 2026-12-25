@@ -348,15 +348,21 @@ namespace JsEngine
 			return to;
 		}
 
-		// The function of a text of eval, and the variables whose cells it wants, in their order.
-		public static FunctionCode CompileEval(Runtime runtime, string source, EvalSite site, out Many<Variable> captured, out Dictionary<Variable, ScriptVariable> bindings)
+		// The function of a text of eval, and the variables whose cells it wants, in their order. refused: what is wrong with the text, as in CompileScript.
+		public static FunctionCode CompileEval(Runtime runtime, string source, EvalSite site, out Many<Variable> captured, out Dictionary<Variable, ScriptVariable> bindings, out JsError refused)
 		{
+			captured = null;
+			bindings = null;
+			refused = null;
 			const string file = "<anonymous>";
 			ParseError error;
 			Program program = Parser.Parse(source, new ParserOptions { GoesOn = runtime.CompilesOn, Outer = site.Scope, Place = site.Place, Names = site.Place.Names, PrivateNames = site.Private != null ? site.Private.Keys : null, IsTaken = name => IsTaken(runtime, site, name) }, out error);
 
 			if (program == null)
-				throw Refused(error, file);
+			{
+				refused = Refused(error, file);
+				return null;
+			}
 
 			RefuseForms(program, source, file);
 			Scope own = program.Scope, around = Around(site);
@@ -377,12 +383,15 @@ namespace JsEngine
 				if (!v.IsOutside)
 					continue;
 
-				c.CheckOutside(v.Name, around);
+				// A var cannot pass a let of the same name on its way out.
+				if (IsTaken(site, v.Name, around))
+					refused = Refused(new ParseError { Message = "Identifier '" + v.Name + "' has already been declared", Line = 1, Column = 1 }, file);
+
+				if (refused != null || isGlobal && (refused = runtime.CheckDeclaration(v.Name, true)) != null)
+					return null;
 
 				if (isGlobal)
 				{
-					runtime.CheckDeclaration(v.Name, true);
-
 					if (v.Kind == VariableKind.Var)
 						c.Emit(Op.DeclareGlobal, 0, c.Cache(v.Name), 0);
 				}
@@ -394,6 +403,10 @@ namespace JsEngine
 			c.Prologue(own);
 			c.Statements(program.Body);
 			c.Emit(Op.Ret, c.m_Completion, 0, 0);
+
+			if ((refused = c.m_Refused) != null)
+				return null;
+
 			FunctionCode code = c.Finish("", 0, false);
 			code.Eval = true;
 			SetSource(code, source, file);
@@ -420,13 +433,6 @@ namespace JsEngine
 		}
 
 		Scope m_Around; // the function around the call of eval, or null for a script
-
-		// A var cannot pass a let of the same name on its way out.
-		void CheckOutside(string name, Scope around)
-		{
-			if (IsTaken(m_Site, name, around))
-				throw Refused(new ParseError { Message = "Identifier '" + name + "' has already been declared", Line = 1, Column = 1 }, m_SourceName);
-		}
 
 		static bool IsTaken(EvalSite site, string name, Scope around)
 		{
@@ -509,22 +515,29 @@ namespace JsEngine
 			Many<Variable> captured;
 			Dictionary<Variable, ScriptVariable> bindings;
 			FunctionCode code;
+			JsError refused;
 
 			if (!MayCompile(source))
 				return false;
 
 			try
 			{
-				code = Compiler.CompileEval(this, source, site, out captured, out bindings);
+				code = Compiler.CompileEval(this, source, site, out captured, out bindings, out refused);
 			}
 			catch (JsError e)
 			{
-				return !m_Stopped && Fail("SyntaxError", e.Text != null && e.Text.StartsWith("SyntaxError: ") ? e.Text.Substring(13) : e.Message);
+				code = null;
+				captured = null;
+				bindings = null;
+				refused = e;
 			}
 			catch (NotSupportedException e)
 			{
 				return Fail("SyntaxError", e.Message);
 			}
+
+			if (refused != null)
+				return !m_Stopped && Fail("SyntaxError", refused.Text != null && refused.Text.StartsWith("SyntaxError: ") ? refused.Text.Substring(13) : refused.Message);
 
 			var cells = new Cell[captured.Count];
 			Charge(JsFunction.Bytes + 48 * cells.Length);

@@ -63,6 +63,10 @@ if os.environ.get("GC_CHECK"):  # GcCheck.cpp says what it does
     wrap = " ".join("-Wl,--wrap=GC_" + f for f in ("end_stubborn_change", "malloc", "malloc_uncollectable", "gcj_malloc",
                                                    "gcj_vector_malloc", "set_on_collection_event"))
 
+if os.environ.get("CAST_CHECK"):  # CastCheck.cpp says what it does
+    flags["generated"] += " -fsanitize=float-cast-overflow"
+    sources["libil2cpp"].append(here / "CastCheck.cpp")
+
 objects = out / "obj"
 order = os.environ.get("ORDER", "0")  # a number: the functions in another order (README.md, "Comparing two builds")
 shuffle = "-Wl,--shuffle-sections=il2cpp=%s -Wl,--shuffle-sections=.text*=%s" % (order, order) if order != "0" else ""

@@ -448,7 +448,7 @@ namespace JsEngine
 		static double CubeRoot(double d)
 		{
 			double root = Math.Cbrt(d);
-			return d == 0 || !IsFinite(d) ? root : root - (root * root * root - d) / (3 * root * root); // the root of 27 is 3
+			return d == 0 || !IsFinite(d) ? root : root - (root - d / (root * root)) / 3; // the root of 27 is 3. (Not by the cube, which is infinite for the largest number.)
 		}
 
 		// The rounding of 1 + d is in both the logarithm and the factor beside it, and goes away.

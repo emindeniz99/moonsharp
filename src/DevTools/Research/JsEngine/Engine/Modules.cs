@@ -346,21 +346,23 @@ namespace JsEngine
 				return ok;
 			}
 
+			JsError refused;
+
 			try
 			{
 #if JSENGINE_PACKAGE
 				IsPackage = source.Compiled != null;
 #endif
-				Compiler.CompileModule(this, m, source.Text, source.IsTypeScript);
+				refused = Compiler.TryCompileModule(this, m, source.Text, source.IsTypeScript);
 #if JSENGINE_PACKAGE
 
-				if (source.Compiled != null)
+				if (source.Compiled != null && refused == null)
 					source.Compiled(m.Code);
 #endif
 			}
 			catch (JsError e)
 			{
-				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
+				refused = e;
 			}
 			catch (NotSupportedException e)
 			{
@@ -372,6 +374,9 @@ namespace JsEngine
 				IsPackage = false;
 			}
 #endif
+
+			if (refused != null)
+				return !m_Stopped && FailRefused(refused); // a big integer in it can meet a limit
 
 			m_Modules[m.Name] = m;
 			added.Add(m.Name);

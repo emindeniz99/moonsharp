@@ -31,6 +31,7 @@ namespace JsEngine.Parsing
 			L.Restore(state);
 			L.Error = null;
 			m_Depth = depth;
+			m_PatternCount = PatternsBefore(L.Start);
 		}
 
 		// ---- types -------------------------------------------------------------------------------------------------

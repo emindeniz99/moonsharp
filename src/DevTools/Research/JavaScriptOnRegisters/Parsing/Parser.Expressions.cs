@@ -926,7 +926,12 @@ namespace JsEngine.Parsing
 						L.RescanRegExp();
 						var n = new RegExpLiteral { Pattern = L.Value, Flags = L.Raw };
 						L.Next();
-						return Finish(n, start);
+						Finish(n, start);
+
+						if (m_MakesLate)
+							NotePattern(n);
+
+						return n;
 					}
 				case T.True:
 				case T.False:

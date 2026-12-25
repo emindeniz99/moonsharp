@@ -207,13 +207,30 @@ namespace JsEngine
 		// cells that the runtime keeps. isEval: those are its own, and what it adds to the global object can be deleted. frame: variables that a debugger lets it use.
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
+			JsError refused;
+			JsFunction f = CompileScript(runtime, source, typeScript, isEval, file, frame, out refused);
+
+			if (refused != null)
+				throw refused;
+
+			return f;
+		}
+
+		// For a text that a script gives: it can catch the error, so what is wrong with a text comes back and is not thrown. IL2CPP takes 10 to 30 us for a .NET exception. Thrown
+		// are only a text that is too long or too deep and what is not there yet.
+		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file, Dictionary<string, ScriptVariable> frame, out JsError refused)
+		{
+			refused = null;
 			ParseError error;
 			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && frame == null && runtime.HasMuchText(source), Names = new NameTable() };
 			options.Room = options.Late ? runtime.TakeParserRoom() : null;
 			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
-				throw Refused(error, file);
+			{
+				refused = Refused(error, file);
+				return null;
+			}
 
 			RefuseForms(program, source, file);
 			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, file, null, options) : null };
@@ -224,8 +241,8 @@ namespace JsEngine
 				Variable v = program.Scope.Variables[k];
 				bool isGlobal = (v.Kind == VariableKind.Var || v.Kind == VariableKind.Function) && !(isEval && program.Scope.Strict);
 
-				if (!isEval || isGlobal)
-					runtime.CheckDeclaration(v.Name, isGlobal);
+				if ((!isEval || isGlobal) && (refused = runtime.CheckDeclaration(v.Name, isGlobal)) != null)
+					return null;
 
 				if (isGlobal)
 					v.IsGlobal = true;
@@ -252,6 +269,10 @@ namespace JsEngine
 			c.Prologue(program.Scope);
 			c.Statements(program.Body);
 			c.Emit(Op.Ret, c.m_Completion, 0, 0);
+
+			if ((refused = c.m_Refused) != null)
+				return null;
+
 			FunctionCode code = c.Finish("", 0, false);
 			code.Eval = isEval;
 			SetSource(code, source, file);

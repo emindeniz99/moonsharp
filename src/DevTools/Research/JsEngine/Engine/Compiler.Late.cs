@@ -161,6 +161,7 @@ namespace JsEngine
 			LateFunction late = f.Late;
 			late.FunctionKind = f.FunctionKind;
 			late.Start = f.Start;
+			CheckPatterns(late);
 			Lists lists = m_Free.Count > 0 ? m_Free.Pop() : new Lists();
 			Many<Variable> around = lists.InRegisters;
 
@@ -249,7 +250,12 @@ namespace JsEngine
 			foreach (Variable v in late.Values)
 				c.m_TakenVariables.Add(v);
 
-			code.Become(c.Body(f, code.Name));
+			FunctionCode made = c.Body(f, code.Name);
+
+			if (c.m_Refused != null)
+				throw c.m_Refused; // a pattern that is too large
+
+			code.Become(made);
 
 #if JSENGINE_PACKAGE
 			if (file.Compiled != null)

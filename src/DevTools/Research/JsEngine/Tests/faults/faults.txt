@@ -1574,3 +1574,18 @@ file Engine/Library/Promise.cs
 test passed-arguments.js
 -bool wantsBoth = code == null || code.PlainCount < 0 || code.PlainCount > 1 || code.Sites.Length > 0; // -1 also before its first call
 +bool wantsBoth = code == null || code.Parameters > 1 || code.Sites.Length > 0;
+
+== speed-late-patterns: a wrong pattern in a function that is compiled at its first call is an error there, not at the load
+file Engine/Compiler.Late.cs
+test late.js
+-CheckPatterns(late);
++
+
+== speed-late-patterns-inner: the same in a function inside of such a one
+file Engine/Library/RegExp.cs
+test late.js
+-late.Patterns = Parsing.LateFunction.NoPatterns;
+-
+-foreach (Parsing.LateFunction inner in late.Inner)
+-CheckPatterns(inner);
++late.Patterns = Parsing.LateFunction.NoPatterns;

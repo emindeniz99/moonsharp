@@ -14,6 +14,9 @@ p("kinds", S(new C()), S(/x/g), S(new Error("e")), S([1, , 3]), S(Object.create(
 const hidden = { a: 1 }; Object.defineProperty(hidden, "b", { value: 2, enumerable: false }); Object.defineProperty(hidden, "c", { get() { return 3; }, enumerable: true }); p("flags", S(hidden));
 const named = [1, 2]; named.extra = 3; p("array with a name", S(named));
 const wide = {}; for (let i = 0; i < 100; i++) wide["k" + i] = i; wide[5] = "five"; delete wide.k7; p("wide", S(wide), S(P(S(wide))) === S(wide));
+p("odd places", S({ z: 1, get 3() { return "three"; }, 1: "one" }), S({ get 2() { return this.b; }, b: 5 }, ["2"]));
+p("flags of places", S(Object.defineProperty([1, 2, 3], 1, { get() { return "got"; } })), S(Object.freeze([1, { a: 2 }])), S(Object.freeze({ b: 1, 1: 2 })), S(Object.defineProperty({ 1: 1, 2: 2 }, "1", { enumerable: false })));
+const five = new Number(5); five.valueOf = () => 6; const word = new String("w"); word.toString = () => "x"; p("boxes", S([new Number(3), new String("s"), new Boolean(false), five, word, Object(Symbol("q"))]), S({ a: 1, 3: 2 }, [new Number(3), new String("a")]), S([1], null, new Number(2)), S([1], null, new String("--")), S(1, () => new Number(7)));
 // indent
 const tree = { a: [1, [2, { b: null }], []], c: {}, d: { e: "x" } };
 for (const space of [0, 1, 2, 4, 10, 11, -1, 2.9, NaN, "", "--", "0123456789abc", null, true, {}, "\t"]) p("indent " + space, S(tree, null, space));
@@ -42,6 +45,7 @@ const a = P("[1,2,3]"); a.push(4); p("arrays", Array.isArray(a), a.length, a, P(
 seen = ""; p("reviver", S(P('{"a":1,"b":[2,{"c":3}],"1":4}', function (k, v) { seen += "(" + k + "," + typeof k + "," + S(v) + "," + S(this) + ")"; return typeof v === "number" ? v + 1 : v; })), seen);
 p("reviver takes out", S(P('{"a":1,"b":2}', (k, v) => k === "a" ? undefined : v)), S(P("[1,2,3]", (k, v) => k === "1" ? undefined : v)), P("1", () => undefined), P("5", (k, v) => v + 1), S(P('{"a":[1]}', (k, v) => k === "0" ? { n: 1 } : v)), t(() => P("[1]", () => { throw new RangeError("x"); })), S(P("[1]", 5)));
 p("reviver changes", S(P('{"a":1,"b":2,"c":3}', function (k, v) { if (k === "a") { this.b = { d: 4 }; delete this.c; } return v; })), S(P("[1,[2],3]", function (k, v) { if (k === "0" && this.length === 3) this[1] = [7, 8]; return v; })));
+p("reviver and what stays", S(P('{"a":1,"b":2}', function (k, v) { if (k === "a") Object.defineProperty(this, "b", { configurable: false }); return k === "b" ? undefined : v; })));
 // deep and long. Where Node runs out of stack an answer is as good as a RangeError.
 const N = 100000; let open = "[", close = "]", names = '{"a":', ends = "}"; while (open.length < N) { open += open; close += close; names += names; ends += ends; } const width = open.length;
 function levels(v) { let n = 0; while (v !== null && typeof v === "object") { n++; v = Array.isArray(v) ? v[0] : v.a; } return n; }

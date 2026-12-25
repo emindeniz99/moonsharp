@@ -121,6 +121,15 @@ namespace JsEngine
 		{
 			d = default(Descriptor);
 
+			if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
+			{
+				if (at < 0 || !FindItem(o, at, out d.Value))
+					return false;
+
+				Describe(ref d, Flags.All, null);
+				return true;
+			}
+
 			if (at >= 0)
 			{
 				JsArray elements = ElementsOf(o);
@@ -170,8 +179,22 @@ namespace JsEngine
 		{
 			done = false;
 
+			if (m_HasProxy && ProxyOf(o) != null)
+				return ProxyDefine(ProxyOf(o), at, name, ref d, mustDo, out done);
+
 			if (at < 0 && o.Kind == ObjectKind.Array && name == NameLength)
 				return DefineLength((JsArray)o, ref d, mustDo, out done);
+
+			// An element of a typed array has a value and nothing else to choose.
+			if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
+			{
+				done = at >= 0 && at < ((ElementView)o.Data).Length && !d.IsAccessor && ((Flags)(d.Has & (Parts)Flags.All) & ~d.Flags) == 0;
+
+				if (!done)
+					return !mustDo || FailType("Cannot redefine property: " + KeyText(at, name));
+
+				return (d.Has & Parts.Value) == 0 || WriteView(o, at, ref d.Value);
+			}
 
 			Descriptor old;
 			bool exists = GetOwn(o, at, name, out old);
@@ -256,7 +279,9 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data != null)
+				if (o.Data is Trace)
+					ForgetTrace(o);
+				else if (o.Data != null)
 					return FailType("elements of an object of this kind are not there yet");
 
 				Charge(JsArray.Bytes);
@@ -354,7 +379,7 @@ namespace JsEngine
 		{
 			handled = true;
 
-			for (JsObject x = o; x != null; x = x.Shape.Proto)
+			for (JsObject x = o; x != null && x.Kind != ObjectKind.View; x = x.Shape.Proto)
 			{
 				Descriptor d;
 
@@ -362,10 +387,10 @@ namespace JsEngine
 					continue;
 
 				if (d.IsAccessor)
-					return d.Setter != null ? CallWith(d.Setter, Value.Of(o), 1, value, Top()) : Refuse("Cannot set property " + at + " of " + KindText(o) + " which has only a getter");
+					return d.Setter != null ? CallWith(d.Setter, Value.Of(o), 1, value, Top()) : Refuse("Cannot set property " + at + " of " + NameOfObject(o) + " which has only a getter");
 
 				if ((d.Flags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + at + "' of object '" + KindText(o) + "'");
+					return Refuse("Cannot assign to read only property '" + at + "' of object '" + NameOfObject(o) + "'");
 
 				if (x == o)
 					return PlaceItem(o, at, ref value);
@@ -377,12 +402,24 @@ namespace JsEngine
 			return !handled || Refuse("Cannot add property " + at + ", object is not extensible");
 		}
 
-		static string KindText(JsObject o) { return o.Kind == ObjectKind.Array ? "[object Array]" : o.Kind == ObjectKind.Function ? "[object Function]" : Unbox(Value.Of(o)).IsText ? "[object String]" : "#<Object>"; }
-
 		// All own keys in the order of the standard: places, texts, symbols.
 		bool OwnKeysOf(JsObject o, Rows<Value> keys, bool texts, bool symbols)
 		{
 			int before = keys.Count;
+
+			if (m_HasProxy && ProxyOf(o) != null)
+			{
+				var all = new Rows<Value>();
+
+				if (!ProxyKeys(ProxyOf(o), all))
+					return false;
+
+				for (int k = 0; k < all.Count; k++)
+					if (all.Items[k].IsText ? texts : symbols)
+						keys.Add(all.Items[k]);
+
+				return true;
+			}
 
 			if (texts)
 			{
@@ -415,6 +452,19 @@ namespace JsEngine
 		bool PlacesOf(JsObject o, List<int> places)
 		{
 			JsArray elements = ElementsOf(o);
+
+			if (o.Kind == ObjectKind.View)
+			{
+				int length = ((ElementView)o.Data).Length;
+
+				if (!Room(48L * length) || !Work(length))
+					return false;
+
+				for (int k = 0; k < length; k++)
+					places.Add(k);
+
+				return true;
+			}
 
 			if (elements == null)
 				return true;
@@ -460,6 +510,9 @@ namespace JsEngine
 			}
 		}
 
+		// The elements of a typed array stay as they are.
+		bool MayRestrict(JsObject o, string what) { return o.Kind != ObjectKind.View || ((ElementView)o.Data).Length == 0 || FailType("Cannot " + what + " array buffer views with elements"); }
+
 		// Object.seal keeps Writable and Enumerable, Object.freeze only Enumerable.
 		void Restrict(JsObject o, Flags keep)
 		{
@@ -491,6 +544,9 @@ namespace JsEngine
 			}
 
 			JsArray elements = ElementsOf(o);
+
+			if (o.Kind == ObjectKind.View)
+				return ((ElementView)o.Data).Length == 0;
 
 			if (elements == null)
 				return true;

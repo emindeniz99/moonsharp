@@ -376,10 +376,14 @@ namespace JsEngine
 			if (length > uint.MaxValue)
 				return Fail("RangeError", "Invalid array length");
 
-			if (!Stack[at].IsArray)
-				return true;
-
 			Value self = Stack[at];
+			bool isList;
+
+			if (!IsList(self, out isList))
+				return false;
+
+			if (!isList)
+				return true;
 
 			if (!Get(ref self, NameConstructor, made))
 				return false;

@@ -1,0 +1,712 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace JsEngine
+{
+	// A function that was running when an error was made, and where in it.
+	struct TraceFrame
+	{
+		public JsFunction Function;
+		public object This; // for the name of its class
+		public int Pc; // of the instruction, -1 for a function of C#
+		public bool Constructs;
+	}
+
+	// Where an error was made: the Data of an error object. It becomes a text when somebody reads the stack.
+	sealed class Trace : IHeld
+	{
+		public string Header; // the first line, with the name and the message of the time when somebody read it first
+		public TraceFrame[] Frames;
+		public bool IsOpen; // the first frame does not know its instruction yet: Unwind does
+
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(48 + 32 * Frames.Length);
+			meter.Add(Header);
+
+			foreach (TraceFrame f in Frames)
+			{
+				meter.Add(f.Function);
+				meter.Add(f.This);
+			}
+		}
+	}
+
+	// Where the instructions of a function stand in its source: a byte for each place that is another one than that of the instruction before. 2 bits say how
+	// many instructions further, 1 to 3, and 6 bits how much further in the text, -32 to 31. When that is not enough, 0 and both numbers in 7 bits a byte.
+	static class Places
+	{
+		public static byte[] Pack(List<int> positions)
+		{
+			var bytes = new List<byte>();
+			int last = 0, from = -1;
+
+			for (int k = 0; k < positions.Count; k++)
+			{
+				int step = positions[k] - last;
+
+				if (step == 0)
+					continue;
+
+				if (k - from <= 3 && step >= -32 && step < 32)
+					bytes.Add((byte)(k - from | step + 32 << 2));
+				else
+				{
+					bytes.Add(0);
+					Put(bytes, k - from);
+					Put(bytes, step < 0 ? ~step << 1 | 1 : step << 1);
+				}
+
+				last = positions[k];
+				from = k;
+			}
+
+			return bytes.ToArray();
+		}
+
+		static void Put(List<byte> bytes, int n)
+		{
+			for (; n > 127; n >>= 7)
+				bytes.Add((byte)(n & 127 | 128));
+
+			bytes.Add((byte)n);
+		}
+
+		public static int Find(byte[] places, int pc)
+		{
+			int position = 0, k = -1;
+
+			for (int at = 0; at < places.Length; )
+			{
+				int b = places[at++], step = (b >> 2) - 32;
+
+				if (b != 0)
+					k += b & 3;
+				else
+				{
+					k += Take(places, ref at);
+					step = Take(places, ref at);
+					step = (step & 1) != 0 ? ~(step >> 1) : step >> 1;
+				}
+
+				if (k > pc)
+					break;
+
+				position += step;
+			}
+
+			return position;
+		}
+
+		static int Take(byte[] places, ref int at)
+		{
+			int n = 0;
+
+			for (int shift = 0; ; shift += 7)
+			{
+				int b = places[at++];
+				n |= (b & 127) << shift;
+
+				if (b < 128)
+					return n;
+			}
+		}
+
+		// Both from 1.
+		public static void LineOf(string source, int position, out int line, out int column)
+		{
+			line = 1;
+			int start = 0;
+
+			for (int k = 0; k < position && k < source.Length; k++)
+			{
+				char c = source[k];
+
+				if (c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r' && !(k + 1 < source.Length && source[k + 1] == '\n'))
+				{
+					line++;
+					start = k + 1;
+				}
+			}
+
+			column = position - start + 1;
+		}
+	}
+
+	sealed partial class Runtime
+	{
+		const int MostTraced = 100;
+		Name NameStack, NameTraceLimit;
+		JsFunction m_ErrorConstructor;
+		readonly HashSet<JsFunction> m_ErrorConstructors = new HashSet<JsFunction>();
+		JsFunction m_ThrownIn; // where the error that is on its way was thrown
+		int m_ThrownPc;
+
+		// Data of an error is its trace, and numbers as names need that place: the text of the stack becomes a property of its own.
+		void ForgetTrace(JsObject o)
+		{
+			var trace = (Trace)o.Data;
+			Define(o, NameStack, Flags.Writable | Flags.Configurable, Value.Of(TraceText(trace.Header ?? HeaderOf(o), trace.Frames)));
+			o.Data = null;
+		}
+
+		int TraceLimit()
+		{
+			int slot = m_ErrorConstructor != null ? m_ErrorConstructor.Shape.Find(NameTraceLimit) : -1;
+
+			if (slot < 0 || !m_ErrorConstructor.Slot(slot).IsNumber)
+				return 0;
+
+			double limit = m_ErrorConstructor.Slot(slot).Number;
+			return limit > 0 ? (int)Math.Min(limit, MostTraced) : 0;
+		}
+
+		// The functions that are running, the innermost first. until: only those that called this one.
+		TraceFrame[] Frames(int limit, JsFunction until = null)
+		{
+			if (limit == 0 || m_FrameCount == 0)
+				return new TraceFrame[0];
+
+			var frames = new TraceFrame[Math.Min(limit, 2 * m_FrameCount)];
+			int count = 0;
+			bool found = until == null, fromLibrary = m_NativeTop > 0;
+
+			for (int k = m_FrameCount - 1; k >= 0 && count < limit; k--)
+			{
+				ref Frame frame = ref m_Frames[k];
+				FunctionCode code = frame.Function.Code;
+				int pc = k == m_FrameCount - 1 ? m_Pc : frame.Pc;
+
+				// A function of C# has no frame, but the call that made it run is the last instruction of this one, and its function still in the register.
+				if (fromLibrary && pc > 0 && pc <= code.Code.Length)
+				{
+					Instr call = code.Code[pc - 1];
+					int a = frame.Base + call.A;
+
+					if ((call.Op == Op.Call || call.Op == Op.New) && Stack[a].IsFunction && ((JsFunction)Stack[a].Object).Native != null)
+					{
+						var f = (JsFunction)Stack[a].Object;
+
+						object self = call.Op == Op.New ? null : Stack[a + 1].Object;
+
+						// call and apply are nowhere, only what they call.
+						if (self is JsFunction called && (f.Name == "call" || f.Name == "apply"))
+						{
+							f = called.Native != null && called != f ? called : null;
+							self = null;
+						}
+
+						if (f != null && f.Name != null && f.Name.StartsWith("bound ", StringComparison.Ordinal))
+							f = null;
+
+						// `new Error` itself is not a part of the way to the error.
+						if (!found)
+							found = f == until;
+						else if (f != null && (!m_ErrorConstructors.Contains(f) || count > 0))
+							frames[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
+					}
+				}
+
+				fromLibrary = frame.FromHost;
+
+				if (!found)
+					found = frame.Function == until;
+				else if (count < limit)
+					frames[count++] = new TraceFrame { Function = frame.Function, This = Stack[frame.Base].Object, Pc = Math.Max(0, pc - 1), Constructs = frame.Constructs };
+			}
+
+			if (count < frames.Length)
+				Array.Resize(ref frames, count);
+
+			Charge(24 + 32 * count);
+			return frames;
+		}
+
+		// The text of a property that is plain data, without calling anything.
+		static string PlainText(JsObject o, Name name, string missing)
+		{
+			for (; o != null; o = o.Shape.Proto)
+			{
+				int slot = o.Shape.Find(name);
+
+				if (slot >= 0)
+					return o.Slot(slot).IsText ? Rope.TextOf(o.Slot(slot).Object) : missing;
+			}
+
+			return missing;
+		}
+
+		string HeaderOf(JsObject o)
+		{
+			string name = PlainText(o, NameName, "Error"), message = PlainText(o, NameMessage, "");
+			return message.Length == 0 ? name : name.Length == 0 ? message : name + ": " + message;
+		}
+
+		string TraceText(string header, TraceFrame[] frames)
+		{
+			var text = new StringBuilder(header);
+
+			foreach (TraceFrame f in frames)
+			{
+				text.Append("\n    at ");
+				AppendFrame(text, f);
+			}
+
+			return text.ToString();
+		}
+
+		void AppendFrame(StringBuilder text, TraceFrame f)
+		{
+			FunctionCode code = f.Function.Code;
+			string name = code != null && code.IsTop ? "" : f.Function.Name ?? "";
+
+			if (f.Constructs)
+				name = "new " + (name.Length > 0 ? name : "<anonymous>");
+			else if (f.This is JsObject o && o != Global && (code == null || code.Kind != Parsing.FunctionKind.Arrow && !code.IsTop))
+			{
+				string of = o is JsFunction c ? c.IsClass || c.Constructs ? c.Name : "Function" : TypeName(o);
+
+				if (of.Length > 0 && !name.StartsWith(of + ".", StringComparison.Ordinal))
+					name = of + "." + (name.Length > 0 ? name : "<anonymous>");
+			}
+			else if (f.This is string && code == null)
+				name = "String." + name;
+
+			string place = code == null ? "<anonymous>" : PlaceOf(code, f.Pc);
+			text.Append(name.Length > 0 ? name + " (" + place + ")" : place);
+		}
+
+		// The name of the function that made an object, by its prototype, or what it calls itself: JSON.
+		string TypeName(JsObject o)
+		{
+			string tag = PlainText(o, SymbolToStringTag, "");
+
+			if (tag.Length > 0)
+				return tag;
+
+			for (JsObject p = o.Kind == ObjectKind.Function ? null : o.Shape.Proto; p != null; p = p.Shape.Proto)
+			{
+				int slot = p.Shape.Find(NameConstructor);
+
+				if (slot >= 0)
+					return p.Slot(slot).IsFunction ? ((JsFunction)p.Slot(slot).Object).Name ?? "Object" : "Object";
+			}
+
+			return "Object";
+		}
+
+		static string PlaceOf(FunctionCode code, int pc)
+		{
+			int line, column;
+			Places.LineOf(code.Source, Places.Find(code.Places, Math.Max(pc, 0)), out line, out column);
+			return code.File + ":" + line + ":" + column;
+		}
+
+		// ---- the text in the source of what was called, taken apart or iterated, for "a.b(...).c is not a function": only when there is such an error ----
+
+		const string Something = "(intermediate value)";
+
+		static bool IsNamePart(char c) { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '$' || c == '#' || c >= 128; }
+
+		static bool IsBlank(char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r'; }
+
+		static int SkipBack(string s, int end)
+		{
+			while (end > 0 && IsBlank(s[end - 1])) end--;
+
+			return end;
+		}
+
+		static bool IsWord(string s)
+		{
+			switch (s)
+			{
+				case "return": case "typeof": case "case": case "in": case "of": case "new": case "void": case "delete": case "throw": case "await": case "yield": case "else": case "do": case "if": case "while": case "for": case "super": case "instanceof":
+					return true;
+				default:
+					return false;
+			}
+		}
+
+		// The expression that ends at `end`, where names, calls, brackets, literals and parentheses around them count, and where it starts. start is -1 when it is
+		// something else.
+		static string TextBefore(string s, int end, int depth, out int start)
+		{
+			start = -1;
+			end = SkipBack(s, end);
+
+			if (end == 0 || depth > 20)
+				return Something;
+
+			char last = s[end - 1];
+			int k = end;
+
+			if (IsNamePart(last))
+			{
+				while (k > 0 && IsNamePart(s[k - 1])) k--;
+
+				string name = s.Substring(k, end - k);
+
+				if (name == "super")
+					return Something;
+
+				start = k;
+				int point = SkipBack(s, k);
+
+				if (point == 0 || s[point - 1] != '.' || point > 1 && s[point - 2] == '.')
+					return name;
+
+				bool optional = point > 1 && s[point - 2] == '?';
+				return TextBefore(s, optional ? point - 2 : point - 1, depth + 1, out start) + (optional ? "?." : ".") + name;
+			}
+
+			if (last == '"' || last == '\'' || last == '`')
+			{
+				for (k = end - 2; k >= 0 && (s[k] != last || k > 0 && s[k - 1] == '\\'); k--) { }
+
+				if (k < 0 || last == '`' && s.IndexOf("${", k, end - k, StringComparison.Ordinal) >= 0 || end - k > 60)
+					return Something;
+
+				start = k;
+				return "\"" + s.Substring(k + 1, end - k - 2) + "\"";
+			}
+
+			if (last != ')' && last != ']' && last != '}')
+				return Something;
+
+			char open = last == ')' ? '(' : last == ']' ? '[' : '{';
+			int level = 0;
+
+			for (k = end - 1; k >= 0; k--)
+			{
+				char c = s[k];
+
+				if (c == '"' || c == '\'' || c == '`')
+				{
+					for (k--; k >= 0 && s[k] != c; k--) { }
+				}
+				else if (c == last)
+					level++;
+				else if (c == open && --level == 0)
+					break;
+			}
+
+			if (k < 0)
+				return Something;
+
+			string inside = s.Substring(k + 1, end - k - 2).Trim();
+			int from = SkipBack(s, k), word = from, at;
+
+			while (word > 0 && IsNamePart(s[word - 1])) word--;
+
+			bool optionalCall = from > 1 && s[from - 1] == '.' && s[from - 2] == '?';
+			bool follows = last != '}' && from > 0 && (optionalCall || s[from - 1] == ')' || s[from - 1] == ']' || word < from && !IsWord(s.Substring(word, from - word)));
+
+			if (!follows)
+			{
+				if (last != ')')
+				{
+					start = inside.Length == 0 ? k : -1;
+					return inside.Length == 0 ? open + "" + last : Something;
+				}
+
+				// (o.b)(): what is in the parentheses, if it is all of it.
+				string whole = TextBefore(s, end - 1, depth + 1, out at);
+
+				if (at < 0 || SkipBack(s, at) != k + 1)
+					return Something;
+
+				start = k;
+				return whole;
+			}
+
+			string callee = TextBefore(s, optionalCall ? from - 2 : from, depth + 1, out start);
+
+			if (last == ')')
+				return callee + "(...)";
+
+			if (inside.Length > 2 && (inside[0] == '"' || inside[0] == '\'') && inside.IndexOf(inside[0], 1) == inside.Length - 1)
+				return callee + "." + inside.Substring(1, inside.Length - 2);
+
+			return callee + "[" + (inside.Length > 40 ? "..." : inside) + "]";
+		}
+
+		// Behind the bracket that closes the one at k, or -1.
+		static int Behind(string s, int k)
+		{
+			int level = 0;
+
+			for (; k < s.Length; k++)
+			{
+				char c = s[k];
+
+				if (c == '"' || c == '\'' || c == '`')
+				{
+					for (k++; k < s.Length && s[k] != c; k++)
+						if (s[k] == '\\')
+							k++;
+				}
+				else if (c == '(' || c == '[' || c == '{')
+					level++;
+				else if ((c == ')' || c == ']' || c == '}') && --level == 0)
+					return k + 1;
+			}
+
+			return -1;
+		}
+
+		// The expression that begins at a place, or null if it is none of names, calls and brackets.
+		static string TextFrom(string s, int at)
+		{
+			int end = at, start;
+
+			while (end >= 0 && end < s.Length)
+			{
+				char c = s[end];
+
+				if (IsNamePart(c))
+					end++;
+				else if (c == '(' || c == '[' || c == '{' && end == at)
+					end = Behind(s, end);
+				else if ((c == '.' || c == '?' && end + 1 < s.Length && s[end + 1] == '.') && end + 2 < s.Length && s[end + 2] != '.')
+					end += c == '.' ? 1 : 2;
+				else
+					break;
+			}
+
+			if (end <= at)
+				return null;
+
+			string text = TextBefore(s, end, 0, out start);
+
+			// An operator behind it makes it a part of something else.
+			while (end < s.Length && IsBlank(s[end])) end++;
+
+			return start == at && (end == s.Length || ";,)]}".IndexOf(s[end]) >= 0 || s[end - 1] == '\n') ? text : null;
+		}
+
+		// Of the call or the name at an instruction.
+		static string SourceAt(FunctionCode code, int pc)
+		{
+			string s = code.Source;
+			int at = Places.Find(code.Places, pc), end = at, start;
+
+			if (string.CompareOrdinal(s, at, "new", 0, 3) == 0 && at + 3 < s.Length && !IsNamePart(s[at + 3]))
+			{
+				for (end = at += 3; end < s.Length && (IsNamePart(s[end]) || s[end] == '.' || IsBlank(s[end])); end++) { }
+
+				string name = s.Substring(at, end - at).Trim();
+
+				if (name.Length == 0 && s[end] == '(')
+					return TextBefore(s, Behind(s, end), 0, out start);
+
+				return name.Length > 0 && name.IndexOf(' ') < 0 ? name : Something;
+			}
+
+			while (end < s.Length && IsNamePart(s[end])) end++;
+
+			// `?.(`
+			if (end == at && string.CompareOrdinal(s, at, "[", 0, 1) == 0)
+				end = Behind(s, at);
+
+			return TextBefore(s, end, 0, out start);
+		}
+
+		// The instruction that runs and its function, when it was not a function of C# that failed.
+		bool Running(out FunctionCode code, out int pc)
+		{
+			code = null;
+			pc = 0;
+
+			if (m_FrameCount == 0)
+				return false;
+
+			code = m_Frames[m_FrameCount - 1].Function.Code;
+			pc = m_Pc - 1;
+			return pc >= 0 && pc < code.Code.Length && code.Code[pc].Op != Op.Call && code.Code[pc].Op != Op.New;
+		}
+
+		// const { name } = v, where v is undefined or null; name is null for a pattern without one.
+		bool NotTakenApart(ref Value v, string name)
+		{
+			FunctionCode code;
+			int pc;
+			string what = null, value = v.Is(Tag.Null) ? "null" : "undefined";
+
+			if (Running(out code, out pc))
+			{
+				string s = code.Source;
+				int k = Places.Find(code.Places, pc);
+
+				// From the name to the end of its pattern, and over the =.
+				if (name != null)
+					for (; k < s.Length && s[k] != '}'; k++)
+						if (s[k] == '{' || s[k] == '[' || s[k] == '(')
+							k = Behind(s, k) - 1;
+
+				for (k = name != null ? k + 1 : k; k < s.Length && IsBlank(s[k]); k++) { }
+
+				if (name == null)
+					what = TextFrom(s, k);
+				else if (k + 1 < s.Length && s[k] == '=')
+				{
+					for (k++; k < s.Length && IsBlank(s[k]); k++) { }
+
+					what = TextFrom(s, k);
+				}
+			}
+
+			return FailType("Cannot destructure " + (name != null ? "property '" + name + "' of " : "") + "'" + (what ?? value) + "' as it is " + value + ".");
+		}
+
+		bool NotIterable(ref Value v)
+		{
+			FunctionCode code;
+			int pc;
+			string what = Running(out code, out pc) ? TextFrom(code.Source, Places.Find(code.Places, pc)) : null;
+			return FailType(what != null ? what + " is not iterable" : Described(ref v) + " is not iterable (cannot read property Symbol(Symbol.iterator))");
+		}
+
+		// A value in a message: `number 5`, `string "a"`, `object null`, or `#<Name>` for an object.
+		string Described(ref Value v)
+		{
+			switch (v.Type)
+			{
+				case Tag.Undefined: return "undefined";
+				case Tag.Null: return "object null";
+				case Tag.Symbol: return TextOf(v);
+				case Tag.String: case Tag.Rope: return "string \"" + Shortened(TextOf(v)) + "\"";
+				case Tag.Object: case Tag.Array: return "object";
+				case Tag.Function: return "function";
+				default: return TypeOf(ref v) + " " + TextOf(v);
+			}
+		}
+
+		static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
+
+		// An object by its class: #<Object>.
+		string NameOfObject(ref Value v)
+		{
+			return v.IsArray ? "[object Array]" : v.IsObject && Unbox(v).IsText ? "[object String]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? "#<" + TypeName((JsObject)v.Object) + ">" : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
+		}
+
+		string NameOfObject(JsObject o)
+		{
+			Value v = Value.Of(o);
+			return NameOfObject(ref v);
+		}
+
+		string ReadOnly(object name, ref Value v)
+		{
+			return "Cannot assign to read only property '" + name + "' of " + (v.IsFunction || !v.HasProperties ? "" : "object '") + NameOfObject(ref v) + (v.IsFunction || !v.HasProperties ? "" : "'");
+		}
+
+		// The function of C# that runs, for the messages that many of them share.
+		string NativeName(int at)
+		{
+			TraceFrame[] frames = Frames(1);
+			JsFunction f = frames.Length > 0 && frames[0].Pc < 0 ? frames[0].Function : null;
+			return f == null ? "this function" : (Stack[at].IsFunction ? ((JsFunction)Stack[at].Object).Name + "." : "") + f.Name;
+		}
+
+		void SetupTraces()
+		{
+			NameStack = NameOf("stack", true);
+			NameTraceLimit = NameOf("stackTraceLimit", true);
+			m_ErrorConstructor = (JsFunction)Global.Slot(Global.Shape.Find(NameOf("Error", true))).Object;
+			PropertiesOf(m_ErrorConstructor);
+			Define(m_ErrorConstructor, NameTraceLimit, Flags.All, Value.Of(10.0));
+
+			foreach (string name in m_ErrorProtos.Keys)
+			{
+				var f = (JsFunction)Global.Slot(Global.Shape.Find(NameOf(name, true))).Object;
+				m_ErrorConstructors.Add(f);
+
+				if (f != m_ErrorConstructor)
+				{
+					PropertiesOf(f);
+					SetPrototype(f, m_ErrorConstructor);
+				}
+			}
+
+			// One pair for all errors, where V8 gives each error a property of its own.
+			Getter(m_ErrorProtos["Error"], "stack", (r, at, n, to) =>
+			{
+				var trace = (r.Stack[at].Object as JsObject)?.Data as Trace;
+
+
+				if (trace == null)
+					return r.Return(to, Value.Undefined);
+
+				if (trace.Header == null)
+					trace.Header = r.HeaderOf((JsObject)r.Stack[at].Object);
+
+				return r.Work(100 * trace.Frames.Length) && r.Return(to, Value.Of(r.TraceText(trace.Header, trace.Frames)));
+			}, (r, at, n, to) =>
+			{
+				if (r.Stack[at].HasProperties)
+					r.Define(r.ObjectOf(ref r.Stack[at]), r.NameStack, Flags.Writable | Flags.Configurable, r.Argument(at, n, 0));
+
+				return r.Return(to, Value.Undefined);
+			});
+			Method(m_ErrorConstructor, "captureStackTrace", 2, (r, at, n, to) =>
+			{
+				JsObject o = n > 0 ? r.ObjectOf(ref r.Stack[at + 1]) : null;
+
+				if (o == null)
+					return r.FailType("Invalid object passed to captureStackTrace");
+
+				// The first of the frames is captureStackTrace itself.
+				Value until = r.Argument(at, n, 1);
+				TraceFrame[] frames = r.Frames(r.TraceLimit() + 1, until.IsFunction ? (JsFunction)until.Object : null);
+
+				if (!until.IsFunction && frames.Length > 0)
+					frames = new ArraySegment<TraceFrame>(frames, 1, frames.Length - 1).ToArray();
+				else if (frames.Length > r.TraceLimit())
+					Array.Resize(ref frames, r.TraceLimit());
+
+				r.Define(o, r.NameStack, Flags.Writable | Flags.Configurable, Value.Of(r.TraceText(r.HeaderOf(o), frames)));
+				return r.Return(to, Value.Undefined);
+			});
+		}
+
+		// What C# gets for an error that no script caught.
+		JsError ErrorFor(Value error)
+		{
+			string text, name = null, stack = null;
+			var trace = (error.Object as JsObject)?.Data as Trace;
+			JsFunction f = m_ThrownIn;
+			int pc = m_ThrownPc;
+			m_Stopped = false;
+
+			if (!ToText(ref error, out text))
+				text = "an error without a text";
+
+			if (trace != null)
+			{
+				name = PlainText((JsObject)error.Object, NameName, "Error");
+				stack = TraceText(text, trace.Frames);
+
+				foreach (TraceFrame one in trace.Frames)
+					if (one.Pc >= 0)
+					{
+						f = one.Function;
+						pc = one.Pc;
+						break;
+					}
+			}
+
+			m_ThrownIn = null;
+
+			if (f == null)
+				return new JsError(text) { Text = text, Name = name, ScriptStack = stack ?? text };
+
+			FunctionCode code = f.Code;
+			int line, column;
+			Places.LineOf(code.Source, Places.Find(code.Places, pc), out line, out column);
+			string place = code.File + ":" + line + ":" + column;
+			return new JsError(text + " (" + place + ")") { Text = text, Name = name, File = code.File, Line = line, Column = column, ScriptStack = stack ?? text + "\n    at " + place };
+		}
+	}
+}

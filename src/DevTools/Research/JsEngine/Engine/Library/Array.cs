@@ -15,7 +15,11 @@ namespace JsEngine
 		void SetupArray()
 		{
 			JsFunction array = m_Array = Constructor("Array", 1, ArrayProto, (r, at, n, to) => r.NewArray(at, n, to));
-			Method(PropertiesOf(array), "isArray", 1, (r, at, n, to) => r.Return(to, Value.Of(n > 0 && r.Stack[at + 1].IsArray)));
+			Method(PropertiesOf(array), "isArray", 1, (r, at, n, to) =>
+			{
+				bool yes;
+				return r.IsList(r.Argument(at, n, 0), out yes) && r.Return(to, Value.Of(yes));
+			});
 			Method(array, "of", 0, (r, at, n, to) =>
 			{
 				JsArray items;
@@ -740,7 +744,10 @@ namespace JsEngine
 			for (int k = 0; k <= n; k++)
 			{
 				Value item = r.Stack[at + k];
-				bool spreads = item.IsArray;
+				bool spreads;
+
+				if (!r.IsList(item, out spreads))
+					return false;
 
 				if (item.HasProperties)
 				{

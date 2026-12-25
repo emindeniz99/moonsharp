@@ -4,7 +4,7 @@
 cd "$(dirname "$0")" && file=$(mktemp) && bad=0
 stops() { # what must be in the message, milliseconds, bytes, script
   printf '%s\n' "$4" > "$file"
-  local start=$EPOCHREALTIME text; text=$( (ulimit -v unlimited; timeout 20 "${program[@]}" run "$file" "$2" "$3") 2>&1 | tail -1)
+  local start=$EPOCHREALTIME text; text=$( (ulimit -v unlimited; timeout 20 "${program[@]}" run "$file" "$2" "$3") 2>&1 | tail -1 | cut -c1-2000)
   local ms=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
   if [[ $text == *"$1"* && $ms -lt 3000 ]]; then echo "ok $ms ms: ${4:0:90}"; else echo "WRONG $ms ms: $4 -> ${text:0:200}"; bad=1; fi
 }
@@ -24,12 +24,26 @@ stops "$T" 200 $all 'let s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; /(a|aa)
 stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*a*b/.exec(s);'
 stops "$T" 200 $all 'let a = []; for (let i = 0; i < 3000; i++) a.push(a.length); while (true) a.indexOf(-1);'
 stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
+# The console and the stack: what they print has an end, and a getter or a circle does not matter.
+stops "$T" 200 $all 'const a = []; for (let i = 0; i < 100; i++) a.push([1, 2, 3, { a: a }]); while (true) console.log(a);'
+stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 20000; i++) o["k" + i] = i; while (true) console.log("%o", o, o);'
+stops "$T" 200 $all 'while (true) new Error("x").stack;'
+stops "$T" 200 $all 'let a = []; for (let i = 0; i < 5000; i++) a = [a]; while (true) console.dir(a, { depth: Infinity });'
+stops "$T" 200 $all 'function f(n) { if (n > 0) return f(n - 1); while (true) try { null.x; } catch (e) { e.stack; } } f(3000);'
+stops "$T" 200 $all 'while (true) console.group();'
+stops "$M" 20000 20000000 'const a = []; while (true) a.push(new Error("a text"));'
+stops "$M" 20000 20000000 'const a = []; function f(n) { return n > 0 ? f(n - 1) : new Error("deep"); } while (true) a.push(f(100));'
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 3000; i++) a.push([i]); while (true) JSON.stringify(a);'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 12; i++) s = s + "," + s; while (true) JSON.parse("[" + s + "]");'
 stops "$T" 200 $all 'let s = "["; for (let i = 0; i < 18; i++) s = s + s; while (true) try { JSON.parse(s); } catch (e) { }'
 stops "$T" 200 $all 'JSON.parse("[1,2]", function (k, v) { return k === "1" ? [1, 2] : (this[1] = [1, 2], v); });'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 20; i++) s = s + s; while (true) parseFloat(s);'
 stops "$T" 200 $all 'while (true) (1e-300).toFixed(100);'
+stops "$T" 200 $all 'const d = new Date(0); while (true) d.toString();'
+stops "$T" 200 $all 'let s = "("; for (let i = 0; i < 22; i++) s = s + s; while (true) Date.parse(s);'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Date(a.length));'
+stops "$T" 200 $all 'const r = { flags: "", constructor: undefined }; r.constructor = function () { this.exec = () => null; }; r.constructor[Symbol.species] = r.constructor; while (true) RegExp.prototype[Symbol.split].call(r, "a text of some length");'
+stops "$M" 20000 20000000 'const r = { flags: "" }; r.constructor = function () { this.exec = () => ({ length: 1e9 }); this.lastIndex = 0; Object.defineProperty(this, "lastIndex", { get() { return 1; }, set() { } }); }; r.constructor[Symbol.species] = r.constructor; RegExp.prototype[Symbol.split].call(r, "abc");'
 # Texts and patterns.
 A='let s = "a"; for (let i = 0; i < 20; i++) s = s + s;'
 stops "$T" 200 $all "$A s.indexOf(s.substring(1000, 600000) + 'b');"
@@ -103,6 +117,10 @@ stops "$M" 9000 10000000 'const a = []; while (true) a.push(Object.getOwnPropert
 stops "$M" 9000 10000000 'const a = []; let i = 0; while (true) Object.defineProperty(a, i++, { value: 1 });'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(Object("abcdefghijkl"));'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return 1"));'
+stops "$T" 200 $all 'const p = new Proxy({}, { get: (o, k, r) => r }); while (true) p.a;'
+stops "$T" 200 $all 'const p = new Proxy({}, { ownKeys: () => ({ length: 1e15, get 0() { return "a"; } }) }); while (true) try { Object.keys(p); } catch (e) { }'
+stops "$M" 9000 10000000 'let p = {}; while (true) p = new Proxy(p, {});'
+stops "call stack" 9000 $all 'const o = {}; Object.setPrototypeOf(o, new Proxy(o, {})); o.a;'
 stops "call stack" 9000 $all 'let f = function () { }; for (let i = 0; i < 1000; i++) f = f.bind(); f();'
 stops "call stack" 9000 $all 'function f() { Reflect.construct(f, []); } f();'
 stops "$T" 200 $all 'function* g() { while (true) yield 1; } for (const x of g()) { }'
@@ -138,6 +156,23 @@ stops "$M" 9000 10000000 'let s = " "; while (true) s = encodeURIComponent(s + s
 stops "$T" 200 $all '[].indexOf.call({ length: 1e15 }, 1);'
 stops "$T" 200 $all '[].reverse.call({ length: 1e15 });'
 stops "$T" 200 $all '[].fill.call({ length: 1e15, set 0(v) { } }, 1, -1e14, -1e14 + 1); [].shift.call({ length: 1e15 });'
+stops "$M" 9000 10000000 'new Uint8Array(20000000);'
+stops "$M" 9000 10000000 'try { new ArrayBuffer(2000000000); } catch (e) { "caught"; }'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Float64Array(1000));'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Uint8Array(1));'
+stops "$M" 9000 10000000 'const b = new ArrayBuffer(1, { maxByteLength: 1000000000 }); let n = 1; while (true) b.resize(n = 2 * n);'
+stops "$M" 9000 10000000 'const a = new Uint8Array(3000000); a.toSorted();'
+stops "$M" 9000 10000000 'const a = [], b = new Uint8Array(1000000); while (true) a.push(b.slice());'
+stops "$T" 200 $all 'const a = new Uint8Array(1000000); while (true) a.fill(1);'
+stops "$T" 200 $all 'const a = new Uint8Array(1000000); while (true) a.indexOf(5);'
+stops "$T" 200 $all 'const a = new Uint8Array(1000000), b = new Uint16Array(1000000); while (true) b.set(a);'
+stops "$T" 200 $all 'const a = new Uint8Array(1000000); while (true) a.reverse().copyWithin(1, 0);'
+stops "$T" 200 $all 'const a = new Float64Array(1000000); while (true) a.sort();'
+stops "$T" 200 $all 'const a = new Uint8Array(1000000); while (true) a.subarray().slice();'
+stops "$T" 200 $all 'const a = new Float64Array(1000); while (true) a.sort((x, y) => 1);'
+stops "$T" 200 $all 'const a = new Uint8Array(1000000); while (true) a.join();'
+stops "$T" 200 $all 'while (true) new Uint8Array(1000000);'
+stops "$T" 200 $all 'new Uint8Array({ length: 90000000 });'
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'

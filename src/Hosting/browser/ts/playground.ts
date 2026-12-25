@@ -125,8 +125,12 @@ function textChanged() {
   checker.textChanged(moduleId(), source());
 }
 
-function show(r: HostResult, label: string) {
-  showProblem(r.ok ? null : r.error);
+// text is what ran. When somebody has typed since, the editor holds another one, and its marks are the checker's.
+function show(r: HostResult, label: string, text: string) {
+  if (text === source()) {
+    checker.answered();
+    showProblem(r.ok ? null : r.error);
+  }
   output.textContent = r.output;
   if (r.ok) {
     const t = r.timing.compileMs ?? r.timing.runMs;
@@ -162,20 +166,22 @@ async function useWorker(): Promise<boolean> {
   return true;
 }
 
-async function load() {
+async function load(text: string) {
   const r = (await useWorker())
-    ? await worker!.load(workerContext, moduleId(), source())
-    : context.load(moduleId(), source());
-  show(r, "load");
+    ? await worker!.load(workerContext, moduleId(), text)
+    : context.load(moduleId(), text);
+  show(r, "load", text);
   return r.ok;
 }
 
 $("validate").onclick = async () => {
-  show((await useWorker()) ? await worker!.validate(workerContext, moduleId(), source()) : context.validate(moduleId(), source()), "validate");
+  const text = source();
+  show((await useWorker()) ? await worker!.validate(workerContext, moduleId(), text) : context.validate(moduleId(), text), "validate", text);
 };
 
 $("run").onclick = async () => {
-  show((await useWorker()) ? await worker!.run(workerContext, moduleId(), source()) : context.run(moduleId(), source()), "run");
+  const text = source();
+  show((await useWorker()) ? await worker!.run(workerContext, moduleId(), text) : context.run(moduleId(), text), "run", text);
 };
 
 // The syntax is a choice of the context: new ones, without the modules of the old.
@@ -188,25 +194,27 @@ $("luau").onchange = () => {
   textChanged();
 };
 
-$("load").onclick = load;
+$("load").onclick = () => load(source());
 
 $("invoke").onclick = async () => {
-  if (!(await load())) return;
+  const text = source();
+  if (!(await load(text))) return;
   const r = (await useWorker())
     ? await worker!.invoke(workerContext, moduleId(), fnName(), args())
     : context.invoke(moduleId(), fnName(), args());
-  show(r, "invoke");
+  show(r, "invoke", text);
 };
 
 $("bench").onclick = async () => {
-  if (!(await load())) return;
+  const text = source();
+  if (!(await load(text))) return;
   const n = 1000, a = args(), inWorker = await useWorker();
   const start = performance.now();
   let last: HostResult | undefined;
   for (let i = 0; i < n; i++)
     last = inWorker ? await worker!.invoke(workerContext, moduleId(), fnName(), a) : context.invoke(moduleId(), fnName(), a);
   const perCall = (performance.now() - start) / n;
-  show(last!, "invoke");
+  show(last!, "invoke", text);
   status.textContent += ` · ${n} calls, ${(perCall * 1000).toFixed(1)} µs per call including JSON marshaling`;
 };
 

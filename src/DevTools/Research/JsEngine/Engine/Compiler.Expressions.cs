@@ -6,10 +6,10 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
-		static Pattern PatternOf(RegExpLiteral e)
+		Pattern PatternOf(RegExpLiteral e)
 		{
 			try { return new Pattern(e.Pattern, e.Flags); }
-			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw new JsError("SyntaxError: " + error.Message); }
+			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw Refused(error.Message); }
 		}
 
 		// ---- conditions ----
@@ -25,7 +25,7 @@ namespace JsEngine
 			{
 				Condition(((UnaryExpression)e).Argument, !when, jumps);
 			}
-			else if (b != null && (b.Operator == Operator.And || b.Operator == Operator.Or))
+			else if (b != null && (b.Operator == Operator.And || b.Operator == Operator.Or) && !IsLong(b))
 			{
 				if (b.Operator == Operator.Or == when)
 				{
@@ -65,13 +65,27 @@ namespace JsEngine
 			m_Next = save;
 		}
 
+		// A text can be written to end the stack of C#, which ends the program. So these looks into an expression stop at a depth, what grows to the left is compiled in a
+		// loop, and everything else has a limit. The parser has one of its own for what stands in brackets.
+		const int DeepLook = 100, MaxDepth = 400;
+		int m_Depth;
+
+		void Enter()
+		{
+			if (++m_Depth > MaxDepth)
+				throw Refused("The code is nested too deep");
+		}
+
 		// ---- what an expression does with a variable that no other function sees ----
 
 		// Whether e reads or assigns it, or only with assigns: whether it assigns it. Says yes when it does not know.
-		static bool Uses(Node e, Variable v, bool assigns)
+		static bool Uses(Node e, Variable v, bool assigns, int depth = 0)
 		{
 			if (e == null)
 				return false;
+
+			if (depth > DeepLook)
+				return true;
 
 			switch (e.Kind)
 			{
@@ -90,53 +104,53 @@ namespace JsEngine
 				case NodeKind.MetaProperty:
 					return false;
 				case NodeKind.UnaryExpression:
-					return Uses(((UnaryExpression)e).Argument, v, assigns);
+					return Uses(((UnaryExpression)e).Argument, v, assigns, depth + 1);
 				case NodeKind.UpdateExpression:
 					{
 						Expression target = ((UnaryExpression)e).Argument;
-						return target.Kind == NodeKind.Identifier ? ((Identifier)target).Variable == v : Uses(target, v, assigns);
+						return target.Kind == NodeKind.Identifier ? ((Identifier)target).Variable == v : Uses(target, v, assigns, depth + 1);
 					}
 				case NodeKind.BinaryExpression:
 				case NodeKind.LogicalExpression:
-					return Uses(((BinaryExpression)e).Left, v, assigns) || Uses(((BinaryExpression)e).Right, v, assigns);
+					return Uses(((BinaryExpression)e).Left, v, assigns, depth + 1) || Uses(((BinaryExpression)e).Right, v, assigns, depth + 1);
 				case NodeKind.AssignmentExpression:
 					{
 						var a = (AssignmentExpression)e;
-						return a.Left.Kind == NodeKind.Identifier && ((Identifier)a.Left).Variable == v || Uses(a.Left, v, assigns) || Uses(a.Right, v, assigns);
+						return a.Left.Kind == NodeKind.Identifier && ((Identifier)a.Left).Variable == v || Uses(a.Left, v, assigns, depth + 1) || Uses(a.Right, v, assigns, depth + 1);
 					}
 				case NodeKind.ConditionalExpression:
 					{
 						var c = (ConditionalExpression)e;
-						return Uses(c.Test, v, assigns) || Uses(c.Consequent, v, assigns) || Uses(c.Alternate, v, assigns);
+						return Uses(c.Test, v, assigns, depth + 1) || Uses(c.Consequent, v, assigns, depth + 1) || Uses(c.Alternate, v, assigns, depth + 1);
 					}
 				case NodeKind.MemberExpression:
-					return Uses(((MemberExpression)e).Object, v, assigns) || Uses(((MemberExpression)e).Property, v, assigns);
+					return Uses(((MemberExpression)e).Object, v, assigns, depth + 1) || Uses(((MemberExpression)e).Property, v, assigns, depth + 1);
 				case NodeKind.ChainExpression:
-					return Uses(((ChainExpression)e).Expression, v, assigns);
+					return Uses(((ChainExpression)e).Expression, v, assigns, depth + 1);
 				case NodeKind.SpreadElement:
-					return Uses(((SpreadElement)e).Argument, v, assigns);
+					return Uses(((SpreadElement)e).Argument, v, assigns, depth + 1);
 				case NodeKind.CallExpression:
 				case NodeKind.NewExpression:
-					return Uses(((CallExpression)e).Callee, v, assigns) || Uses(((CallExpression)e).Arguments, v, assigns);
+					return Uses(((CallExpression)e).Callee, v, assigns, depth + 1) || Uses(((CallExpression)e).Arguments, v, assigns, depth + 1);
 				case NodeKind.ArrayExpression:
-					return Uses(((ArrayExpression)e).Elements, v, assigns);
+					return Uses(((ArrayExpression)e).Elements, v, assigns, depth + 1);
 				case NodeKind.SequenceExpression:
-					return Uses(((SequenceExpression)e).Expressions, v, assigns);
+					return Uses(((SequenceExpression)e).Expressions, v, assigns, depth + 1);
 				case NodeKind.TemplateLiteral:
-					return Uses(((TemplateLiteral)e).Expressions, v, assigns);
+					return Uses(((TemplateLiteral)e).Expressions, v, assigns, depth + 1);
 				case NodeKind.ObjectExpression:
-					return Uses(((ObjectExpression)e).Properties, v, assigns);
+					return Uses(((ObjectExpression)e).Properties, v, assigns, depth + 1);
 				case NodeKind.Property:
-					return ((Property)e).Computed && Uses(((Property)e).Key, v, assigns) || Uses(((Property)e).Value, v, assigns);
+					return ((Property)e).Computed && Uses(((Property)e).Key, v, assigns, depth + 1) || Uses(((Property)e).Value, v, assigns, depth + 1);
 				default:
 					return true;
 			}
 		}
 
-		static bool Uses(Node[] nodes, Variable v, bool assigns)
+		static bool Uses(Node[] nodes, Variable v, bool assigns, int depth)
 		{
 			foreach (Node n in nodes)
-				if (Uses(n, v, assigns))
+				if (Uses(n, v, assigns, depth + 1))
 					return true;
 
 			return false;
@@ -219,7 +233,9 @@ namespace JsEngine
 		{
 			int position = m_Position;
 			m_Position = e.Start;
+			Enter();
 			to = ExprAt(e, to);
+			m_Depth--;
 			m_Position = position;
 			return to;
 		}
@@ -256,12 +272,22 @@ namespace JsEngine
 					break;
 				case NodeKind.LogicalExpression:
 					{
-						var l = (BinaryExpression)e;
-						int left = Expr(l.Left, l.Left.Kind == NodeKind.Identifier ? -1 : to);
-						int over = Emit(Op.OrJmp, to, left, 0, ShortCut(l.Operator));
-						m_Next = save;
-						Expr(l.Right, to);
-						Patch(over, Here);
+						var chain = new List<BinaryExpression>();
+						Expression first = e;
+
+						for (; first.Kind == NodeKind.LogicalExpression; first = ((BinaryExpression)first).Left)
+							chain.Add((BinaryExpression)first);
+
+						int left = Expr(first, first.Kind == NodeKind.Identifier ? -1 : to);
+
+						for (int x = chain.Count - 1; x >= 0; x--)
+						{
+							int over = Emit(Op.OrJmp, to, left, 0, ShortCut(chain[x].Operator));
+							m_Next = save;
+							Expr(chain[x].Right, to);
+							Patch(over, Here);
+							left = to;
+						}
 					}
 					break;
 				case NodeKind.BinaryExpression:
@@ -446,13 +472,29 @@ namespace JsEngine
 
 		// ---- operators ----
 
-		static bool IsText(Expression e)
+		// Whether an expression has more operators on its left side than the stack should pay for.
+		static bool IsLong(Expression e)
+		{
+			for (int k = 0; k < DeepLook; k++)
+			{
+				var b = e as BinaryExpression;
+
+				if (b == null)
+					return false;
+
+				e = b.Left;
+			}
+
+			return true;
+		}
+
+		static bool IsText(Expression e, int depth = 0)
 		{
 			if (e.Kind == NodeKind.StringLiteral || e.Kind == NodeKind.TemplateLiteral)
 				return true;
 
 			var b = e as BinaryExpression;
-			return b != null && b.Operator == Operator.Add && (IsText(b.Left) || IsText(b.Right));
+			return b != null && b.Operator == Operator.Add && depth <= DeepLook && (IsText(b.Right, depth + 1) || IsText(b.Left, depth + 1));
 		}
 
 		// Texts and other values as one text. asText: as in a template, where an object is asked for its text and not for its value.
@@ -494,6 +536,7 @@ namespace JsEngine
 
 		void Binary(BinaryExpression b, int to)
 		{
+			m_Position = After(b.Left);
 			Operator o = b.Operator;
 
 			if (o == Operator.Add && IsText(b))
@@ -506,14 +549,15 @@ namespace JsEngine
 				{
 					var x = n as BinaryExpression;
 
-					if (x == null || x.Operator != Operator.Add || !IsText(x.Left) && !IsText(x.Right))
+					if (x == null || x.Operator != Operator.Add || !IsText(x.Right) && !IsText(x.Left))
 						break;
 
-					parts.Insert(0, x.Right);
+					parts.Add(x.Right);
 					n = x.Left;
 				}
 
-				parts.Insert(0, n);
+				parts.Add(n);
+				parts.Reverse();
 				Join(parts, to, false);
 				return;
 			}
@@ -555,7 +599,34 @@ namespace JsEngine
 				return;
 			}
 
+			if (IsLong(b))
+			{
+				LongChain(b, to);
+				return;
+			}
+
 			Compute(o, to, Bits(o) >= 0 ? OperandBefore(b.Left, b.Right) : RegisterBefore(b.Left, b.Right), b.Right);
+		}
+
+		static bool IsArithmetic(Operator o) { return o != Operator.In && o != Operator.InstanceOf && !(o >= Operator.Equal && o <= Operator.GreaterEqual); }
+
+		// a + b * c - d ..: the same as Binary does, without a call for each link. The value so far stays in one register.
+		void LongChain(BinaryExpression b, int to)
+		{
+			var chain = new List<BinaryExpression>();
+			Expression first = b;
+
+			for (BinaryExpression x; (x = first as BinaryExpression) != null && x.Kind == NodeKind.BinaryExpression && IsArithmetic(x.Operator); first = x.Left)
+				chain.Add(x);
+
+			int sum = Expr(first, Temporary()), save = m_Next;
+
+			for (int k = chain.Count - 1; k >= 0; k--)
+			{
+				m_Position = After(chain[k].Left);
+				Compute(chain[k].Operator, k == 0 ? to : sum, sum, chain[k].Right);
+				m_Next = save;
+			}
 		}
 
 		// R(to) = left op value; left is a register, or for a bit operator a constant too.
@@ -603,6 +674,31 @@ namespace JsEngine
 			}
 		}
 
+		// Where the token after a node begins, parentheses around the node passed over: an operator, or the "(" of a call. Errors stand there, as in V8.
+		int After(Node n)
+		{
+			int k = n.End;
+
+			for (; k < m_Source.Length; k++)
+			{
+				char c = m_Source[k];
+
+				if (c == '/' && k + 1 < m_Source.Length && (m_Source[k + 1] == '/' || m_Source[k + 1] == '*'))
+				{
+					int end = m_Source[k + 1] == '/' ? m_Source.IndexOf('\n', k) : m_Source.IndexOf("*/", k + 2, StringComparison.Ordinal) + 1;
+
+					if (end <= k)
+						break;
+
+					k = end;
+				}
+				else if (c != ')' && c != ' ' && c != '\t' && c != '\n' && c != '\r')
+					break;
+			}
+
+			return k;
+		}
+
 		// Evaluates the object and the key. then: what runs before they are used.
 		Reference MakeReference(MemberExpression m, Node then, int objectTo = -1, bool twice = false)
 		{
@@ -623,7 +719,7 @@ namespace JsEngine
 
 			if (!m.Computed)
 				r.Name = m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true);
-			else if (m.Property.Kind == NodeKind.StringLiteral && Runtime.IndexOf(((StringLiteral)m.Property).Value) < 0)
+			else if (m.Property.Kind == NodeKind.StringLiteral && Runtime.IndexOf(((StringLiteral)m.Property).Value) < 0 && !m_Runtime.IsNumeral(((StringLiteral)m.Property).Value))
 				r.Name = m_Runtime.NameOf(((StringLiteral)m.Property).Value, true);
 			else
 			{
@@ -638,6 +734,9 @@ namespace JsEngine
 					Emit(Op.ToKey, r.Key, r.Object, 0, r.IsSuper ? 0 : 1);
 				}
 			}
+
+			// An error in what follows is one of this name.
+			m_Position = m.Computed ? After(m.Object) : m.Property != null ? m.Property.Start : m.NameStart;
 
 			return r;
 		}
@@ -688,6 +787,7 @@ namespace JsEngine
 
 		int Assignment(AssignmentExpression a, int to)
 		{
+			int at = m_Position = After(a.Left);
 			var o = (Operator)(a.Operator - Operator.Assign);
 			var id = a.Left as Identifier;
 
@@ -714,7 +814,10 @@ namespace JsEngine
 				if (id != null)
 					Write(id, to, false);
 				else
-					SetMember(r, to);
+					{
+						m_Position = at;
+						SetMember(r, to);
+					}
 
 				Patch(over, Here);
 				return to;
@@ -765,6 +868,7 @@ namespace JsEngine
 				else
 					value = Operand(a.Right);
 
+				m_Position = at;
 				SetMember(r, value);
 			}
 			else if (a.Left.Kind == NodeKind.CallExpression)
@@ -874,7 +978,13 @@ namespace JsEngine
 				Array(rest, list);
 			}
 
+			int position = m_Position;
+
+			if (spread >= 0)
+				m_Position = ((SpreadElement)arguments[spread]).Argument.Start;
+
 			Emit(Op.Spread, list, 0, 0);
+			m_Position = position;
 			return ~plain;
 		}
 
@@ -929,7 +1039,11 @@ namespace JsEngine
 					m_Chain = new List<int>();
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
-					Emit(Op.Self, f, Register(m.Object), Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
+				{
+					int o = Register(m.Object);
+					m_Position = m.Property != null ? m.Property.Start : m.NameStart;
+					Emit(Op.Self, f, o, Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
+				}
 				else
 					GetMember(MakeReference(m, null, f + 1), f);
 
@@ -958,6 +1072,7 @@ namespace JsEngine
 			if (template != null)
 				n++;
 
+			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
 			Emit(Op.Call, f, to, m == null ? 1 : 0, n);
 		}
 
@@ -1046,7 +1161,10 @@ namespace JsEngine
 				if (spread)
 				{
 					Expr((Expression)((SpreadElement)e).Argument, Temporary());
+					int position = m_Position;
+					m_Position = ((SpreadElement)e).Argument.Start;
 					Emit(Op.AddList, made, first, 0);
+					m_Position = position;
 					m_Next = first;
 				}
 				else

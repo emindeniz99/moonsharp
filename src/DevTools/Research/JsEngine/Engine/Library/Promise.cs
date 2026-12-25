@@ -45,6 +45,8 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
+		WeakReferences m_WeakReferences; // null if the host does not install them
+
 		struct Job
 		{
 			public Reaction Reaction;  // with Ok and Value
@@ -86,10 +88,12 @@ namespace JsEngine
 
 		bool RunAll()
 		{
-			while (m_Jobs.Count > 0 || AddCleanups())
+			while (m_Jobs.Count > 0 || m_WeakReferences != null && m_WeakReferences.AddCleanups())
 			{
 				Job job = m_Jobs.Take();
-				m_Kept.Clear();
+
+				if (m_WeakReferences != null)
+					m_WeakReferences.Forget();
 
 				if (!Work(16) || !RunJob(ref job))
 					return false;

@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			public RuntimeScopeBlock StackFrame;
 			public SourceRef Source;
 			public int EndJump; // the jump over the blocks after it, while the statement compiles
+			public int Address = -1; // of its condition
 		}
 
 		internal IfBlock[] m_Ifs = new IfBlock[1];
@@ -91,6 +92,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					if (lastIfJmp >= 0)
 						bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
 
+					ifblock.Address = bc.GetJumpPointForNextInstruction();
 					ifblock.Exp.Compile(bc);
 					lastIfJmp = bc.Emit_Jump(OpCode.Jf, -1);
 					bc.Emit_Enter(ifblock.StackFrame);

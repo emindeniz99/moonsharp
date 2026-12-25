@@ -355,7 +355,7 @@ namespace JsEngine
 				Descriptor d;
 
 				if (o == null || o == r.IteratorProto)
-					return r.FailType("Cannot assign to this property of " + (o == null ? r.Describe(self) : "Iterator.prototype"));
+					return r.FailType("Cannot assign to this property of " + (o == null ? r.TextOf(self) : "Iterator.prototype"));
 
 				Value name = key.Text != null ? Value.Of(key.Text) : Value.Of(Tag.Symbol, key);
 				return (r.GetOwn(o, -1, key, out d) ? r.PutKey(self, name, value) : r.CreateProperty(o, name, value)) && r.Return(to, Value.Undefined);

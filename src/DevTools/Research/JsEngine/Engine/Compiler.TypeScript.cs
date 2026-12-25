@@ -29,7 +29,7 @@ namespace JsEngine
 				m_Types.Constants[id.Variable] = v;
 		}
 
-		static void RefuseForms(Program program, string source, string file = "")
+		static void RefuseForms(Program program, string source, string file)
 		{
 			foreach (Statement s in program.Body)
 			{
@@ -42,7 +42,7 @@ namespace JsEngine
 					Refuse("import and export need a module: load the file with ImportModule", s.Start, source, file);
 
 				if (i != null && i.Module != null)
-					Refuse("`import x = require()` is of CommonJS, which is not supported: write `import x from \"" + i.Module.Value + "\"`", s.Start, source, file);
+					Refuse("`import " + i.Id.Name + " = require()` is of CommonJS, which is not supported: write `import " + i.Id.Name + " from \"" + i.Module.Value + "\"`", s.Start, source, file);
 			}
 		}
 
@@ -50,7 +50,7 @@ namespace JsEngine
 		{
 			var error = new ParseError { Message = message, Offset = offset };
 			error.Line = SourceText.LineOf(source, offset, out error.Column);
-			throw new JsError(file + error);
+			throw Refused(error, file);
 		}
 
 		// import { A, B } from "x" where no code uses A or B: they can be types, and the module is not even loaded, as with tsc.
@@ -292,6 +292,8 @@ namespace JsEngine
 			for (int k = 0; k < n.Scope.Count; k++)
 				n.Scope.Variables[k].Slot = -1;
 
+			// The functions in it are made before the object has its register: they cannot take it by value.
+			n.Object.NeedsCheck |= n.Object.Captured;
 			inner.Prologue(n.Scope);
 			inner.WriteVariable(n.Object, target, true);
 

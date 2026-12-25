@@ -678,6 +678,8 @@ namespace JsEngine
 			return Work(8 * (passed + k - at));
 		}
 
+		internal Func<string, string, string> Normalizer; // text and form; Library.Normalization gives it
+
 		static bool Normalize(Runtime r, int at, int count, int to)
 		{
 			string s, form = "NFC";
@@ -685,9 +687,7 @@ namespace JsEngine
 			if (!r.ThisText(at, out s) || count > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out form))
 				return false;
 
-			NormalizationForm wanted = form == "NFD" ? NormalizationForm.FormD : form == "NFKC" ? NormalizationForm.FormKC : form == "NFKD" ? NormalizationForm.FormKD : NormalizationForm.FormC;
-
-			if (wanted == NormalizationForm.FormC && form != "NFC")
+			if (form != "NFC" && form != "NFD" && form != "NFKC" && form != "NFKD")
 				return r.Fail("RangeError", "The normalization form should be one of NFC, NFD, NFKC, NFKD.");
 
 			int k = 0;
@@ -696,6 +696,9 @@ namespace JsEngine
 
 			if (k == s.Length)
 				return r.Work(k >> 3) && r.Return(to, Value.Of(s));
+
+			if (r.Normalizer == null)
+				return r.FailType("normalize() of a text that is not ASCII is there only when the program calls Library.Normalization.Install(runtime)");
 
 			if (!r.RoomForText(4L * s.Length) || !r.Work(8 * s.Length))
 				return false;
@@ -706,10 +709,7 @@ namespace JsEngine
 			for (int from = 0; from <= s.Length; )
 			{
 				int lone = LoneSurrogate(s, from), end = lone < 0 ? s.Length : lone;
-				string part;
-
-				try { part = s.Substring(from, end - from).Normalize(wanted); }
-				catch (ArgumentException) { part = s.Substring(from, end - from); }
+				string part = r.Normalizer(s.Substring(from, end - from), form);
 
 				if (!r.AppendPart(all, part, 0, part.Length))
 					return false;

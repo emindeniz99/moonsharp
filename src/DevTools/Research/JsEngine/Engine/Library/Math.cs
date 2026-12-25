@@ -64,6 +64,7 @@ namespace JsEngine
 			Method(math, "acosh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Acosh(d)); });
 			Method(math, "atanh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, d == 0 ? d : Math.Atanh(d)); });
 			Method(math, "fround", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, (float)d); });
+			Method(math, "f16round", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, ToHalf(d)); });
 			Method(math, "clz32", 1, (r, at, n, to) =>
 			{
 				double d;
@@ -115,6 +116,18 @@ namespace JsEngine
 		static double Power(double x, double y)
 		{
 			return double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y) ? double.NaN : Math.Pow(x, y);
+		}
+
+		// The nearest number of 16 bits: 11 of them count, and the least one is 2^-24.
+		static double ToHalf(double d)
+		{
+			int exponent = (int)(BitConverter.DoubleToInt64Bits(d) >> 52 & 2047) - 1023;
+
+			if (exponent > 15)
+				return exponent == 1024 ? d : d > 0 ? double.PositiveInfinity : double.NegativeInfinity;
+
+			double unit = Math.Pow(2, Math.Max(exponent, -14) - 10), rounded = Math.Round(d / unit) * unit;
+			return Math.Abs(rounded) < 65536 ? rounded : d > 0 ? double.PositiveInfinity : double.NegativeInfinity;
 		}
 
 		static double CubeRoot(double d)

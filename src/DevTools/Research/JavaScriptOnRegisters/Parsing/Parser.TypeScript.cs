@@ -33,6 +33,11 @@ namespace JsEngine.Parsing
 		}
 
 		// ---- types -------------------------------------------------------------------------------------------------
+		//
+		// The grammar is that of TypeScript 5.9's parser: what it refuses is refused here, and what its checker finds is not looked for.
+
+		// In the B of A extends B ? C : D: `infer U extends V` is a condition on U there, and no other conditional type can follow.
+		bool m_NoConditional;
 
 		/// <summary>The token is the colon before a type.</summary>
 		void SkipTypeAnnotation()
@@ -41,29 +46,63 @@ namespace JsEngine.Parsing
 			SkipType();
 		}
 
-		void SkipReturnType() { SkipTypeAnnotation(); }
+		/// <summary>The same for the result of a function, which can also be `x is T`.</summary>
+		void SkipReturnType()
+		{
+			Expect(T.Colon);
+			SkipResultType();
+		}
+
+		void SkipResultType()
+		{
+			if (L.Kind == T.Name)
+			{
+				LexerState state = L.Save();
+				L.Next();
+
+				if (IsName(n_is) && !L.NewlineBefore)
+				{
+					L.Next();
+					SkipType();
+					return;
+				}
+
+				L.Restore(state);
+			}
+
+			SkipType();
+		}
 
 		void SkipType()
 		{
 			if (!Enter())
 				return;
 
-			if (L.Kind == T.Bar || L.Kind == T.Amp)
-				L.Next();
-
-			SkipTypeOperand();
-
-			while (L.Kind == T.Bar || L.Kind == T.Amp)
+			if (StartsFunctionType())
 			{
-				L.Next();
-				SkipTypeOperand();
+				SkipFunctionType();
+				m_Depth--;
+				return;
+			}
+
+			if (Eat(T.Bar))
+				RefuseFunctionType();
+
+			SkipIntersection();
+
+			while (Eat(T.Bar))
+			{
+				RefuseFunctionType();
+				SkipIntersection();
 			}
 
 			// A extends B ? C : D
-			if (L.Kind == T.Extends && !L.NewlineBefore)
+			if (!m_NoConditional && L.Kind == T.Extends && !L.NewlineBefore)
 			{
 				L.Next();
+				m_NoConditional = true;
 				SkipType();
+				m_NoConditional = false;
 				Expect(T.Question);
 				SkipType();
 				Expect(T.Colon);
@@ -73,7 +112,136 @@ namespace JsEngine.Parsing
 			m_Depth--;
 		}
 
-		// From an opening bracket to the one that closes it. What stands between is not looked at.
+		void SkipIntersection()
+		{
+			if (Eat(T.Amp))
+				RefuseFunctionType();
+
+			SkipTypeOperand();
+
+			while (Eat(T.Amp))
+			{
+				RefuseFunctionType();
+				SkipTypeOperand();
+			}
+		}
+
+		// A | () => B
+		void RefuseFunctionType()
+		{
+			if (StartsFunctionType())
+				Fail("A function type must stand in parentheses here");
+		}
+
+		// A type in brackets of some kind, where a conditional type can stand again.
+		void SkipInnerType()
+		{
+			bool no = m_NoConditional;
+			m_NoConditional = false;
+			SkipType();
+			m_NoConditional = no;
+		}
+
+		// <T>(a: T) => R, (a: T) => R, new (a: T) => R, abstract new () => R. A ( can also begin a type in parentheses.
+		bool StartsFunctionType()
+		{
+			if (L.Kind == T.Less || L.Kind == T.New)
+				return true;
+
+			if (IsName(n_abstract))
+				return Peek() == T.New;
+
+			if (L.Kind != T.LParen || Failed)
+				return false;
+
+			LexerState state = L.Save();
+			int depth = m_Depth;
+			L.Next();
+			bool result = L.Kind == T.RParen || L.Kind == T.Ellipsis;
+
+			if (!result)
+			{
+				while (L.Kind == T.Name && IsModifier() && Peek() == T.Name)
+					L.Next();
+
+				if (L.Kind == T.LBrace || L.Kind == T.LBracket)
+					SkipPattern();
+				else if (L.Kind == T.Name || L.Kind == T.This)
+					L.Next();
+				else
+					L.Fail("", L.Start);
+
+				if (!Failed)
+					result = L.Kind == T.Colon || L.Kind == T.Comma || L.Kind == T.Question || L.Kind == T.Assign || (Eat(T.RParen) && L.Kind == T.Arrow);
+			}
+
+			Rewind(state, depth);
+			return result;
+		}
+
+		void SkipFunctionType()
+		{
+			if (IsName(n_abstract))
+				L.Next();
+
+			Eat(T.New);
+
+			if (L.Kind == T.Less)
+				SkipTypeParameters();
+
+			SkipParameterTypes();
+			Expect(T.Arrow);
+			SkipResultType();
+		}
+
+		// (this: A, b?: B, { c }: C, ...rest: D[]) of a type
+		void SkipParameterTypes()
+		{
+			bool no = m_NoConditional;
+			m_NoConditional = false;
+			Expect(T.LParen);
+
+			while (L.Kind != T.RParen && L.Kind != T.EOF && !Failed)
+			{
+				while (L.Kind == T.Name && IsModifier() && Peek() == T.Name)
+					L.Next();
+
+				Eat(T.Ellipsis);
+
+				if (L.Kind == T.LBrace || L.Kind == T.LBracket)
+					SkipPattern();
+				else if (L.Kind == T.Name || L.Kind == T.This)
+					L.Next();
+				else
+					Unexpected();
+
+				Eat(T.Question);
+
+				if (L.Kind == T.Colon)
+					SkipTypeAnnotation();
+
+				if (L.Kind != T.RParen)
+					Expect(T.Comma);
+			}
+
+			Expect(T.RParen);
+			m_NoConditional = no;
+		}
+
+		// { a, b: [c] } as a parameter of a type: its names are read and nobody can use them.
+		void SkipPattern()
+		{
+			Scope scope = m_Scope;
+			int refs = m_RefCount, scopes = m_ScopeCount;
+			m_Scope = new Scope { Kind = ScopeKind.Function, Strict = m_Strict };
+			m_Scope.Function = m_Scope;
+			ParseBindingTarget(VariableKind.Parameter);
+			m_Scope = scope;
+			m_RefCount = refs;
+			m_ScopeCount = scopes;
+		}
+
+		// From an opening bracket to the one that closes it.
 		void SkipBalanced()
 		{
 			int depth = 0;
@@ -109,7 +277,11 @@ namespace JsEngine.Parsing
 			while (L.Kind == T.Template && !L.Tail)
 			{
 				L.Next();
-				SkipType();
+				SkipInnerType();
+
+				if (Failed)
+					return;
+
 				L.RescanTemplate();
 			}
 
@@ -122,39 +294,72 @@ namespace JsEngine.Parsing
 			if (!Enter())
 				return;
 
+			if (IsName(n_keyof) || IsName(n_unique) || IsName(n_readonly))
+			{
+				L.Next();
+				SkipTypeOperand();
+				m_Depth--;
+				return;
+			}
+
+			if (IsName(n_infer))
+			{
+				L.Next();
+
+				if (L.Kind != T.Name)
+					Unexpected();
+
+				L.Next();
+
+				if (L.Kind == T.Extends && !Failed)
+				{
+					// infer U extends V, unless this extends is that of a conditional type
+					LexerState state = L.Save();
+					int depth = m_Depth;
+					bool no = m_NoConditional;
+					L.Next();
+					m_NoConditional = true;
+					SkipType();
+					m_NoConditional = no;
+
+					if (Failed || (!no && L.Kind == T.Question))
+						Rewind(state, depth);
+				}
+
+				m_Depth--;
+				return;
+			}
+
 			switch (L.Kind)
 			{
 				case T.Name:
-					if ((IsName(n_keyof) || IsName(n_unique) || IsName(n_readonly)) && StartsType(Peek()))
+					if (IsName(n_asserts))
 					{
-						L.Next();
-						SkipTypeOperand();
-						m_Depth--;
-						return;
+						T next = PeekSameLine();
+
+						if (next == T.Name || next == T.This)
+						{
+							L.Next();
+							L.Next();
+
+							if (EatName(n_is))
+								SkipType();
+
+							break;
+						}
 					}
 
-					if (IsName(n_infer) && Peek() == T.Name)
-					{
-						L.Next();
-						L.Next();
-						break;
-					}
-
-					if (IsName(n_asserts) && !L.NewlineBefore && (PeekSameLine() == T.Name || PeekSameLine() == T.This))
-						L.Next();
-
-					if (IsName(n_abstract) && Peek() == T.New)
-					{
-						L.Next();
-						goto case T.New;
-					}
-
-					L.Next();
-					SkipTypeNameRest();
+					SkipTypeName();
 					break;
 				case T.This:
 					L.Next();
-					SkipTypeNameRest();
+
+					if (IsName(n_is) && !L.NewlineBefore)
+					{
+						L.Next();
+						SkipType();
+					}
+
 					break;
 				case T.TypeOf:
 					L.Next();
@@ -162,20 +367,36 @@ namespace JsEngine.Parsing
 					if (L.Kind == T.Import)
 						goto case T.Import;
 
-					L.Next();
-					SkipTypeNameRest();
+					if (L.Kind != T.Name && L.Kind != T.This)
+						Unexpected();
+
+					SkipTypeName(false);
 					break;
 				case T.Import:
 					L.Next();
+					Expect(T.LParen);
+					SkipInnerType();
 
-					if (L.Kind == T.LParen)
-						SkipBalanced();
+					if (Eat(T.Comma) && L.Kind == T.LBrace)
+					{
+						SkipBalanced(); // { with: { .. } }
+						Eat(T.Comma);
+					}
+
+					Expect(T.RParen);
+
+					if (Eat(T.Dot))
+					{
+						if (L.Kind != T.Name && !(L.Kind >= T.Break && L.Kind <= T.With))
+							Unexpected();
+
+						SkipTypeName();
+					}
 					else
-						Unexpected();
+						SkipTypeArgumentsOfName();
 
-					SkipTypeNameRest();
 					break;
-				case T.String: case T.Number: case T.BigInt: case T.True: case T.False: case T.Null: case T.Void: case T.Const:
+				case T.String: case T.Number: case T.BigInt: case T.True: case T.False: case T.Null: case T.Void:
 					L.Next();
 					break;
 				case T.Minus:
@@ -190,40 +411,16 @@ namespace JsEngine.Parsing
 				case T.Template:
 					SkipTemplateType();
 					break;
-				case T.LBrace: case T.LBracket:
-					SkipBalanced();
+				case T.LBrace:
+					SkipObjectType();
+					break;
+				case T.LBracket:
+					SkipTupleType();
 					break;
 				case T.LParen:
-					SkipBalanced();
-
-					if (Eat(T.Arrow))
-						SkipType();
-
-					break;
-				case T.Less:
-					SkipTypeParameters();
-
-					if (L.Kind == T.LParen)
-						SkipBalanced();
-					else
-						Unexpected();
-
-					Expect(T.Arrow);
-					SkipType();
-					break;
-				case T.New:
 					L.Next();
-
-					if (L.Kind == T.Less)
-						SkipTypeParameters();
-
-					if (L.Kind == T.LParen)
-						SkipBalanced();
-					else
-						Unexpected();
-
-					Expect(T.Arrow);
-					SkipType();
+					SkipInnerType();
+					Expect(T.RParen);
 					break;
 				default:
 					Unexpected();
@@ -232,48 +429,282 @@ namespace JsEngine.Parsing
 
 			// T[] and T[K]
 			while (L.Kind == T.LBracket && !L.NewlineBefore)
-				SkipBalanced();
+			{
+				L.Next();
+
+				if (L.Kind != T.RBracket)
+					SkipInnerType();
+
+				Expect(T.RBracket);
+			}
 
 			m_Depth--;
 		}
 
-		static bool StartsType(T kind)
+		// A.B.C<arguments>. A name after a dot can be a word of the language.
+		void SkipTypeName(bool splits = true)
 		{
-			switch (kind)
-			{
-				case T.Name: case T.This: case T.TypeOf: case T.Import: case T.String: case T.Number: case T.BigInt: case T.True: case T.False:
-				case T.Null: case T.Void: case T.Minus: case T.Template: case T.LBrace: case T.LBracket: case T.LParen: case T.Less: case T.New:
-					return true;
-			}
+			L.Next();
 
-			return false;
-		}
-
-		// After the first name of a type: .B.C, <arguments>, and `x is T`.
-		void SkipTypeNameRest()
-		{
 			while (L.Kind == T.Dot)
 			{
 				L.Next();
-				L.Next();
+
+				if (L.Kind == T.PrivateName)
+					L.Next(); // typeof this.#x
+				else
+					ParseIdentifierName();
 			}
 
-			if (L.Kind == T.Less && !L.NewlineBefore)
-				SkipTypeArguments();
+			SkipTypeArgumentsOfName(splits);
+		}
 
-			if (IsName(n_is) && !L.NewlineBefore)
+		// A.B<C> after implements, or extends of an interface.
+		void SkipHeritage()
+		{
+			if (L.Kind != T.Name)
+				Unexpected();
+
+			do ParseIdentifierName();
+			while (Eat(T.Dot));
+
+			// TypeScript reads an expression here, where << stays an operator before the {
+			if (L.Kind == T.Shl)
+				TrySkipTypeArgumentsInExpression();
+			else if (L.Kind == T.Less)
+				SkipTypeArguments();
+		}
+
+		// splits: A<<T>() => T> is meant. After typeof x it is not, as in TypeScript.
+		void SkipTypeArgumentsOfName(bool splits = true)
+		{
+			if (L.NewlineBefore)
+				return;
+
+			if (splits)
+				L.SplitLess();
+
+			if (L.Kind == T.Less)
+				SkipTypeArguments();
+		}
+
+		// [A, b: B, c?: C, D?, ...E[]]
+		void SkipTupleType()
+		{
+			Expect(T.LBracket);
+
+			while (L.Kind != T.RBracket && L.Kind != T.EOF && !Failed)
+			{
+				Eat(T.Ellipsis);
+				LexerState state = L.Save();
+				bool isWord = L.Kind == T.Name || (L.Kind >= T.Break && L.Kind <= T.With);
+
+				if (isWord)
+				{
+					L.Next();
+					Eat(T.Question);
+				}
+
+				if (!isWord || !Eat(T.Colon))
+					L.Restore(state);
+
+				SkipInnerType();
+				Eat(T.Question);
+
+				if (L.Kind != T.RBracket)
+					Expect(T.Comma);
+			}
+
+			Expect(T.RBracket);
+		}
+
+		// { a: A; b?(c: C): D; [e: string]: F; new (): G; (h: H): I; get j(): J; readonly k: K } and the body of an interface
+		void SkipObjectType()
+		{
+			if (!Enter())
+				return;
+
+			bool no = m_NoConditional;
+			m_NoConditional = false;
+
+			if (!SkipMappedType())
+				SkipObjectBody();
+
+			m_NoConditional = no;
+			m_Depth--;
+		}
+
+		void SkipObjectBody()
+		{
+			Expect(T.LBrace);
+
+			while (L.Kind != T.RBrace && L.Kind != T.EOF && !Failed)
+			{
+				SkipTypeMember();
+
+				if (L.Kind == T.Comma || L.Kind == T.Semicolon)
+					L.Next();
+				else if (L.Kind != T.RBrace && !L.NewlineBefore)
+					Unexpected();
+			}
+
+			Expect(T.RBrace);
+		}
+
+		// { readonly [K in A as B]?: C }
+		bool SkipMappedType()
+		{
+			LexerState state = L.Save();
+			L.Next();
+
+			if (L.Kind == T.Plus || L.Kind == T.Minus)
 			{
 				L.Next();
-				SkipType();
+
+				if (!EatName(n_readonly))
+					Unexpected();
 			}
+			else if (IsName(n_readonly))
+				L.Next();
+
+			bool isMapped = Eat(T.LBracket) && Eat(T.Name) && L.Kind == T.In;
+
+			if (!isMapped)
+			{
+				if (!Failed)
+					L.Restore(state);
+
+				return Failed;
+			}
+
+			L.Next();
+			SkipType();
+
+			if (EatName(n_as))
+				SkipType();
+
+			Expect(T.RBracket);
+
+			if (L.Kind == T.Plus || L.Kind == T.Minus)
+			{
+				L.Next();
+				Expect(T.Question);
+			}
+			else
+				Eat(T.Question);
+
+			if (L.Kind == T.Colon)
+				SkipTypeAnnotation();
+
+			if (!Eat(T.Semicolon))
+				Eat(T.Comma);
+
+			Expect(T.RBrace);
+			return true;
+		}
+
+		void SkipTypeMember()
+		{
+			if (L.Kind == T.New)
+			{
+				T next = Peek();
+
+				if (next == T.LParen || next == T.Less)
+					L.Next();
+			}
+
+			if (L.Kind == T.LParen || L.Kind == T.Less)
+			{
+				SkipSignature();
+				return;
+			}
+
+			while (L.Kind == T.Name && IsModifier() && !EndsTypeMemberName())
+				L.Next();
+
+			if (L.Kind == T.LBracket && IsIndexSignature())
+			{
+				L.Next();
+				L.Next();
+				SkipTypeAnnotation();
+				Expect(T.RBracket);
+
+				if (L.Kind == T.Colon)
+					SkipTypeAnnotation();
+
+				return;
+			}
+
+			if ((IsName(n_get) || IsName(n_set)) && !EndsTypeMemberName())
+			{
+				L.Next();
+				SkipMemberTypeName();
+				SkipSignature();
+				return;
+			}
+
+			SkipMemberTypeName();
+			Eat(T.Question);
+
+			if (L.Kind == T.LParen || L.Kind == T.Less)
+				SkipSignature();
+			else if (L.Kind == T.Colon)
+				SkipTypeAnnotation();
+		}
+
+		// The word before is a name itself and no modifier: { get: A; set, readonly?: B }
+		bool EndsTypeMemberName()
+		{
+			T next = Peek();
+			return next == T.Comma || EndsMemberName(next);
+		}
+
+		void SkipMemberTypeName()
+		{
+			switch (L.Kind)
+			{
+				case T.String: case T.Number: case T.BigInt: case T.PrivateName:
+					L.Next();
+					break;
+				case T.LBracket:
+					{
+						// a name such as Symbol.iterator: read like code, but it is no use of a variable
+						int refs = m_RefCount, scopes = m_ScopeCount;
+						L.Next();
+						int at = L.Start;
+						ParseExpression();
+						CheckCover(at);
+						Expect(T.RBracket);
+						m_RefCount = refs;
+						m_ScopeCount = scopes;
+						break;
+					}
+				default:
+					ParseIdentifierName();
+					break;
+			}
+		}
+
+		// <T>(a: A): B
+		void SkipSignature()
+		{
+			if (L.Kind == T.Less)
+				SkipTypeParameters();
+
+			SkipParameterTypes();
+
+			if (L.Kind == T.Colon)
+				SkipReturnType();
 		}
 
 		/// <summary>&lt;T, U extends V = W&gt; of a declaration.</summary>
 		void SkipTypeParameters()
 		{
+			bool no = m_NoConditional;
+			m_NoConditional = false;
 			Expect(T.Less);
 
-			while (L.Kind != T.Greater && L.Kind != T.EOF)
+			while (L.Kind != T.Greater && L.Kind != T.EOF && !Failed)
 			{
 				// const, in and out before the name
 				while (L.Kind == T.Const || L.Kind == T.In || (IsName(n_out) && Peek() == T.Name))
@@ -282,7 +713,7 @@ namespace JsEngine.Parsing
 				if (L.Kind != T.Name)
 				{
 					Unexpected();
-					return;
+					break;
 				}
 
 				L.Next();
@@ -298,14 +729,17 @@ namespace JsEngine.Parsing
 			}
 
 			Expect(T.Greater);
+			m_NoConditional = no;
 		}
 
 		/// <summary>&lt;A, B&gt; of a use.</summary>
 		void SkipTypeArguments()
 		{
+			bool no = m_NoConditional;
+			m_NoConditional = false;
 			Expect(T.Less);
 
-			while (L.Kind != T.Greater && L.Kind != T.EOF)
+			while (L.Kind != T.Greater && L.Kind != T.EOF && !Failed)
 			{
 				SkipType();
 
@@ -314,6 +748,7 @@ namespace JsEngine.Parsing
 			}
 
 			Expect(T.Greater);
+			m_NoConditional = no;
 		}
 
 		// f<T>(a) or a < b > (c): type arguments if they can be read as such and what follows says so, as tsc decides it.
@@ -324,6 +759,7 @@ namespace JsEngine.Parsing
 
 			LexerState state = L.Save();
 			int depth = m_Depth;
+			L.SplitLess();
 			SkipTypeArguments();
 
 			if (!Failed)
@@ -361,6 +797,22 @@ namespace JsEngine.Parsing
 			return false;
 		}
 
+		bool TrySkipArrowTypeParameters()
+		{
+			if (Failed || L.Kind != T.Less)
+				return false;
+
+			LexerState state = L.Save();
+			int depth = m_Depth;
+			SkipTypeParameters();
+
+			if (!Failed && L.Kind == T.LParen)
+				return true;
+
+			Rewind(state, depth);
+			return false;
+		}
+
 		// (a, b): T => …  The token is the colon. It is a result type only if => follows it.
 		void TrySkipArrowReturnType()
 		{
@@ -370,16 +822,30 @@ namespace JsEngine.Parsing
 			LexerState state = L.Save();
 			int depth = m_Depth;
 			L.Next();
-			SkipType();
+			SkipResultType();
+
+			if (Failed)
+			{
+				m_TriedError = L.Error;
+				m_TriedErrorAt = L.ErrorAt;
+				m_TriedAt = state.Start;
+			}
 
 			if (Failed || L.Kind != T.Arrow)
 				Rewind(state, depth);
 		}
 
+		// Why the last result type could not be read, and the colon before it.
+		string m_TriedError;
+		int m_TriedErrorAt, m_TriedAt;
+
+		// Where a < begins no arrow function, so that casts in casts are not tried again and again.
+		HashSet<int> m_NoArrows;
+
 		// <T>(a: T) => a. The token is <. Null when it is none.
 		Expression TryGenericArrow(int start)
 		{
-			if (Failed)
+			if (Failed || Peek() == T.Greater || (m_NoArrows != null && m_NoArrows.Contains(start)))
 				return null;
 
 			LexerState state = L.Save();
@@ -389,17 +855,21 @@ namespace JsEngine.Parsing
 
 			if (!Failed && L.Kind == T.LParen)
 			{
-				int arrowAt = m_ArrowAt;
-				m_ArrowAt = L.Start;
+				int arrowAt = m_ArrowAt, at = L.Start;
+				m_ArrowAt = at;
 				Expression e = ParseParenthesized();
 				m_ArrowAt = arrowAt;
 
-				if (!Failed && IsArrow(e))
+				// after the => an error is one of the function
+				if (m_LastArrowAt == at)
 				{
 					e.Start = start;
 					return e;
 				}
 			}
+
+			m_NoArrows ??= new HashSet<int>();
+			m_NoArrows.Add(start);
 
 			Rewind(state, depth);
 			m_RefCount = refs;
@@ -539,15 +1009,11 @@ namespace JsEngine.Parsing
 
 				if (Eat(T.Extends))
 				{
-					do SkipType();
+					do SkipHeritage();
 					while (Eat(T.Comma));
 				}
 
-				if (L.Kind == T.LBrace)
-					SkipBalanced();
-				else
-					Unexpected();
-
+				SkipObjectBody();
 				return Finish(new EmptyStatement(), start);
 			}
 
@@ -570,10 +1036,12 @@ namespace JsEngine.Parsing
 				m_Scope.Function = m_Scope;
 				m_ItemScope = m_Scope.Parent == null && items == scope ? m_Scope : null;
 
+				m_Ambient++;
+
 				if (IsName(n_global) && Peek() == T.LBrace)
 				{
 					L.Next();
-					SkipBalanced();
+					SkipAmbientBody();
 				}
 				else if (IsName(n_module) && Peek() == T.String)
 				{
@@ -581,16 +1049,14 @@ namespace JsEngine.Parsing
 					L.Next();
 
 					if (L.Kind == T.LBrace)
-						SkipBalanced();
+						SkipAmbientBody();
 					else
 						Semicolon();
 				}
 				else
-				{
-					m_Ambient++;
 					ParseStatementListItem();
-					m_Ambient--;
-				}
+
+				m_Ambient--;
 
 				m_Scope = scope;
 				m_ItemScope = items;
@@ -604,6 +1070,18 @@ namespace JsEngine.Parsing
 		}
 
 		int m_Ambient;
+
+		// declare module "x" { } and declare global { }
+		void SkipAmbientBody()
+		{
+			m_ItemScope = m_Scope;
+			Expect(T.LBrace);
+
+			while (L.Kind != T.RBrace && L.Kind != T.EOF && !Failed)
+				ParseStatementListItem();
+
+			Expect(T.RBrace);
+		}
 
 		// A namespace or an enum may be declared again, and adds to a class or a function of its name.
 		void DeclareMerging(Identifier id)
@@ -620,6 +1098,9 @@ namespace JsEngine.Parsing
 		Statement ParseNamespace(int start)
 		{
 			var n = new TSModuleDeclaration();
+
+			if (!Enter())
+				return Finish(n, start);
 
 			if (IsName(n_namespace) || IsName(n_module))
 				L.Next();
@@ -658,6 +1139,7 @@ namespace JsEngine.Parsing
 			m_Scope = scope.Parent;
 			m_ItemScope = items;
 			n.Scope = scope;
+			m_Depth--;
 			AddHolder(n, start);
 			return n;
 		}
@@ -892,21 +1374,51 @@ namespace JsEngine.Parsing
 
 				if (typeOnly)
 				{
-					bool equals = L.Kind == T.Name && Peek() == T.Assign;
-
-					while (L.Kind != T.EOF && L.Kind != T.String && !(equals && (L.Kind == T.Semicolon || (L.NewlineBefore && L.Kind != T.Assign && L.Kind != T.Dot))))
-						L.Next();
-
-					if (L.Kind == T.String)
+					if (L.Kind == T.Name)
 					{
 						L.Next();
 
-						if (equals)
-							Expect(T.RParen);
-						else
-							ParseImportAttributes();
+						if (Eat(T.Assign))
+						{
+							if (IsName(n_require) && Peek() == T.LParen)
+							{
+								L.Next();
+								L.Next();
+								ParseStringLiteral();
+								Expect(T.RParen);
+							}
+							else if (L.Kind == T.Name)
+								SkipTypeName();
+							else
+								Unexpected();
+
+							Semicolon();
+							statement = Finish(new EmptyStatement(), start);
+							return true;
+						}
+
+						if (L.Kind != T.Comma)
+						{
+							SkipFrom();
+							Semicolon();
+							statement = Finish(new EmptyStatement(), start);
+							return true;
+						}
+
+						L.Next();
 					}
 
+					if (Eat(T.Star))
+					{
+						if (!EatName(n_as) || L.Kind != T.Name)
+							Unexpected();
+
+						L.Next();
+					}
+					else if (L.Kind == T.LBrace)
+						SkipSpecifiers();
+
+					SkipFrom();
 					Semicolon();
 					statement = Finish(new EmptyStatement(), start);
 					return true;
@@ -920,6 +1432,37 @@ namespace JsEngine.Parsing
 
 			statement = ParseImportEquals(start, false);
 			return true;
+		}
+
+		// { A, B as C, type D }
+		void SkipSpecifiers()
+		{
+			Expect(T.LBrace);
+
+			while (L.Kind != T.RBrace && L.Kind != T.EOF && !Failed)
+			{
+				if (!SkipTypeOnlySpecifier())
+				{
+					ParseModuleName();
+
+					if (EatName(n_as))
+						ParseModuleName();
+				}
+
+				if (L.Kind != T.RBrace)
+					Expect(T.Comma);
+			}
+
+			Expect(T.RBrace);
+		}
+
+		void SkipFrom()
+		{
+			if (!EatName(n_from) || L.Kind != T.String)
+				Unexpected();
+
+			ParseStringLiteral();
+			ParseImportAttributes();
 		}
 
 		// The token is the name before the =.
@@ -999,20 +1542,19 @@ namespace JsEngine.Parsing
 
 					if (L.Kind == T.LBrace)
 					{
-						SkipBalanced();
+						SkipSpecifiers();
+
+						if (IsName(n_from))
+							SkipFrom();
 					}
 					else
 					{
 						L.Next();
 
 						if (EatName(n_as))
-							L.Next();
-					}
+							ParseModuleName();
 
-					if (EatName(n_from))
-					{
-						ParseStringLiteral();
-						ParseImportAttributes();
+						SkipFrom();
 					}
 
 					Semicolon();
@@ -1049,7 +1591,7 @@ namespace JsEngine.Parsing
 				if (IsName(n_as))
 				{
 					L.Next(); // type as as X
-					L.Next();
+					ParseModuleName();
 					return true;
 				}
 
@@ -1057,10 +1599,10 @@ namespace JsEngine.Parsing
 				return false; // type as X: the value named type
 			}
 
-			L.Next();
+			ParseModuleName();
 
 			if (EatName(n_as))
-				L.Next();
+				ParseModuleName();
 
 			return true;
 		}

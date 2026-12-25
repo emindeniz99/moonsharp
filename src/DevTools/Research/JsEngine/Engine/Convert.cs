@@ -50,6 +50,14 @@ namespace JsEngine
 				return !result.HasProperties || FailType("Cannot convert object to primitive value");
 			}
 
+			return AskForPrimitive(self, textFirst, out result);
+		}
+
+		// The same without Symbol.toPrimitive: toString and valueOf.
+		bool AskForPrimitive(Value self, bool textFirst, out Value result)
+		{
+			result = self;
+
 			for (int k = 0; k < 2; k++)
 			{
 				int at = Top();

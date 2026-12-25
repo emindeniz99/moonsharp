@@ -333,7 +333,7 @@ namespace JsEngine
 		}
 	}
 
-	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error }
+	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View }
 
 	// Everything with properties. Each of the kinds of value that a script can hold as an object has one sealed class, so the loop casts to exactly that,
 	// which is one comparison; whatever is not in a hurry uses this one.
@@ -442,6 +442,7 @@ namespace JsEngine
 	{
 		public FunctionCode Code;
 		public Cell[] Cells;
+		public Value[] Values; // of variables that nobody assigns to
 		public JsObject Home; // super.x starts at its prototype
 		LibraryPart m_Library;
 		// What new gives an object: made at the first one, and how many slots the last ones had.
@@ -449,7 +450,7 @@ namespace JsEngine
 		public int InstanceSlots;
 		public bool IsClass;
 
-		public const int Bytes = 96;
+		public const int Bytes = 104;
 
 		// Few fields, since closures are many and each collection walks over them.
 		LibraryPart Library { get { return m_Library ?? (m_Library = new LibraryPart()); } }
@@ -474,9 +475,33 @@ namespace JsEngine
 		void Visit(MemoryMeter meter); // Add what it holds and Count its own bytes
 	}
 
+	// What the core asks of WeakRef and FinalizationRegistry, which are in Library/WeakRef.cs and taken out by the linker when nobody installs them.
+	abstract class WeakReferences
+	{
+		public abstract void Forget(); // a job or a call from C# begins: what the last one saw can go
+		public abstract bool AddCleanups(); // when no job is left; true: there are some now
+		public abstract void Visit(MemoryMeter meter);
+	}
+
+	// The elements of a typed array, a PlainObject of the kind View with this as its Data. The core knows only this class: the rest, in Library/Buffers.cs, is
+	// not in a program that does not install it.
+	abstract class ElementView : IHeld
+	{
+		public abstract int Length { get; } // 0 when the buffer is gone or too short now
+		public abstract bool IsOut { get; } // that one: iterators end with an error
+		public abstract double Get(int at);
+		public abstract void Set(int at, double value);
+		public abstract void Visit(MemoryMeter meter);
+	}
+
 	// For C# outside: what a script did not catch.
 	sealed class JsError : Exception
 	{
 		public JsError(string message) : base(message) { }
+
+		// Message has the place in it. Text is what the error says, Name the name of its kind, and ScriptStack the text of its stack with the functions of the
+		// script. Line and Column count from 1; 0 when nobody knows. Name is null for what is no error object: throw 5.
+		public string Text, Name, File, ScriptStack;
+		public int Line, Column;
 	}
 }

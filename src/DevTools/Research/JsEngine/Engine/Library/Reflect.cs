@@ -49,19 +49,11 @@ namespace JsEngine
 			Method(o, "deleteProperty", 2, (r, at, n, to) =>
 			{
 				JsObject x;
-				Value key = r.Argument(at, n, 1), self = r.Argument(at, n, 0);
+				Value key = r.Argument(at, n, 1);
 				int place;
 				Name name;
-				Descriptor d;
-
-				if (!r.ReflectTarget(at, n, "deleteProperty", out x) || !r.KeyOf(ref key, true, out place, out name))
-					return false;
-
-				if (r.GetOwn(x, place, name, out d) && (d.Flags & Flags.Configurable) == 0)
-					return r.Return(to, Value.Of(false));
-
-				key = place >= 0 ? Value.Of((double)place) : r.KeyValue(name);
-				return r.DeleteElement(ref self, ref key, to);
+				bool done;
+				return r.ReflectTarget(at, n, "deleteProperty", out x) && r.KeyOf(ref key, true, out place, out name) && r.DeleteKey(x, place, name, out done) && r.Return(to, Value.Of(done));
 			});
 			Method(o, "get", 2, (r, at, n, to) =>
 			{
@@ -70,18 +62,7 @@ namespace JsEngine
 				int place;
 				Name name;
 
-				if (!r.ReflectTarget(at, n, "get", out x) || !r.KeyOf(ref key, false, out place, out name))
-					return false;
-
-				for (; x != null; x = x.Shape.Proto)
-				{
-					Descriptor d;
-
-					if (r.GetOwn(x, place, name, out d))
-						return d.Getter != null ? r.CallWith(d.Getter, self, 0, default(Value), to) : r.Return(to, d.Value);
-				}
-
-				return r.Return(to, Value.Undefined);
+				return r.ReflectTarget(at, n, "get", out x) && r.KeyOf(ref key, r.m_HasProxy, out place, out name) && r.GetKey(x, place, name, self, to);
 			});
 			Method(o, "set", 3, (r, at, n, to) =>
 			{
@@ -100,13 +81,14 @@ namespace JsEngine
 				int place;
 				Name name;
 				Descriptor d;
-				return r.ReflectTarget(at, n, "getOwnPropertyDescriptor", out x) && r.KeyOf(ref key, false, out place, out name)
-					&& r.Return(to, r.GetOwn(x, place, name, out d) ? r.DescriptorValue(ref d) : Value.Undefined);
+				bool found;
+				return r.ReflectTarget(at, n, "getOwnPropertyDescriptor", out x) && r.KeyOf(ref key, r.m_HasProxy, out place, out name)
+					&& r.FindOwn(x, place, name, out d, out found) && r.Return(to, found ? r.DescriptorValue(ref d) : Value.Undefined);
 			});
 			Method(o, "getPrototypeOf", 1, (r, at, n, to) =>
 			{
 				JsObject x;
-				return r.ReflectTarget(at, n, "getPrototypeOf", out x) && r.Return(to, ValueOf(x.Shape.Proto));
+				return r.ReflectTarget(at, n, "getPrototypeOf", out x) && r.PrototypeOf(x, out x) && r.Return(to, ValueOf(x));
 			});
 			Method(o, "setPrototypeOf", 2, (r, at, n, to) =>
 			{
@@ -119,8 +101,8 @@ namespace JsEngine
 				if (!v.Is(Tag.Null) && !v.HasProperties)
 					return r.FailType("Object prototype may only be an Object or null: " + r.TextOf(v));
 
-				JsObject proto = r.ObjectOf(ref v);
-				return r.Return(to, Value.Of(r.CanHavePrototype(x, proto) && r.SetPrototype(x, proto)));
+				bool done;
+				return r.ChangePrototype(x, r.ObjectOf(ref v), out done) && r.Return(to, Value.Of(done));
 			});
 			Method(o, "has", 2, (r, at, n, to) =>
 			{
@@ -131,17 +113,14 @@ namespace JsEngine
 			Method(o, "isExtensible", 1, (r, at, n, to) =>
 			{
 				JsObject x;
-				return r.ReflectTarget(at, n, "isExtensible", out x) && r.Return(to, Value.Of(!x.IsClosed));
+				bool open;
+				return r.ReflectTarget(at, n, "isExtensible", out x) && r.IsExtensible(x, out open) && r.Return(to, Value.Of(open));
 			});
 			Method(o, "preventExtensions", 1, (r, at, n, to) =>
 			{
 				JsObject x;
-
-				if (!r.ReflectTarget(at, n, "preventExtensions", out x))
-					return false;
-
-				r.Close(x);
-				return r.Return(to, Value.Of(true));
+				bool done;
+				return r.ReflectTarget(at, n, "preventExtensions", out x) && r.PreventExtensions(x, out done) && r.Return(to, Value.Of(done));
 			});
 			Method(o, "ownKeys", 1, (r, at, n, to) =>
 			{
@@ -165,7 +144,19 @@ namespace JsEngine
 			done = false;
 
 			for (; o != null && !found; o = o.Shape.Proto)
+			{
+				if (m_HasProxy && ProxyOf(o) != null)
+					return ProxySet(ProxyOf(o), place, name, value, receiver, out done);
+
 				found = GetOwn(o, place, name, out d);
+
+				// A typed array has a word on every number.
+				if (o.Kind == ObjectKind.View && (place >= 0 || IsNumeral(name)) && (!found || receiver.Object == o))
+				{
+					done = true;
+					return receiver.Object != o || WriteView(o, place, ref value);
+				}
+			}
 
 			if (d.IsAccessor)
 			{
@@ -180,7 +171,10 @@ namespace JsEngine
 			Descriptor own;
 			var write = new Descriptor { Has = Parts.Value, Value = value };
 
-			if (GetOwn(target, place, name, out own))
+			if (!FindOwn(target, place, name, out own, out found))
+				return false;
+
+			if (found)
 			{
 				if (own.IsAccessor || (own.Flags & Flags.Writable) == 0)
 					return true;

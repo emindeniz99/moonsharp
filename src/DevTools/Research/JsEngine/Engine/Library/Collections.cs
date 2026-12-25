@@ -352,6 +352,16 @@ namespace JsEngine
 			return true;
 		}
 
+		// An object, or a symbol that Symbol.for does not give to everyone.
+		bool CanBeWeak(ref Value v)
+		{
+			if (v.HasProperties)
+				return true;
+
+			Name known;
+			return v.Is(Tag.Symbol) && !(((Name)v.Object).Description is string text && m_SymbolsByKey.TryGetValue(text, out known) && known == v.Object);
+		}
+
 		JsObject EntriesOf(Name symbol)
 		{
 			if (symbol.Entries == null)

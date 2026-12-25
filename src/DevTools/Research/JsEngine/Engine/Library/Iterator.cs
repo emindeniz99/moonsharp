@@ -27,8 +27,14 @@ namespace JsEngine
 
 				double length;
 				var array = Of.IsArray ? (JsArray)Of.Object : null;
+				var view = Of.IsObject && ((JsObject)Of.Object).Kind == ObjectKind.View ? (ElementView)((JsObject)Of.Object).Data : null;
 
-				if (array != null)
+				if (view != null && view.IsOut)
+					return r.FailType("the buffer of the typed array is detached or too short") ? 1 : -1;
+
+				if (view != null)
+					length = view.Length;
+				else if (array != null)
 					length = array.Length;
 				else if (!r.Get(ref Of, r.NameLength, to) || !r.ToNumber(ref r.Stack[to], out length))
 					return -1;
@@ -212,6 +218,11 @@ namespace JsEngine
 			if (o.Shape != ArrayShape && (o.Shape.Proto != ArrayProto || o.Shape.Find(SymbolIterator) >= 0))
 				return false;
 
+			return ArraysIteratePlainly();
+		}
+
+		bool ArraysIteratePlainly()
+		{
 			if (ArrayProto.Shape != m_PlainArrays || ArrayIteratorProto.Shape != m_PlainIterators)
 			{
 				m_PlainArrays = ArrayProto.Shape;
@@ -235,10 +246,10 @@ namespace JsEngine
 			Value self = Stack[at];
 
 			if (self.IsNullish || !Get(ref self, SymbolIterator, at + 1))
-				return self.IsNullish && FailType(TextOf(self) + " is not iterable");
+				return self.IsNullish && NotIterable(ref self);
 
 			if (!Stack[at + 1].IsFunction)
-				return FailType((self.HasProperties ? TypeOf(ref self) : TextOf(self)) + " is not iterable");
+				return NotIterable(ref self);
 
 			if (!CallWith((JsFunction)Stack[at + 1].Object, self, 0, default(Value), at))
 				return false;
@@ -269,11 +280,11 @@ namespace JsEngine
 			Stack[at + 1].SetEmpty(Tag.Undefined);
 		}
 
-		// 1: the next value is in Stack[to], 0: there is none, -1: an error. After the last two nothing has to be closed. With
-		// wantsLast Stack[to] is at the end what the iterator gave with it, for yield*.
-		int StepIterator(int at, int to, bool wantsLast = false)
+		// 1: the next value is in Stack[to], 0: there is none, -1: an error. After the last two nothing has to be closed. At the end Stack[to] is the value that a
+		// generator returned.
+		int StepIterator(int at, int to, bool ofEnd = false)
 		{
-			int step = StepOnce(at, to, wantsLast);
+			int step = StepOnce(at, to, ofEnd);
 
 			if (step <= 0)
 				ForgetIterator(at);
@@ -288,7 +299,7 @@ namespace JsEngine
 			return ReadElement(ref self, ref key, to);
 		}
 
-		int StepOnce(int at, int to, bool wantsLast)
+		int StepOnce(int at, int to, bool ofEnd)
 		{
 			if (Stack[at + 1].IsNumber)
 			{
@@ -340,11 +351,11 @@ namespace JsEngine
 			if (!CallWith(next, Stack[at], 0, default(Value), to))
 				return -1;
 
-			return ReadResult(to, out done, wantsLast) ? done ? 0 : 1 : -1;
+			return ReadResult(to, out done, ofEnd) ? done ? 0 : 1 : -1;
 		}
 
-		// Stack[to], the result object of a next, becomes its value.
-		bool ReadResult(int to, out bool done, bool wantsLast = true)
+		// Stack[to], the result object of a next, becomes its value. A loop does not ask for that of the end.
+		bool ReadResult(int to, out bool done, bool ofEnd = true)
 		{
 			done = false;
 
@@ -357,7 +368,11 @@ namespace JsEngine
 				return false;
 
 			done = Stack[to].Truthy;
-			return done && !wantsLast ? Return(to, Value.Undefined) : Get(ref result, NameValue, to);
+
+			if (done && !ofEnd)
+				return Return(to, Value.Undefined);
+
+			return Get(ref result, NameValue, to);
 		}
 
 		// When nobody wants the rest. failed: because of an error, which stays the error.

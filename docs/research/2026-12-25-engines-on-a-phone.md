@@ -39,10 +39,53 @@ What the table does not say:
 - **Tencent xLua** ran with the library in its repository. The agent on the Mac found it built without optimization; we did not check that again,
   and an optimized build would be closer to xLua-NG.
 - **Lua-CSharp** has a Unity package beside the DLL, which was not used.
-- LuaJIT is not in the table. Android allows its compiler and iOS does not ([choosing.md](../choosing.md#engines-on-ios)).
 
 The same programs as IL2CPP code on Linux x64 give the original 24 times and Lua-CSharp 4.6 times the time of this repository
 ([Rivals](../../src/DevTools/Research/Rivals/README.md)).
+
+### JavaScript, and compilers at run time
+
+Measured later that day in the same project: MoonSharp at `6238c3fb`, Jint 4.18.2, and PuerTS 3.0.5 with each of its two engines. The nine programs
+are the same ones [written in JavaScript](../../src/DevTools/Research/VmLoops/games.js), and all gave the right results. Median of two or more
+runs; most agree within 9%, MoonSharp's within 18%.
+
+These work the same way on an iPhone:
+
+| | MoonSharp | xLua-NG default | Jint | PuerTS, QuickJS |
+|---|---:|---:|---:|---:|
+| `game_entities` | 26,001 | 10,869 | 221,585 | 17,911 |
+| `game_vectors` | 4,678 | 2,159 | 23,159 | 3,782 |
+| `game_particles` | 15,521 | 7,591 | 247,841 | 28,325 |
+| `game_path` | 615,342 | 240,335 | 4,103,069 | 664,153 |
+| `game_events` | 2,442 | 751 | 56,366 | 18,092 |
+| `game_inventory` | 53,217 | 28,671 | 120,319 | 85,898 |
+| `game_results` | 822 | 331 | 12,152 | 3,473 |
+| `game_behaviour` | 1,748 | 642 | 23,971 | 1,143 |
+| `game_parse` | 10,368 | 5,093 | 103,349 | 30,984 |
+| **Geometric mean, MoonSharp = 1** | **1** | **0.42** | **9.2** | **1.7** |
+| a script calls a C# method | 413 | 272 | 3,180 | 246 |
+| a script reads a C# property | 162 | 287 | 2,325 | 231 |
+
+These use a compiler that iOS forbids, or are the same engine without it. What an iPhone would run are the columns "with `--jitless`"
+and "compiler off":
+
+| | V8 (PuerTS) | V8 with `--jitless` | LuaJIT (xLua-NG) | LuaJIT, compiler off |
+|---|---:|---:|---:|---:|
+| `game_entities` | 2,456 | 15,091 | 927 | 8,243 |
+| `game_vectors` | 34 | 985 | 6.3 | 890 |
+| `game_particles` | 559 | 23,058 | 578 | 5,658 |
+| `game_path` | 23,366 | 291,394 | 68,108 | 126,397 |
+| `game_events` | 203 | 1,311 | 38 | 362 |
+| `game_inventory` | 1,667 | 8,770 | 5,967 | 9,375 |
+| `game_results` | 95 | 656 | 18 | 175 |
+| `game_behaviour` | 133 | 919 | 171 | 410 |
+| `game_parse` | 2,251 | 4,591 | 2,016 | 2,137 |
+| **Geometric mean, MoonSharp = 1** | **0.055** | **0.48** | **0.037** | **0.22** |
+| a script calls a C# method | 127 | 248 | 353 | 362 |
+| a script reads a C# property | 96 | 180 | 386 | 395 |
+
+V8's runs differ up to 1.8 times. The program collects all garbage before each measurement, which seems to slow V8:
+`game_entities` took 370 ns in one run without that.
 
 ## Size
 
@@ -58,6 +101,19 @@ C++ code, and nobody can make a game choose the second, so both are here.
 | xLua-NG minimal | +595,812 | +525,135 |
 | Tencent xLua | +1,277,801 | +1,182,106 |
 | Lua-CSharp | +1,019,393 | +788,165 |
+
+Later that day, in the same project:
+
+| | "Faster runtime", the default | "Faster (smaller) builds" |
+|---|---:|---:|
+| MoonSharp at `6238c3fb` (bytecode for the register engine, with its check) | +1,382,550 | +1,266,203 |
+| xLua-NG with LuaJIT | +971,695 | +836,834 |
+| Jint 4.18.2, JavaScript in C# | +4,889,630 | +3,961,991 |
+| PuerTS 3.0.5 with QuickJS | +1,256,199 | +1,237,411 |
+| PuerTS 3.0.5 with V8 | +6,946,617 | +6,927,327 |
+
+PuerTS brings a WebSocket library of 0.52 MB, which its Android package holds by default. After that MoonSharp lost 228 KB
+([what went](2026-12-25-binding-size.md#what-went)); that was measured with Unity's compiler on Linux, not in an app yet.
 
 The APK adds 2 to 3% more than the download. Each app has one script and one C# type that Lua uses. Bindings for more types come on top: 50
 types with 1,150 members take 72 KB with this repository's generator ([binding size](2026-12-25-binding-size.md)). Without its `link.xml` the APK of

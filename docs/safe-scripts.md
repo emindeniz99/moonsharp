@@ -37,7 +37,9 @@ var rules = Script.CreateSandboxed(CoreModules.Preset_HardSandbox);   // the sho
 - **The default leaves out** `load`, `require`, `dofile`, `loadfile`, `io`, `debug`, `dynamic` and the functions of `os` that reach the system.
 - **`Preset_HardSandbox` leaves out** `pcall`, `xpcall`, `setmetatable`, `getmetatable`, `rawget` and its kin, `coroutine`, `os` and `json` as well.
 
-A `DoString` can take up to twice the time limit: once for compiling the text and once for running it.
+A `DoString` can take up to twice the time limit: once for compiling the text and once for running it. The first call of a process that
+comes to its limit gets it once more, because .NET and Mono compile the engine while the first script runs, for 0.1 to 0.2 s. With a limit of a few
+milliseconds, call `Script.WarmUp()` and each function of the mod once with a larger one. An IL2CPP player has nothing to compile.
 
 What cannot be named, because a sandbox without it has a hole. Each is a property that you can change on the script afterwards:
 
@@ -146,6 +148,8 @@ run the same files.
 - **What a script gives to your functions.** Reading a table runs no code of the script: `Get`, the indexer, `RawGet`, `Length`, `Pairs`
   and the conversions do not ask its metatable. Code of the script runs when you call something of it: `Script.Call`, a function that you took as a delegate, and
   `CallbackArguments.AsStringUsingMeta`, which calls `__tostring`. The script still chooses every key, type and length, so take numbers and text where you can and check them.
+- **Your events.** Each function that a script adds to an event of yours is a call with the whole time limit, and nothing limits how many it adds:
+  30 of them can hold one `Died?.Invoke()` for 30 times the limit. One that fails or is stopped throws out of it. Let a script add to an event only through a function of yours that counts.
 - **The clock.** A script sees the time and the time zone of the machine, through `os.time`, `os.date` and `os.clock`. `Preset_HardSandbox` has none of the three.
 - **The size of one long `load`.** Compiling is counted while it runs, so the limits of memory, time and instructions stop
   it. But it takes far more than its text: 110 to 210 bytes per character at its peak, and it keeps 60 to 120. With 64 MB, texts of
@@ -158,7 +162,7 @@ run the same files.
   `string.format` for later calls in its context.
 - **What `print` writes in a plain `Script`.** It goes to `Options.DebugPrint`, call by call. The JSON hosts limit it.
 - **Text in errors.** A script chooses its messages, chunk names and function names, and how long they are. An
-  exception can hold 40,000 stack frames. Cut them before you log them.
+  exception holds at most 200 stack frames. Cut the texts before you log them.
 - **Load on the machine.** A script may use its whole time limit in every call. Limit how often it is called.
 - **The `debug` module, `io` and dumps.** Do not give any of them to a script that you do not trust. Reading a file asks no limit.
 - **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 637 KB on Linux x64 and 705 KB on ARM64

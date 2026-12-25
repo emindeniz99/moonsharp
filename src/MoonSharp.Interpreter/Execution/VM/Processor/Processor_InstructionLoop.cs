@@ -1255,10 +1255,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ex = thrown;
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			// This il2cpp raises an exception anew where a filter says no, and its stack trace begins there, without the C#
+			// method that threw. A captured trace outlasts the filters of the callers. Here a filter runs no earlier than this block.
+			catch (Exception thrown)
+			{
+				bool captured = thrown.Data.Contains(InterpreterException.ScriptStackKey); // by an inner loop
+				ShowClrException(thrown, instructionPtr);
+
+				if (!captured)
+					ExceptionDispatchInfo.Capture(thrown).Throw();
+
+				throw;
+			}
+#else
 			catch (Exception thrown) when (ShowClrException(thrown, instructionPtr))
 			{
 				throw; // not reached: the filter only looks
 			}
+#endif
 
 			bool isNew = ex.CallStack == null; // not from a nested loop, which has shown it to the debugger
 			FillDebugData(ex, instructionPtr);
@@ -1295,7 +1310,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						EnterTopChunk();
 						m_Kept = default(KeptStack);
 
-						if (m_Script.MemoryLimit != 0)
+						// A handler of a memory error runs on a reserve (BeginRecovery), which goes back to the length before it.
+						if (m_Script.MemoryLimit != 0 && !m_Debug.Recovering)
 							ShrinkStacksAfterError();
 
 						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };
@@ -1362,7 +1378,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
 
 				if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-					ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, location));
+					ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, location, ex.Kind == ScriptErrorKind.Memory));
 
 				if (handlers != null && handlers.ErrorHandler != null)
 					return true;
@@ -1445,10 +1461,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
+		static bool s_CallHadMore, s_LoadHadMore;
+
+		// While the first script of a process runs, .NET and Mono compile the loop and the parser: 0.1 to 0.2 s that are not the
+		// script's. So the first call of a process that comes to its time limit gets it once more, and so does the first load.
+		private bool IsOver(ref long deadline, ref bool hadMore)
+		{
+			if (deadline == 0 || Stopwatch.GetTimestamp() < deadline)
+				return false;
+
+			if (hadMore)
+				return true;
+
+			hadMore = true;
+			deadline = DeadlineFromNow();
+			return false;
+		}
+
 		// The time limit first: a handler that the host set for something else does not end it.
 		private bool MustStop(long executed)
 		{
-			if (m_Debug.Deadline != 0 && Stopwatch.GetTimestamp() >= m_Debug.Deadline)
+			if (IsOver(ref m_Debug.Deadline, ref s_CallHadMore))
 				return true;
 
 			Func<long, bool> handler = m_Script.Options.InterruptHandler;
@@ -1675,7 +1708,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_Debug.LoadWork = 0;
 
-				if (Stopwatch.GetTimestamp() >= m_Debug.LoadDeadline)
+				if (IsOver(ref m_Debug.LoadDeadline, ref s_LoadHadMore))
 					throw new ScriptInterruptedException(0);
 			}
 		}
@@ -1763,9 +1796,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Calls a message handler with an error value and returns the error value it gives, its first result.
 		/// <paramref name="sourceRef"/> is where the error was raised, which is the location of the frame below
-		/// the handler unless that frame is a C# function's.
+		/// the handler unless that frame is a C# function's. When the handler runs out of memory, <paramref name="keepsError"/>
+		/// says whether the result is <paramref name="errorValue"/>, or "not enough memory" as in Lua.
 		/// </summary>
-		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef)
+		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef, bool keepsError)
 		{
 			if (sourceRef == null || (m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null))
 				sourceRef = s_HostCallLocation;
@@ -1800,9 +1834,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
-				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. One that needs more memory than there is
-				// leaves the error as it was, which says more.
-				return ex.Kind == ScriptErrorKind.Memory ? errorValue : DynValue.NewString("error in error handling");
+				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. LUA_ERRMEM goes through as it is.
+				if (ex.Kind != ScriptErrorKind.Memory)
+					return DynValue.NewString("error in error handling");
+
+				return keepsError ? errorValue : ex.ErrorValue;
 			}
 			finally
 			{
@@ -2932,7 +2968,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			string name = m_RunningChunk.NameOf(ref m_RunningChunk.Code[call]);
 
-			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RunningChunk.Code[call].NumVal)
+			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RunningChunk.Code[call].NumVal, TypeName(ref fn))
 				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(name) ? null : name));
 		}
 
@@ -3961,10 +3997,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 					next = Internal_ExecCall(tcd.Args.Length, instructionPtr, tcd.ErrorHandler, tcd.Continuation, false, NO_CALL, tcd.ErrorHandlerBeforeUnwind,
 						false, returnsToPending);
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+				{
+					HasNoLuaPosition(ex);
+					throw;
+				}
+#else
 				catch (ScriptRuntimeException ex) when (HasNoLuaPosition(ex))
 				{
 					throw; // not reached: the filter only looks
 				}
+#endif
 				finally
 				{
 					LeaveNative();
@@ -4284,7 +4328,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(ls, rs, "__lt", MetaLt, instructionPtr);
 				if (ip == -1)
-					return Raise(ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue()));
+					return Raise(ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue(), m_Lua55));
 				else
 					return ip;
 			}
@@ -4323,7 +4367,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						ip = Internal_InvokeBinaryMetaMethod(r, l, "__lt", MetaLt, instructionPtr, LuaValue.True);
 
 					if (ip == -1)
-						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue()));
+						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue(), m_Lua55));
 					else
 						return ip;
 				}
@@ -4358,7 +4402,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						LengthToInteger();
 				}
 
-				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0)
+				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0, TypeName(ref r))
 					?? ScriptRuntimeException.LenOnInvalidType(r.ToDynValue()));
 			}
 
@@ -4413,7 +4457,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__concat", MetaConcat, instructionPtr);
 				if (ip != -1) return ip;
-				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0)
+				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0, ls == null ? TypeName(ref l) : TypeName(ref r))
 					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue()));
 			}
 

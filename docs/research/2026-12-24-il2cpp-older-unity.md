@@ -28,7 +28,7 @@ The failures are the runtime's or the test's:
 | `Interop_Event_SubscribedSenderCanBeCollected` | all | The collector scans the stack conservatively and keeps the sender |
 | `StringFormat_MatchesGoldenFile` | all | The sign of nan |
 | `AppendMode_OpensAPipe` | all | The test starts `mkfifo`; `Process.Start` fails there |
-| `Errors_Get_OriginalException` | 2021.3, 2022.3 | The stack trace of a C# exception lacks the method that threw it: an exception filter that says no loses it, see below |
+| `Errors_Get_OriginalException` | 2021.3, 2022.3 | Fixed since. The stack trace of a C# exception lacked the method that threw it: an exception filter that says no loses it, see below |
 | `Issue291_CompiledExpressionDelegateIsCallable` | 2021.3 | The test compiles an expression tree over `int` itself. Calling it fails without MoonSharp too; one over `string` works |
 
 80 tests skip themselves, most of them because IL2CPP does not count allocated bytes.
@@ -47,8 +47,19 @@ there. A program without MoonSharp, by what stands between the `throw` and the h
 | a filter that says no | lost | kept |
 | `ExceptionDispatchInfo`, then a filter that says no | kept | kept |
 
-MoonSharp has such filters wherever an exception leaves a script. A method that a script calls by reflection keeps its place, because that way captures the exception; a callback does
-not, and neither should generated bindings, which were not tried [U]. `catch { Look(e); throw; }` in place of the filters, only in these players, would keep it: there a filter runs no earlier than a catch block.
+In 6000.0 il2cpp itself is another one, no flag: it runs the filter inside the C++ catch, and a filter that says no ends in `throw e;`.
+
+MoonSharp has such filters wherever an exception leaves a script. Of 29 ways through a script (callbacks, delegates, generated bindings, reflection, coroutines, metamethods, `gsub`, `sort`,
+calls from C#; with register code and without) 4 kept the method that threw. In these players only, the innermost loop now catches a C# exception and throws it again with
+`ExceptionDispatchInfo`, whose trace the filters outside keep, and two filters between C# functions are catch blocks. 29 of 29 keep the method on both versions. There a filter
+runs no earlier than a catch block, so the order stays. The native stack for 190 levels through C#, 2022.3, x64, in steps of 4 KB:
+
+| Through | before | after |
+|---|---:|---:|
+| `ScriptExecutionContext.Call` | 321 KB | 318 KB |
+| generated bindings | 329 KB | 333 KB |
+| `string.gsub` | 516 KB | 520 KB |
+| `coroutine.wrap` | 389 KB | 389 KB |
 
 ## What was ours, and is fixed
 

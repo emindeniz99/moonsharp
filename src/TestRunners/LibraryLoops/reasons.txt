@@ -18,6 +18,7 @@ DebugModule.cs debug: while (true) | reads what a person types, until the end of
 DebugModule.cs getinfo: foreach (char option in what) | the debug module is not for scripts of strangers (docs/safe-scripts.md)
 DebugModule.cs traceback: while (processor.GetCallInfo(level++, out call, location, true)) | at most 22 levels
 EmbeddedResourcesScriptLoader.cs EmbeddedResourcesScriptLoader: new HashSet<string>(m_ResourceAssembly.GetManifestResourceNames()) | what the host put into its program, read when it makes the loader
+ErrorHandlingModule.cs FollowCall: for (int i = 0; i < (executionContext.Lua55 ? Processor.MaxIndexLoop : 1); i++) | at most 100 turns for one pcall, as a call follows a chain of __call
 ErrorHandlingModule.cs NameTheLibrary: foreach (TablePair library in script.Globals.Pairs) | the global variables, once for an error that counts as 1,000 units: 50,000 of them take 0.5 ms
 FileUserData.cs CloseAll: foreach (KeyValuePair<Stream, OpenFile> open in OpenFiles()) | files only: a script that has io is trusted (docs/safe-scripts.md)
 FileUserData.cs CloseFiles: foreach (KeyValuePair<Stream, OpenFile> open in OpenFiles()) | files only: a script that has io is trusted (docs/safe-scripts.md)
@@ -64,16 +65,25 @@ LuaFormatter.cs TrimZeros: while (end > point + 1 && sb[end - 1] == '0') | at mo
 LuaFormatter.cs TryRounded: while ((m & 1) == 0) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs WriteDigits: for (int k = count - 1; k >= 0; k--) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs WriteDigits: for (ulong t = v; t >= 10; t /= 10) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaPatternCode.cs AnyCharacter: for (int c = 0; c < set.Length; c++) | the 256 places of a set
+LuaPatternCode.cs Bracket: for (int c = 0; c < set.Length; c++) | the 256 places of a set, counted before
+LuaPatternCode.cs Bracket: for (int c = from; c <= to && c < set.Length; c++) | the 256 places of a set, counted before for a wide range
+LuaPatternCode.cs ClassSet: for (int c = 0; c < set.Length; c++) | the 256 places of a set, once for each class in the program
+LuaPatternCode.cs LuaPatternCode: new Item[items.Length * 2] | Take has asked for it
+LuaPatternCode.cs LuaPatternCode: while (level >= 0 && (unfinished & 1u << level) == 0) | at most 32 captures
+LuaPatterns.cs (field): new LuaValue[LuaPatternCode.MaxCaptures + 2] | at most 32 captures
+LuaPatterns.cs (field): new int[LuaPatternCode.MaxCaptures] | at most 32 captures
 LuaPatterns.cs AddValue: for (int i = 0; i < n; i++) | at most 32 captures
 LuaPatterns.cs AddValue: new DynValue[n] | at most 32 captures
-LuaPatterns.cs BuildClasses: for (int i = 0; i < end; i++) | a fixed list in the source
-LuaPatterns.cs CaptureToClose: for (int level = m_Level - 1; level >= 0; level--) | at most 32 captures
-LuaPatterns.cs ClassEnd: do while (p == m_PatEnd || m_Pat[p] != ']') | reports its length after the loop
+LuaPatterns.cs CapturesInto: for (int i = 0; i < wanted; i++) | the registers of one instruction, at most 250
 LuaPatterns.cs Find: for (int i = 0; i < ms.m_Level; i++) | at most 32 captures
+LuaPatterns.cs FindInto: for (; given < wanted; given++) | the registers of one instruction, at most 250
+LuaPatterns.cs GMatchState.Next: for (s = Pos; s <= ms.m_SrcEnd; s++) | at most two rounds, and FindFrom reports
 LuaPatterns.cs GetCaptures: for (int i = 0; i < m_Level; i++) | at most 32 captures
 LuaPatterns.cs IndexOfPlain: while (other > 0 && p[other] == p[0]) | one pass over the pattern, which StringWork has counted
-LuaPatterns.cs MatchBracketClass: while (++p < ec) | one pass over a set, which ClassEnd, MaxExpand and MinExpand report
-LuaPatterns.cs Rent: new char[pat.Length] | one pass over the pattern, which StringWork has counted
+LuaPatterns.cs Match: while (text < stop && s < m_SrcEnd && m_Src[s] == literal[text]) | at most 4,096 characters, which the loop around it reports
+LuaPatterns.cs Skip: while (s < stop && (src[s] == first) == want) | at most 4,096 characters, which the loop around it reports
+LuaPatterns.cs Skip: while (s < stop) | at most 4,096 characters, which the loop around it reports; a look through a set reports itself
 LuaState.cs Discard: for (int i = 0; i < nargs; i++) | values that the VM has counted as arguments or results
 LuaState.cs GetTopArray: for (int i = 0; i < num; i++) | values that the VM has counted as arguments or results
 LuaState.cs GetTopArray: new DynValue[num] | values that the VM has counted as arguments or results

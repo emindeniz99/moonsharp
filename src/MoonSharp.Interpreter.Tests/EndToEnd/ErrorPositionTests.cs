@@ -433,6 +433,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The same at the end of the chunk that the host runs: the message and the first entry of CallStack had no position.
+		[Test]
+		public void Lua55_ACloseThatFailsAtTheEndOfTheMainChunkHasItsLine()
+		{
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.Options.UseLuaErrorLocations = true;
+
+			var e = Assert.Throws<ScriptRuntimeException>(() => script.DoString("print()\nlocal x <close> = setmetatable({}, {__close = 5})", null, "main"));
+
+			Assert.AreEqual("main:2: attempt to call a number value (metamethod 'close')", e.DecoratedMessage);
+			Assert.IsNotNull(e.CallStack[0].Location);
+			Assert.AreEqual(2, e.CallStack[0].Location.FromLine);
+		}
+
 		[Test]
 		public void LuaLocations_ADynamicExpressionHasNoSourceOfItsOwn()
 		{
@@ -464,6 +478,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// The messages of Lua 5.2.4 and 5.5.1, which are the same for these chunks. The fork said "unexpected symbol"
 		// for most of them, and took a comma before the ')' of a parameter list.
 		[EveryLuaVersion]
+		// "\n\r" was two line ends.
+		[Test]
+		public void SyntaxErrors_EveryLineEndIsOne()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				foreach (string end in new[] { "\n", "\r", "\r\n", "\n\r" })
+				{
+					foreach (string code in new[] { "x = 1@y = = 1", "x = 1 -- c@y = = 1", "--[[ a@]] y = = 1", "x = [[a@]] y = = 1", "x = 'a\\@' y = = 1", "x = 'a\\z @ b' y = = 1" })
+					{
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.UseLuaErrorLocations = true;
+						SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => s.DoString(code.Replace("@", end), null, "c"));
+						Assert.AreEqual("c:2: unexpected symbol near '='", e.DecoratedMessage, code);
+
+						if (code.Contains("\\@"))
+							continue; // the second one ends the string
+
+						e = Assert.Throws<SyntaxErrorException>(() => s.DoString(code.Replace("@", end + end + end), null, "c"));
+						Assert.AreEqual("c:4: unexpected symbol near '='", e.DecoratedMessage, code);
+					}
+
+					Assert.AreEqual("a\nb\n\nc", new Script(CoreModules.Preset_Complete, version).DoString("return [[" + end + "a" + end + "b" + end + end + "c]]").String);
+				}
+			}
+		}
+
 		[Test]
 		public void SyntaxErrors_NameWhatIsMissing()
 		{
@@ -477,6 +518,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"x = = 2", "unexpected symbol near '='",
 				"local ... = 1", "<name> expected near '...'",
 				"f(1 ...)", "')' expected near '...'",
+				"local function f(p)) end", "unexpected symbol near ')'",
+				"return function(a, ...)) return a end", "unexpected symbol near ')'",
+				"function t:m(p) ) end", "unexpected symbol near ')'",
 				"x = .. 1", "unexpected symbol near '..'",
 				"for i in x y end", "'do' expected near 'y'",
 				"repeat x = 1 untl x", "syntax error near 'x'",

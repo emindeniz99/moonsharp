@@ -1,0 +1,19 @@
+Fault: register code: ipairs ends where the table does and does not ask __index
+Test: unit Lua55NumberTests.Lua55_IpairsReadsTheMetatableBehindTheTable REGISTER_VM=1
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -967,11 +967,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					if (variables < 2 || !table.TryGetArrayValue(next, ref items[first + 1]))
+ 					{
+ 						value = table.RawGetValue(next);
+ 
+ 						if (value.Type == DataType.Nil)
+-							return table.MetaTable != null ? -1 : 0;
++							return 0;
+ 
+ 						if (variables > 1)
+ 							items[first + 1].Set(ref value);
+ 					}
+ 

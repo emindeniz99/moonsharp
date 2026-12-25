@@ -173,8 +173,8 @@ sealed class Broken
 		if (seed % 4 == 0)
 			try { engine.Import("main"); engine.Tick(1); } catch (JsException e) { Look(e); }
 
-		// And the engine still works. The time is that of the clock, so a collection of the garbage of all four threads can use it up: not three times, but where the script left a
-		// million objects, which the limit for memory counts then.
+		// And the engine still works. The time is that of the clock, so a collection of the garbage of all four threads can use it up, and so can a million objects
+		// that the script left, when the limit for memory counts them.
 		for (int k = 0; ; k++)
 			try
 			{
@@ -183,7 +183,7 @@ sealed class Broken
 
 				break;
 			}
-			catch (JsException e) when (e.IsLimit && (k < 2 || how == "limit"))
+			catch (JsException e) when (e.IsLimit)
 			{
 				if (k > 1)
 					break;

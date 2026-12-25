@@ -25,6 +25,8 @@ namespace JsEngine
 	{
 		Node m_NoData; // the last thing that is no data: no literal around it needs a look, or each level would look through all inside
 
+		ObjectLiteral m_LastData;
+
 		// The value of e when it is data, else null for what is none.
 		bool IsData(Expression e, out Value v, ref int count)
 		{
@@ -48,8 +50,10 @@ namespace JsEngine
 
 			int before = count - 1;
 			var d = new DataLiteral { Items = new Value[a != null ? a.Elements.Length : o.Properties.Length] };
-			var names = o != null ? new HashSet<string>() : null;
-			var keys = o != null ? new Name[o.Properties.Length] : null;
+			// The same names as in the last one, as far as it goes: a table has many of a kind.
+			ObjectLiteral like = o != null && m_LastData != null && m_LastData.Keys.Length == o.Properties.Length ? m_LastData : null;
+			HashSet<Name> names = null;
+			Name[] keys = o == null || like != null ? null : new Name[o.Properties.Length];
 
 			for (int k = 0; k < d.Items.Length; k++)
 			{
@@ -62,13 +66,40 @@ namespace JsEngine
 					var p = o.Properties[k] as Property;
 					string key = p == null || p.Computed || p.PropertyKind != PropertyKind.Init || p.Method ? null : KeyText(p.Key);
 
-					if (key == null || Runtime.IndexOf(key) >= 0 || key == "__proto__" || !names.Add(key))
+					if (key == null || Runtime.IndexOf(key) >= 0 || key == "__proto__")
 					{
 						m_NoData = o.Properties[k];
 						return false;
 					}
 
-					keys[k] = m_Runtime.NameOf(key, true);
+					Name name = m_Runtime.NameOf(key, true);
+
+					if (like != null && like.Keys[k] != name)
+					{
+						keys = new Name[like.Keys.Length];
+						System.Array.Copy(like.Keys, keys, k);
+						like = null;
+					}
+
+					if (like == null)
+					{
+						bool isNew = true;
+
+						if (k < 16)
+							for (int other = 0; other < k && isNew; other++)
+								isNew = keys[other] != name;
+						else
+							isNew = (names = names ?? new HashSet<Name>(new ArraySegment<Name>(keys, 0, k), ByReference.Comparer)).Add(name);
+
+						if (!isNew)
+						{
+							m_NoData = o.Properties[k];
+							return false;
+						}
+
+						keys[k] = name;
+					}
+
 					one = p.Value as Expression;
 				}
 
@@ -79,7 +110,7 @@ namespace JsEngine
 			}
 
 			if (o != null)
-				d.Object = new ObjectLiteral { Keys = keys };
+				d.Object = m_LastData = like ?? new ObjectLiteral { Keys = keys };
 
 			d.Count = count - before;
 			v = Value.Of(Tag.Literal, d);

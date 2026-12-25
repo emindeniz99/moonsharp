@@ -925,6 +925,23 @@ namespace JsEngine.Parsing
 
 		// ---- strings and templates ---------------------------------------------------------------------------------
 
+		readonly string[] m_Pieces = new string[64]; // the last short texts between quotes: in a table of data most keys and many values come again
+
+		string Piece(int from, int length)
+		{
+			string s = m_Src;
+
+			if (length == 0 || length > 24)
+				return s.Substring(from, length);
+
+			ref string last = ref m_Pieces[7 * length + s[from] + 3 * s[from + length - 1] & (m_Pieces.Length - 1)];
+
+			if (last == null || last.Length != length || string.CompareOrdinal(last, 0, s, from, length) != 0)
+				last = s.Substring(from, length);
+
+			return last;
+		}
+
 		void ReadString(char quote)
 		{
 			string s = m_Src;
@@ -937,7 +954,7 @@ namespace JsEngine.Parsing
 
 			if (i < s.Length && s[i] == quote)
 			{
-				Value = s.Substring(from, i - from);
+				Value = Piece(from, i - from);
 				Kind = T.String;
 				m_Pos = End = i + 1;
 				return;

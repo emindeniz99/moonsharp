@@ -297,6 +297,13 @@ namespace JsEngine
 			foreach (Name key in literal.Keys)
 				s = s.With(key);
 
+			// With more names than shapes have in common the shape belongs to this one object, and the next one needs its own.
+			if (s.IsOwn)
+			{
+				Charge(80 * s.Count);
+				return s;
+			}
+
 			return literal.Shape = s;
 		}
 

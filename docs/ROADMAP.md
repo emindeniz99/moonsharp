@@ -119,7 +119,6 @@ As of 2026-12-25, 02:20 UTC. The branch has the documents.
 |---|---|
 | `feat/register-dumps-2` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-register-code` | The code of a dump is checked when it is loaded, stack code and register code; `Script.LoadVerifiedDump` for bytes whose signature the host has checked |
-| `perf/clr-calls-registers`, `perf/arguments-in-place` | Members of C# objects from the register loop: a property is read in 0.38 of the time on IL2CPP, a method called in 0.68 |
 | `perf/library-calls` | Methods of strings from the register loop: a text for a score in 0.54 of the time on IL2CPP |
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
 | `feat/debugger-traps` | Breakpoints that cost nothing where there is none |

@@ -1027,5 +1027,109 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_PcallFollowsACallMetamethodThatIsATableAsACallDoes()
+		{
+			Check(new string[]
+			{
+				@"local c = setmetatable({}, {__call = function(...) return select(""#"", ...) end}) for i = 1, 14 do c = setmetatable({}, {__call = c}) end return pcall(c, ""x"")",
+				@"true 16",
+				@"local c = setmetatable({}, {__call = function(...) return select(""#"", ...) end}) for i = 1, 14 do c = setmetatable({}, {__call = c}) end return c(""x""), (pcall(function() return c(""x"") end))",
+				@"16 true",
+				@"local inner = setmetatable({}, {__call = function(a, b, c) return a.n, b.n, c end}) inner.n = ""inner"" local outer = setmetatable({n = ""outer""}, {__call = inner}) return pcall(outer, ""arg"")",
+				@"true inner outer arg",
+				@"local inner = setmetatable({}, {__call = function(a, b, c) return c end}) local outer = setmetatable({}, {__call = inner}) return xpcall(outer, print, ""arg"")",
+				@"true arg",
+				@"local inner = setmetatable({}, {__call = function() error(""in the chain"", 0) end}) return pcall(setmetatable({}, {__call = inner}))",
+				@"false in the chain",
+				@"return pcall(setmetatable({}, {__call = {}}))",
+				@"false attempt to call a table value",
+				@"return pcall(setmetatable({}, {__call = setmetatable({}, {__call = 5})}))",
+				@"false attempt to call a number value",
+			});
+		}
+
+		[Test]
+		public void Lua55_TheIntegerErrorOfABitwiseOperatorNamesTheVariable()
+		{
+			Check(new string[]
+			{
+				@"return math.huge << 1",
+				@"error: number (field 'huge') has no integer representation",
+				@"local t = {x = 1.5} return t.x | 1",
+				@"error: number (field 'x') has no integer representation",
+				@"local a = 2.5 return a & 1",
+				@"error: number (local 'a') has no integer representation",
+				@"local a = 2.5 return 1 & a",
+				@"error: number (local 'a') has no integer representation",
+				@"local a, b = 2.5, 3.5 return a ~ b",
+				@"error: number (local 'a') has no integer representation",
+				@"local a, b = 2, 3.5 return a ~ b",
+				@"error: number (local 'b') has no integer representation",
+				@"x = 1.5 return x >> 1",
+				@"error: number (global 'x') has no integer representation",
+				@"local a = 2.5 return ~a",
+				@"error: number (local 'a') has no integer representation",
+				@"local a = 2.5 local function f() return a | 0 end return f()",
+				@"error: number (upvalue 'a') has no integer representation",
+				@"return 2.5 & 1",
+				@"error: number has no integer representation",
+				@"local t = {} t.x = 2^63 return t.x // 1 | 0",
+				@"error: number has no integer representation",
+				@"local a = 1.5 return 3 << a",
+				@"error: number (local 'a') has no integer representation",
+				@"local t = {y = {z = 0.5}} return 1 ~ t.y.z",
+				@"error: number (field 'z') has no integer representation",
+				@"local a = 0.5 a = a | a return a",
+				@"error: number (local 'a') has no integer representation",
+			});
+		}
+
+		[Test]
+		public void Lua55_TheNameOfAMetatableIsTheTypeInAMessage()
+		{
+			Check(new string[]
+			{
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX + 1",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return 1 - XX",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX < XX",
+				@"error: attempt to compare two My Type values",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return {} < XX",
+				@"error: attempt to compare table with My Type",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX <= 1",
+				@"error: attempt to compare My Type with number",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return ~XX",
+				@"error: attempt to perform bitwise operation on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX | 1",
+				@"error: attempt to perform bitwise operation on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return -XX",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX .. ""a""",
+				@"error: attempt to concatenate a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) XX()",
+				@"error: attempt to call a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) for i = XX, 10 do end",
+				@"error: bad 'for' initial value (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) for i = 1, XX do end",
+				@"error: bad 'for' limit (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return math.sin(XX)",
+				@"error: bad argument #1 to 'sin' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) local t = XX return t + 1",
+				@"error: attempt to perform arithmetic on a My Type value (local 't')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return (XX) + 1",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return 2 ^ XX",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"YY = setmetatable({}, {__name = 5}) return YY + 1",
+				@"error: attempt to perform arithmetic on a table value (global 'YY')",
+				@"YY = setmetatable({}, {__name = 5}) return YY < YY",
+				@"error: attempt to compare two table values",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return setmetatable({}, getmetatable(XX)) + {}",
+				@"error: attempt to perform arithmetic on a My Type value",
+			});
+		}
+
 	}
 }

@@ -1,0 +1,37 @@
+# What official-suite.py expects of each file of the tests of Lua 5.5.1: "passes", or "stops" and the line of the
+# file where the first failed check is called. "not run" files are left out, with the reason. The reason of each stop
+# is in official-suite.md. Written by `python3 official-suite.py --update`; the "not run" lines are kept.
+all.lua not run: runs the other files
+api.lua passes
+attrib.lua stops 67
+big.lua passes
+bitwise.lua passes
+bwcoercion.lua passes
+calls.lua stops 217
+closure.lua not run: waits in a loop for the collector to clear a weak table, and .NET's collector decides when
+code.lua passes
+constructs.lua passes
+coroutine.lua stops 249
+cstack.lua passes
+db.lua stops 16
+errors.lua stops 264
+events.lua passes
+files.lua stops 34
+gc.lua stops 33
+gengc.lua stops 122
+goto.lua passes
+heavy.lua not run: fills the memory until an allocation fails
+literals.lua stops 71
+locals.lua stops 514
+main.lua not run: tests the stand-alone lua program and its options
+math.lua passes
+memerr.lua passes
+nextvar.lua passes
+pm.lua stops 102
+sort.lua stops 22
+strings.lua stops 102
+tpack.lua passes
+tracegc.lua passes
+utf8.lua stops 134
+vararg.lua not run: passes or stops at 249 by where .NET's allocation counter steps
+verybig.lua passes

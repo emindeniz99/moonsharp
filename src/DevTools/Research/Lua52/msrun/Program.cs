@@ -28,6 +28,8 @@ static class P
         var s = new Script(CoreModules.Preset_Complete,
             Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52);
         s.Options.UseLuaErrorLocations = Environment.GetEnvironmentVariable("LUA_LOCATIONS") == "1";
+        // MS_DUMPS=1 lets load take what string.dump gave, as the stock lua does.
+        if (Environment.GetEnvironmentVariable("MS_DUMPS") == "1") s.Options.BinaryChunks = BinaryChunks.Allowed;
         int tailCalls;
         if (int.TryParse(Environment.GetEnvironmentVariable("TAIL_CALLS"), out tailCalls))
             s.Options.TailCallOptimizationThreshold = tailCalls;

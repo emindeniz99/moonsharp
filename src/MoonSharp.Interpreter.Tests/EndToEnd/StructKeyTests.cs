@@ -148,6 +148,40 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		public struct Large
+		{
+			public double A, B, C, D, E, F, G, H;
+		}
+
+		// The table's copy of a key counts when it is added, and the struct in it as long as it is held. With eight keys in
+		// each of many tables a script got to twice its limit.
+		[Test]
+		public void StructKeys_CountTowardsTheMemoryLimit()
+		{
+			UserData.RegisterType<Large>();
+			var scripts = new List<Script>(); // one that goes while the next is measured would count
+
+			foreach (string make in new[] { "cell(0, 0)", "large()" })
+			{
+				Script s = NewScript(true);
+				s.Globals["large"] = (Func<Large>)(() => new Large());
+				scripts.Add(s);
+				string field = make == "large()" ? "A" : "X";
+				s.DoString("keep = {}");
+				DynValue fill = s.LoadString("local p = " + make + " for i = 1, 100000 do local k = {} keep[i] = k for j = 1, 8 do p." + field + " = j k[p] = true end end");
+				s.MemoryLimit = 4 << 20;
+				long before = GC.GetTotalMemory(true);
+				StringAssert.EndsWith("not enough memory", Assert.Throws<ScriptRuntimeException>(() => s.Call(fill)).Message);
+				long held = GC.GetTotalMemory(true) - before;
+				Assert.Less(held, 5 << 20, make);
+				s.MemoryLimit = 0;
+				Assert.Greater(s.MeasureMemory(), 3 << 20, make);
+				Assert.Less(Math.Abs(s.MeasureMemory() - held), 1 << 20, make + ": measured " + s.MeasureMemory() + ", held " + held);
+			}
+
+			GC.KeepAlive(scripts);
+		}
+
 		[Test]
 		public void StructKeys_FromCSharp()
 		{

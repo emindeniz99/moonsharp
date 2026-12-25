@@ -47,7 +47,7 @@ Nothing tells you about these. Search your scripts for the ones that they use.
 | `5 % -3` is -1, it was -4; `-5 % -3` is -2, it was 1. A positive divisor gives what it gave | scripts with a negative divisor | none |
 | `json.serialize({1, 2, x = 3})` is an object with all three, it was `[1,2]`; `{1, nil, 3}` is `{"1":1,"3":3}`, it was `[1]`; a key that was set to nil is left out, it was `null` | scripts that send or save JSON | none: keep lists and named fields in tables of their own |
 | `i, t[i] = i + 1, 20` stores into `t[1]`, it stored into `t[2]` | scripts that change an index in the same assignment | `i = i + 1 t[i] = 20` |
-| `("a+b"):match("%p")` finds the `+`: `%p` has `$ + < = > ^ \` \| ~` too | scripts that take text apart | the set ``[!"#%%&'()*,%-./:;?@%[\\%]_{}]`` |
+| `("a+b"):match("%p")` finds the `+`: `%p` has `$`, `+`, `<`, `=`, `>`, `^`, `~`, `\|` and the backtick too | scripts that take text apart | the set ``[!"#%%&'()*,%-./:;?@%[\\%]_{}]`` |
 | `os.date("%c")` and `os.date("%x")` are `Thu Jan  1 00:00:00 1970` and `01/01/70`, they were `Thursday, 01 January 1970 00:00` and `01/01/1970` | text of a date | `os.date("%A, %d %B %Y %H:%M")`, `os.date("%m/%d/%Y")` |
 | The order of `pairs` after two or more keys were set to nil and came back | scripts that count on the order | none: sort the keys |
 

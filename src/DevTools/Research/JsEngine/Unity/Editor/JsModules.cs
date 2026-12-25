@@ -28,17 +28,28 @@ namespace JsEngine.Editor
 			return new SettingsProvider("Project/JavaScript Engine", SettingsScope.Project, new[] { "JavaScript", "TypeScript", "Temporal", "module" }) { guiHandler = search => Show() };
 		}
 
+		// No module but a part of the engine's own assembly: Engine/Api/JsHeap.cs.
+		internal static readonly Module Heap = new Module
+		{
+			Name = "Heap", Symbol = "JSENGINE_HEAP", Text = "CountHeap and WhoKeeps in release builds too, to look for a leak in a finished game. The editor and development builds have them without this tick"
+		};
+
 		static void Show()
 		{
 			EditorGUILayout.LabelField("Parts of the language that only games with the tick contain. Without it nothing of them is compiled.", EditorStyles.wordWrappedLabel);
 
 			foreach (Module m in All)
-			{
-				bool isOn = IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup));
+				Show(m);
 
-				if (EditorGUILayout.ToggleLeft(m.Text, isOn) != isOn)
-					Set(m, !isOn);
-			}
+			Show(Heap);
+		}
+
+		static void Show(Module m)
+		{
+			bool isOn = IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup));
+
+			if (EditorGUILayout.ToggleLeft(m.Text, isOn) != isOn)
+				Set(m, !isOn);
 		}
 
 		static bool IsOn(Module m, NamedBuildTarget target)

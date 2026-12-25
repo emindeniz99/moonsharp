@@ -491,6 +491,7 @@ static class InteropTests
 		Events();
 		Attached();
 		Review.Run(Equal);
+		Heaps.Run(Equal);
 		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");
 		return s_Bad == 0 ? 0 : 1;
 	}

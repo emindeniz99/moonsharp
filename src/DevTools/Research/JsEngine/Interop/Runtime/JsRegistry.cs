@@ -118,6 +118,39 @@ namespace JsEngine.Generated
 			m_Held.Add(new WeakReference<IHeldByHost>(held));
 		}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_HEAP
+		// For who asks what keeps an object alive (Heap.cs): the scripts' object of an object of C#, or null.
+		internal PlainObject Known(object o)
+		{
+			PlainObject found;
+			return o is IJsExported exported && exported.JsObject is Link link && link.Is(this, o) ? link.Object : m_Objects.TryGetValue(o, out found) ? found : null;
+		}
+
+		internal bool IsFor(PlainObject p) { return Known(p.Data) == p; }
+
+		// What C# can hold, if no script does.
+		internal void AddHeld(Dictionary<object, string> to)
+		{
+			foreach (WeakReference<IHeldByHost> one in m_Held)
+			{
+				IHeldByHost held;
+
+				if (!one.TryGetTarget(out held))
+					continue;
+
+				if (held is Link link && link.Object != null)
+					to[link.Object] = "C# (the object itself)";
+				else if (held is JsFunctionHandle f && f.Function != null)
+				{
+					to[f.Function] = f.IsListener ? "C# (a listener of an event)" : to.ContainsKey(f.Function) ? to[f.Function] : "C# (a delegate)";
+
+					if (f.This != null)
+						to[f.This] = "C# (this of a delegate)";
+				}
+			}
+		}
+#endif
+
 		// Events, delegates and objects of C# go on without the scripts, and keep nothing of them: a static event would hold each engine that there ever was.
 		internal void Dispose()
 		{

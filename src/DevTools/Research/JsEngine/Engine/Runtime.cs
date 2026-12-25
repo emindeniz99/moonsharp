@@ -32,6 +32,7 @@ namespace JsEngine
 		int m_NativeDepth;
 		DebugHook m_Debugger;
 		Watcher m_Watcher; // the debugger, the profiler, or null
+		public HeapRecorder HeapRecorder { get; set; } // or null
 		long m_StoppedTime; // in the debugger: no time of a script
 		Check m_Check;
 

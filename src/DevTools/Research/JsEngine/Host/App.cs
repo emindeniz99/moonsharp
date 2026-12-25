@@ -138,6 +138,18 @@ static class App
 		if (args[0] == "tsc")
 			return CheckTypes.Run(runtime, args);
 
+		// JS_HEAP=1: with a note of where each object is made (../Heap.md), so that all tests run with it too. JS_HEAP=2: and a count at the end.
+		string heap = Environment.GetEnvironmentVariable("JS_HEAP");
+
+		if (heap != null)
+			runtime.HeapRecorder = new HeapPlaces();
+
+		using var counted = new Finally(() =>
+		{
+			if (heap == "2")
+				Console.Error.WriteLine(new JsHeap(new Runtime.Heap(runtime, null).Lines(), false));
+		});
+
 		// JS_PROFILE=FILE: where the time of the script went, as a .cpuprofile, and as a table on the console. JS_PROFILE_COUNT: without a thread.
 		string profile = Environment.GetEnvironmentVariable("JS_PROFILE");
 		Runtime.Profiler profiler = profile != null ? new Runtime.Profiler(runtime, Environment.GetEnvironmentVariable("JS_PROFILE_COUNT") == null) : null;

@@ -749,6 +749,9 @@ namespace JsEngine
 
 			DebugInfo debug = null;
 
+			if (m_Runtime.HeapRecorder != null)
+				m_Runtime.HeapRecorder.Compiled(m_Code, m_Positions, m_Handlers);
+
 			if (m_Notes != null)
 			{
 				m_Notes.EndOfVariables(0, Here);
@@ -766,9 +769,14 @@ namespace JsEngine
 				IsConstructor = m_Kind == Parsing.FunctionKind.Function && m_Generator < 0 || m_Kind >= Parsing.FunctionKind.Constructor,
 			};
 
+			if (m_Runtime.HeapRecorder != null)
+				m_Runtime.HeapRecorder.Compiled(code);
+
 			if (m_Reload != null)
-			{
 				code.Living = new Living();
+
+			if (m_Reload != null || m_Runtime.HeapRecorder != null)
+			{
 				code.Captured = m_Captured.ToArray();
 				code.Taken = m_TakenVariables.ToArray();
 			}

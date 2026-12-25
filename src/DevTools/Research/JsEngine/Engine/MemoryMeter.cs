@@ -12,6 +12,24 @@ namespace JsEngine
 		long m_Bytes, m_Deadline;
 		bool m_IsLate;
 		public bool HasOldNames; // the table of names has not all of them
+		readonly HeapWalk m_Walk; // null: only the bytes are wanted
+
+		public MemoryMeter(HeapWalk walk = null) { m_Walk = walk; }
+
+		public bool IsForLimit { get { return m_Walk == null; } }
+
+		// The bytes of one object, without those that it holds: they come to HeapWalk.Found.
+		public long Weigh(object one)
+		{
+			m_Bytes = 0;
+
+			if (one is Runtime all)
+				all.Visit(this);
+			else
+				Follow(one);
+
+			return m_Bytes;
+		}
 
 		// False when the deadline comes first: a walk over 100 MB takes a tenth of a second and more.
 		public bool Measure(Runtime runtime, long deadline, out long bytes)
@@ -30,6 +48,14 @@ namespace JsEngine
 
 		public void Add(object o)
 		{
+			if (m_Walk != null)
+			{
+				if (o != null)
+					m_Walk.Found(o);
+
+				return;
+			}
+
 			if (o == null || m_IsLate || !m_Seen.Add(o))
 				return;
 

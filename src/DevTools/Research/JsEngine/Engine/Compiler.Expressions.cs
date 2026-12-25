@@ -1019,10 +1019,40 @@ namespace JsEngine
 			return ~plain;
 		}
 
+		// The instruction that calls what this variable holds, if nothing changes it: then it can be read after the arguments. Else Call.
+		Op Known(Expression callee, out int place)
+		{
+			var id = callee.Parenthesized ? null : callee as Identifier;
+			Variable v = id != null && !id.Dynamic ? Of(id) : null;
+			place = 0;
+
+			if (v == null || v.Assigned || v.NeedsCheck || v == m_Rest || m_Waiting != null && m_Waiting.Contains(v))
+				return Op.Call;
+
+			if (IsOwn(v))
+			{
+				place = v.Slot;
+				return !InCell(v) ? Op.CallRegister : v.Kind == VariableKind.Function ? Op.CallCell : Op.Call;
+			}
+
+			if (ByValue(v))
+			{
+				place = ValueOf(v);
+				return Op.CallValue;
+			}
+
+			if (v.Kind != VariableKind.Function)
+				return Op.Call;
+
+			place = CaptureOf(v);
+			return Op.CallUp;
+		}
+
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null)
 		{
-			int f = Temporary(2);
+			int f = Temporary(2), place;
+			Op known;
 
 			if (callee.Kind == NodeKind.Super)
 			{
@@ -1088,6 +1118,13 @@ namespace JsEngine
 				}
 
 				m_Next = save;
+			}
+			else if (template == null && !optional && (known = Known(callee, out place)) != Op.Call)
+			{
+				int given = Arguments(arguments);
+				m_Position = callee.Start;
+				Emit(known, f, to, place, given);
+				return;
 			}
 			else
 				Expr(callee, f);

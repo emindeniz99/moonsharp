@@ -1605,10 +1605,12 @@ namespace JsEngine
 			return v != null && !InCell(v) && IsOwn(v) ? v : null;
 		}
 
+		static bool IsCall(Op op) { return op >= Op.Call && op <= Op.CallValue; }
+
 		// The same for [a, b].
 		PatternCode UnpackItems(Node[] elements, int from, bool declares)
 		{
-			if (elements.Length == 0 || m_Code.Count == 0 || m_Code.Items[m_Code.Count - 1].Op != Op.Call || m_Code.Items[m_Code.Count - 1].B != from)
+			if (elements.Length == 0 || m_Code.Count == 0 || !IsCall(m_Code.Items[m_Code.Count - 1].Op) || m_Code.Items[m_Code.Count - 1].B != from)
 				return null;
 
 			var pattern = new PatternCode { Registers = new int[elements.Length] };
@@ -1631,7 +1633,7 @@ namespace JsEngine
 		// Unpack for { a, b } = R(from) after a call that made it, or null.
 		PatternCode Unpack(Node[] properties, int from, bool declares)
 		{
-			if (properties.Length == 0 || m_Code.Count == 0 || m_Code.Items[m_Code.Count - 1].Op != Op.Call || m_Code.Items[m_Code.Count - 1].B != from)
+			if (properties.Length == 0 || m_Code.Count == 0 || !IsCall(m_Code.Items[m_Code.Count - 1].Op) || m_Code.Items[m_Code.Count - 1].B != from)
 				return null;
 
 			var pattern = new PatternCode { Keys = new Name[properties.Length], Registers = new int[properties.Length] };

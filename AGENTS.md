@@ -171,7 +171,7 @@ Run the suites that cover your change, each with a timeout. All commands run fro
 the repository root; prefix them with `mise exec --` where mise is not active.
 
 **Before every push**, `tools/quick-check.sh` (3 to 4 minutes on 4 cores): the unit suite as Lua 5.5 and as Lua 5.2, the corpus, the public
-API, the LuaCATS samples, the sources compiled as Unity does, the soak and the phone test. It does not replace the suites below.
+API, the LuaCATS samples, the sources compiled as Unity does, the soak, the phone test and the official tests of Lua 5.5.1. It does not replace the suites below.
 
 **Unit suite** (every change to `src/`). The runner reads `TestMore/` relative to
 its working directory, so run it from its output folder:
@@ -369,6 +369,14 @@ scratch copy and fails when their tests do not notice; two to three minutes.
 
 ```sh
 python3 tools/controls/check.py
+```
+
+**Official tests of Lua 5.5.1** (changes to what a Lua 5.5 script sees): each file must pass, or stop at the line that
+`official-suite.txt` has for it; 15 seconds. After a repair, `--update` writes the list, and
+[official-suite.md](src/DevTools/Research/Lua55/official-suite.md) says why each file stops. `REGISTER_VM=0` for the stack engine.
+
+```sh
+python3 src/DevTools/Research/Lua55/official-suite.py
 ```
 
 **Developer tools** (changes to `src/DevTools`, to the language version or to a public name): builds every project there and runs

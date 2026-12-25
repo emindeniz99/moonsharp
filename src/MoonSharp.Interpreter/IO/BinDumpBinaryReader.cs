@@ -9,33 +9,46 @@ namespace MoonSharp.Interpreter.IO
 	/// </summary>
 	public class BinDumpBinaryReader : BinaryReader
 	{
-		public BinDumpBinaryReader(Stream s) : base(s) { }
-		public BinDumpBinaryReader(Stream s, Encoding e) : base(s, e) { }
+		public BinDumpBinaryReader(Stream s) : base(s) { m_Stream = s; }
+		public BinDumpBinaryReader(Stream s, Encoding e) : base(s, e) { m_Stream = s; }
+		internal BinDumpBinaryReader(Stream s, Encoding e, bool leaveOpen) : base(s, e, leaveOpen) { m_Stream = s; }
 
+		readonly Stream m_Stream;
 		List<string> m_Strings = new List<string>();
 
 		public override int ReadInt32()
 		{
-			sbyte b = base.ReadSByte();
+			int b = Next();
 
 			if (b == 0x7F)
-				return (int)base.ReadInt16();
+				return (short)(Next() | Next() << 8);
 			else if (b == 0x7E)
-				return (int)base.ReadInt32();
+				return Next() | Next() << 8 | Next() << 16 | Next() << 24;
 			else
-				return (int)b;
+				return (sbyte)b;
 		}
 
 		public override uint ReadUInt32()
 		{
-			byte b = base.ReadByte();
+			int b = Next();
 
 			if (b == 0x7F)
-				return (uint)base.ReadUInt16();
+				return (uint)(Next() | Next() << 8);
 			else if (b == 0x7E)
-				return (uint)base.ReadUInt32();
+				return (uint)(Next() | Next() << 8 | Next() << 16 | Next() << 24);
 			else
 				return (uint)b;
+		}
+
+		// BinaryReader goes a long way for a few bytes, and a dump is made of them.
+		int Next()
+		{
+			int b = m_Stream.ReadByte();
+
+			if (b < 0)
+				throw new EndOfStreamException();
+
+			return b;
 		}
 
 		public override string ReadString()

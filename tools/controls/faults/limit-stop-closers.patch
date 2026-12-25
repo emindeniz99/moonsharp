@@ -1,0 +1,17 @@
+Fault: a stop ends the __close functions of the host in the middle
+Test: unit InterruptTests.Interrupt_TheCloseFunctionsOfTheHostRunToTheirEnd
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -1589,10 +1589,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (debug.StoppedAt >= 0)
+ 			{
+ 				// The C# __close functions of what a stopped script leaves run to their end.
+-				if (m_Script.Stopping != null)
+-					return;
+ 
+ 				throw Stop(debug.StoppedAt);
+ 			}
+ 

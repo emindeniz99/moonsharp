@@ -37,8 +37,8 @@ is the list that came from doing it: a host and the tutorials of 2.0.0 on this p
 11. **`new Script()` has no `io`, `os.exit`, `os.getenv` and the like on .NET**, as in Unity. A script that uses them gets an error that names the
     remedy: `new Script(CoreModules.Preset_Default)`.
 
-Compile bytecode (`Script.Dump`) again: a dump of 2.0 does not load, one belongs to one version of Lua, and a dump of today keeps the
-positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take source only, unless
+Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wrote it, and a dump of today keeps the positions of errors.
+Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take source only, unless
 `Options.BinaryChunks` is `Allowed`.
 
 ### Added
@@ -49,6 +49,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   with the members marked that take a `Type` or a name as text, are static, come from the engine or return `object`; `--check` fails when it changed
   ([docs/registration.md](docs/registration.md#a-list-of-what-a-script-can-reach)).
 - `Script.TimeLimitMs` stops a call, or the compiling of a text, that takes too long, without an `InterruptHandler` of your own and a clock to set before each call.
+- `Script.LoadVerifiedDump(stream)` loads bytecode without the check of its code, for bytes that the host has verified itself (a signature,
+  a hash from a signed manifest): 12.5 ms instead of 20.3 for 836 KB of dumps. Every other load checks a dump, and nothing a script calls
+  reaches this one. [docs/script-updates.md](docs/script-updates.md#limits) has the order: signature, hash, load.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
 - `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in most game programs while it is on; a Unity sample writes the
@@ -83,6 +86,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - Integers between C# and Lua 5.5 scripts: `sbyte` to `long` arrive as integers and come back exactly, a number that the C# type does not
   hold is a script error that names the parameter, and `DynValue.NewNumber(int)` and `NewNumber(long)` make integers, which a Lua 5.2 script
   gets as the number it always had. `ScriptExecutionContext.Return(long)` and `CallbackArguments.TryGetInteger`.
+- Weak tables: `__mode` works. Entries whose key or value nothing else holds go when a script calls `collectgarbage()` or the game calls
+  `Script.CollectWeakTablesBlocking()`, best at a change of level ([docs/hosting.md](docs/hosting.md#weak-tables)). Tables without `__mode` cost nothing more.
 - Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
   and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
   `string?` of C# is `string?` in Lua.
@@ -120,8 +125,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
   where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
 - A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
-  memory for its code, and a chunk from bytecode still runs on the old engine. `ScriptOptions.RegisterVm = false` turns it off
-  ([docs/register-code.md](docs/register-code.md)).
+  memory for its code. `ScriptOptions.RegisterVm = false` turns it off ([docs/register-code.md](docs/register-code.md)).
+  Bytecode holds the register code too, which a load checks like the stack code before it runs.
 - In a Lua 5.5 script a float and an integer together are nearly as fast as two of one kind: `hp > 0` with a float in `hp` took nine
   times the instructions. So are loops with a step other than 1.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
@@ -189,6 +194,7 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   ([measured](docs/research/2026-12-25-il2cpp-generics.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
+  A stack of numbers stays one: `t[#t] = nil` and `table.remove` take the last value and nothing else changes.
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text
   of a whole number from 0 to 1023 is kept), `tostring(n)` no array, and the digits of a float no longer go through the
   runtime's formatter and parser. On Mono `'x ' .. i / 3` takes 2,180 instructions where it took 4,162, and in a Lua 5.5
@@ -227,6 +233,10 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- C# objects are faster from Lua: with the new engine and generated bindings, reading a property takes 0.38 of the
+  time it took, writing one 0.42 and calling a method 0.68 as IL2CPP code. Bindings then also read their arguments where
+  they lie, which takes another eighth of the instructions of a method with two numbers; build the project again for
+  that, bindings of an older generator keep working ([measurements](docs/research/2026-12-24-clr-calls.md#from-register-code)).
 - Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
   time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
@@ -259,8 +269,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   keep insertion order for `pairs` and JSON.
 - Fused instructions, inline caches for fields, globals, metamethods and methods
   of strings (`s:sub()`), and library functions called without a call frame. The
-  dump format is now 0x15E (0x162 for a Lua 5.5 script); dumps of earlier builds of this fork still load unless they hold a generic
-  `for`, which keeps its three values on the stack now and makes no garbage, with
+  dump format changed and dumps of older versions are refused: compile them again. A generic
+  `for` keeps its three values on the stack now and makes no garbage, with
   `pairs`, `ipairs` or `next`, however it ends. Arithmetic on
   number literals (`-3`, `60 * 60`) is done by the compiler, and one field read
   or method call over objects of several classes misses its cache less.
@@ -788,6 +798,25 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - The hosts (`ScriptHost`, worker, browser, Java) refuse a dump as text in `validate`, `load` and
   `run` unless the context was created with the new option `allowBytecode`.
 - `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
+  `Options.BinaryChunks` is not `Allowed`: a text can be a player's. `LoadStream` and `LoadFile` take
+  the host's own dumps as before.
+- `Script.CanLoadDump(stream)` says whether a dump is of this version of MoonSharp and Lua, for a host that keeps dumps of downloaded source.
+- Dumps have one format (0x171, with a byte of flags for source locations, Luau's instructions and
+  Lua 5.5). A dump of any other version is refused with "bad binary format (the chunk was made by
+  another version of MoonSharp: compile it again)"; before, the formats of earlier versions loaded
+  unless they held a generic `for` ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- A `for ... in` over a value that cannot be called says "attempt to call a nil value", as Lua 5.2
+  does; it said "attempt to call a nil value near 'for..in'". The interpreter knows that call and
+  `...` by marks of the compiler now, never by a name.
+- The code of a dump is checked when it is loaded. One that was changed so that the compiler could
+  not have written it is refused with "bad binary format (...)"; before, it could fail with any .NET
+  exception, end the process or write into its caller's locals. Dumps that `Script.Dump` wrote load
+  as before, about a tenth slower ([docs/safe-scripts.md](docs/safe-scripts.md), "Dumps are checked").
+- A dump with Luau's instructions loads only where `LuauFeatures` is set, as its source does. A
+  string or a file is one dump and nothing after it, and a text that starts with
+  `MoonSharp_dump_b64::` is a dump or an error, never source. What the check of a dump needs counts
+  against `MemoryLimit`, and `InterruptHandler` can stop it in a script's `load`
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
   `Options.BinaryChunks` is not `Allowed`: a text can be a player's, and nothing checks the code of a
   dump. `LoadStream` and `LoadFile` take the host's own dumps as before.
 - **Syntax errors say what is missing**, in Lua's words: "'then' expected near '='", "'end' expected (to close 'if' at line 1)
@@ -800,6 +829,12 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- Four more things of a Lua 5.5 script from the official tests: `pcall(t)` follows a `__call` that is a table with a `__call`, as
+  `t()` does; `global _ENV` compiles and the first global used after it is the error; "number (field 'huge') has no integer
+  representation" names the variable; and a message says "My Type" for a table whose metatable has that `__name`. `goto.lua` and
+  `math.lua` of the suite pass, 15 of 32 files now.
+- `src/DevTools/Research/Lua55/official-suite.py` runs the official tests of Lua 5.5.1 and fails when a file that passed stops, or
+  stops at another line; `tools/quick-check.sh` runs it.
 - Seven small things of a Lua 5.5 script that the official tests of Lua 5.5.1 found: the error of a metamethod that is no function
   names it ("attempt to call a number value (metamethod 'add')"), `tostring` refuses a `__tostring` that returns no string,
   `string.format` takes repeated flags and says "invalid format (too long)" where Lua does, `%s` and `print` use `__name`,

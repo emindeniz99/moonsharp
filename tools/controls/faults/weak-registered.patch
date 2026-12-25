@@ -1,0 +1,16 @@
+Fault: a weak table that only C# reaches is not found
+Test: unit WeakTableTests.Weak_ATableThatOnlyAnEventReaches
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+index f5211559..dc0ac8a3 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+@@ -196,7 +196,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			for (int round = again ? 1 : 0; round < 2; round++)
+ 			{
+ 				for (int i = 0; round == 1 && i < roots.Count; i++)
+-					m_Behind.Add(roots[i].Target);
++					m_Behind.Add((object)null);
+ 
+ 				m_Behind.Run();
+ 

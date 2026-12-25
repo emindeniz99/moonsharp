@@ -49,7 +49,7 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |
 | `debug.traceback()` in a function that was called with `return f()` | the caller has no frame any more: one line `(...tail calls...)` | the caller's line is there, with `(tail call)` behind it: more than Lua can say. The levels of `debug.getinfo`, of `error` and of `debug.traceback(msg, level)` do not count it, as in Lua |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
-| `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | no weak tables: `t` keeps everything |
+| `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | `t` keeps them until `collectgarbage()` or a call of the host ([weak tables](hosting.md#weak-tables)) |
 
 The first two rows stay as they are for now: the results here lose no values, and scripts written for this
 interpreter may rely on them. To get the same result everywhere, write the script like this:
@@ -106,7 +106,8 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings and in every run |
 | `tostring({})`, `%p` of a table, a function, a coroutine or a C# object | an address | a number that the script counts: 1 for the first object that it shows. Two equal runs print the same |
 | `math.log(3, 2)`, the last digit | as the C library's `log2` gives it | can differ by one in the last place; powers of two are exact |
-| `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
+| `global _ENV = 1`, `global a, _ENV = 1, 2` | compiles; the second is "global '_ENV' already defined" when it runs | a syntax error: "_ENV is global when accessing variable '_ENV'". `global _ENV` without a value is as in Lua |
+| A chain of more than 15 `__call` | "'__call' chain too long" | followed up to 100; then "attempt to call a table value" |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |
 | `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |
 | A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine, so a script that forgets `coroutine.close` still gives its things back; `coroutine.close` still returns `false` and the error |
@@ -199,8 +200,7 @@ Not supported:
 from left to right and Luau reads locals last. `x += f()` follows Luau.
 
 A dump of a script (`Script.Dump`, `string.dump`) that uses `//`, `{}` in a string or, with `GeneralizedIteration`, any
-`for ... in` loop has a format of its own, which older versions refuse: 0x160 for Lua 5.2 and 0x164 for Lua 5.5, or 0x15F and 0x163
-without locations. The option is not needed to load it. LuaCATS
+`for ... in` loop says so in a flag of its header, and loads only in a script that has the option set, as its source does. LuaCATS
 annotations are comments and can stand beside types, but lua-language-server, which checks them, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
 
 9,000 random programs with this syntax print the same here and in `luau`, from source, from a dump and with a debugger.

@@ -12,7 +12,7 @@ Cited by [2026-12-24-parser.md](../../../../docs/research/2026-12-24-parser.md) 
 | File | What it holds |
 |---|---|
 | `sources.txt` | The sources, as paths and patterns from the root of the repository |
-| `Program.cs` | `count` (two warm-up loads, then loads between two callgrind requests), `time` (thread CPU time, best and median), `bytes` (.NET only: bytes per KB and the share of each type), `texts` (see below) |
+| `Program.cs` | `count` (two warm-up loads, then loads between two callgrind requests), `time` (thread CPU time, best and median), `bytes` (.NET only: bytes per KB and the share of each type), `kept` (bytes per KB that stay while the script holds the functions), `texts` (see below) |
 | `build.sh <name>` | Builds the interpreter of this checkout and the harness for .NET 8 and Mono into `$WORK/<name>` |
 | `count.sh <name> <core\|mono> [rounds]` | Runs `count` under callgrind and prints instructions per KB, the dump and the map of the JIT's functions |
 | `phases.py <dump> <map> [top] [core]` | Gives each function of the JIT its own instructions and those of what it calls outside the JIT (the allocator, the core library), and sums them by phase: lexer and tokens, tree, scopes, emitting, fusing |

@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 				// The function sees its own name as the global.
 				if (name.Type == TokenType.Name)
-					Declare(lcontext, name, false);
+					lcontext.Scope.DeclareGlobal(name.Text, false);
 
 				m_Function = new FunctionDefinitionStatement(lcontext, false, default(Token));
 
@@ -92,8 +92,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 					for (int i = 0; i < names.Count; i++)
 					{
-						Declare(lcontext, names[i], constant[i]);
-						m_Names.Add(lcontext.Scope.Find(names[i]));
+						lcontext.Scope.DeclareGlobal(names[i].Text, constant[i]);
+
+						// A name that gets no value is not accessed: 'global _ENV, a' alone compiles, as in Lua.
+						if (m_Values != null)
+							m_Names.Add(lcontext.Scope.Find(names[i]));
 					}
 				}
 			}
@@ -110,15 +113,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				throw new SyntaxErrorException(at, "global variables cannot be to-be-closed");
 
 			return attribute;
-		}
-
-		static void Declare(ScriptLoadingContext lcontext, Token name, bool isConst)
-		{
-			// Every global is a field of _ENV, so _ENV itself cannot be one.
-			if (name.Text == WellKnownSymbols.ENV)
-				throw new SyntaxErrorException(name, "{0} is global when accessing variable '{0}'", name.Text);
-
-			lcontext.Scope.DeclareGlobal(name.Text, isConst);
 		}
 
 		public override void Compile(ByteCode bc)

@@ -137,7 +137,7 @@ at noon, the register engine 0.81. Lua-CSharp loads a script of 5 KB in 0.6 of M
 
 **MoonSharp**
 
-- Weak tables and `__gc`: `__mode` does nothing, so a table keeps its values until the script removes them ([list](lua-differences.md)).
+- `__gc`, and weak tables that empty themselves: they do when a script or the game asks for it ([hosting.md](hosting.md#weak-tables)).
 - Strings of bytes: a string is UTF-16 characters, so `#"é"` is 1.
 - Load Lua modules written in C.
 

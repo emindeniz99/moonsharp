@@ -246,6 +246,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.Call:
+					case OpCode.IterCall:
 					case OpCode.ThisCall:
 						errorPtr = instructionPtr;
 						instructionPtr = ExecCall(ref i, i.NumVal, instructionPtr, code);
@@ -338,9 +339,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
 							goto return_to_native_code;
 						goto frame_changed;
-					case OpCode.Incr:
-						ExecIncr(ref i);
-						break;
 					case OpCode.ToNum:
 						errorPtr = instructionPtr;
 						ExecToNum(ref i);
@@ -590,7 +588,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							// Its two loads cannot fail: the value that belongs to another script fails at TblInitN.
 							errorPtr = instructionPtr + 2;
-							InitCache(i.NumVal2, m_RunningChunk.Constants[i.Ref].Object).Add((Table)stack.Peek().Object,
+							object key = m_RunningChunk.Constants[i.Ref].Object;
+							FieldCache cache = InitCache(i.NumVal2, key);
+
+							// The cache is the one of the TblInitN, which code of a dump can reach with another key.
+							if (!cache.IsFor(key))
+								goto unfused;
+
+							cache.Add((Table)stack.Peek().Object,
 								i.NumVal3 == InstructionFusion.ValueConst ? m_RunningChunk.Constants[i.Target] : stack.Items[basePointer + i.Target]);
 							instructionPtr = i.Next;
 						}
@@ -1212,12 +1217,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (chunk.Registers.Length != 0)
 				{
-					ref CodeInstruction start = ref chunk.Code[address];
+					// The function of the frame says whether it has register code: nothing of its stack code is read.
+					ref CallStackItem entered = ref m_ExecutionStack.Peek();
+					RegisterProto start = entered.Function != null && address == entered.Debug_EntryPoint ? RegisterCodeOf(entered.Function) : null;
 
-					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.Watcher == null)
+					if (start != null && m_Debug.Watcher == null)
 					{
 						instructionPtr = address + 2; // after the BeginFn
-						RegisterStart(chunk.Registers[start.NumVal3]);
+						RegisterStart(start);
 						address = RegisterLoop(ref instructionPtr, false);
 					}
 					else if (address == ByteCode.RegisterResume)
@@ -1311,7 +1318,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						m_Kept = default(KeptStack);
 
 						// A handler of a memory error runs on a reserve (BeginRecovery), which goes back to the length before it.
-						if ((m_Script.MemoryLimit != 0 || m_ValueStack.Items.Length > LARGE_VALUE_STACK) && !m_Debug.Recovering)
+						if (m_Script.MemoryLimit != 0 && !m_Debug.Recovering)
 							ShrinkStacksAfterError();
 
 						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };
@@ -1461,10 +1468,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
+		static bool s_CallHadMore, s_LoadHadMore;
+
+		// While the first script of a process runs, .NET and Mono compile the loop and the parser: 0.1 to 0.2 s that are not the
+		// script's. So the first call of a process that comes to its time limit gets it once more, and so does the first load.
+		private bool IsOver(ref long deadline, ref bool hadMore)
+		{
+			if (deadline == 0 || Stopwatch.GetTimestamp() < deadline)
+				return false;
+
+			if (hadMore)
+				return true;
+
+			hadMore = true;
+			deadline = DeadlineFromNow();
+			return false;
+		}
+
 		// The time limit first: a handler that the host set for something else does not end it.
 		private bool MustStop(long executed)
 		{
-			if (m_Debug.Deadline != 0 && Stopwatch.GetTimestamp() >= m_Debug.Deadline)
+			if (IsOver(ref m_Debug.Deadline, ref s_CallHadMore))
 				return true;
 
 			Func<long, bool> handler = m_Script.Options.InterruptHandler;
@@ -1680,6 +1704,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host. Outside one
 		/// only the time limit looks at them.
 		/// </summary>
+		/// <summary>
+		/// <see cref="LibraryWork"/> for the check of a dump that a running script loads.
+		/// </summary>
+		internal void CheckWork(int units)
+		{
+			if (m_Debug.EntryDepth > 0)
+				LibraryWork(units);
+		}
+
 		internal void CountLoadWork(int steps)
 		{
 			if (m_Debug.EntryDepth > 0)
@@ -1691,7 +1724,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_Debug.LoadWork = 0;
 
-				if (Stopwatch.GetTimestamp() >= m_Debug.LoadDeadline)
+				if (IsOver(ref m_Debug.LoadDeadline, ref s_LoadHadMore))
 					throw new ScriptInterruptedException(0);
 			}
 		}
@@ -1917,7 +1950,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			m_ValueStack.PushObject(DataType.Function, new Closure(m_RunningChunk, i.NumVal, symbols, upvalues));
+			m_ValueStack.PushObject(DataType.Function, new Closure(m_RunningChunk, i.NumVal, symbols, upvalues) { Register = m_RunningChunk.RegisterCodeAt(i.NumVal) });
 		}
 
 		private void ExecMkTuple(ref CodeInstruction i)
@@ -2086,7 +2119,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					LibraryWork(steps);
 
 				if (next.Type == DataType.Nil)
-					return i.Target;
+					return EndOfIteration(ref i, basePointer, ref key);
 
 				if (m_Lua55)
 					Table.ToIntegerKey(ref next);
@@ -2106,7 +2139,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				value = table.RawGetValue(index);
 
 				if (value.Type == DataType.Nil)
-					return i.Target;
+					return EndOfIteration(ref i, basePointer, ref key);
 
 				key.SetNumber(index);
 				items[basePointer + i.NumVal2].SetNumber(index);
@@ -2125,7 +2158,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (table.MetaTable != null)
 						return -1;
 
-					return i.Target;
+					return EndOfIteration(ref i, basePointer, ref key);
 				}
 
 				key.SetInteger(index);
@@ -2139,7 +2172,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return -1;
 
 				if (next.Type == DataType.Nil)
-					return i.Target;
+					return EndOfIteration(ref i, basePointer, ref key);
 
 				key.Set(ref next);
 				items[basePointer + i.NumVal2].Set(ref next);
@@ -2149,6 +2182,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 				items[basePointer + i.NumVal3].Set(ref value);
 
 			return i.Next;
+		}
+
+		/// <summary>
+		/// The last step of <see cref="FusedIteratorStep"/>: the variables and the control variable are nil, as the
+		/// instructions it stands for leave them. Code of the compiler clears them right after; a dump can jump elsewhere.
+		/// </summary>
+		private int EndOfIteration(ref CodeInstruction i, int basePointer, ref LuaValue key)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			key = LuaValue.Nil;
+			items[basePointer + i.NumVal2] = LuaValue.Nil;
+
+			if (i.NumVal3 >= 0)
+				items[basePointer + i.NumVal3] = LuaValue.Nil;
+
+			return i.Target;
 		}
 
 		// instructionPtr: the address after the instruction.
@@ -2365,13 +2414,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return instructionPtr;
 		}
 
-
-
-		private void ExecIncr(ref CodeInstruction i)
-		{
-			// The counter is a stack slot of its own (the loop variable gets a copy), so it changes in place.
-			m_ValueStack.Peek(0).Number += m_ValueStack.Peek(i.NumVal).Number;
-		}
 
 
 		private void ExecCNot(ref CodeInstruction i)
@@ -2595,7 +2637,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int argsBase = basePointer - numargs;
 			SymbolRef[] symbols = m_RunningChunk.SymbolLists[I.Ref];
 			int fixedCount = symbols.Length;
-			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_Name == WellKnownSymbols.VARARGS;
+			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_VarArgs;
 
 			if (hasVarArgs)
 				fixedCount--;
@@ -2791,7 +2833,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (m_Lua55 && callback.BuiltinId < BuiltinType ? TryFastCall55(callback.BuiltinId, argsCount) : TryFastCall(callback.BuiltinId, argsCount))
 							return instructionPtr;
 					}
-					else if (call != NO_CALL && m_RunningChunk.NameOf(ref m_RunningChunk.Code[call]) == IteratorCallName)
+					else if (call != NO_CALL && m_RunningChunk.Code[call].OpCode == OpCode.IterCall)
 					{
 						int next = IteratorStep(callback.BuiltinId, argsCount, instructionPtr);
 
@@ -2836,64 +2878,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (--m_Debug.CallsUntilClock <= 0)
 					LookAtClock();
 
-				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
+				// One plain result, which nearly every library function gives. ClrCallReturned does the same for it, and the rest.
+				if (ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && IsOneResult(CallResult.Type)
+					&& handlers == null && m_ValueStack.Count == top && m_Script.MemoryLimit == 0)
 				{
-					// Only the loop's own call instruction can go on with the address of no instruction.
-					if (call != NO_CALL)
-						return ERROR_TRAP;
+					if (CallResult.Type == DataType.String)
+						StringWork(ref CallResult);
 
-					throw TakeRaisedError();
+					m_ValueStack.RemoveLast(argsCount + 1);
+					m_ValueStack.PushCopy(ref CallResult);
+					CallResult.SetNil();
+					m_ExecutionStack.RemoveLast();
+					return instructionPtr;
 				}
 
-				bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
-				LuaValue result = inContext ? ctx.TakeResult() : LuaValue.Nil;
-
-				// Several results begin where the arguments end. Anything else above the arguments is what a callback
-				// reserved with Return(x, y) and then did not return.
-				if (m_ValueStack.Count > top && !(inContext && result.Object == m_ValueStack && ValueStack.VarArgsStart(result.Number) == top))
-					result = DropAbandonedResults(top, inContext, result);
-
-				if (m_Script.MemoryLimit != 0)
-					ChargeResult(callback, inContext ? result : ret.ToLuaValue(), argsCount);
-
-				if (!inContext && ret.NeedsEntering)
-					EnterResult(ref ret, ref result, ref inContext);
-
-				// Several results, above the arguments (ReserveResults).
-				if (inContext && result.Object == m_ValueStack)
-				{
-					int first = ValueStack.VarArgsStart(result.Number);
-
-					for (int k = first; k < m_ValueStack.Count; k++)
-						StringWork(ref m_ValueStack[k]);
-
-					if (call != NO_CALL && handlers == null && instructionPtr >= 0)
-					{
-						m_ExecutionStack.RemoveLast();
-						m_FirstResult = first;
-						m_ResultsFunction = first - argsCount - 1;
-						m_ResultsAddress = instructionPtr;
-						return RESULTS_TRAP;
-					}
-
-					result = TakeResultList(first);
-				}
-
-				m_ValueStack.RemoveLast(argsCount + 1);
-
-				if (inContext)
-					m_ValueStack.Push(result);
-				else
-					m_ValueStack.Push(ret);
-
-				StringWork(ref m_ValueStack.Peek());
-
-				if (handlers != null)
-					return ClrCallWithHandlersReturned(instructionPtr);
-
-				m_ExecutionStack.RemoveLast();
-
-				return Internal_CheckForTailRequests(instructionPtr);
+				return ClrCallReturned(callback, ctx, ret, top, argsCount, instructionPtr, call, handlers);
 			}
 			else if (fn.Type == DataType.Function)
 			{
@@ -2951,7 +2950,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			string name = m_RunningChunk.NameOf(ref m_RunningChunk.Code[call]);
 
-			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RunningChunk.Code[call].NumVal)
+			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RunningChunk.Code[call].NumVal, TypeName(ref fn))
 				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(name) ? null : name));
 		}
 
@@ -3667,6 +3666,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.RegResume:
 					return true;
 				case OpCode.Call:
+				case OpCode.IterCall:
 				case OpCode.ThisCall:
 					return user.NumVal > 0; // f()() calls the first result
 				case OpCode.MoveF:
@@ -3778,7 +3778,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.IterPrep:
 				case OpCode.IterPrepLuau:
 					// for ... in pairs(t): the first three results are what the loop keeps on the stack. In Lua 5.5 a
-					// ToClose stands before the IterPrep, and the fourth result waits to be closed.
+					// ToClose stands before the IterPrep, and the fourth result waits to be closed. DumpCheck holds a
+					// dump to that pair.
 					bool closing = user.OpCode == OpCode.ToClose;
 
 					if ((closing ? code[address + 1].NumVal : user.NumVal) == 1 && (items[first].Type == DataType.Function || items[first].Type == DataType.ClrFunction))
@@ -3807,6 +3808,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return address;
 				case OpCode.TblInitI:
 				case OpCode.Call:
+				case OpCode.IterCall:
 				case OpCode.ThisCall:
 					break;
 				default:
@@ -4311,7 +4313,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(ls, rs, "__lt", MetaLt, instructionPtr);
 				if (ip == -1)
-					return Raise(ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue()));
+					return Raise(ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue(), m_Lua55));
 				else
 					return ip;
 			}
@@ -4350,7 +4352,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						ip = Internal_InvokeBinaryMetaMethod(r, l, "__lt", MetaLt, instructionPtr, LuaValue.True);
 
 					if (ip == -1)
-						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue()));
+						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue(), m_Lua55));
 					else
 						return ip;
 				}
@@ -4385,7 +4387,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						LengthToInteger();
 				}
 
-				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0)
+				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0, TypeName(ref r))
 					?? ScriptRuntimeException.LenOnInvalidType(r.ToDynValue()));
 			}
 
@@ -4440,7 +4442,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__concat", MetaConcat, instructionPtr);
 				if (ip != -1) return ip;
-				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0)
+				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0, ls == null ? TypeName(ref l) : TypeName(ref r))
 					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue()));
 			}
 

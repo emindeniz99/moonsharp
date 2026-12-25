@@ -37,7 +37,9 @@ var rules = Script.CreateSandboxed(CoreModules.Preset_HardSandbox);   // the sho
 - **The default leaves out** `load`, `require`, `dofile`, `loadfile`, `io`, `debug`, `dynamic` and the functions of `os` that reach the system.
 - **`Preset_HardSandbox` leaves out** `pcall`, `xpcall`, `setmetatable`, `getmetatable`, `rawget` and its kin, `coroutine`, `os` and `json` as well.
 
-A `DoString` can take up to twice the time limit: once for compiling the text and once for running it.
+A `DoString` can take up to twice the time limit: once for compiling the text and once for running it. The first call of a process that
+comes to its limit gets it once more, because .NET and Mono compile the engine while the first script runs, for 0.1 to 0.2 s. With a limit of a few
+milliseconds, call `Script.WarmUp()` and each function of the mod once with a larger one. An IL2CPP player has nothing to compile.
 
 What cannot be named, because a sandbox without it has a hole. Each is a property that you can change on the script afterwards:
 
@@ -65,10 +67,28 @@ A script that [waits for C#](await.md) has the whole time again when it goes on.
 `MoonSharp_dump_b64::`. Do not set `Allowed` where a text can come from a player.
 The default takes bytecode from your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule`, and from `require`, `dofile` and `loadfile`
 of a script: set `script.Options.BinaryChunks = BinaryChunks.Refused` when you ship none, or when a script can write where the loader reads.
-**A dump is trusted input:** in a test, 296 of 9,576 dumps with one changed byte loaded and then failed with a .NET exception.
-A host that loads dumps it did not make itself has no protection: MoonSharp does not check the code of a dump, and
-`pcall` and the limits do not catch what broken code does, because it fails inside the interpreter (wrong stack
-slots, jumps to anywhere) and not as a Lua error.
+**Dumps are checked.** The code of a dump is checked when it is loaded, whoever loads it, before any of it runs: every
+local, upvalue, constant and jump exists in its function, the value stack has the same depth on every way to an
+instruction, and what the interpreter knows by a mark or a place (`...`, the call of a `for ... in`) is where the
+compiler puts it. A dump that does not prove this is refused with the syntax error `bad binary format (...)`; nothing
+is repaired. A dump that passes runs under the same sandbox table, limits and error kinds as source: eight million
+changed dumps (one million with random bytes, seven million changed by a tool that knows the format) were refused, ran
+or failed as a script fails, with no other exception, no call left on the stacks and no value from outside their
+table ([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md)). Two things a dump can
+still do that its source could not: carry names and line numbers that are not those of any file (they show in error
+messages and in the debugger, and nothing runs differently for them); and hold instructions in an order that no source
+compiles to, such as a jump into a loop, which runs as the instructions say. A dump of another version of MoonSharp
+is refused whole. The register code in a dump, which the faster engine runs, has rules of its own at the same load, and a
+function that breaks one is refused with the dump
+([research/2026-12-24-checked-register-code.md](research/2026-12-24-checked-register-code.md)). Those rules were written
+and tested by one author, with 5.9 million changed dumps; the author of the engine read them, and nobody else has read the
+engine's instruction loop against them. The check is new, and two readings after its author's attacks still found faults that the attacks
+could not see (a check that took seconds, memory that was not counted, a `<close>` variable left unclosed; all
+repaired): set `Refused` where scripts need no dumps. One call loads a dump without the check, `Script.LoadVerifiedDump`: only the
+host can call it, for one stream, and it is for bytes whose signature or signed hash the host has checked itself
+([script-updates.md](script-updates.md#limits)). Nothing that a script calls and no option of a `Script` turns the check off.
+The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
+loader that knows only your scripts.
 
 `os.execute`, in `CoreModules.OS_System`, which `Preset_Default` has and `new Script()` has not, starts no program on .NET Core and later, in Unity, or on Mono
 under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
@@ -146,6 +166,8 @@ run the same files.
 - **What a script gives to your functions.** Reading a table runs no code of the script: `Get`, the indexer, `RawGet`, `Length`, `Pairs`
   and the conversions do not ask its metatable. Code of the script runs when you call something of it: `Script.Call`, a function that you took as a delegate, and
   `CallbackArguments.AsStringUsingMeta`, which calls `__tostring`. The script still chooses every key, type and length, so take numbers and text where you can and check them.
+- **Your events.** Each function that a script adds to an event of yours is a call with the whole time limit, and nothing limits how many it adds:
+  30 of them can hold one `Died?.Invoke()` for 30 times the limit. One that fails or is stopped throws out of it. Let a script add to an event only through a function of yours that counts.
 - **The clock.** A script sees the time and the time zone of the machine, through `os.time`, `os.date` and `os.clock`. `Preset_HardSandbox` has none of the three.
 - **The size of one long `load`.** Compiling is counted while it runs, so the limits of memory, time and instructions stop
   it. But it takes far more than its text: 110 to 210 bytes per character at its peak, and it keeps 60 to 120. With 64 MB, texts of

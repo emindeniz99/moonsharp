@@ -307,7 +307,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// A dump holds the instructions as the compiler wrote them: the integer instructions, the one that
 		// became a float instruction while it ran and the folded literals are not in it, so the number
-		// of the format (0x162, 0x161) stays. The dump of a function is the same bytes before and after it ran with floats.
+		// of the format and its flags stay. The dump of a function is the same bytes before and after it ran with floats.
 		[Test]
 		public void Lua55_ADumpDoesNotHoldWhatAnInstructionBecame()
 		{

@@ -327,6 +327,62 @@ namespace MoonSharp.Interpreter
 			return Measure().Bytes;
 		}
 
+		// Weak tables that only C# reaches, through a function that it holds, are not found from the globals.
+		readonly List<WeakReference> m_WeakTables = new List<WeakReference>();
+		int m_WeakTablesLimit = 16;
+
+		/// <summary>
+		/// Whether the code of this script, or a metatable that a table got, has the word __mode.
+		/// </summary>
+		internal bool HasWeakTables;
+
+		internal void AddWeakTable(Table table)
+		{
+			HasWeakTables = true;
+
+			if (m_WeakTables.Count >= m_WeakTablesLimit)
+				ForgetWeakTables();
+
+			m_WeakTables.Add(new WeakReference(table));
+		}
+
+		void ForgetWeakTables()
+		{
+			m_WeakTables.RemoveAll(t => !t.IsAlive);
+			m_WeakTablesLimit = Math.Max(16, m_WeakTables.Count * 2);
+		}
+
+		/// <summary>
+		/// Removes the entries of weak tables (a metatable with <c>__mode</c>) whose key or value nothing else holds, neither a script nor
+		/// C#. A weak table keeps them until this call or until a script calls <c>collectgarbage()</c>. When there is an entry to decide
+		/// about, this is a full garbage collection of the whole process that blocks the thread, and 2 microseconds or so for each such
+		/// entry: call it where a pause does not show, at a change of level or in a menu.
+		/// </summary>
+		/// <returns>How many entries went.</returns>
+		public int CollectWeakTablesBlocking()
+		{
+			return Math.Max(CollectWeakTables(), 0);
+		}
+
+		/// <summary>
+		/// The same, or -1 when there was no entry to decide about, and so no collection.
+		/// </summary>
+		internal int CollectWeakTables()
+		{
+			bool entered = m_MainProcessor.EnterLoad(); // no other thread may see the tables without the entries in question
+
+			try
+			{
+				int gone = WeakEntries.Collect(this, m_WeakTables);
+				ForgetWeakTables();
+				return gone;
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
 		// Kept for the next load, with the room of its lists.
 		internal Tree.RegisterCompiler RegisterCompiler;
 
@@ -339,6 +395,17 @@ namespace MoonSharp.Interpreter
 		}
 
 		MemoryMeter Measure()
+		{
+			MemoryMeter meter = NewMeter();
+			meter.Run();
+			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
+			meter.Run();
+			m_SeenByMeter = meter.Seen;
+			return meter;
+		}
+
+		// With all that the script can reach from, not yet followed.
+		internal MemoryMeter NewMeter()
 		{
 			LetGoOfTexts();
 			m_MainProcessor.ForgetLastChunk();
@@ -371,10 +438,6 @@ namespace MoonSharp.Interpreter
 						meter.Add(source.TextOrNull.Chunk);
 
 			m_MainProcessor.Measure(meter);
-			meter.Run();
-			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
-			meter.Run();
-			m_SeenByMeter = meter.Seen;
 			return meter;
 		}
 
@@ -647,6 +710,12 @@ namespace MoonSharp.Interpreter
 		/// until the load ends, with <paramref name="textLength"/> characters. <paramref name="work"/> goes to the interrupt
 		/// handler, as instructions.
 		/// </summary>
+		internal void ChargeLoad(long bytes)
+		{
+			Charge(bytes);
+			m_LoadBytes += bytes;
+		}
+
 		internal void CountTokens(int tokens, long textLength, int work)
 		{
 			long bytes = (long)MemoryMeter.TokenBytes * tokens + 2 * textLength;
@@ -798,7 +867,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Loads a string containing a Lua/MoonSharp script. A dump as text (string.dump's result) is loaded only
 		/// while <see cref="ScriptOptions.BinaryChunks"/> is <see cref="BinaryChunks.Allowed"/>: a text can come
-		/// from a player, and nothing checks the code of a dump.
+		/// from a player, and a host decides whether players may send bytecode.
 		/// </summary>
 		/// <param name="code">The code.</param>
 		/// <param name="globalTable">The global table to bind to this chunk.</param>
@@ -840,6 +909,8 @@ namespace MoonSharp.Interpreter
 
 			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
 			{
+				// With this start it is a dump, whatever follows.
+				CheckMode(mode, "binary");
 				code = code.Substring(StringModule.BASE64_DUMP_HEADER.Length);
 				byte[] data;
 
@@ -853,7 +924,12 @@ namespace MoonSharp.Interpreter
 				}
 
 				using (MemoryStream ms = new MemoryStream(data))
-					return LoadStream(ms, globalTable, codeFriendlyName, mode, checkOnly);
+				{
+					if (!Processor.IsDumpStream(new UndisposableStream(ms)))
+						throw BadBinaryFormat(new ArgumentException("Not a MoonSharp chunk"));
+
+					return LoadStream(ms, globalTable, codeFriendlyName, mode, checkOnly, whole: true);
+				}
 			}
 
 			CheckMode(mode, "text");
@@ -879,6 +955,27 @@ namespace MoonSharp.Interpreter
 			return LoadStream(stream, globalTable, codeFriendlyName, null);
 		}
 
+		/// <summary>
+		/// Loads a dump (<see cref="Dump(DynValue, Stream)"/>, string.dump) whose bytes the host has verified itself, without the
+		/// check of its code: the load is faster by what the check takes. Only for bytes that are proved to be what this
+		/// version of MoonSharp wrote, by a signature or by a hash that came on a way no player can write to. Code that
+		/// somebody changed runs here as it is: it can read and write the values of the host and of other scripts, fail with
+		/// any exception and go around the limits of the Script, and one wrong byte can end the process, not only the script.
+		/// Bytes from a download are verified only after the check of the signature: a hash that came with them proves
+		/// nothing. A file beside the game is not verified, and neither is one that came over HTTPS alone. Every other load
+		/// checks a dump; nothing turns the check off for them.
+		/// Source is refused, and so is every dump while <see cref="ScriptOptions.BinaryChunks"/> is
+		/// <see cref="BinaryChunks.Refused"/>. This will not close the stream.
+		/// </summary>
+		/// <param name="stream">The stream with the dump, and nothing after it.</param>
+		/// <param name="globalTable">The global table to bind to this chunk.</param>
+		/// <param name="codeFriendlyName">Name of the code - used to report errors, etc.</param>
+		/// <returns>A function that runs the loaded code.</returns>
+		public DynValue LoadVerifiedDump(Stream stream, Table globalTable = null, string codeFriendlyName = null)
+		{
+			return LoadStream(stream, globalTable, codeFriendlyName, "b", false, true, true);
+		}
+
 		// Lua 5.2's checkmode (ldo.c).
 		static void CheckMode(string mode, string kind)
 		{
@@ -891,7 +988,8 @@ namespace MoonSharp.Interpreter
 			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", reason.Message);
 		}
 
-		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false)
+		// whole: the stream holds one chunk and nothing else, as a string or a file does.
+		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool whole = false, bool verified = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -908,6 +1006,9 @@ namespace MoonSharp.Interpreter
 
 			if (!Processor.IsDumpStream(codeStream))
 			{
+				if (verified)
+					throw new SyntaxErrorException(default(Tree.Token), "attempt to load a text chunk (mode is 'b')");
+
 				using (StreamReader sr = new StreamReader(codeStream))
 				{
 					string scriptCode = sr.ReadToEnd();
@@ -926,6 +1027,8 @@ namespace MoonSharp.Interpreter
 				SourceCode source = AddSource(codeFriendlyName ?? chunkName,
 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
 
+				long held = LoadBytes; // what the reader and the check need while they run
+
 				return Load(source, chunk =>
 				{
 					DynValue function;
@@ -933,13 +1036,17 @@ namespace MoonSharp.Interpreter
 					try
 					{
 						bool hasUpvalues;
-						int address = m_MainProcessor.Undump(chunk, codeStream, source.SourceID, globalTable ?? m_GlobalTable, out hasUpvalues);
+						int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, globalTable ?? m_GlobalTable, whole, verified, out hasUpvalues);
 						function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
 					}
 					catch (Exception ex) when (!(ex is InterpreterException))
 					{
 						// A dump that is cut, corrupt or of another version: the reader fails in many ways.
 						throw BadBinaryFormat(ex);
+					}
+					finally
+					{
+						LoadBytes = held;
 					}
 
 					// The places that can have a breakpoint. For source code, the compiler registers them.
@@ -953,6 +1060,27 @@ namespace MoonSharp.Interpreter
 
 					return function;
 				}, checkOnly);
+			}
+		}
+
+		/// <summary>
+		/// Whether <paramref name="stream"/> starts with a dump that this version of MoonSharp wrote, for the version of Lua that this
+		/// Script runs and the syntax that it takes. A host that keeps dumps of source code asks this first, and compiles the source again when it is false. Reads
+		/// only the start and goes back to where the stream was. A dump that is damaged further on fails when it is loaded, with a
+		/// <see cref="SyntaxErrorException"/>.
+		/// </summary>
+		/// <param name="stream">A stream that can seek.</param>
+		public bool CanLoadDump(Stream stream)
+		{
+			long start = stream.Position;
+
+			try
+			{
+				return m_MainProcessor.CanLoadDump(new UndisposableStream(stream));
+			}
+			finally
+			{
+				stream.Position = start;
 			}
 		}
 
@@ -1032,7 +1160,7 @@ namespace MoonSharp.Interpreter
 			else if (code is byte[])
 			{
 				using (MemoryStream ms = new MemoryStream((byte[])code))
-					return LoadStream(ms, globalContext, friendlyFilename ?? filename, mode);
+					return LoadStream(ms, globalContext, friendlyFilename ?? filename, mode, whole: true);
 			}
 			else if (code is Stream)
 			{
@@ -1161,6 +1289,9 @@ namespace MoonSharp.Interpreter
 
 				c = new Closure(chunk, address, syms, vals);
 			}
+
+			// A call from C# enters the register code by the function, not by its first instruction.
+			c.Register = chunk.RegisterCodeAt(address);
 
 			return DynValue.NewClosure(c);
 		}

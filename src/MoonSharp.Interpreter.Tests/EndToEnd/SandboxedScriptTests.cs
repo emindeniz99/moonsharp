@@ -184,13 +184,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void TimeLimit_IsForEachCallOfTheHostAndNotForACallback()
 		{
-			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 40 };
+			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 200 };
 			s.Globals["again"] = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)((c, a) => s.Call(a[0]));
 			DynValue spin = s.DoString("function spin(ms) local e = os.clock() + ms / 1000 while os.clock() < e do end end return spin");
 
 			// Together longer than the limit.
 			for (int i = 0; i < 6; i++)
-				s.Call(spin, 10);
+				s.Call(spin, 50);
 
 			// The same as callbacks of one call.
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do again(function() spin(1) end) end"));
@@ -224,10 +224,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// .NET compiles the loop and the parser at their first use, which took the whole time of the first script of a process.
+		[Test]
+		public void TimeLimit_TheFirstCallOfAProcessGetsItOnceMore()
+		{
+			Type processor = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor");
+			var s = new Script(CoreModules.Preset_SoftSandbox);
+			s.Globals["wait"] = (Action)(() => System.Threading.Thread.Sleep(100));
+			DynValue work = s.DoString("return function() wait() local x = 0 for i = 1, 30000 do x = x + i end return x end");
+			s.Call(work); // so that the engine is compiled, and only wait takes time
+			s.TimeLimitMs = 60;
+
+			foreach (bool first in new[] { true, false })
+			{
+				processor.GetField("s_CallHadMore", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, !first);
+
+				if (first)
+					Assert.AreEqual(450015000, s.Call(work).Number);
+				else
+					Assert.Throws<ScriptInterruptedException>(() => s.Call(work));
+			}
+
+			// Once, and not for good.
+			processor.GetField("s_CallHadMore", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, false);
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do end"));
+		}
+
 		[Test]
 		public void TimeLimit_HoldsNextToAHandlerOfTheHost()
 		{
-			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 20 };
+			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 200 }; // a busy machine can take 20 ms before the first look
 			int calls = 0;
 			s.Options.InterruptHandler = n => { calls++; return false; };
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do end"));

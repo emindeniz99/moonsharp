@@ -580,41 +580,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private int RegisterMember(RegisterProto p, int pc, int register, ref LuaValue table, int resume)
 		{
 			ValueStack stack = m_ValueStack;
-			int top = stack.Count;
-			ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
 
-			if (table.Type == DataType.UserData && i.OpCode == OpCode.IndexN)
+			if (table.Type == DataType.UserData)
 			{
-				UserData ud = (UserData)table.Object;
-				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+				int read = RegisterReadMember(p, pc, register, (UserData)table.Object, resume);
 
-				if (descriptor != null)
-				{
-					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
-					LuaValue member;
-
-					if (!descriptor.IndexUserData(m_Script, ud, name, out member))
-						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
-
-					if (--m_Debug.CallsUntilClock <= 0)
-						LookAtClock();
-
-					if (m_Script.MemoryLimit != 0)
-						m_Script.ChargeValue(ref member);
-
-					if (member.IsSingle)
-					{
-						stack.Items[register].Set(ref member);
-						return NO_ADDRESS;
-					}
-
-					stack.Push(member);
-					return resume;
-				}
+				if (read != NOT_READ)
+					return read;
 			}
 
+			int top = stack.Count;
 			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
-			int address = ExecIndex(ref i, resume);
+			int address = ExecIndex(ref m_RunningChunk.Code[p.Stack[pc - 1]], resume);
 
 			if (address != resume || stack.Count != top + 1)
 				return address;
@@ -642,26 +619,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int RegisterIndexSetField(RegisterProto p, int pc, ref LuaValue table, ref LuaValue value, int resume)
 		{
-			// A member of an object, straight from the registers.
-			if (table.Type == DataType.UserData && value.IsSingle)
-			{
-				UserData ud = (UserData)table.Object;
-				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-				ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
-
-				if (descriptor != null && i.OpCode == OpCode.IndexSetN)
-				{
-					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
-
-					if (!descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true))
-						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
-
-					if (--m_Debug.CallsUntilClock <= 0)
-						LookAtClock();
-
-					return NO_ADDRESS;
-				}
-			}
+			if (table.Type == DataType.UserData && RegisterWriteMember(p, pc, (UserData)table.Object, ref value))
+				return NO_ADDRESS;
 
 			LuaValue none = default(LuaValue);
 			return RegisterIndexSet(p, pc, ref table, ref none, ref value, resume);
@@ -831,9 +790,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
-		private void RegisterClosure(ref CodeInstruction i, int bp, int register)
+		private void RegisterClosure(ref RFunction function, int bp, int register)
 		{
-			SymbolRef[] symbols = m_RunningChunk.SymbolLists[i.Ref];
+			SymbolRef[] symbols = function.Upvalues;
 			Upvalue[] upvalues = null;
 			m_Script.Charge(MemoryMeter.ClosureBytes + (MemoryMeter.UpvalueBytes + 8) * symbols.Length);
 
@@ -847,7 +806,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			m_ValueStack.Items[bp + register].SetObject(DataType.Function,
-				new Closure(m_RunningChunk, i.NumVal, symbols, upvalues) { Register = m_RunningChunk.RegisterCodeAt(i.NumVal) });
+				new Closure(m_RunningChunk, function.Address, symbols, upvalues) { Register = function.Code });
 		}
 
 		private void RegisterNewTable(ref RInstr ins, ref LuaValue result)
@@ -2499,7 +2458,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					case ROp.Closure:
 						SavePc(pc);
-						RegisterClosure(ref m_RunningChunk.Code[p.Stack[pc - 1]], bp, ins.A);
+						RegisterClosure(ref p.Functions[ins.B], bp, ins.A);
 						continue;
 					case ROp.Close:
 						if (m_OpenUpvalues != null)
@@ -2578,9 +2537,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 									items = m_ValueStack.Items;
 								}
 
+								bool method = false;
+
 								if (items[a].Type == DataType.ClrFunction)
 								{
-									int id = ((CallbackFunction)items[a].Object).BuiltinId;
+									CallbackFunction callback = (CallbackFunction)items[a].Object;
+									int id = callback.BuiltinId;
 
 									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0)
 									{
@@ -2595,17 +2557,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 										address = ins.Op == ROp.CallT ? resume + 2 : resume;
 										goto finish;
 									}
+
+									// After the library: its functions have no Method, and text programs call little else.
+									method = callback.Method != null && ins.Op == ROp.Call && (uint)ins.C <= 1u;
 								}
 
-								int call = p.Stack[pc - 1];
 								int depth = m_ExecutionStack.Count;
+								int call = p.Stack[pc - 1];
 
-								// The tail call can remove this frame before it fails, and another one is on top then.
-								if (ins.Op == ROp.CallT)
-									errorPtr = call + 1;
+								address = method ? RegisterMethodCall(a, arguments, resume, call, ref ins, bp, bp + p.FrameSize) : NOT_READ;
 
-								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
-								errorPtr = resume;
+								if (address == METHOD_DONE)
+								{
+									items = m_ValueStack.Items;
+									continue;
+								}
+
+								if (address == NOT_READ)
+								{
+									// The tail call can remove this frame before it fails, and another one is on top then.
+									if (ins.Op == ROp.CallT)
+										errorPtr = call + 1;
+
+									address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
+									errorPtr = resume;
+								}
 
 								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.Watcher == null)
 								{

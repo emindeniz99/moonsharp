@@ -346,7 +346,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
 </details>
-<details><summary><b>Tables, pairs and sort</b> (21)</summary>
+<details><summary><b>Tables, pairs and sort</b> (22)</summary>
 
 - [`table.remove` on an empty table follows Lua 5.2](#tableremove-on-an-empty-table-follows-lua-52)
 - [`debug.getmetatable` returns nil for values without a metatable](#debuggetmetatable-returns-nil-for-values-without-a-metatable)
@@ -368,6 +368,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`](#missing-arguments-of-rawequal-rawget-rawset-getmetatable-and-setmetatable)
 - [Tables with four or eight fields take less room](#tables-with-four-or-eight-fields-take-less-room)
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
+- [Weak tables](#weak-tables)
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
@@ -400,7 +401,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (31)</summary>
+<details><summary><b>The language</b> (32)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -429,6 +430,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
 - [A chunk goes with its last function](#a-chunk-goes-with-its-last-function)
+- [Four more things of a Lua 5.5 script that the official tests found](#four-more-things-of-a-lua-55-script-that-the-official-tests-found)
 - [Seven small things of a Lua 5.5 script that the official tests found](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 - [A stop holds until the host's call has returned](#a-stop-holds-until-the-hosts-call-has-returned)
@@ -921,16 +923,107 @@ can be noticed besides the default:
 - Browser: the export `CreateContext` takes a seventh argument. The package's
   own `moonsharp.js` passes it; only code that called the export directly is
   affected.
-- A chunk dumped by a Lua 5.5 script has its own format numbers (0x161 without
-  and 0x162 with source locations; 0x163 and 0x164 when the chunk also uses
-  the opcodes of Luau's syntax). A Lua 5.2 script writes what it wrote
-  before and loads what it loaded before. Loading a chunk of the other
-  version fails with `SyntaxErrorException`, "bad binary format (the chunk
-  was compiled for Lua 5.5 and this script runs Lua 5.2)". Older builds of
-  the interpreter refuse a Lua 5.5 chunk with "bad binary format (Invalid
-  version)".
+- A chunk dumped by a Lua 5.5 script says so in its header (a flag; see
+  "Dumps have one format, and a dump of another version is refused").
+  Loading a chunk of the other version fails with `SyntaxErrorException`,
+  "bad binary format (the chunk was compiled for Lua 5.5 and this script
+  runs Lua 5.2)".
 - The command line tools take the version: `moonsharp --lua 5.5 ...` and
   `moonsharp-host run|validate|compile --lua 5.5 ...`.
+
+## Dumps have one format, and a dump of another version is refused
+
+`Script.Dump` and `string.dump` write one format, number 0x171, and after the
+number one byte of flags that says what the dump holds: 1 source locations,
+2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
+8 one more block after everything else, with its length in bytes in front,
+which this version passes over. Before, each combination had a number of its
+own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
+0x155 to 0x158) still loaded unless they held a generic `for`.
+
+- **A dump made by any other version does not load:** `SyntaxErrorException`,
+  "bad binary format (the chunk was made by another version of MoonSharp:
+  compile it again)". A dump belongs to the version of the library that wrote
+  it; ship bytecode with the library that loads it, or ship source
+  ([game-start.md](game-start.md)). Earlier versions refuse the new format
+  with "Invalid version".
+- After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
+  the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
+  host that keeps dumps compiles its source again when it is false.
+- A flag that this version does not know is "bad binary format (Invalid
+  flags)".
+- Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
+- Who is affected: a host that stored dumps and loads them with a newer
+  library. Compile them again; the source is the only thing that lasts.
+- The code that read the old formats is gone, with the two instructions that
+  only they used; the library is 512 bytes smaller.
+
+## No name has a meaning for the interpreter
+
+The call of a generic `for`'s iterator was a call instruction with the name
+"for..in", and `...` was the local with the name "...". The fusion pass, the
+short way to `next`, the debugger and the check of dumps knew both by those
+names. Source cannot write either name, but a dump can, and so can whatever
+else builds symbols. Now the call is an instruction of its own (`IterCall`)
+and the `...` of a function has a mark on its symbol (in a dump, the high bit
+of the symbol's type). Names are for messages and the debugger only.
+
+- **The message of a `for ... in` over a value that cannot be called** lost
+  its tail. Before: "attempt to call a nil value near 'for..in'". After:
+  "attempt to call a nil value", which is the text of Lua 5.2. The position
+  in front and the traceback ("in function 'for iterator'") are the same.
+- **A dump of a function with a parameter after `...`** (`function(..., a)`,
+  which Lua 5.2 mode accepts and where `...` is then one value) loads. The
+  check of dumps refused it by the name of that parameter.
+- Dumps: part of the one new format (see below); nothing else to do.
+
+## The code of a dump is checked when it is loaded
+
+Every dump is checked before any of it runs, by `load`, `LoadStream`,
+`LoadFile` and the hosts alike
+([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md)).
+Before, only the header and the counts were read with care, and a dump that
+somebody had changed could fail with any .NET exception, end the process or
+write into the locals of its caller. What can be noticed:
+
+- A dump that `Script.Dump` or `string.dump` wrote loads and runs as before.
+  The check costs about a tenth of the load (129 files: 18.4 ms without it,
+  20.3 ms with it, 36.8 ms from source).
+- A dump that was changed, or written by another tool, is refused with
+  `SyntaxErrorException`, "bad binary format (...)", when the compiler could
+  not have written it: a jump out of its function, a local, upvalue or
+  constant that does not exist, a value stack of two depths at one
+  instruction, an instruction of another format, a chunk without `_ENV`. The
+  message names the instruction. Nothing is repaired.
+- Dumps of the older formats are not read any more (the next section).
+- `ScriptOptions.BinaryChunks` and the hosts' `allowBytecode` are unchanged,
+  with the same defaults.
+- With a memory limit, the values that wait to be closed (`local x <close>`)
+  and the lists of upvalues of a closure count. A limit that a script met by
+  a few bytes can refuse it now.
+- Lua 5.5: a named vararg table (`...t`) whose `n` cannot be read is the
+  error "vararg table has no proper 'n'" in every case; a dump could make it a
+  `NullReferenceException`.
+- A dump with Luau's instructions (the flag in its header: `//`, `{}` in a
+  string, or any `for ... in` loop compiled with `GeneralizedIteration`) loads
+  only in a `Script` that has `LuauFeatures` set. Before, any `Script` loaded
+  it, also one that refuses the same source. Set the option where the dump is
+  loaded, or compile without it.
+- A string or a file is one dump: bytes after its end are "bad binary format
+  (Bytes after the end of the chunk)". Before, they were ignored. A stream that
+  the host passes to `LoadStream` is read up to the end of the dump and can
+  hold more behind it, as before.
+- A text that starts with `MoonSharp_dump_b64::` is a dump: under mode `t` (and
+  for `LoadString` and `DoString` where `BinaryChunks` is not `Allowed`) it is
+  "attempt to load a binary chunk", and when its base64 holds no dump it is
+  "bad binary format (Not a MoonSharp chunk)". Before, source text in that
+  wrapping was compiled as source.
+- What the check needs while it runs counts against `MemoryLimit` and is given
+  back when the load ends: about 13 bytes for an instruction, more for code
+  with deep expressions. A dump whose check needs more than a few times its
+  own length is refused ("the dump takes too much to check").
+- A script that loads a long dump with `load` can be stopped by
+  `InterruptHandler` during the check.
 
 ## `debug.getmetatable` returns nil for values without a metatable
 
@@ -4922,7 +5015,7 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 **Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
 before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
-errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
+errors and their positions are those of the stack code. A debugger that is attached and functions with something
 that register code does not have run as before ([register-code.md](register-code.md) lists them).
 
 **Affected:** every host. What it can notice:
@@ -4931,6 +5024,10 @@ that register code does not have run as before ([register-code.md](register-code
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
+- `Script.Dump` and `string.dump` write the register code too, as the last block of [the one format](#dumps-have-one-format-and-a-dump-of-another-version-is-refused).
+  A script with the option checks that block at every load, by rules of its own, and runs the register code; a block that breaks a rule is
+  the load error `bad binary format (register code: ...)`, also where the stack code of the same dump is in order. A script without the
+  option does not read the block and runs the stack code. A dump gets larger by about half of what the same dump has without it.
 - An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. Register code knows the register that the operand is in; stack code
   looks back over its instructions and gives up at a comparison or a jump in the other operand. `local t, x; t[1] = (x == nil)`:
   "attempt to index local 't' (a nil value)" where stack code says "attempt to index a nil value". No message names another variable
@@ -5050,9 +5147,8 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
 
 **Affected:**
 
-- **Dumps.** `Script.Dump` and `string.dump` write format 0x15E, or 0x15D without source locations (0x160 and 0x15F with Luau's
-  opcodes). Earlier versions refuse them with "Invalid version". This version still loads the earlier formats, except a dump that holds
-  a generic `for`: "bad binary format (a 'for ... in' loop of an older version: compile the script again)". Bytecode comes from the
+- **Dumps.** The format changed, and dumps of earlier versions do not load (see "Dumps have one format, and a dump of another
+  version is refused"). Bytecode comes from the
   version of the library that loads it ([game-start.md](game-start.md)).
 - **Instruction counts.** A loop that is not run as one fused instruction (three or more variables, an iterator other than `next` or
   that of `ipairs`, a debugger) counts two instructions more in each iteration, and a loop with three expressions after `in` one fewer
@@ -5449,8 +5545,8 @@ an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with 
 **Before:** each value in the array part of a table took 24 bytes and each entry of the hash part 60, in two arrays.
 
 **After:** a list that only ever got numbers of one kind, all floats or in Lua 5.5 all integers, one after the other from `t[1]` on, takes 8 bytes a value.
-An entry of the hash part takes 56, in one array. Anything else that is stored in such a list, a string, a number of the other kind, or a nil
-where a value was, makes it an ordinary table again, once and for good. Order, length and values are the same as before.
+An entry of the hash part takes 56, in one array. Such a list can lose its last value (`t[#t] = nil`, `table.remove(t)`) while it has no other keys. Anything
+else that is stored in it, a string, a number of the other kind, or a nil in another place, makes it an ordinary table again, once and for good. Order, length and values are the same as before.
 
 `table.unpack` checks the memory limit for the values it is about to make, not only for the list of them. A call that went over the limit by up to
 40 bytes a value stops before it starts.
@@ -5595,6 +5691,22 @@ of an error looks for. The same with register code and on the stack engine, and 
 **Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
 `(tail call)` at the end of some lines.
+
+## Four more things of a Lua 5.5 script that the official tests found
+
+Each is what Lua 5.5.1 does. The cases, with Lua's answers, are the last three groups of
+`src/DevTools/Research/Lua55/library-cases.txt` and the last of `syntax-cases.txt`.
+
+| What | Before | After |
+|---|---|---|
+| `pcall(t)` and `xpcall(t, h)` when the `__call` of `t` is a table with a `__call` | "attempt to call a table value", where `t()` ran the function | the function at the end of the chain runs, with each table of the chain before the arguments. When the chain ends in no function, the message has the type of its last value. A Lua 5.2 script keeps one look, as Lua 5.2 has it |
+| `global _ENV` | a syntax error at the declaration | compiles. The first global variable that is used in its scope is the error, by its name: "_ENV is global when accessing variable 'a'"; an undeclared name is still "variable 'a' not declared". `global _ENV = 1` stays a syntax error, which Lua compiles |
+| A bitwise operator on a float that is no whole number: `math.huge << 1` | "number has no integer representation" | "number (field 'huge') has no integer representation": the variable is named as in the error of an operand of the wrong type, and a constant or a result has no name |
+| The type of a table whose metatable has a string `__name`, in a message | "table" | the name: "attempt to perform arithmetic on a My Type value (global 'XX')", "attempt to compare two My Type values", "bad 'for' limit (number expected, got My Type)", "bad argument #1 to 'sin' (number expected, got My Type)". A file is a `FILE*` in the messages of operators, comparisons and `for` |
+
+`ScriptRuntimeException.CompareInvalidType` is as it was for a host that calls it: it has the plain types.
+
+**Affected:** scripts and tests that compare these texts, and a script that called `pcall` with such a table to see it fail.
 
 ## Seven small things of a Lua 5.5 script that the official tests found
 
@@ -5741,6 +5853,17 @@ that it is still "value out of range". `string.unicode` gives integers. **A Lua 
 **Affected:** hosts that use one where C# needs a constant (an attribute, a `case`, another `const`), and any host that was compiled before:
 compile it again.
 
+## Weak tables
+
+**Before:** `__mode` in a metatable did nothing: the table kept its entries for ever.
+
+**After:** `collectgarbage()`, `collectgarbage("collect")` and the new `Script.CollectWeakTablesBlocking()` remove the entries whose weak key or value nothing else
+holds. Nothing goes at any other time ([hosting.md](hosting.md#weak-tables)). They also let go of the keys of cleared fields (`t[k] = nil`), which stay in a table
+until its next new key.
+
+**Affected:** scripts with the word `__mode` in their code. Their `collectgarbage()` is a full collection that blocks, when there is an entry to decide about,
+where it was a request that does not block, and entries that they saw afterwards can be gone, as in Lua. Every other script keeps what it had.
+
 ## A struct of C# as a table key is found by its value, and the table keeps a copy
 
 **Before:** all keys of one struct type shared one hash code, so a table with many of them compared one after the other: with 4,000 `Vector3`
@@ -5748,7 +5871,7 @@ a read took 7 µs on .NET 10, and 18 µs for a struct without an `Equals` of its
 changed `p.X` after `t[p] = 1` changed the key too, and ten writes with a changed `p` made one entry.
 
 **After:** the hash comes from the struct's `GetHashCode`, and a read takes 0.5 µs for any number of keys. The table keeps a copy of a new key, so ten
-values make ten entries, as in a `Dictionary` of C#. That is 88 bytes more for a new key. A struct with its own `Equals` and no `GetHashCode` of
+values make ten entries, as in a `Dictionary` of C#. That is 88 bytes more for a new `Vector3` key, which `MemoryLimit` counts at once. A struct with its own `Equals` and no `GetHashCode` of
 its own breaks the rule of C# and works as before. So do classes: the ones with their own `Equals` still share one hash.
 
 **Affected:** scripts that changed a struct after they used it as a key and looked it up by the new value, and scripts that change `k` in

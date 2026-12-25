@@ -785,8 +785,9 @@ Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
 When they have `load`, leave `script.Options.BinaryChunks` at its default,
-`BinaryChunks.FromScriptLoader`, or set `Refused`: MoonSharp does not check the code
-of a dump, and one that a script changed can end the process.
+`BinaryChunks.FromScriptLoader`, or set `Refused`. The code of a dump is checked
+when it is loaded ([safe-scripts.md](safe-scripts.md), "Dumps are checked"), but
+a script that cannot load one needs no check.
 
 ## Memory limit
 
@@ -834,7 +835,7 @@ script normally holds (`MeasureMemory`). The measurements are in
 
 **What it misses:**
 
-- C# objects behind userdata, and script values that only C# code refers to.
+- C# objects behind userdata, and script values that only C# code refers to. A struct counts, by the sizes of its fields.
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
@@ -846,8 +847,48 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. A chunk
+limit. The stacks of a deep recursion (up to 22 MB) go when the error is caught or the call from the host ends. **Without
+a limit they stay** for as long as the `Script`: a script that fails so in each frame would otherwise make them anew each time. A chunk
 that a script compiles counts while something holds a function of it.
+
+## Weak tables
+
+A cache by game object should not keep the objects alive. In Lua that is a table with `__mode`:
+
+```lua
+local cache = setmetatable({}, { __mode = "k" })   -- "k": weak keys, "v": weak values, "kv": both
+```
+
+Here such a table holds its entries like any other until somebody asks. Then those go whose key (or value) nothing else holds, neither a script nor C#:
+
+- **The game calls `Script.CollectWeakTablesBlocking()`** where a pause does not show: at a change of level, in a menu, on a loading screen.
+- **A script calls `collectgarbage()`**. In a script without weak tables that does what it always did and does not block.
+
+```csharp
+var script = new Script();   // the one of the game
+int gone = script.CollectWeakTablesBlocking();   // how many entries went
+```
+
+The name says what it costs. When there is an entry to decide about, this is one full garbage collection of the whole process, which stops the thread: 10 to 30 ms on a
+desktop with 500,000 objects, longer on a phone. On top come 1 to 2 microseconds for each such entry and a walk over what the script holds, as for the
+memory limit. Without such an entry there is no collection. Not in every frame, and once for each `Script` that has weak tables.
+
+What to know:
+
+- An entry goes by the C# object, not by the userdata that Lua sees. A destroyed `GameObject` is still an object in C#: it goes when no field of the
+  game and no script refers to it.
+- Strings, numbers, booleans, C# functions, and objects that C# compares by value (a `Vector3`) never make an entry go: a script can make the same key again.
+- A value may refer to its own key.
+- On Mono and IL2CPP a few entries can stay until a later call: their collector takes any old word on the stack for a reference, and what that object
+  holds stays with it. On .NET a `collectgarbage()` in a
+  script can leave the last objects that it used; they go with `CollectWeakTablesBlocking()` after the script has returned. In a script with `__mode` the place on
+  the stack that calls from C# used is overwritten each time that they have run 1,000 instructions, so the objects of a level that `endLevel()` drops go
+  when the next call collects. In the editor (Mono) they can wait for a later collection, when a short call used one of them just before. Do not wait in
+  a loop until a certain entry is gone.
+- Entries that stay keep their place in `pairs`, and a loop over the table may collect.
+- With a memory limit a weak table counts in full, since it holds its entries until then.
+- When only C# holds a function that uses the table (a handler of an event), give the metatable its `__mode` before `setmetatable`, as above. Set later, it is not
+  seen there.
 
 ## Reloading scripts
 
@@ -873,15 +914,16 @@ as text in every operation that takes source (`validate`, `load`, `run`):
 `MoonSharp_dump_b64::` followed by the file in base64, the form of
 `string.dump`. Without the option, which is the default, such a text is refused
 with the syntax error "attempt to load a binary chunk (mode is 't')": the hosts
-exist to run text that other people wrote, and a dump is not checked. Set the
-option only on a context that gets nothing but your own files.
+exist to run text that other people wrote, and such text is source. The code
+of a dump is checked when it is loaded ([safe-scripts.md](safe-scripts.md),
+"Dumps are checked"); its names and line numbers are whatever the file says.
 
 `moonsharp-host test --bytecode` runs the whole corpus this way (its contexts
 set the option), so CI shows
 that compiled and source chunks give the same results, error lines included.
-A dump is trusted input. Load only dumps you built: MoonSharp does not verify bytecode, and the format
-changes with the MoonSharp version. One that somebody changed on purpose can end
-the process. So a script in a `ScriptHost` cannot `load` a dump, with or
+Load only dumps you built: the format changes with the MoonSharp version, and a dump of another version is
+refused. The code of a dump is checked when it is loaded ([safe-scripts.md](safe-scripts.md), "Dumps are
+checked"), but the check is new and the option stays off by default. So a script in a `ScriptHost` cannot `load` a dump, with or
 without the option (`Script.Options.BinaryChunks` is `Refused`, and
 `FromScriptLoader` with the option); only the host can bring one, through the
 operations above.

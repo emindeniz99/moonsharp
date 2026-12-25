@@ -57,6 +57,48 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public string Logged { get { return string.Join(", ", Log); } }
 		}
 
+		// The check of a dump holds every way out of a function to closing what waits; a script that waits for
+		// C# in between is no other code.
+		[Test]
+		public void AwaitClose_ADumpOfTheScriptDoesWhatItsSourceDoes()
+		{
+			const string code = @"
+				local function work(k) local a <close> = closer('a' .. k) local v = get(k) return v .. '!' end
+				local r = work('x')
+				for i = 1, 2 do local b <close> = handle('b' .. i) r = r .. get('k' .. i) end
+				return r";
+
+			var outcomes = new List<string>();
+
+			foreach (bool dumped in new[] { false, true })
+			{
+				Host host = new Host();
+				DynValue f = host.Script.LoadString(code);
+
+				if (dumped)
+				{
+					var dump = new System.IO.MemoryStream();
+					host.Script.Dump(f, dump);
+					dump.Position = 0;
+					f = host.Script.LoadStream(dump);
+				}
+
+				Task<DynValue> run = host.Script.CallAsync(f);
+
+				foreach (string key in new[] { "x", "k1", "k2" })
+				{
+					Assert.IsFalse(run.IsCompleted, key);
+					host.Pending[key].SetResult(key);
+				}
+
+				Assert.IsTrue(run.IsCompleted);
+				outcomes.Add(run.Result.String + " | " + host.Logged);
+			}
+
+			Assert.AreEqual("x!k1k2 | closes ax, C# closes b1, C# closes b2", outcomes[0]);
+			Assert.AreEqual(outcomes[0], outcomes[1]);
+		}
+
 		[Test]
 		public void AwaitClose_AVariableIsClosedAfterTheWaitWhenItsScopeEnds()
 		{

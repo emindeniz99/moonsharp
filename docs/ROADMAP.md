@@ -119,8 +119,6 @@ As of 2026-12-25, 02:20 UTC. The branch has the documents.
 |---|---|
 | `feat/register-dumps-2` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-register-code` | The code of a dump is checked when it is loaded, stack code and register code; `Script.LoadVerifiedDump` for bytes whose signature the host has checked |
-| `feat/weak-tables-registers` | `__mode` |
-| `perf/clr-calls-registers`, `perf/arguments-in-place` | Members of C# objects from the register loop: a property is read in 0.38 of the time on IL2CPP, a method called in 0.68 |
 | `perf/library-calls` | Methods of strings from the register loop: a text for a score in 0.54 of the time on IL2CPP |
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
 | `feat/debugger-traps` | Breakpoints that cost nothing where there is none |
@@ -131,8 +129,11 @@ As of 2026-12-25, 02:20 UTC. The branch has the documents.
 The plan is [the verdict](research/2026-12-24-next-engine-verdict.md#3-one-plan) on three studies. It has for each item what a player gets,
 the days, the risk, and the cheapest experiment that could stop it.
 
-1. **Register code in dumps, checked at load.** Until then a script that arrives as bytecode runs on the stack engine, and a game that
-   compiles its scripts in the build loses the speed ([game-start.md](game-start.md#what-must-match)).
+1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
+   from source. The load is 0.7 of the one from source as IL2CPP code (209 KB of source: 20.9 ms of 29.4, the best of 30) and 0.94 on NativeAOT (164 KB: 7.8 ms of 8.2).
+   On NativeAOT the check of the stack code takes 1.3 ms of that and the one of the register code 1.9; `Script.LoadVerifiedDump` goes without both. Next: a dump that holds
+   register code alone, which is half the file and one check. Of 6,378 functions in 28 libraries one has no register code. A game keeps the dump of a downloaded script
+   ([script-updates.md](script-updates.md)) when that is there and measured.
 2. **Register against stack engine on real ARM64 processors**: measured on 2026-12-25 with `arm64.yml`
    ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and
    0.65 to 0.67 on an Apple M1. A phone is still to run.
@@ -177,18 +178,17 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 
 ### Tables
 
-- A list of numbers, 8 bytes a value, becomes an ordinary table when a value is removed from it (`t[#t] = nil`, `table.remove(t)`), so a
-  stack of numbers does not stay small. `next` must still take the key that was removed last.
 - The array part never shrinks: an array of a million elements that is emptied keeps 28 MB until the script takes a new table. Shrinking
   where Lua does was tried, and a table with one named field then grew and shrank in every cycle.
 - An array with a named field allocates when it is emptied and filled again: 61 KB in a cycle of 1,000 elements.
 - Integer keys that arrive from high to low, or in any order, stay in the hash part. Moving them would keep an entry of 56 bytes for the
   order.
+- **Weak tables** ([note](research/2026-12-24-weak-tables.md)): a script near its memory limit gets "not enough memory" although its weak tables could
+  let go; trying them once before the error would cost a full collection. A host with many Scripts that have weak tables pays one collection for each;
+  one call for several could share it.
 
 ## Open: correctness and safety
 
-- **A damaged dump can end the process.** MoonSharp does not check bytecode. Until `feat/checked-register-code` is merged, a host refuses it with
-  `ScriptOptions.BinaryChunks` ([safe-scripts.md](safe-scripts.md)).
 - **A `Script` keeps about 120 bytes for each load**, the name of the chunk, for the errors that name it. The code goes with its last function
   ([MIGRATING](MIGRATING.md#a-chunk-goes-with-its-last-function)). Without a memory limit the names wait until they are twice what the last
   clean-up left, so 300 loads with names of 100,000 characters held up to 40 MB.
@@ -208,6 +208,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   ([left](research/2026-12-24-arm64-publication.md#what-is-left)).
 - **Libraries:** 28 from LuaRocks ran against real Lua ([libraries.md](libraries.md)). Not tried: those with C parts, and four without a
   source rock (lume, moses, luafun, tween). The run is not in CI, because it downloads from luarocks.org and lua.org.
+- **Tests:** `official-suite.py` of Lua 5.5 runs in `tools/quick-check.sh` and in no workflow: a step in the `developer-tools` job
+  of `ci.yml` would be one line, and a download from lua.org in each run.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
   `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
@@ -222,7 +224,7 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 ### What Lua 5.5 mode still lacks
 
 Each line was run against Lua 5.5.1 on 2026-12-24. Of the 32 files of [the official test
-suite](../src/DevTools/Research/Lua55/official-suite.md) 13 pass, and most of the others stop at one of these. What is different on purpose
+suite](../src/DevTools/Research/Lua55/official-suite.md) 15 pass, and most of the others stop at one of these. What is different on purpose
 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
@@ -233,9 +235,11 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
   code point above `10FFFF` is a syntax error.
 - **Small, from the official tests**, each with its price in [the list of the
-  stops](../src/DevTools/Research/Lua55/official-suite.md#what-is-behind-each-stop-and-what-a-repair-would-cost): `global _ENV` is refused
-  where it is declared and not at the first global after it; "number has no integer representation" does not name the variable; `pcall(t)`
-  does not follow a `__call` that is a table with a `__call`, and no chain is "too long"; error messages do not use `__name` for the type;
+  stops](../src/DevTools/Research/Lua55/official-suite.md#what-is-behind-each-stop-and-what-a-repair-would-cost): `global _ENV = 1` is a syntax
+  error ("_ENV is global when accessing variable '_ENV'") where Lua compiles it; a chain of more than 15 `__call` is not "too long" (100 are
+  followed); the message of a wrong argument says "userdata" for a file and not `FILE*`, and "table" without the `__name` where the library
+  reads the argument as a number or a string by itself (`("x"):rep(t)`); a call follows a chain of `__call` in a Lua 5.2 script too, where
+  Lua 5.2 looks once (`pcall` does as 5.2 does);
   `debug.getinfo` inside a `__close` handler after an error still sees the function that failed.
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.
 

@@ -153,7 +153,7 @@ Branch `feat/debugger-no-way-out`, 2026-12-25, on step 2.
   hit in register code; by line there is none left (`Dap_BreakpointOnALineWhereNoStatementStartsMovesToTheNextStatement`),
   by place it is the part of a statement where a function is made, which is hit when that function is called.
 - [C] **Steps by instruction** (`ByteCodeStepIn`, `-Over`, `-Out`) are steps by statement when the stop is in register code
-  (`WaitForAction`; `Debugger_AStepByInstruction_IsAStepByStatementInRegisterCode`).
+  (`WaitForAction`; `Debugger_AStepByInstruction_IsAStepByStatement`).
 - [C] What a debugger still needs of the stack engine: nothing but what runs there anyway, chunks from bytecode and the
   functions without register code.
 
@@ -175,7 +175,7 @@ Branch `feat/debugger-no-way-out`, 2026-12-25, on step 2.
 5. **The oracle** (2 days, parallel). `attached.sh` in four modes and `fuzz.py` (the earlier note) run every test and the corpus with
    a debugger on every script; compare the stops line by line between the engines, with the known difference above listed.
 
-About three weeks for one person; steps 1 and 2 give most of it. Then no debugger needs the stack engine; chunks from bytecode and the functions in [register-code.md](../register-code.md#what-still-runs-as-stack-code) still do.
+About three weeks for one person; steps 1 and 2 give most of it. Then no debugger needs the stack engine; chunks from bytecode and the functions in [register-code.md](../register-code.md) still do.
 
 ## Risks
 

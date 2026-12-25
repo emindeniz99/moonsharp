@@ -10,14 +10,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		Statement m_Block;
 		RuntimeScopeFrame m_StackFrame;
-		SymbolRef m_Env;
 		SymbolRef m_VarArgs;
 
 		public ChunkStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
 			lcontext.Scope.PushFunction(this, true);
-			m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
+			lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
 			m_VarArgs = lcontext.Scope.DefineLocal(WellKnownSymbols.VARARGS);
 			m_VarArgs.i_VarArgs = true;
 
@@ -29,7 +28,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_StackFrame = lcontext.Scope.PopFunction();
 		}
 
-
 		/// <summary>
 		/// For the compiler of register code.
 		/// </summary>
@@ -39,28 +37,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				Body = m_Block, Locals = m_StackFrame.DebugSymbols, VarArgs = m_VarArgs.i_Index, IsChunk = true, Closes = m_StackFrame.HasToBeClosed,
 			};
-		}
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			int meta = bc.Emit_Meta(ROOT_NAME, OpCodeMetadataType.ChunkEntrypoint);
-
-			bc.Emit_BeginFn(m_StackFrame);
-
-			bc.Emit_Args(m_VarArgs);
-
-			bc.Emit_Load(SymbolRef.Upvalue(WellKnownSymbols.ENV, 0));
-			bc.Emit_Store(m_Env, 0, 0);
-			bc.Emit_Pop();
-
-			m_Block.Compile(bc);
-
-			if (m_StackFrame.HasToBeClosed)
-				bc.Emit_Close(0);
-
-			bc.Emit_Ret(0);
-
-			bc.SetNumVal(meta, bc.GetJumpPointForLastInstruction() - meta);
 		}
 
 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)

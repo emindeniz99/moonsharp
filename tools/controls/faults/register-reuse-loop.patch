@@ -1,6 +1,6 @@
 Fault: register code: the body of a generic for uses the register of its control variable
-Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage REGISTER_VM=1
-Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage
+Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
 index 063ca4c1a..94eda7370 100644

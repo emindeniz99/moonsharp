@@ -202,13 +202,10 @@ return (table.concat(out, ' | '):gsub('| | |', '||'))", "c"));
 				UserData.RegisterType<Caller>(InteropAccessMode.Reflection);
 				UserData.RegisterType<Another>(InteropAccessMode.Reflection);
 
-				foreach (bool registers in new[] { true, false })
-				{
-					var script = new Script(CoreModules.Preset_Complete);
-					script.Options.RegisterVm = registers;
-					script.Globals["obj"] = new Caller();
-					script.Globals["other"] = new Another();
-					Assert.AreEqual("calling 'Add' on bad self|calling 'Add' on bad self|calling 'Add' on bad self|calling 'Add' on bad self|true|5", script.DoString(@"
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Globals["obj"] = new Caller();
+				script.Globals["other"] = new Another();
+				Assert.AreEqual("calling 'Add' on bad self|calling 'Add' on bad self|calling 'Add' on bad self|calling 'Add' on bad self|true|5", script.DoString(@"
 						local function who() return debug.getinfo(2, 'f').func end
 						local F, G = obj:Add(1, who), obj:Add(1, who)
 						local out = {}
@@ -218,8 +215,7 @@ return (table.concat(out, ' | '):gsub('| | |', '||'))", "c"));
 						end
 						out[#out + 1] = tostring(F == G)
 						out[#out + 1] = tostring(F(obj, 3))
-						return table.concat(out, '|')").String.Replace("5.0", "5"), "registers " + registers);
-				}
+						return table.concat(out, '|')").String.Replace("5.0", "5"));
 			}
 		}
 	}

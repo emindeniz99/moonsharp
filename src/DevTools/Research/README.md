@@ -18,9 +18,8 @@ notes from before that change have numbers of Lua 5.2.
 | [LuaCSharp](LuaCSharp/README.md) | MoonSharp against Lua-CSharp on the fork's workloads, Lua-CSharp versions against each other, Lua-CSharp's own BenchmarkDotNet suites | lua-csharp-measured.md, lua-csharp-own-bench.md, wattlescript-measured.md, PLAN.md |
 | [UpgradeFrom2](UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet, then on this library: what differs | [docs/upgrading.md](../../../docs/upgrading.md) |
 | [PageNumbers](PageNumbers/README.md) | One command that measures the speeds of the pages again, with WhichOne, Rivals, GameStart and FrameGarbage: MoonSharp, xLua-NG and Lua-CSharp | choosing.md, frame-garbage.md, game-start.md, unity-setup.md |
-| [Rivals](Rivals/README.md) | MoonSharp with both engines, Lua-CSharp, Lunil and NovaSharp in one program, as IL2CPP code and on .NET | its README |
+| [Rivals](Rivals/README.md) | MoonSharp, Lua-CSharp, Lunil and NovaSharp in one program, as IL2CPP code and on .NET | its README |
 | [CompileBisect](CompileBisect/README.md) | `Script.LoadString` time and GCs per build; the bisect to `a700bca` | lua-csharp-own-bench.md |
-| [OneEngine](OneEngine/README.md) | Nothing: the lines that go with the stack engine, and a script that takes them out when the owner says so | 2026-12-25-one-engine.md |
 | [OtherEngines](OtherEngines/README.md) | MoonSharp fork and upstream builds against WattleScript and its history | wattlescript-measured.md, other-managed.md |
 | [RegisterVm](RegisterVm/README.md) | The register VM spike on .NET, NativeAOT and Unity's Mono; instruction counts and coverage | register-vm-spike.md |
 | [BindingSize](BindingSize/README.md) | Bytes of program for each bound type and kind of member | 2026-12-25-binding-size.md |
@@ -43,7 +42,7 @@ notes from before that change have numbers of Lua 5.2.
 | [Parser](Parser/README.md) | What a load costs per KB of source: instructions by phase, bytes by type, time against Lua 5.2; and the dumps and errors of whole and damaged sources, to compare two builds | 2026-12-24-parser.md |
 | [Debugger](Debugger/README.md) | The debug servers from another process: scenarios, random requests, and every test and program with a debugger attached | 2026-12-24-debuggers.md |
 | [ClrInterop](ClrInterop/README.md) | Random C# classes and the scripts that use them, compared between the binding modes, .NET and Mono, and with C# | 2026-12-23-clr-interop-hunt.md |
-| [LibraryLimits](LibraryLimits/README.md) | Library calls of a hostile script: how long a time limit waits and what one call allocates, on both engines | its README |
+| [LibraryLimits](LibraryLimits/README.md) | Library calls of a hostile script: how long a time limit waits and what one call allocates | its README |
 | [Sandbox](Sandbox/README.md) | What the defaults of `Script.CreateSandboxed` cost, when they stop a script, and the memory of the process until then | docs/safe-scripts.md |
 | [AotExceptions](AotExceptions/README.md) | Whether a method keeps its locals across a caught exception in NativeAOT code; on ARM64 with .NET 8 it loses doubles | 2026-12-24-nativeaot-arm64-doubles.md |
 | [MemoryLimit](MemoryLimit/README.md) | `Script.MeasureMemory` against the managed heap, and the time a memory limit costs | 2026-12-23-memory-limit.md |

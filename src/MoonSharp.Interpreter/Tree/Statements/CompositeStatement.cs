@@ -68,15 +68,5 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			lcontext.LeaveSyntaxLevel();
 		}
-
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			if (m_Statements != null)
-			{
-				foreach (Statement s in m_Statements)
-					s.Compile(bc);
-			}
-		}
 	}
 }

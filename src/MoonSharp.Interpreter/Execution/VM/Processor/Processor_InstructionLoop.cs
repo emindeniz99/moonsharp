@@ -16,31 +16,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int YIELD_SPECIAL_TRAP = -99;
 		const int ERROR_TRAP = -100;
 		const int RESULTS_TRAP = -101; // several results of a C# function are on the value stack: UseResults
-		const int OPERATOR_TRAP = -102; // a metamethod was called, the loop goes on at m_AfterOperator
 		const int NOT_FUSED = int.MinValue;
 		const int NO_CALL = -1;
 
 		// The error an instruction raised, on its way from there to Processing_LoopValue. It is thrown only
 		// when no pcall of that loop catches it: an exception costs .NET about 10 µs.
 		InterpreterException m_RaisedError;
-
-		int m_AfterOperator;
-
-		/// <summary>
-		/// Calls the metamethod of an operator. It never gives the address after the operator, also when that is where the
-		/// loop goes on: a function of another chunk can begin at the same address, and a tail call can have taken the
-		/// frame away. So an operator that gives <paramref name="instructionPtr"/> has called nothing.
-		/// </summary>
-		private int CallMetamethod(int argsCount, int instructionPtr)
-		{
-			int address = Internal_ExecCall(argsCount, instructionPtr, metamethod: true);
-
-			if (address < 0)
-				return address;
-
-			m_AfterOperator = address;
-			return OPERATOR_TRAP;
-		}
 
 		internal int Raise(InterpreterException error)
 		{
@@ -76,1082 +57,42 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// throw writes it first, and one that pushes a value can (stack overflow).
 		private LuaValue ExecuteInstructions(int instructionPtr, ref int errorPtr)
 		{
-			// This is the main loop of the processor, has a weird control flow and needs to be as fast as possible.
-			// This sentence is just a convoluted way to say "don't complain about gotos".
-
-			int basePointer;
-			CodeInstruction[] code;
-			ValueStack stack = m_ValueStack;
-			DebugContext debug = m_Debug;
-			CodeInstruction plain = default(CodeInstruction);
-
-			// Instructions that enter or leave a script function, or that end in a trap, come back here.
 			frame_changed:
 
 			if (instructionPtr <= YIELD_SPECIAL_TRAP)
 				goto trap;
 
-			// The running frame's base pointer, where its locals start.
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
-			basePointer = frame.BasePointer;
+			EnterChunk(frame.Function);
 
-			// The chunk of the running function. Comparing first saves the write of a reference.
-			ByteCode chunk = frame.Function.Chunk;
-
-			if (chunk != m_RunningChunk)
-				m_RunningChunk = chunk;
-
-			code = chunk.Code;
-
-			// A reference that starts at a local variable may point to one later; the loop sets it before each use.
-			ref CodeInstruction i = ref plain;
-
-			while (true)
+			switch (instructionPtr)
 			{
-				// One countdown, shared by every loop of this Script, drives the slow path: the interrupt
-				// handler every INTERRUPT_INTERVAL instructions, and on every instruction the debugger while
-				// one is attached (attaching sets the countdown to zero, so it stops at the next instruction)
-				// and the count of a coroutine that yields by itself.
-				if (--debug.Countdown <= 0)
-				{
-					errorPtr = instructionPtr;
-
-					if (ExecutionCheckpoint(instructionPtr))
-						return DynValue.NewForcedYieldReq().ToLuaValue();
-
-					// The debugger sees every instruction that a fused one replaces. One that it has seen does not run its
-					// trap as well, also when the debugger rests from here on.
-					if (debug.Listened)
-					{
-						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
-						// a third to two thirds of the time of a debugged script.
-						plain = code[instructionPtr];
-
-						// Register code listens for itself, where its statements start (RegisterCheckpoint).
-						if (plain.FusedOpCode != OpCode.RegEnter)
-							plain.FusedOpCode = plain.OpCode;
-
-						i = ref plain;
-						goto dispatch;
-					}
-				}
-
-				// Not before the calls above: the JIT would write it to the stack for them, for every instruction.
-				i = ref code[instructionPtr];
-
-				dispatch:
-				++instructionPtr;
-
-				switch (i.FusedOpCode)
-				{
-					case OpCode.Trap:
-						--instructionPtr;
-						errorPtr = instructionPtr;
-						StackTrap(instructionPtr);
-						plain = code[instructionPtr];
-						plain.FusedOpCode = plain.OpCode;
-						i = ref plain;
-						goto dispatch;
-					case OpCode.Nop:
-					case OpCode.Debug:
-					case OpCode.Meta:
-						break;
-					case OpCode.Pop:
-						stack.RemoveLast(i.NumVal);
-						break;
-					case OpCode.Copy:
-					copy:
-						errorPtr = instructionPtr;
-						stack.Push(stack.Peek(i.NumVal));
-						break;
-					case OpCode.Swap:
-						ExecSwap(ref i);
-						break;
-					case OpCode.Literal:
-					literal:
-						errorPtr = instructionPtr;
-						stack.PushSlot().Set(m_RunningChunk.Constants[i.Ref]);
-						break;
-					case OpCode.Add:
-					case OpCode.Sub:
-					case OpCode.Mul:
-					case OpCode.Div:
-					case OpCode.Mod:
-					case OpCode.Power:
-					case OpCode.FloorDiv:
-					arithmetic:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecArithmetic(i.OpCode, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.Concat:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecConcat(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.Neg:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecNeg(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.Eq:
-					eq:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecEq(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.LessEq:
-					less_eq:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecLessEq(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.Less:
-					less:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecLess(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.Len:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecLen(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.Call:
-					case OpCode.IterCall:
-					case OpCode.ThisCall:
-						errorPtr = instructionPtr;
-						instructionPtr = ExecCall(ref i, i.NumVal, instructionPtr, code);
-						goto frame_changed;
-					case OpCode.Scalar:
-						{
-							ref LuaValue top = ref stack.Peek();
-
-							if (top.Type == DataType.Tuple)
-								top.Set(top.ToScalar());
-
-							// (f()) is one value even when f returns none: nil.
-							if (top.Type == DataType.Void)
-								top.SetNil();
-						}
-						break;
-					case OpCode.Not:
-						ExecNot(ref i);
-						break;
-					case OpCode.CNot:
-						ExecCNot(ref i);
-						break;
-					case OpCode.JfOrPop:
-					case OpCode.JtOrPop:
-						instructionPtr = ExecShortCircuitingOperator(ref i, instructionPtr);
-						break;
-					case OpCode.JNil:
-						{
-							LuaValue v = stack.Pop().ToScalar();
-
-							if (v.Type == DataType.Nil || v.Type == DataType.Void)
-								instructionPtr = i.NumVal;
-						}
-						break;
-					case OpCode.Jf:
-						instructionPtr = JumpBool(ref i, false, instructionPtr);
-						break;
-					case OpCode.Jump:
-						instructionPtr = i.NumVal;
-						break;
-					case OpCode.MkTuple:
-					make_tuple:
-						errorPtr = instructionPtr;
-						ExecMkTuple(ref i);
-						break;
-					case OpCode.Clean:
-						ClearBlockData(ref i, basePointer);
-						break;
-					case OpCode.Closure:
-						errorPtr = instructionPtr;
-						ExecClosure(ref i);
-						break;
-					case OpCode.FunctionF:
-						errorPtr = instructionPtr;
-						basePointer = StartFunction(ref i, code[instructionPtr].Ref, ref m_ExecutionStack.Peek());
-						instructionPtr = i.Next;
-						break;
-					case OpCode.RegEnter:
-						errorPtr = instructionPtr; // an error has the position of the function
-						RegisterStart(chunk.Registers[i.NumVal3]);
-						instructionPtr = RegisterLoop(ref errorPtr, false);
-						goto register_returned;
-					case OpCode.RegResume:
-						instructionPtr = RegisterLoop(ref errorPtr, true);
-						goto register_returned;
-					case OpCode.RegCont:
-						m_AutoYieldExecuted--; // or a coroutine that may run one instruction would never go on
-						instructionPtr = RegisterLoop(ref errorPtr, false);
-					register_returned:
-						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
-							goto return_to_native_code;
-						goto frame_changed;
-					case OpCode.BeginFn:
-						errorPtr = instructionPtr;
-						ExecBeginFn(ref i);
-						break;
-					case OpCode.ToBool:
-						{
-							ref LuaValue top = ref stack.Peek();
-							top.SetBoolean(top.ToScalar().CastToBool());
-						}
-						break;
-					case OpCode.Args:
-						errorPtr = instructionPtr;
-						ExecArgs(ref i);
-						break;
-					case OpCode.Ret:
-						errorPtr = instructionPtr;
-						instructionPtr = ExecRet(i.NumVal, instructionPtr - 1, ref errorPtr);
-						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
-							goto return_to_native_code;
-						goto frame_changed;
-					case OpCode.ToNum:
-						errorPtr = instructionPtr;
-						ExecToNum(ref i);
-						break;
-					case OpCode.ToStr:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecToStr(i.NumVal, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.JFor:
-						instructionPtr = ExecJFor(ref i, instructionPtr);
-						break;
-					case OpCode.JLt:
-					case OpCode.JLe:
-					case OpCode.JEq:
-					case OpCode.AddF:
-					case OpCode.SubF:
-					case OpCode.MulF:
-					case OpCode.DivF:
-					case OpCode.ModF:
-					case OpCode.PowF:
-						{
-							LuaValue[] items = stack.Items;
-							int top = stack.Count;
-							int flags = i.NumVal3;
-							double l, r;
-
-							if ((flags & InstructionFusion.OtherConst) != 0)
-								goto not_numbers;
-
-							if ((flags & InstructionFusion.LeftConst) != 0)
-							{
-								l = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal : m_RunningChunk.Constants[i.NumVal].Number;
-							}
-							else
-							{
-								ref LuaValue a = ref items[((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
-
-								if (a.Type != DataType.Number)
-									goto not_numbers;
-
-								l = a.Number;
-							}
-
-							if ((flags & InstructionFusion.RightConst) != 0)
-							{
-								r = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal2 : m_RunningChunk.Constants[i.NumVal2].Number;
-							}
-							else
-							{
-								ref LuaValue b = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
-
-								if (b.Type != DataType.Number)
-									goto not_numbers;
-
-								r = b.Number;
-							}
-
-							// The operands on the stack are numbers: their slots hold no object to clear.
-							top -= flags >> InstructionFusion.PopShift;
-
-							switch (i.FusedOpCode)
-							{
-								case OpCode.JLt: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
-								case OpCode.JLe: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
-								case OpCode.JEq: stack.Count = top; instructionPtr = l == r ? i.Next : i.Target; continue;
-								case OpCode.AddF: l += r; break;
-								case OpCode.SubF: l -= r; break;
-								case OpCode.MulF: l *= r; break;
-								case OpCode.DivF: l /= r; break;
-								case OpCode.ModF: l = Modulo(l, r); break;
-								default: l = Power(l, r); break;
-							}
-
-							if (i.Target >= 0)
-							{
-								stack.Count = top;
-								items[basePointer + i.Target].SetNumber(l);
-							}
-							else
-							{
-								errorPtr = instructionPtr;
-								stack.Count = top;
-								stack.PushSlot().SetNumber(l);
-							}
-
-							instructionPtr = i.Next;
-							break;
-
-						not_numbers:
-
-							if (i.FusedOpCode == OpCode.JEq)
-							{
-								errorPtr = instructionPtr;
-								int equal = FusedEquals(ref i, basePointer);
-
-								if (equal >= 0)
-								{
-									instructionPtr = equal != 0 ? i.Next : i.Target;
-									break;
-								}
-							}
-							else if (m_Lua55)
-							{
-								// A float instruction of a Lua 5.5 chunk was an integer one that met two floats
-								// (see there). It met something else: it is the integer one again.
-								if (i.FusedOpCode < OpCode.JLtI && i.FusedOpCode != OpCode.ModF)
-								{
-									i.FusedOpCode += OpCode.JLtI - OpCode.JLt;
-									goto case OpCode.JLtI;
-								}
-
-								// Numbers that are not two floats: integers (Processor_Integers.cs). An integer that
-								// a host gave to a Lua 5.2 script takes the instructions that are not fused.
-								errorPtr = instructionPtr;
-								int next = FusedNumberOp(ref i, basePointer);
-
-								if (next >= 0)
-								{
-									instructionPtr = next;
-									break;
-								}
-							}
-
-							goto unfused;
-						}
-
-					case OpCode.MoveF:
-						{
-							ref LuaValue value = ref stack.Items[(i.NumVal3 & InstructionFusion.TableLocal) != 0 ? basePointer + i.NumVal : stack.Count - 1];
-							ref LuaValue local = ref stack.Items[basePointer + i.Target];
-
-							if ((i.NumVal3 & InstructionFusion.TableLocal) != 0)
-							{
-								local.Set(ref value);
-							}
-							else
-							{
-								if (value.IsSingle)
-									local.Set(ref value);
-								else
-									local.Set(GetStoreValue(ref i));
-
-								value.StoreObject(null);
-								stack.Count--;
-							}
-
-							instructionPtr = i.Next;
-						}
-						break;
-					case OpCode.ConstF:
-						stack.Items[basePointer + i.Target].Set(ref m_RunningChunk.Constants[i.Ref]);
-						instructionPtr = i.Next;
-						break;
-					case OpCode.JumpF:
-						instructionPtr = i.Next;
-						break;
-					case OpCode.CleanF:
-						ClearBlockData(ref i, basePointer);
-						instructionPtr = i.Next;
-						break;
-					case OpCode.TestF:
-						{
-							bool value;
-
-							if ((i.NumVal3 & InstructionFusion.TableLocal) != 0)
-							{
-								value = stack.Items[basePointer + i.NumVal].CastToBool();
-							}
-							else
-							{
-								value = stack.Peek().ToScalar().CastToBool();
-								stack.RemoveLast();
-							}
-
-							instructionPtr = value ? i.Next : i.Target;
-						}
-						break;
-					case OpCode.AndOrF:
-						{
-							ref LuaValue value = ref stack.Items[basePointer + i.NumVal];
-
-							if (value.CastToBool() == (i.NumVal2 != 0))
-							{
-								errorPtr = instructionPtr;
-								stack.Push(value);
-								instructionPtr = i.Target;
-							}
-							else
-							{
-								instructionPtr = i.Next;
-							}
-						}
-						break;
-					case OpCode.GetFieldF:
-					case OpCode.GetIndexF:
-					case OpCode.SelfF:
-						{
-							errorPtr = instructionPtr;
-							int next;
-
-							if (i.FusedOpCode == OpCode.SelfF)
-								next = FusedSelf(ref i, basePointer);
-							else if ((i.NumVal3 & InstructionFusion.ToBranch) != 0)
-								next = FusedTest(ref i, basePointer);
-							else if (i.FusedOpCode == OpCode.GetFieldF)
-								next = FusedGetField(ref i, basePointer);
-							else
-								next = FusedGetElement(ref i, basePointer);
-
-							if (next < 0)
-								goto unfused;
-
-							instructionPtr = next;
-						}
-						break;
-					case OpCode.SetFieldF:
-					case OpCode.SetIndexF:
-						errorPtr = i.Next - 1;
-
-						if (!FusedSet(ref i, basePointer))
-							goto unfused;
-
-						instructionPtr = i.Next;
-						break;
-					case OpCode.SetPopF:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecIndexSet(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-
-							stack.RemoveLast(2);
-							instructionPtr = i.Next;
-						}
-						break;
-					case OpCode.InitFieldF:
-						{
-							// Its two loads cannot fail: the value that belongs to another script fails at TblInitN.
-							errorPtr = instructionPtr + 2;
-							object key = m_RunningChunk.Constants[i.Ref].Object;
-							FieldCache cache = InitCache(i.NumVal2, key);
-
-							// The cache is the one of the TblInitN, which code of a dump can reach with another key.
-							if (!cache.IsFor(key))
-								goto unfused;
-
-							cache.Add((Table)stack.Peek().Object,
-								i.NumVal3 == InstructionFusion.ValueConst ? m_RunningChunk.Constants[i.Target] : stack.Items[basePointer + i.Target]);
-							instructionPtr = i.Next;
-						}
-						break;
-					case OpCode.StoreManyF:
-						if (stack.Peek().Object == stack)
-						{
-							StoreVarArgs(ref i, instructionPtr - 1, code, basePointer);
-							instructionPtr = i.Next;
-							break;
-						}
-
-						for (int k = 0; k < i.NumVal3; k++)
-						{
-							ref CodeInstruction store = ref code[instructionPtr - 1 + k];
-							stack.Items[basePointer + store.Slot].Set(GetStoreValue(ref store));
-						}
-
-						stack.RemoveLast();
-						instructionPtr = i.Next;
-						break;
-					case OpCode.ReturnManyF:
-						{
-							errorPtr = instructionPtr;
-							int next = FusedReturnMany(i.NumVal, -1, ref errorPtr);
-
-							if (next == NOT_FUSED)
-								goto unfused;
-
-							instructionPtr = next;
-						}
-						goto frame_changed;
-					case OpCode.ReturnF:
-						{
-							if (m_ExecutionStack.Peek().Handlers != null)
-								goto unfused;
-
-							LuaValue constant = default(LuaValue);
-
-							if (i.NumVal3 == InstructionFusion.ValueConst)
-								constant = m_RunningChunk.Constants[i.Ref];
-
-							instructionPtr = ReturnValue(ref (i.NumVal3 == InstructionFusion.ValueConst ? ref constant : ref stack.Items[basePointer + i.NumVal]));
-
-							if (instructionPtr < 0)
-								goto return_to_native_code;
-						}
-						goto frame_changed;
-					case OpCode.ForEachF:
-						{
-							errorPtr = instructionPtr;
-							int next = FusedIteratorStep(ref i, basePointer);
-
-							if (next < 0)
-								goto unfused;
-
-							instructionPtr = next;
-						}
-						break;
-
-					// A fused opcode whose operands are not what it handles changed nothing: the opcode it replaces runs.
-					unfused:
-						switch (i.OpCode)
-						{
-							case OpCode.Local: goto local;
-							case OpCode.Literal: goto literal;
-							case OpCode.Eq: goto eq;
-							case OpCode.Less: goto less;
-							case OpCode.LessEq: goto less_eq;
-							case OpCode.Upvalue: goto upvalue;
-							case OpCode.Copy: goto copy;
-							case OpCode.MkTuple: goto make_tuple;
-							case OpCode.Index:
-							case OpCode.IndexN: goto index;
-							default: goto arithmetic;
-						}
-					case OpCode.ForLoop:
-						{
-							// stack: limit, step, counter (numbers, checked by ToNum before the loop)
-							LuaValue[] items = stack.Items;
-							int from = i.NumVal2;
-
-							// Leave the iteration's block, as Clean does: closures that captured its
-							// locals keep this iteration's values.
-							if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= basePointer + from)
-								CloseUpvalues(basePointer + from);
-
-							for (int k = from; k <= i.NumVal3; k++)
-								items[basePointer + k].SetUndeclared();
-
-							int top = stack.Count;
-							double step = items[top - 2].Number;
-							double counter = items[top - 1].Number + step;
-							items[top - 1].Number = counter;
-
-							if (step > 0 ? counter <= items[top - 3].Number : counter >= items[top - 3].Number)
-							{
-								items[basePointer + i.Slot].SetNumber(counter);
-								instructionPtr = i.NumVal;
-							}
-						}
-						break;
-					case OpCode.Mod55:
-					case OpCode.IDiv:
-					case OpCode.BAnd:
-					case OpCode.BOr:
-					case OpCode.BXor:
-					case OpCode.Shl:
-					case OpCode.Shr:
-					case OpCode.BNot:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = i.OpCode == OpCode.BNot ? ExecUnary55(OpCode.BNot, instructionPtr) : ExecArithmetic55(i.OpCode, instructionPtr);
-
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.ForPrep:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecForPrep(ref i, instructionPtr);
-
-							// The loop does not run, or an error went to its handler.
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.StackI:
-						{
-							LuaValue[] items = stack.Items;
-							int top = stack.Count;
-							ref LuaValue l = ref items[top - 2];
-
-							if (l.Type != LuaValue.IntegerType || items[top - 1].Type != LuaValue.IntegerType)
-							{
-								if (i.OpCode == OpCode.Less)
-									goto less;
-
-								goto arithmetic;
-							}
-
-							// In place, as ExecArithmetic and ExecLess do it: an integer holds no object to clear.
-							long r = items[top - 1].Integer;
-
-							if (i.OpCode == OpCode.Add)
-								l.Integer = unchecked(l.Integer + r);
-							else if (i.OpCode == OpCode.Sub)
-								l.Integer = unchecked(l.Integer - r);
-							else if (i.OpCode == OpCode.Mul)
-								l.Integer = unchecked(l.Integer * r);
-							else
-							{
-								// Not SetBoolean: it clears the object, which as IL2CPP code with the incremental
-								// collector is a write barrier, and an integer has none.
-								l.Number = l.Integer < r ? 1 : 0;
-								l.Type = DataType.Boolean;
-							}
-
-							stack.Count = top - 1;
-						}
-						break;
-					case OpCode.ForLoop55:
-						{
-							// stack: the iterations left, step, counter (integers), or limit, step, counter (floats)
-							LuaValue[] items = stack.Items;
-							int top = stack.Count;
-
-							if (items[top - 1].Type != LuaValue.IntegerType)
-							{
-								instructionPtr = ExecForLoop55(ref i, instructionPtr, basePointer);
-								break;
-							}
-
-							int from = i.NumVal2;
-
-							if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= basePointer + from)
-								CloseUpvalues(basePointer + from);
-
-							for (int k = from; k <= i.NumVal3; k++)
-								items[basePointer + k].SetUndeclared();
-
-							// The loop counts its iterations down, so the counter never wraps around.
-							long left = items[top - 3].Integer;
-
-							if (left != 0)
-							{
-								long counter = unchecked(items[top - 1].Integer + items[top - 2].Integer);
-								items[top - 3].Integer = unchecked(left - 1);
-								items[top - 1].Integer = counter;
-								items[basePointer + i.Slot].SetInteger(counter);
-								instructionPtr = i.NumVal;
-							}
-						}
-						break;
-					case OpCode.JLtI:
-					case OpCode.JLeI:
-					case OpCode.JEqI:
-					case OpCode.AddI:
-					case OpCode.SubI:
-					case OpCode.MulI:
-					case OpCode.DivI:
-					case OpCode.ModI:
-					case OpCode.PowI:
-						{
-							// A fused comparison or arithmetic instruction of a Lua 5.5 chunk on two numbers: two
-							// integers first, then floats, with an integer among them as the float it converts to.
-							// Processor_Integers.cs has the rest, by way of the case above.
-							LuaValue[] items = stack.Items;
-							int top = stack.Count;
-							int flags = i.NumVal3;
-							long l, r;
-							double lf, rf;
-
-							if ((flags & InstructionFusion.LeftConst) != 0)
-							{
-								// OtherConst: the constant is no float, and what else these instructions have is an integer.
-								if ((flags & InstructionFusion.OtherConst) == 0)
-									goto floats;
-
-								l = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal : m_RunningChunk.Constants[i.NumVal].Integer;
-							}
-							else
-							{
-								ref LuaValue a = ref items[((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
-
-								if (a.Type != LuaValue.IntegerType)
-									goto floats;
-
-								l = a.Integer;
-							}
-
-							if ((flags & InstructionFusion.RightConst) != 0)
-							{
-								// OtherConst: the constant is no float, and what else these instructions have is an integer.
-								if ((flags & InstructionFusion.OtherConst) == 0)
-									goto floats;
-
-								r = (flags & InstructionFusion.NoInteger) == 0 ? i.NumVal2 : m_RunningChunk.Constants[i.NumVal2].Integer;
-							}
-							else
-							{
-								ref LuaValue b = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
-
-								if (b.Type != LuaValue.IntegerType)
-									goto floats;
-
-								r = b.Integer;
-							}
-
-							top -= flags >> InstructionFusion.PopShift;
-
-							switch (i.FusedOpCode)
-							{
-								case OpCode.JLtI: stack.Count = top; instructionPtr = l < r ? i.Next : i.Target; continue;
-								case OpCode.JLeI: stack.Count = top; instructionPtr = l <= r ? i.Next : i.Target; continue;
-								case OpCode.JEqI: stack.Count = top; instructionPtr = l == r ? i.Next : i.Target; continue;
-								case OpCode.AddI: l = unchecked(l + r); break;
-								case OpCode.SubI: l = unchecked(l - r); break;
-								case OpCode.MulI: l = unchecked(l * r); break;
-								case OpCode.ModI:
-									// The remainder the processor computes is the one of Lua for these.
-									if (l < 0 || r <= 0)
-										goto other;
-
-									l %= r;
-									break;
-								case OpCode.DivI:
-									// The quotient of two integers is a float.
-									if (i.Target >= 0)
-									{
-										stack.Count = top;
-										items[basePointer + i.Target].SetNumber((double)l / (double)r);
-									}
-									else
-									{
-										errorPtr = instructionPtr;
-										stack.Count = top;
-										stack.PushSlot().SetNumber((double)l / (double)r);
-									}
-
-									instructionPtr = i.Next;
-									continue;
-								default:
-									// And so is the power.
-									lf = l;
-									rf = r;
-									goto float_result;
-							}
-
-							if (i.Target >= 0)
-							{
-								stack.Count = top;
-								items[basePointer + i.Target].SetInteger(l);
-							}
-							else
-							{
-								errorPtr = instructionPtr;
-								stack.Count = top;
-								stack.PushSlot().SetInteger(l);
-							}
-
-							instructionPtr = i.Next;
-							break;
-
-						floats:
-							{
-								// One operand at least is no integer. A constant is a number.
-								int integer = 0; // 1: the left operand is an integer, 2: the right one
-
-								if ((flags & InstructionFusion.LeftConst) != 0)
-								{
-									if (IntegerConstant(flags, i.NumVal, out l))
-										integer = 1;
-
-									lf = integer != 0 || (flags & InstructionFusion.NoInteger) == 0 ? l : m_RunningChunk.Constants[i.NumVal].Number;
-								}
-								else
-								{
-									ref LuaValue a = ref items[((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
-
-									if (a.Type == DataType.Number)
-										lf = a.Number;
-									else if (a.Type == LuaValue.IntegerType)
-									{
-										lf = a.Integer;
-										integer = 1;
-									}
-									else
-										goto no_number;
-								}
-
-								if ((flags & InstructionFusion.RightConst) != 0)
-								{
-									if (IntegerConstant(flags, i.NumVal2, out r))
-										integer = 2;
-
-									rf = integer == 2 || (flags & InstructionFusion.NoInteger) == 0 ? r : m_RunningChunk.Constants[i.NumVal2].Number;
-								}
-								else
-								{
-									ref LuaValue b = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
-
-									if (b.Type == DataType.Number)
-										rf = b.Number;
-									else if (b.Type == LuaValue.IntegerType)
-									{
-										rf = b.Integer;
-										integer = 2;
-									}
-									else
-										goto no_number;
-								}
-
-								// An integer and a float compare as the numbers they are. Below 2^53 the float
-								// that the integer became is that number.
-								if (integer != 0 && i.FusedOpCode <= OpCode.JEqI)
-								{
-									double converted = integer == 1 ? lf : rf;
-
-									if (!(converted < 9007199254740992.0 && converted > -9007199254740992.0))
-										goto other;
-								}
-
-								// Where two floats were, two floats come again as a rule: the float instruction
-								// takes this place, and gives it back when it meets anything else. It knows no
-								// integer constant and not the remainder of Lua 5.5.
-								if (integer == 0 && (flags & InstructionFusion.OtherConst) == 0 && i.FusedOpCode != OpCode.ModI)
-								{
-									i.FusedOpCode -= OpCode.JLtI - OpCode.JLt;
-									goto case OpCode.JLt;
-								}
-
-								top -= flags >> InstructionFusion.PopShift;
-							}
-
-						float_result:
-							switch (i.FusedOpCode)
-							{
-								case OpCode.JLtI: stack.Count = top; instructionPtr = lf < rf ? i.Next : i.Target; continue;
-								case OpCode.JLeI: stack.Count = top; instructionPtr = lf <= rf ? i.Next : i.Target; continue;
-								case OpCode.JEqI: stack.Count = top; instructionPtr = lf == rf ? i.Next : i.Target; continue;
-								case OpCode.AddI: lf += rf; break;
-								case OpCode.SubI: lf -= rf; break;
-								case OpCode.MulI: lf *= rf; break;
-								case OpCode.DivI: lf /= rf; break;
-								case OpCode.ModI: lf = LuaInteger.Modulo(lf, rf); break;
-								default: lf = Power(lf, rf); break;
-							}
-
-							if (i.Target >= 0)
-							{
-								stack.Count = top;
-								items[basePointer + i.Target].SetNumber(lf);
-							}
-							else
-							{
-								errorPtr = instructionPtr;
-								stack.Count = top;
-								stack.PushSlot().SetNumber(lf);
-							}
-
-							instructionPtr = i.Next;
-							break;
-
-						no_number:
-							// What the fused instruction replaces knows strings and metamethods; FusedEquals knows
-							// which values are equal without one.
-							if (i.FusedOpCode != OpCode.JEqI)
-								goto unfused;
-
-						other:
-							goto case OpCode.JLt;
-						}
-					case OpCode.NewTable:
-						errorPtr = instructionPtr;
-						{
-							Table table = new Table((i.NumVal & 1) == 0 || m_Script.MemoryLimit != 0 ? this.m_Script : null);
-
-							if (i.NumVal > 1)
-								table.ReserveFields((i.NumVal >> 1) & 4095, (i.NumVal >> 13) & 4095);
-
-							if ((i.NumVal & 1) != 0)
-								table.EnterScript(m_Script); // a table without a script: this one may put integers into it
-
-							stack.PushObject(DataType.Table, table);
-						}
-						break;
-					case OpCode.IterPrep:
-					case OpCode.IterPrepLuau:
-						errorPtr = instructionPtr;
-						ExecIterPrep(i.OpCode == OpCode.IterPrepLuau, i.NumVal, m_Lua55 ? code[instructionPtr - 2].NumVal : 0);
-						break;
-					case OpCode.ToClose:
-						errorPtr = instructionPtr;
-						ExecToClose(ref i, basePointer);
-						break;
-					case OpCode.Close:
-						errorPtr = instructionPtr;
-
-						if (m_PendingCloseCount > 0)
-							ExecClose(i.NumVal, instructionPtr - 1);
-
-						break;
-					case OpCode.VarArgTbl:
-						errorPtr = instructionPtr;
-						ExecVarArgTable(i.NumVal != 0);
-						break;
-					case OpCode.GlobalDef:
-						errorPtr = instructionPtr;
-						CheckNewGlobal(ref stack.Peek(), m_RunningChunk.NameOf(ref i));
-						stack.RemoveLast();
-						break;
-					case OpCode.IterUpd:
-						ExecIterUpd(ref i);
-						break;
-					case OpCode.Local:
-					local:
-						{
-							errorPtr = instructionPtr;
-							ref LuaValue slot = ref stack.PushSlot();
-							ref LuaValue local = ref stack.Items[basePointer + i.Slot];
-							slot.Set(ref local);
-						}
-						break;
-					case OpCode.Upvalue:
-					upvalue:
-						{
-							errorPtr = instructionPtr;
-							ref LuaValue slot = ref stack.PushSlot();
-							ref LuaValue variable = ref m_ExecutionStack.Peek().Upvalues[i.Slot].Slot;
-							slot.Set(ref variable);
-						}
-						break;
-					case OpCode.StoreUpv:
-						ExecStoreUpv(ref i);
-						break;
-					case OpCode.StoreLcl:
-						{
-							ref LuaValue v = ref stack.Peek(i.NumVal);
-							ref LuaValue local = ref stack.Items[basePointer + i.Slot];
-
-							if (i.NumVal2 == 0 && v.IsSingle)
-								local.Set(ref v);
-							else
-								local.Set(GetStoreValue(ref i));
-						}
-						break;
-					case OpCode.TblInitN:
-						errorPtr = instructionPtr;
-						ExecTblInitN(ref i);
-						break;
-					case OpCode.TblInitI:
-						errorPtr = instructionPtr;
-						ExecTblInitI(ref i);
-						break;
-					case OpCode.Index:
-					case OpCode.IndexN:
-					case OpCode.IndexL:
-					index:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecIndex(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.IndexSet:
-					case OpCode.IndexSetN:
-					case OpCode.IndexSetL:
-						{
-							errorPtr = instructionPtr;
-							int next = instructionPtr;
-							instructionPtr = ExecIndexSet(ref i, instructionPtr);
-
-							// It called a metamethod, or raised an error (CallMetamethod).
-							if (instructionPtr != next)
-								goto frame_changed;
-						}
-						break;
-					case OpCode.Invalid:
-						throw new NotImplementedException(string.Format("Invalid opcode : {0}", m_RunningChunk.NameOf(ref i)));
-					default:
-						throw new NotImplementedException(string.Format("Execution for {0} not implented yet!", i.OpCode));
-				}
+				case ByteCode.RegisterResume:
+					instructionPtr = RegisterLoop(ref errorPtr, true);
+					break;
+				case ByteCode.RegisterContinue:
+					instructionPtr = RegisterLoop(ref errorPtr, false);
+					break;
+				case ByteCode.RegisterTailReturn:
+					errorPtr = instructionPtr + 1;
+					instructionPtr = ExecRet(1, instructionPtr, ref errorPtr);
+					break;
+				default:
+					errorPtr = instructionPtr + 1;
+					RegisterStart(frame.Function.Register);
+					instructionPtr = RegisterLoop(ref errorPtr, false);
+					break;
 			}
+
+			if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
+				goto return_to_native_code;
+
+			goto frame_changed;
 
 		trap:
 
 			if (instructionPtr == ERROR_TRAP)
 				return default(LuaValue);
-
-			if (instructionPtr == OPERATOR_TRAP)
-			{
-				instructionPtr = m_AfterOperator;
-				goto frame_changed;
-			}
 
 			if (instructionPtr == RESULTS_TRAP)
 			{
@@ -1242,9 +183,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				ByteCode chunk = m_RunningChunk;
 
-				// Register code: straight into register code, without the instruction loop around it. Nearly every call from C# is
-				// one of a function that has run before. The function of the frame says whether it has register code, nothing
-				// of its stack code is read; a function of another script has none here (RegisterCodeOf).
+				// Straight into the function, without ExecuteInstructions around it. Nearly every call from C# is one of a function that has
+				// run before. A function of another script has no code here (RegisterCodeOf).
 				RegisterProto start = called != null && address == called.EntryPointByteCodeLocation ? RegisterCodeOf(called) : null;
 
 				if (start != null)
@@ -1489,16 +429,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// the last breakpoint has gone.
 			if (attached != null && (interval || !attached.Watching))
 				LookOrRest(attached);
-
-			if (attached != null && attached.Watching)
-			{
-				// Register code comes with the address after its RegCont, which is no statement (RegisterCheckpoint).
-				if (instructionPtr != ByteCode.RegisterContinue)
-				{
-					debug.Listened = true;
-					ListenDebugger(attached, instructionPtr, instructionPtr);
-				}
-			}
 
 			// Breakpoints that were set during a stop.
 			if (debug.TrapsStale)
@@ -1948,39 +878,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-
-
-		/// <summary>
-		/// Stores a value in a local of the running function. The local's slot holds a copy, so a value read
-		/// from the variable earlier does not change when the variable is assigned again.
-		/// </summary>
-		private void AssignLocal(SymbolRef symref, LuaValue value)
-		{
-			m_ValueStack[m_ExecutionStack.Peek().BasePointer + symref.i_Index].Set(value);
-		}
-
-		private void ExecStoreUpv(ref CodeInstruction i)
-		{
-			LuaValue value = GetStoreValue(ref i);
-			m_ExecutionStack.Peek().Upvalues[i.Slot].Set(value);
-		}
-
-		private void ExecSwap(ref CodeInstruction i)
-		{
-			ref LuaValue v1 = ref m_ValueStack.Peek(i.NumVal);
-			ref LuaValue v2 = ref m_ValueStack.Peek(i.NumVal2);
-
-			LuaValue tmp = v1;
-			v1.Set(ref v2);
-			v2.Set(ref tmp);
-		}
-
-
-		private LuaValue GetStoreValue(ref CodeInstruction i)
-		{
-			return GetStoreValue(i.NumVal, i.NumVal2);
-		}
-
 		private LuaValue GetStoreValue(int stackofs, int tupleidx)
 		{
 			ref LuaValue v = ref m_ValueStack.Peek(stackofs);
@@ -2005,40 +902,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return v;
 		}
 
-		private void ExecClosure(ref CodeInstruction i)
+		private void ExecMkTuple(int count)
 		{
-			// Fill the upvalue list directly: no LINQ iterator, no intermediate list, no per-closure name array.
-			SymbolRef[] symbols = m_RunningChunk.SymbolLists[i.Ref];
-			Upvalue[] upvalues = null;
-			m_Script.Charge(MemoryMeter.ClosureBytes + (MemoryMeter.UpvalueBytes + 8) * symbols.Length);
-
-			if (symbols.Length > 0)
-			{
-				int basePointer = m_ExecutionStack.Peek().BasePointer;
-				Upvalue[] enclosing = m_ExecutionStack.Peek().Upvalues;
-				upvalues = new Upvalue[symbols.Length];
-
-				for (int k = 0; k < symbols.Length; k++)
-				{
-					SymbolRef s = symbols[k];
-
-					// A local of the running function: share its open upvalue. An upvalue of the running
-					// function: share the same upvalue.
-					if (s.Type == SymbolRefType.Local)
-						upvalues[k] = FindUpvalue(basePointer + s.i_Index);
-					else if (s.Type == SymbolRefType.Upvalue)
-						upvalues[k] = enclosing[s.i_Index];
-					else
-						throw new Exception("unsupported symbol type");
-				}
-			}
-
-			m_ValueStack.PushObject(DataType.Function, new Closure(m_RunningChunk, i.NumVal, symbols, upvalues) { Register = m_RunningChunk.RegisterCodeAt(i.NumVal) });
-		}
-
-		private void ExecMkTuple(ref CodeInstruction i)
-		{
-			int count = i.NumVal;
 			int first = m_ValueStack.Count - count;
 			DynValue[] values;
 
@@ -2094,18 +959,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				LibraryWork(values.Length >> 2);
 		}
 
-		private void ExecToNum(ref CodeInstruction i)
-		{
-			ref LuaValue top = ref m_ValueStack.Peek();
-			StringWork(ref top);
-			double? v = top.ToScalar().CastToNumber();
-
-			if (v.HasValue)
-				top.SetNumber(v.Value);
-			else
-				throw ScriptRuntimeException.ConvertToNumberFailed(i.NumVal);
-		}
-
 
 		private int ExecToStr(int parts, int instructionPtr)
 		{
@@ -2129,7 +982,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				m_ValueStack.Push(toString.ToLuaValue());
 				m_ValueStack.Push(value);
-				return CallMetamethod(1, instructionPtr);
+				return Internal_ExecCall(1, instructionPtr, metamethod: true);
 			}
 
 			long length = 0;
@@ -2162,125 +1015,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return instructionPtr;
-		}
-
-
-		private void ExecIterUpd(ref CodeInstruction i)
-		{
-			// stack: f, s, var and the new value of var
-			m_ValueStack.Peek(1).Set(m_ValueStack.Peek(0));
-		}
-
-		/// <summary>
-		/// A step of a generic for whose iterator is next or the one of ipairs, with no call and no tuple. Returns
-		/// the address of the body or of the loop's end, or -1 with nothing changed for any other iterator and for
-		/// what the library reports: not a table, or a key that is not in it.
-		/// </summary>
-		private int FusedIteratorStep(ref CodeInstruction i, int basePointer)
-		{
-			// stack: f, s, var
-			LuaValue[] items = m_ValueStack.Items;
-			int state = m_ValueStack.Count - 3;
-
-			if (items[state].Type != DataType.ClrFunction || items[state + 1].Type != DataType.Table)
-				return -1;
-
-			int id = ((CallbackFunction)items[state].Object).BuiltinId;
-			Table table = (Table)items[state + 1].Object;
-			ref LuaValue key = ref items[state + 2];
-			LuaValue value = default(LuaValue);
-
-			if (id == BuiltinNext)
-			{
-				LuaValue next = default(LuaValue);
-				int steps;
-
-				if (!table.Next(key, ref next, ref value, out steps, ref NextPosition))
-					return -1;
-
-				if (steps >= 64)
-					LibraryWork(steps);
-
-				if (next.Type == DataType.Nil)
-					return EndOfIteration(ref i, basePointer, ref key);
-
-				if (m_Lua55)
-					Table.ToIntegerKey(ref next);
-
-				key.Set(ref next);
-				items[basePointer + i.NumVal2].Set(ref next);
-			}
-			else if (id == BuiltinNextIndex && key.Type == DataType.Number)
-			{
-				int index = (int)key.Number + 1;
-
-				// From the second value on the index is 2 or more, and the plain cast is exact. Below that it can be
-				// a number of the script's own (f(t, 0/0), "for i, v in f, t, 2^31"), which each processor casts its way.
-				if (index <= 1)
-					index = Interop.Converters.NumericConversions.TruncateToInt32(key.Number) + 1;
-
-				value = table.RawGetValue(index);
-
-				if (value.Type == DataType.Nil)
-					return EndOfIteration(ref i, basePointer, ref key);
-
-				key.SetNumber(index);
-				items[basePointer + i.NumVal2].SetNumber(index);
-			}
-			else if (id == BuiltinNextIndex)
-			{
-				if (key.Type != LuaValue.IntegerType)
-					return -1;
-
-				// The index of ipairs in a Lua 5.5 script, which looks for a missing element with __index.
-				int index = (int)key.Integer + 1;
-				value = table.RawGetValue(index);
-
-				if (value.Type == DataType.Nil)
-				{
-					if (table.MetaTable != null)
-						return -1;
-
-					return EndOfIteration(ref i, basePointer, ref key);
-				}
-
-				key.SetInteger(index);
-				items[basePointer + i.NumVal2].SetInteger(index);
-			}
-			else
-			{
-				LuaValue next = default(LuaValue);
-
-				if (id != BuiltinInOrder || !StepInOrder(items, state, ref next, ref value))
-					return -1;
-
-				if (next.Type == DataType.Nil)
-					return EndOfIteration(ref i, basePointer, ref key);
-
-				key.Set(ref next);
-				items[basePointer + i.NumVal2].Set(ref next);
-			}
-
-			if (i.NumVal3 >= 0)
-				items[basePointer + i.NumVal3].Set(ref value);
-
-			return i.Next;
-		}
-
-		/// <summary>
-		/// The last step of <see cref="FusedIteratorStep"/>: the variables and the control variable are nil, as the
-		/// instructions it stands for leave them. Code of the compiler clears them right after; a dump can jump elsewhere.
-		/// </summary>
-		private int EndOfIteration(ref CodeInstruction i, int basePointer, ref LuaValue key)
-		{
-			LuaValue[] items = m_ValueStack.Items;
-			key = LuaValue.Nil;
-			items[basePointer + i.NumVal2] = LuaValue.Nil;
-
-			if (i.NumVal3 >= 0)
-				items[basePointer + i.NumVal3] = LuaValue.Nil;
-
-			return i.Target;
 		}
 
 		// instructionPtr: the address after the instruction.
@@ -2417,229 +1151,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Push(LuaValue.Nil);
 		}
 
-
-
-		/// <summary>
-		/// The result of a fused == (1 true, 0 false), with its operands popped, or -1 with nothing changed when
-		/// a metamethod could decide it: when a table, a userdata or several values are involved.
-		/// </summary>
-		private int FusedEquals(ref CodeInstruction i, int basePointer)
-		{
-			ValueStack stack = m_ValueStack;
-			LuaValue[] items = stack.Items;
-			int top = stack.Count;
-			int flags = i.NumVal3;
-			bool constant = (flags & (InstructionFusion.LeftConst | InstructionFusion.RightConst)) != 0;
-
-			// One operand is a constant (its slot number is not used) or none.
-			ref LuaValue l = ref items[(flags & InstructionFusion.LeftConst) != 0
-				? ((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2
-				: ((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal];
-
-			bool equal;
-
-			if (constant && (flags & InstructionFusion.NoInteger) == 0)
-			{
-				// The number is in the instruction itself.
-				int number = (flags & InstructionFusion.LeftConst) != 0 ? i.NumVal : i.NumVal2;
-
-				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
-					return -1;
-
-				equal = l.Type == LuaValue.IntegerType ? l.Integer == number : l.Type == DataType.Number && l.Number == number;
-			}
-			else if (constant)
-			{
-				ref LuaValue c = ref m_RunningChunk.Constants[(flags & InstructionFusion.LeftConst) != 0 ? i.NumVal : i.NumVal2];
-				DataType type = c.Type;
-
-				if (l.Type == DataType.Tuple || l.Type == DataType.UserData)
-					return -1;
-				else if (l.Type != type)
-					equal = (type == DataType.Nil && l.Type == DataType.Void) || (IsNumber(type) && IsNumber(l.Type) && LuaValue.RawEquals(ref l, ref c));
-				else if (type == DataType.String)
-					equal = StringEquals((string)l.Object, (string)c.Object);
-				else
-					equal = type == DataType.Nil || (type == LuaValue.IntegerType ? l.Integer == c.Integer : l.Number == c.Number);
-			}
-			else
-			{
-				ref LuaValue r = ref items[((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2];
-
-				if (l.Type == DataType.Tuple || r.Type == DataType.Tuple || l.Type == DataType.UserData || r.Type == DataType.UserData
-					|| (l.Type == DataType.Table && r.Type == DataType.Table))
-					return -1;
-
-				equal = l.Type == DataType.String && r.Type == DataType.String
-					? StringEquals((string)l.Object, (string)r.Object)
-					: LuaValue.RawEquals(ref l, ref r);
-			}
-
-			stack.RemoveLast(flags >> InstructionFusion.PopShift);
-			return equal ? 1 : 0;
-		}
-
-		private int CurrentBasePointer()
-		{
-			return m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().BasePointer : -1;
-		}
-
-		private int ExecJFor(ref CodeInstruction i, int instructionPtr)
-		{
-			double val = m_ValueStack.Peek(0).Number;
-			double step = m_ValueStack.Peek(1).Number;
-			double stop = m_ValueStack.Peek(2).Number;
-
-			bool whileCond = (step > 0) ? val <= stop : val >= stop;
-
-			if (!whileCond)
-				return i.NumVal;
-			else
-				return instructionPtr;
-		}
-
-
-
-		private void ExecCNot(ref CodeInstruction i)
-		{
-			LuaValue v = m_ValueStack.Pop().ToScalar();
-			LuaValue not = m_ValueStack.Pop().ToScalar();
-
-			if (not.Type != DataType.Boolean)
-				throw new InternalErrorException("CNOT had non-bool arg");
-
-			if (not.CastToBool())
-				m_ValueStack.Push(LuaValue.FromBoolean(!(v.CastToBool())));
-			else
-				m_ValueStack.Push(LuaValue.FromBoolean(v.CastToBool()));
-		}
-
-		private void ExecNot(ref CodeInstruction i)
-		{
-			ref LuaValue top = ref m_ValueStack.Peek();
-			top.SetBoolean(!top.ToScalar().CastToBool());
-		}
-
-		/// <summary>
-		/// Gives the function of <paramref name="frame"/>, which a call has just entered, its locals: Meta, BeginFn and
-		/// Args in one step. The parameters are the first locals, so the arguments stay where the caller pushed
-		/// them and the frame begins there. <paramref name="symbols"/> is the Ref of BeginFn. Returns its base pointer.
-		/// </summary>
-		private int StartFunction(ref CodeInstruction i, int symbols, ref CallStackItem frame)
-		{
-			ValueStack stack = m_ValueStack;
-			int args = frame.ArgCount;
-			int basePointer = frame.BasePointer - args;
-			int parameters = i.NumVal3;
-			int locals = i.Target;
-
-			if (parameters < 0)
-				return StartVarArgsFunction(ref i, symbols, ref frame, ~parameters);
-
-			// Arguments without a parameter go, those a parameter has no argument for are nil.
-			stack.Resize(basePointer + locals);
-			LuaValue[] items = stack.Items;
-			int k = 0;
-
-			for (; k < parameters; k++)
-			{
-				ref LuaValue parameter = ref items[basePointer + k];
-
-				if (k >= args)
-					parameter.SetNil();
-				else if (!parameter.IsSingle)
-					parameter.Set(ParameterValue(parameter));
-			}
-
-			for (; k < locals; k++)
-				items[basePointer + k].SetUndeclared();
-
-			frame.Debug_Symbols = symbols + 1;
-			frame.BasePointer = basePointer;
-			frame.ArgCount = 0;
-
-			return basePointer;
-		}
-
-		/// <summary>
-		/// <see cref="StartFunction"/> for a function with '...': its arguments stay below the locals, and those that have
-		/// a parameter are copied. '...' is the others, where they are: no array, no DynValue.
-		/// </summary>
-		private int StartVarArgsFunction(ref CodeInstruction i, int symbols, ref CallStackItem frame, int parameters)
-		{
-			ValueStack stack = m_ValueStack;
-			int args = frame.ArgCount;
-			int basePointer = frame.BasePointer;
-			int first = basePointer - args;
-			int locals = i.Target;
-
-			// A call that returned nothing passes no value at the end.
-			if (args > 0 && stack.Items[basePointer - 1].Type == DataType.Void)
-				args--;
-
-			stack.Resize(basePointer + locals);
-			LuaValue[] items = stack.Items;
-
-			for (int k = 0; k < parameters; k++)
-			{
-				if (k >= args)
-					items[basePointer + k].SetNil();
-				else if (items[first + k].IsSingle)
-					items[basePointer + k].Set(ref items[first + k]);
-				else
-					items[basePointer + k].Set(ParameterValue(items[first + k]));
-			}
-
-			for (int k = first + parameters; k < first + args; k++)
-			{
-				if (!items[k].IsSingle)
-					items[k].Set(ParameterValue(items[k]));
-			}
-
-			items[basePointer + parameters].Set(stack.VarArgs(first + parameters, Math.Max(0, args - parameters)));
-
-			for (int k = basePointer + parameters + 1; k < basePointer + locals; k++)
-				items[k].SetUndeclared();
-
-			frame.Debug_Symbols = symbols + 1;
-
-			return basePointer;
-		}
-
-		/// <summary>
-		/// local a, b = ...: the stores from <paramref name="address"/> on, and the pop after them.
-		/// </summary>
-		private void StoreVarArgs(ref CodeInstruction i, int address, CodeInstruction[] code, int basePointer)
-		{
-			LuaValue[] items = m_ValueStack.Items;
-			double packed = m_ValueStack.Peek().Number;
-			int first = ValueStack.VarArgsStart(packed);
-			int count = ValueStack.VarArgsCount(packed);
-
-			for (int k = 0; k < i.NumVal3; k++)
-			{
-				ref CodeInstruction store = ref code[address + k];
-
-				if (store.NumVal2 < count)
-					items[basePointer + store.Slot].Set(ref items[first + store.NumVal2]);
-				else
-					items[basePointer + store.Slot].SetNil();
-			}
-
-			m_ValueStack.RemoveLast();
-		}
-
-		private void ExecBeginFn(ref CodeInstruction i)
-		{
-			ref CallStackItem cur = ref m_ExecutionStack.Peek();
-
-			cur.Debug_Symbols = i.Ref + 1;
-
-			// The locals live on the value stack at the base pointer, one slot per local symbol, each
-			// undeclared until its declaration runs.
-			m_ValueStack.PushUndeclared(i.NumVal);
-		}
-
 		private CallStackItem PopToBasePointer()
 		{
 			var csi = m_ExecutionStack.Pop();
@@ -2677,19 +1188,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return handlers;
 		}
 
-		private int PopExecStackAndCheckVStack(int vstackguard)
-		{
-			ref CallStackItem xs = ref m_ExecutionStack.Peek();
-			int returnAddress = xs.ReturnAddress;
-			int basePointer = xs.BasePointer;
-			m_ExecutionStack.RemoveLast();
-
-			if (vstackguard != basePointer)
-				throw new InternalErrorException("StackGuard violation");
-
-			return returnAddress;
-		}
-
 		static readonly DynValue[] s_NoArgs = new DynValue[0];
 
 		/// <summary>
@@ -2709,64 +1207,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return values;
 		}
 
-
-		private void ExecArgs(ref CodeInstruction I)
-		{
-			// The arguments sit right below the frame's base pointer; the count is in the frame. The caller
-			// expanded a last argument holding several values (Internal_ExecCall, PushHostArguments), so only
-			// a call that returned nothing can be left at the end, and it passes no value.
-			ref CallStackItem frame = ref m_ExecutionStack.Peek();
-			int numargs = frame.ArgCount;
-			int basePointer = frame.BasePointer;
-			int argsBase = basePointer - numargs;
-			SymbolRef[] symbols = m_RunningChunk.SymbolLists[I.Ref];
-			int fixedCount = symbols.Length;
-			bool hasVarArgs = fixedCount > 0 && symbols[fixedCount - 1].i_VarArgs;
-
-			if (hasVarArgs)
-				fixedCount--;
-
-			// Copy the arguments, read in place, into the parameters' slots.
-			for (int i = 0; i < fixedCount; i++)
-			{
-				ref LuaValue parameter = ref m_ValueStack[basePointer + symbols[i].i_Index];
-
-				if (i >= numargs)
-				{
-					parameter.SetNil();
-					continue;
-				}
-
-				ref LuaValue argument = ref m_ValueStack[argsBase + i];
-
-				if (argument.IsSingle)
-					parameter.Set(ref argument);
-				else
-					parameter.Set(ParameterValue(argument));
-			}
-
-			if (!hasVarArgs)
-				return;
-
-			if (numargs > 0 && m_ValueStack[argsBase + numargs - 1].Type == DataType.Void)
-				numargs--;
-
-			// '...' is the arguments after the parameters, where they are: no array, no DynValue. Each of
-			// them is one value ('...' or a call in the middle of an argument list gives its first one).
-			int first = argsBase + fixedCount;
-			int count = Math.Max(0, numargs - fixedCount);
-
-			for (int k = first; k < first + count; k++)
-			{
-				ref LuaValue v = ref m_ValueStack[k];
-
-				if (!v.IsSingle)
-					v.Set(ParameterValue(v));
-			}
-
-			m_ValueStack[basePointer + symbols[fixedCount].i_Index].Set(m_ValueStack.VarArgs(first, count));
-		}
-
 		/// <summary>
 		/// The value a parameter takes from an argument: the first value of a tuple, and nil for no value
 		/// (an argument f() where f returns nothing), since a parameter is a variable.
@@ -2775,70 +1215,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue v = argument.ToScalar();
 			return v.Type == DataType.Void ? LuaValue.Nil : v;
-		}
-
-
-
-
-		/// <summary>
-		/// Runs a Call or ThisCall. The usual one, of a Lua function with one value per argument, needs none of what
-		/// <see cref="Internal_ExecCall"/> looks at.
-		/// </summary>
-		private int ExecCall(ref CodeInstruction i, int argCount, int instructionPtr, CodeInstruction[] code)
-		{
-			LuaValue[] items = m_ValueStack.Items;
-			int top = m_ValueStack.Count;
-			int depth = m_ExecutionStack.Count;
-			ref LuaValue function = ref items[top - argCount - 1];
-			int threshold = m_Script.Options.TailCallOptimizationThreshold;
-
-			if (function.Type != DataType.Function || (argCount > 0 && !items[top - 1].IsSingle) || depth > threshold || top > threshold)
-			{
-				// f(...): the values, or for select what it takes of them.
-				if (argCount > 0 && items[top - 1].Object == m_ValueStack)
-				{
-					if (function.Type == DataType.Function && ValueStack.VarArgsCount(items[top - 1].Number) < 32)
-						return ExecCall(ref i, ExpandLastArgument(argCount), instructionPtr, code);
-
-					if (argCount == 2 && function.Type == DataType.ClrFunction && SelectVarArgs())
-						return instructionPtr;
-				}
-
-				return Internal_ExecCall(argCount, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, instructionPtr - 1);
-			}
-
-			Closure closure = (Closure)function.Object;
-
-			ByteCode chunk = closure.Chunk;
-
-			// Another chunk can belong to another script.
-			if (chunk != m_RunningChunk)
-			{
-				if (chunk.Script != m_Script)
-					throw FunctionOfAnotherScript();
-
-				code = chunk.Code;
-			}
-
-			int entryPoint = closure.EntryPointByteCodeLocation;
-			ref CallStackItem frame = ref m_ExecutionStack.Push();
-			frame.BasePointer = top;
-			frame.ArgCount = argCount;
-			frame.ReturnAddress = instructionPtr;
-			frame.Debug_EntryPoint = entryPoint;
-			frame.SetFunction(closure);
-			frame.Flags = i.OpCode == OpCode.ThisCall ? CallStackItemFlags.MethodCall : CallStackItemFlags.None;
-			frame.CCalls = m_ExecutionStack.Peek(1).CCalls;
-
-			// Start it here too, unless a debugger has to see it.
-			if (code[entryPoint].FusedOpCode == OpCode.FunctionF
-				&& m_Debug.Watcher == null)
-			{
-				StartFunction(ref code[entryPoint], code[entryPoint + 1].Ref, ref frame);
-				return code[entryPoint].Next;
-			}
-
-			return entryPoint;
 		}
 
 		/// <summary>
@@ -2888,7 +1264,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					&& continuation == null && unwindHandler == null && handler == null && IsTailCall(instructionPtr))
 				{
 					ScalarizeArguments(argsCount);
-					instructionPtr = PerformTCO(instructionPtr, argsCount);
+					instructionPtr = PerformTCO(argsCount);
 					flags |= CallStackItemFlags.TailCall;
 				}
 			}
@@ -2916,13 +1292,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 						// Lua 5.5 has integers where the fast calls of Lua 5.2 give floats (Processor_Integers.cs).
 						if (m_Lua55 && callback.BuiltinId < BuiltinType ? TryFastCall55(callback.BuiltinId, argsCount) : TryFastCall(callback.BuiltinId, argsCount))
 							return instructionPtr;
-					}
-					else if (call != NO_CALL && m_RunningChunk.Code[call].OpCode == OpCode.IterCall)
-					{
-						int next = IteratorStep(callback.BuiltinId, argsCount, instructionPtr);
-
-						if (next != NOT_FUSED)
-							return next;
 					}
 				}
 
@@ -3032,10 +1401,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw metamethod ? error : error.WithoutLuaPosition(); // a C# function asked for the call
 			}
 
-			string name = m_RunningChunk.NameOf(ref m_RunningChunk.Code[call]);
-
-			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RunningChunk.Code[call].NumVal, TypeName(ref fn))
-				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(name) ? null : name));
+			return Raise(NamedTypeError("call", fn.Type, argsCount, TypeName(ref fn)) ?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type));
 		}
 
 		/// <summary>
@@ -3508,17 +1874,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool IsTailCall(int returnAddress)
 		{
-			CodeAddress next = ReturnPoint(returnAddress);
-
-			// the "will-be" return address is valid (we don't want to crash here)
-			if (!next.Exists || next.Chunk.Code[next.Address].OpCode != OpCode.Ret || next.Chunk.Code[next.Address].NumVal != 1)
+			if (returnAddress != ByteCode.RegisterTailReturn)
 				return false;
 
 			ref CallStackItem csi = ref m_ExecutionStack.Peek();
 			return csi.ClrFunction == null && csi.Handlers == null && (csi.Flags & CallStackItemFlags.EntryPoint) == 0;
 		}
 
-		private int PerformTCO(int instructionPtr, int argsCount)
+		private int PerformTCO(int argsCount)
 		{
 			LuaValue[] args = new LuaValue[argsCount + 1];
 
@@ -3540,9 +1903,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			return retpoint;
 		}
-
-
-
 
 		/// <summary>
 		/// Leaves a function whose frame has no handlers: <paramref name="result"/>, one value or void, replaces the
@@ -3587,11 +1947,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (caller == null)
 					return NOT_FUSED;
 
-				ref CodeInstruction user = ref caller.Chunk.Code[frame.ReturnAddress];
-
-				if (user.OpCode != OpCode.Ret)
+				if (frame.ReturnAddress != ByteCode.RegisterTailReturn)
 				{
-					if (!TakesResults(ref user))
+					if (frame.ReturnAddress != ByteCode.RegisterResume)
 						return NOT_FUSED;
 
 					break;
@@ -3629,7 +1987,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			EnterCallerChunk(returnAddress, ref errorPtr);
-			return GiveResults(function, first, count, returnAddress, m_RunningChunk.Code, ref errorPtr);
+			return GiveResults(function, first, count, returnAddress);
 		}
 
 		// What RESULTS_TRAP is about: the first of the results, which end at the top of the stack, the slot of the
@@ -3701,17 +2059,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private int UseResults(ref int errorPtr)
 		{
 			EnterCallerChunk(m_ResultsAddress, ref errorPtr);
-			CodeInstruction[] code = m_RunningChunk.Code;
-
 			if (m_Debug.Watcher == null)
 			{
-				ref CodeInstruction user = ref code[m_ResultsAddress];
 				int count = m_ValueStack.Count - m_FirstResult;
 
-				if (TakesResults(ref user))
-					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress, code, ref errorPtr);
+				if (m_ResultsAddress == ByteCode.RegisterResume)
+					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress);
 
-				if (user.OpCode == OpCode.Ret)
+				if (m_ResultsAddress == ByteCode.RegisterTailReturn)
 				{
 					int next = FusedReturnMany(count, m_FirstResult, ref errorPtr);
 
@@ -3740,84 +2095,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Whether <see cref="GiveResults"/> knows what an instruction does with the results of a call.
-		/// </summary>
-		private static bool TakesResults(ref CodeInstruction user)
-		{
-			switch (user.FusedOpCode)
-			{
-				case OpCode.StoreManyF:
-				case OpCode.RegResume:
-					return true;
-				case OpCode.Call:
-				case OpCode.IterCall:
-				case OpCode.ThisCall:
-					return user.NumVal > 0; // f()() calls the first result
-				case OpCode.MoveF:
-					return (user.NumVal3 & InstructionFusion.TableLocal) == 0;
-				case OpCode.Pop:
-				case OpCode.TblInitI:
-					return user.NumVal == 1;
-				case OpCode.ToClose:
-					return user.NumVal2 == -1; // the one of a generic for in Lua 5.5, before its IterPrep
-
-				// These use the value on top of the stack, one value: the first result.
-				case OpCode.JLt:
-				case OpCode.JLe:
-				case OpCode.JEq:
-				case OpCode.AddF:
-				case OpCode.SubF:
-				case OpCode.MulF:
-				case OpCode.DivF:
-				case OpCode.ModF:
-				case OpCode.PowF:
-				case OpCode.JLtI:
-				case OpCode.JLeI:
-				case OpCode.JEqI:
-				case OpCode.AddI:
-				case OpCode.SubI:
-				case OpCode.MulI:
-				case OpCode.DivI:
-				case OpCode.ModI:
-				case OpCode.PowI:
-					return user.NumVal3 >> InstructionFusion.PopShift > 0;
-				case OpCode.TestF:
-				case OpCode.GetFieldF:
-				case OpCode.GetIndexF:
-				case OpCode.SelfF:
-					return (user.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0;
-				case OpCode.Scalar:
-				case OpCode.Not:
-				case OpCode.Jf:
-				case OpCode.JfOrPop:
-				case OpCode.JtOrPop:
-				case OpCode.Concat:
-				case OpCode.Less:
-				case OpCode.LessEq:
-				case OpCode.Eq:
-				case OpCode.Add:
-				case OpCode.Sub:
-				case OpCode.Mul:
-				case OpCode.Div:
-				case OpCode.Mod:
-				case OpCode.Power:
-				case OpCode.StackI:
-				case OpCode.IndexN:
-				case OpCode.IterPrep:
-				case OpCode.IterPrepLuau:
-					return true;
-				default: // Index too: userdata[f()] passes every result to the indexer
-					return false;
-			}
-		}
-
-		/// <summary>
 		/// Runs the instruction at <paramref name="address"/>, which takes the results of a call that has returned:
 		/// <paramref name="count"/> values on the value stack from <paramref name="first"/>, above the slot of the
 		/// function that was called; at least one. Each counts as one value. Returns the address after it. For an
 		/// instruction that uses one value, it leaves the first one and returns its address.
 		/// </summary>
-		private int GiveResults(int function, int first, int count, int address, CodeInstruction[] code, ref int errorPtr)
+		private int GiveResults(int function, int first, int count, int address)
 		{
 			// Every result is copied, as the arguments of a call are. The host's interrupt handler can call Lua, which can
 			// move the stack.
@@ -3826,105 +2109,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ValueStack stack = m_ValueStack;
 			LuaValue[] items = stack.Items;
-			int basePointer = CurrentBasePointer();
-			ref CodeInstruction user = ref code[address];
-
 			for (int k = first; k < first + count; k++)
 			{
 				if (!items[k].IsSingle)
 					items[k].Set(ParameterValue(items[k]));
 			}
 
-			switch (user.FusedOpCode)
-			{
-				case OpCode.RegResume:
-					// Register code: the values take the place of the function in the frame of register code.
-					for (int k = 0; k < count; k++)
-						items[function + k] = items[first + k];
-
-					stack.CropAtCount(function + count);
-					m_ExecutionStack.Peek().Results = count + 1;
-					return address;
-				case OpCode.StoreManyF:
-					for (int p = address; p < address + user.NumVal3; p++)
-						items[basePointer + code[p].Slot].Set(code[p].NumVal2 < count ? items[first + code[p].NumVal2] : LuaValue.Nil);
-
-					stack.CropAtCount(function);
-					return user.Next;
-				case OpCode.MoveF:
-					items[basePointer + user.Target].Set(count > 0 ? items[first] : LuaValue.Nil);
-					stack.CropAtCount(function);
-					return user.Next;
-				case OpCode.Pop:
-					stack.CropAtCount(function);
-					return address + 1;
-				case OpCode.ToClose:
-				case OpCode.IterPrep:
-				case OpCode.IterPrepLuau:
-					// for ... in pairs(t): the first three results are what the loop keeps on the stack. In Lua 5.5 a
-					// ToClose stands before the IterPrep, and the fourth result waits to be closed. DumpCheck holds a
-					// dump to that pair.
-					bool closing = user.OpCode == OpCode.ToClose;
-
-					if ((closing ? code[address + 1].NumVal : user.NumVal) == 1 && (items[first].Type == DataType.Function || items[first].Type == DataType.ClrFunction))
-					{
-						if (closing)
-						{
-							if (count > 3)
-								AddPendingClose(user.NumVal, ref items[first + 3]);
-
-							address++;
-						}
-
-						LuaValue s = count > 1 ? items[first + 1] : LuaValue.Nil, var = count > 2 ? items[first + 2] : LuaValue.Nil;
-						items[function].Set(ref items[first]);
-						stack.Resize(function + 3);
-						items = stack.Items;
-						items[function + 1].Set(s);
-						items[function + 2].Set(var);
-						return address + 1;
-					}
-
-					// anything else, as one value for IterPrep
-					LuaValue list = TakeResultList(first);
-					stack.CropAtCount(function);
-					stack.Push(list);
-					return address;
-				case OpCode.TblInitI:
-				case OpCode.Call:
-				case OpCode.IterCall:
-				case OpCode.ThisCall:
-					break;
-				default:
-					items[function].Set(ref items[first]);
-					stack.CropAtCount(function + 1);
-					return address;
-			}
-
-			errorPtr = address + 1;
-
-			if (user.OpCode == OpCode.TblInitI)
-			{
-				// {f()}: the table is below the function.
-				Table table = (Table)items[function - 1].Object;
-				table.InitLastArrayKeys(items, first, count);
-				table.EndArrayKeys();
-				stack.CropAtCount(function);
-				return address + 1;
-			}
-
-			// g(x, f()): the results are the last arguments. Without any, the argument before them is the last one,
-			// and still passes one value.
+			// The values take the place of the function in the frame of register code.
 			for (int k = 0; k < count; k++)
-				items[function + k].Set(ref items[first + k]);
+				items[function + k] = items[first + k];
 
 			stack.CropAtCount(function + count);
-			int argCount = user.NumVal - 1 + count;
-
-			if (count == 0 && argCount > 0)
-				stack.Peek().Set(ParameterValue(stack.Peek()));
-
-			return Internal_ExecCall(argCount, address + 1, null, null, user.OpCode == OpCode.ThisCall, address);
+			m_ExecutionStack.Peek().Results = count + 1;
+			return address;
 		}
 
 		private int ExecRet(int values, int address, ref int errorPtr)
@@ -3997,7 +2194,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (handlers != null)
 			{
-				if (handlers.ProtectedLuaCall && retpoint >= 0 && TakesResults(ref ChunkAt(0).Code[retpoint]) && !IsLongList(ref m_ValueStack.Peek()))
+				if (handlers.ProtectedLuaCall && retpoint == ByteCode.RegisterResume && !IsLongList(ref m_ValueStack.Peek()))
 				{
 					// pcall: true and the results.
 					LuaValue results = m_ValueStack.Pop();
@@ -4010,7 +2207,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						count = ExpandLastArgument(count);
 
 					int function = m_ValueStack.Count - count;
-					return GiveResults(function, function, count, retpoint, m_RunningChunk.Code, ref errorPtr);
+					return GiveResults(function, function, count, retpoint);
 				}
 
 				// The function is still the one that runs, for the position of an error of its handlers.
@@ -4103,37 +2300,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-
-		private int JumpBool(ref CodeInstruction i, bool expectedValueForJump, int instructionPtr)
-		{
-			ref LuaValue op = ref m_ValueStack.Peek();
-			bool value = op.IsSingle ? op.CastToBool() : op.ToScalar().CastToBool();
-			m_ValueStack.RemoveLast();
-
-			if (value == expectedValueForJump)
-				return i.NumVal;
-
-			return instructionPtr;
-		}
-
-		private int ExecShortCircuitingOperator(ref CodeInstruction i, int instructionPtr)
-		{
-			bool expectedValToShortCircuit = i.OpCode == OpCode.JtOrPop;
-
-			LuaValue op = m_ValueStack.Peek().ToScalar();
-
-			if (op.CastToBool() == expectedValToShortCircuit)
-			{
-				return i.NumVal;
-			}
-			else
-			{
-				m_ValueStack.RemoveLast();
-				return instructionPtr;
-			}
-		}
-
-
 		private int ExecArithmetic(OpCode op, int instructionPtr)
 		{
 			LuaValue[] items = m_ValueStack.Items;
@@ -4169,7 +2335,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					// Lua blames the first operand that does not convert to a number.
 					LuaValue wrong = lc.HasValue ? rs : ls;
-					return Raise(NamedTypeError(ArithmeticOperation, wrong.Type, instructionPtr - 1, lc.HasValue ? 0 : 1)
+					return Raise(NamedTypeError(ArithmeticOperation, wrong.Type, lc.HasValue ? 0 : 1)
 						?? ScriptRuntimeException.ArithmeticOnNonNumber(wrong.ToDynValue()));
 				}
 
@@ -4250,7 +2416,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return a - Math.Floor(a / b) * b;
 		}
 
-		private int ExecNeg(ref CodeInstruction i, int instructionPtr)
+		private int ExecNeg(int instructionPtr)
 		{
 			ref LuaValue top = ref m_ValueStack.Peek();
 
@@ -4276,13 +2442,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeUnaryMetaMethod(r, "__unm", MetaUnm, instructionPtr);
 				if (ip != -1) return ip;
-				else return Raise(NamedTypeError(ArithmeticOperation, r.Type, instructionPtr - 1, 0)
+				else return Raise(NamedTypeError(ArithmeticOperation, r.Type, 0)
 					?? ScriptRuntimeException.ArithmeticOnNonNumber(r.ToDynValue()));
 			}
 		}
 
 
-		private int ExecEq(ref CodeInstruction i, int instructionPtr)
+		private int ExecEq(int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
@@ -4381,7 +2547,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return LuaValue.RawEquals(ref la, ref lb);
 		}
 
-		private int ExecLess(ref CodeInstruction i, int instructionPtr)
+		private int ExecLess(int instructionPtr)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int top = m_ValueStack.Count;
@@ -4423,7 +2589,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return instructionPtr;
 		}
 
-		private int ExecLessEq(ref CodeInstruction i, int instructionPtr)
+		private int ExecLessEq(int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
@@ -4465,7 +2631,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return instructionPtr;
 		}
 
-		private int ExecLen(ref CodeInstruction i, int instructionPtr)
+		private int ExecLen(int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 
@@ -4489,7 +2655,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						LengthToInteger();
 				}
 
-				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0, TypeName(ref r))
+				else return Raise(NamedTypeError("get length of", r.Type, 0, TypeName(ref r))
 					?? ScriptRuntimeException.LenOnInvalidType(r.ToDynValue()));
 			}
 
@@ -4506,7 +2672,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return r.Type == DataType.String && r.Object != null ? NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55) : null;
 		}
 
-		private int ExecConcat(ref CodeInstruction i, int instructionPtr)
+		private int ExecConcat(int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
@@ -4544,65 +2710,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__concat", MetaConcat, instructionPtr);
 				if (ip != -1) return ip;
-				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0, ls == null ? TypeName(ref l) : TypeName(ref r))
+				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, ls == null ? 1 : 0, ls == null ? TypeName(ref l) : TypeName(ref r))
 					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue()));
 			}
 
-		}
-
-
-		private void ExecTblInitI(ref CodeInstruction i)
-		{
-			// stack: tbl - val
-			LuaValue val = m_ValueStack.Pop();
-			LuaValue tbl = m_ValueStack.Peek();
-
-			if (tbl.Type != DataType.Table)
-				throw new InternalErrorException("Unexpected type in table ctor : {0}", tbl);
-
-			ValueStack varArgs = val.Object as ValueStack;
-
-			if (varArgs != null && val.Type == DataType.Tuple && i.NumVal != 0)
-			{
-				// {...}: the values in place, without a tuple.
-				((Table)tbl.Object).InitLastArrayKeys(varArgs.Items, ValueStack.VarArgsStart(val.Number), ValueStack.VarArgsCount(val.Number));
-			}
-			else if (i.NumVal == 0 || val.Type != DataType.Void) // a last f() that returned nothing adds nothing
-			{
-				((Table)tbl.Object).InitNextArrayKeys(val, i.NumVal != 0);
-			}
-
-			if (i.NumVal != 0)
-			{
-				((Table)tbl.Object).EndArrayKeys();
-				ListWork(ref val);
-			}
-		}
-
-		private void ExecTblInitN(ref CodeInstruction i)
-		{
-			// stack: tbl - key - val
-			LuaValue val = m_ValueStack.Pop();
-			LuaValue key = m_ValueStack.Pop().ToScalar(); // [f()] is the first value f returned
-			LuaValue tbl = m_ValueStack.Peek();
-
-			if (tbl.Type != DataType.Table)
-				throw new InternalErrorException("Unexpected type in table ctor : {0}", tbl);
-
-			// { x = v } has the same key object every time. The cache keeps it, so not { [s] = v } with a long s.
-			if (key.Type == DataType.String && (m_RunningChunk.Fields[i.Ref].Cache != null || ((string)key.Object).Length < 64))
-			{
-				FieldCache cache = InitCache(i.Ref, key.Object);
-
-				if (cache.IsFor(key.Object))
-				{
-					cache.Add((Table)tbl.Object, val.ToScalar());
-					return;
-				}
-			}
-
-			StringWork(ref key); // the table hashes the key
-			TableSet((Table)tbl.Object, ref key, val.ToScalar());
 		}
 
 		/// <summary>
@@ -4619,51 +2730,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private static void TableSet(Table t, ref LuaValue key, LuaValue value)
 		{
 			t.SetValue(ref key, value);
-		}
-
-		/// <summary>
-		/// The inline cache of the field site <paramref name="site"/>, whose key is a string.
-		/// </summary>
-		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		private FieldCache CacheOf(int site)
-		{
-			ref FieldSite field = ref m_RunningChunk.Fields[site];
-			return field.Cache ?? NewCache(ref field);
-		}
-
-		/// <summary>
-		/// The inline cache of a TblInitN, whose key is the string <paramref name="key"/> now.
-		/// </summary>
-		private FieldCache InitCache(int site, object key)
-		{
-			ref FieldSite field = ref m_RunningChunk.Fields[site];
-			return field.Cache ?? (field.Cache = new FieldCache((string)key));
-		}
-
-		private static FieldCache NewCache(ref FieldSite field)
-		{
-			return field.Cache = new FieldCache(field.Key.String);
-		}
-
-		// The key of the stack instruction and its cache, null for one that is on the stack. Only a string has a cache.
-		private DynValue ConstantKey(ref CodeInstruction i, out FieldCache cache)
-		{
-			cache = null;
-
-			if (i.Ref < 0)
-				return null;
-
-			ref FieldSite field = ref m_RunningChunk.Fields[i.Ref];
-			cache = field.Cache ?? (field.Key.Type == DataType.String ? NewCache(ref field) : null);
-			return field.Key;
-		}
-
-		private int ExecIndexSet(ref CodeInstruction i, int instructionPtr)
-		{
-			FieldCache cache;
-			DynValue key = ConstantKey(ref i, out cache);
-			return IndexSet(i.OpCode == OpCode.IndexSetN ? IndexKind.Name : i.OpCode == OpCode.IndexSetL ? IndexKind.Several : IndexKind.Value,
-				key, cache, i.NumVal, i.NumVal2, instructionPtr);
 		}
 
 		/// <summary>
@@ -4807,7 +2873,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__newindex", MetaNewIndex, out h))
-						return Raise(IndexError(constantKey != null, obj, instructionPtr - 1, nestedMetaOps));
+						return Raise(IndexError(constantKey != null, obj, nestedMetaOps));
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
@@ -4819,7 +2885,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.Push(obj);
 					m_ValueStack.Push(idx);
 					m_ValueStack.Push(value);
-					return CallMetamethod(3, instructionPtr);
+					return Internal_ExecCall(3, instructionPtr, metamethod: true);
 				}
 				else
 				{
@@ -4854,296 +2920,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return (h.Type == DataType.Table) ? (Table)h.Object : null;
-		}
-
-		/// <summary>
-		/// Whether the field read at <paramref name="address"/> is that of a method call, which
-		/// FunctionCallExpression compiles to Copy, IndexN, Swap, the arguments and ThisCall.
-		/// </summary>
-		private bool IsMethodCall(int address)
-		{
-			var code = m_RunningChunk.Code;
-			return address > 0 && code[address - 1].OpCode == OpCode.Copy && code[address + 1].OpCode == OpCode.Swap;
-		}
-
-		/// <summary>
-		/// The table (or object) of a fused access: a local, an upvalue or the top of the stack.
-		/// </summary>
-		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		private ref LuaValue FusedTable(ref CodeInstruction i, int flags, int basePointer)
-		{
-			if ((flags & InstructionFusion.TableLocal) != 0)
-				return ref m_ValueStack.Items[basePointer + i.NumVal];
-
-			if ((flags & InstructionFusion.TableUpvalue) != 0)
-				return ref m_ExecutionStack.Peek().Upvalues[i.NumVal].Slot;
-
-			return ref m_ValueStack.Peek();
-		}
-
-		/// <summary>
-		/// t.x with the load of t, and the store into a local when that takes the value. Returns the next address, or
-		/// -1 with nothing changed when t is no table or a metamethod is involved.
-		/// </summary>
-		private int FusedGetField(ref CodeInstruction i, int basePointer)
-		{
-			ValueStack stack = m_ValueStack;
-			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
-
-			if (source.Type != DataType.Table)
-				return -1;
-
-			Table table = (Table)source.Object;
-			FieldCache cache = CacheOf(i.NumVal2);
-
-			if (i.Target >= 0)
-			{
-				if (!cache.TryGet(table, ref stack.Items[basePointer + i.Target]))
-					return -1;
-
-				if ((i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0)
-					stack.RemoveLast();
-			}
-			else if (!cache.TryGet(table, ref stack.PushSlot()))
-			{
-				stack.Count--;
-				return -1;
-			}
-
-			return i.Next;
-		}
-
-		/// <summary>
-		/// t[k] as <see cref="FusedGetField"/> runs t.x; t can also be on the stack, and the element then takes its
-		/// place.
-		/// </summary>
-		private int FusedGetElement(ref CodeInstruction i, int basePointer)
-		{
-			ValueStack stack = m_ValueStack;
-			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
-
-			if (source.Type != DataType.Table)
-				return -1;
-
-			Table table = (Table)source.Object;
-			bool popsTable = (i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0;
-
-			if (i.Target >= 0)
-			{
-				if (!FusedReadElement(ref i, table, basePointer, ref stack.Items[basePointer + i.Target]))
-					return -1;
-
-				if (popsTable)
-					stack.RemoveLast();
-			}
-			else if (popsTable)
-			{
-				if (!FusedReadElement(ref i, table, basePointer, ref source))
-					return -1;
-			}
-			else if (!FusedReadElement(ref i, table, basePointer, ref stack.PushSlot()))
-			{
-				stack.Count--;
-				return -1;
-			}
-
-			return i.Next;
-		}
-
-		/// <summary>
-		/// t.x or t[k] in a condition, with its operands. Returns the address it goes on at, or -1 as
-		/// <see cref="FusedGetField"/> does.
-		/// </summary>
-		private int FusedTest(ref CodeInstruction i, int basePointer)
-		{
-			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
-
-			if (source.Type != DataType.Table)
-				return -1;
-
-			Table table = (Table)source.Object;
-			LuaValue condition = default(LuaValue);
-
-			if (!(i.FusedOpCode == OpCode.GetFieldF ? CacheOf(i.NumVal2).TryGet(table, ref condition)
-				: FusedReadElement(ref i, table, basePointer, ref condition)))
-				return -1;
-
-			if ((i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0)
-				m_ValueStack.RemoveLast();
-
-			return condition.CastToBool() ? i.Next : i.Target;
-		}
-
-		/// <summary>
-		/// Reads the element of a fused access into <paramref name="value"/>; false, with it unchanged, when a
-		/// metamethod could give the value.
-		/// </summary>
-		private bool FusedReadElement(ref CodeInstruction i, Table table, int basePointer, ref LuaValue value)
-		{
-			LuaValue element;
-
-			if ((i.NumVal3 & InstructionFusion.KeyConst) != 0)
-			{
-				if (table.TryGetArrayValue(i.NumVal2, ref value))
-					return true;
-
-				element = table.RawGetValue(i.NumVal2);
-			}
-			else
-			{
-				ref LuaValue key = ref m_ValueStack.Items[basePointer + i.NumVal2];
-
-				if (key.Type == DataType.Number && table.TryGetArrayValue(key.Number, ref value))
-					return true;
-
-				if (key.Type == LuaValue.IntegerType && table.TryGetArrayValue(key.Integer, ref value))
-					return true;
-
-				StringWork(ref key);
-				element = table.RawGetValue(ref key);
-			}
-
-			if (element.Type == DataType.Nil)
-			{
-				if (table.MetaTable != null)
-					return false;
-
-				element = LuaValue.Nil;
-			}
-
-			value.Set(ref element);
-			return true;
-		}
-
-		/// <summary>
-		/// o:m: pushes the method and the object. Returns the next address, or -1 with nothing changed when the
-		/// field caches do not cover the lookup.
-		/// </summary>
-		private int FusedSelf(ref CodeInstruction i, int basePointer)
-		{
-			ref LuaValue source = ref FusedTable(ref i, i.NumVal3, basePointer);
-			FieldCache cache = CacheOf(i.NumVal2);
-			ValueStack stack = m_ValueStack;
-			LuaValue self = source;
-			// The method takes the object's place, or the next one.
-			bool isPushed = (i.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) != 0;
-
-			if (self.Type == DataType.UserData)
-			{
-				UserData ud = (UserData)self.Object;
-				CallbackFunction callback = cache.MethodOf(ud);
-
-				if (callback == null)
-				{
-					var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-					callback = descriptor != null ? cache.LookupMethod(descriptor) : null;
-				}
-
-				if (callback == null)
-					return -1;
-
-				if (!isPushed)
-					stack.RemoveLast();
-
-				stack.PushObject(DataType.ClrFunction, callback);
-			}
-			else
-			{
-				Table table = self.Type == DataType.Table ? (Table)self.Object
-					: self.Type == DataType.String ? StringIndexTable() : null;
-
-				if (table == null || cache.Disabled)
-					return -1;
-
-				if (!cache.TryGet(table, ref (isPushed ? ref stack.PushSlot() : ref stack.Peek())))
-				{
-					if (isPushed)
-						stack.Count--;
-
-					return -1;
-				}
-			}
-
-			stack.Push(self);
-			return i.Next;
-		}
-
-		/// <summary>
-		/// The assignment t.x = v or t[k] = v with its operands; false, with nothing changed, when t is no table, v is
-		/// not one value or a metamethod could take the assignment.
-		/// </summary>
-		private bool FusedSet(ref CodeInstruction i, int basePointer)
-		{
-			ValueStack stack = m_ValueStack;
-			int flags = i.NumVal3;
-			ref LuaValue source = ref FusedTable(ref i, flags, basePointer);
-
-			if (source.Type != DataType.Table)
-				return false;
-
-			Table table = (Table)source.Object;
-			LuaValue constant = (flags & InstructionFusion.ValueConst) != 0 ? m_RunningChunk.Constants[i.Target] : default(LuaValue);
-			ref LuaValue value = ref constant;
-
-			if ((flags & InstructionFusion.ValueConst) == 0)
-				value = ref stack.Items[(flags & InstructionFusion.ValueLocal) != 0 ? basePointer + i.Target : stack.Count - 1];
-
-			if (!value.IsSingle)
-				return false;
-
-			bool noMetatable = table.MetaTable == null;
-
-			if (i.FusedOpCode == OpCode.SetFieldF)
-			{
-				FieldCache cache = CacheOf(i.NumVal2);
-
-				if (value.Type == DataType.Nil)
-				{
-					if (!noMetatable)
-						return false;
-
-					cache.Add(table, LuaValue.Nil);
-				}
-				else if (!cache.TrySetCached(table, ref value) && !cache.TrySet(table, ref value))
-				{
-					if (!noMetatable)
-						return false;
-
-					cache.Add(table, value);
-				}
-			}
-			else
-			{
-				LuaValue number = LuaValue.FromNumber(i.NumVal2);
-				ref LuaValue key = ref number;
-
-				if ((flags & InstructionFusion.KeyConst) == 0)
-					key = ref stack.Items[basePointer + i.NumVal2];
-
-				if ((key.Type != DataType.Number || value.Type == DataType.Nil || !table.TrySetArrayValue(key.Number, ref value))
-					&& (key.Type != LuaValue.IntegerType || value.Type == DataType.Nil || !table.TrySetArrayValue(key.Integer, ref value)))
-				{
-					// Without a metatable there is no __newindex to find for a key without a value.
-					if (!noMetatable)
-						return false;
-
-					StringWork(ref key);
-					table.SetValue(ref key, value);
-				}
-			}
-
-			if ((flags & (InstructionFusion.ValueLocal | InstructionFusion.ValueConst)) == 0)
-				stack.RemoveLast();
-
-			return true;
-		}
-
-		private int ExecIndex(ref CodeInstruction i, int instructionPtr)
-		{
-			FieldCache cache;
-			DynValue key = ConstantKey(ref i, out cache);
-			return Index(i.OpCode == OpCode.IndexN ? IndexKind.Name : i.OpCode == OpCode.IndexL ? IndexKind.Several : IndexKind.Value,
-				key, cache, i.OpCode == OpCode.IndexN && IsMethodCall(instructionPtr - 1), instructionPtr);
 		}
 
 		/// <summary>
@@ -5319,7 +3095,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else
 				{
 					if (!GetMetamethodRaw(obj, "__index", MetaIndex, out h))
-						return Raise(IndexError(constantKey != null, obj, instructionPtr - 1, nestedMetaOps));
+						return Raise(IndexError(constantKey != null, obj, nestedMetaOps));
 				}
 
 				if (h.Type == DataType.Function || h.Type == DataType.ClrFunction)
@@ -5328,7 +3104,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ValueStack.Push(h);
 					m_ValueStack.Push(obj);
 					m_ValueStack.Push(idx);
-					return CallMetamethod(2, instructionPtr);
+					return Internal_ExecCall(2, instructionPtr, metamethod: true);
 				}
 				else
 				{

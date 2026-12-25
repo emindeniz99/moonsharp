@@ -1,5 +1,5 @@
 Fault: a C# function that calls Return twice gives register code the values of the first call
-Test: unit RegisterClrCallTests.ClrCall_TheLastOfTwoReturnsCounts REGISTER_VM=1
+Test: unit RegisterClrCallTests.ClrCall_TheLastOfTwoReturnsCounts
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
 index aab5b0ab..1ab2aece 100644

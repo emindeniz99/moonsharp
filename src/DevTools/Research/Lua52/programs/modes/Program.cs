@@ -32,7 +32,7 @@ using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
 /// </summary>
 static class Modes
 {
-	static bool s_Split, s_Mixed, s_Registers;
+	static bool s_Split;
 	const int MaxInstructions = 3000000;
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 
@@ -103,10 +103,6 @@ static class Modes
 			DynValue x = DynValue.NewCallback((c, a) =>
 			{
 				string text = split ? Apart((int)a[0].Number, a[1]) : null;
-
-				// Every other function is stack code, and both kinds call each other everywhere.
-				if (text != null && s_Mixed)
-					Script.Options.RegisterVm = a[0].Number % 2 == 0;
 
 				return text == null ? a[1] : DynValue.NewTailCallReq(apart, a[1], DynValue.NewString(text));
 			});
@@ -234,9 +230,6 @@ static class Modes
 		// With register code the registers of a caller can go on above the frame that runs.
 		static int Used(int count, Array frames, int depth)
 		{
-			if (!s_Registers)
-				return count;
-
 			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
 			if (s_Base == null)
@@ -381,25 +374,11 @@ static class Modes
 		public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
 	}
 
-	// "local 'x' (a nil value)" and Lua 5.5's "a nil value (local 'x')"
-	static string WithoutNames(string text)
-	{
-		text = Regex.Replace(text, @"(?:local|global|upvalue|field|method|constant) '[^']*' \(a (.*?) value\)", "a $1 value");
-		return Regex.Replace(text, @" value \((?:local|global|upvalue|field|method|constant) '[^']*'\)", " value");
-	}
-
 	static int Main(string[] args)
 	{
 		PropertyInfo binary = typeof(ScriptOptions).GetProperty("BinaryChunks"); // these programs load what string.dump gives; an older interpreter has no such option
 		if (binary != null)
 			binary.SetValue(Script.DefaultOptions, Enum.Parse(binary.PropertyType, "Allowed"), null);
-		// REGISTER_VM=1 or 0: with register code or without, where this interpreter has that option; unset is its default.
-		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
-
-		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
-			registers.SetValue(Script.DefaultOptions, engine == "1", null);
-
-		s_Registers = registers != null && (bool)registers.GetValue(Script.DefaultOptions, null);
 
 		// These programs are compared with the real Lua 5.2.4.
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
@@ -431,8 +410,7 @@ static class Modes
 				{
 					s_Split = false;
 					source = new Host(harness);
-					s_Mixed = Environment.GetEnvironmentVariable("SPLIT") == "mixed";
-					s_Split = s_Mixed || Environment.GetEnvironmentVariable("SPLIT") == "1";
+					s_Split = Environment.GetEnvironmentVariable("SPLIT") == "1";
 					measured = new Host(harness, measure: true);
 					lua = new Host(harness, columns: false);
 					bytecode = new Host(harness);
@@ -460,16 +438,8 @@ static class Modes
 				string program = programs[n] + "\n";
 				Action<string, string, string> check = (mode, expected, actual) =>
 				{
-					// A dump runs as stack code, which has no name where the other operand has a jump. compare.py holds the names against Lua.
-					if (mode == "bytecode" && s_Registers)
-					{
-						expected = WithoutNames(expected);
-						actual = WithoutNames(actual);
-					}
-
-					// An endless recursion through C# ends at another depth when a mode adds calls of its own, and register
-					// code comes further than bytecode, which has none, before the budget is used up.
-					if (expected != actual && !expected.Contains("C stack overflow") && !((actual.Contains("HOOKTIME") || expected.Contains("HOOKTIME")) && (s_Split || s_Registers)))
+					// An endless recursion through C# ends at another depth when a mode adds calls of its own.
+					if (expected != actual && !expected.Contains("C stack overflow") && !((actual.Contains("HOOKTIME") || expected.Contains("HOOKTIME")) && s_Split))
 						differences.Add(Tuple.Create(n, mode, expected, actual));
 				};
 

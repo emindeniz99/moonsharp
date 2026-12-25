@@ -1,6 +1,6 @@
 Fault: register code: a new closure gets a copy of the variable, so a later write to it is not seen
-Test: unit ClosureTests.ClosureUpvaluesChangeAsInLua REGISTER_VM=1
-Test: unit ClosureTests.ClosureUpvaluesChangeAsInLua REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit ClosureTests.ClosureUpvaluesChangeAsInLua
+Test: unit ClosureTests.ClosureUpvaluesChangeAsInLua MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..ece87483 100644

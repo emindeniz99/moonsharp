@@ -4,16 +4,15 @@ using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
-	// Runs the register code of RegisterProto.cs (ScriptOptions.RegisterVm).
+	// Runs the register code of RegisterProto.cs.
 	//
-	// The stack loop enters it at the Meta of a function (OpCode.RegEnter), and at the return address that all
-	// calls out of register code have (OpCode.RegResume). An instruction that meets anything but its usual
-	// operands runs the stack code's method for it (ExecIndex, ExecArithmetic, Internal_ExecCall, ...), with the
-	// operands pushed above the frame. So metamethods, coercions and errors are those of the stack code. The
-	// frame keeps the address of its next instruction in SavedPc from then on.
+	// ExecuteInstructions enters it at the address of a function, and at ByteCode.RegisterResume, the return address that all calls of
+	// an instruction have. An instruction that meets anything but its usual operands runs the general method for it (ExecArithmetic,
+	// ExecIndexSet, Internal_ExecCall, ...), with the operands pushed above the frame, where a metamethod takes them as its arguments.
+	// The frame keeps the address of its next instruction in SavedPc from then on.
 	//
 	// The value stack ends above the registers (Count is the base + FrameSize), except in a call: its function and
-	// arguments are then the top values, as the stack code has them, and the result takes the function's place.
+	// arguments are then the top values, and the result takes the function's place.
 	sealed partial class Processor
 	{
 		const int NO_ADDRESS = int.MinValue;
@@ -21,9 +20,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The end of the part of the value stack that register frames have used. What is above Count there is cleared
 		// when the call from C# ends, not at every return.
 		int m_RegisterTop;
-
-		// For the methods of the stack code that do not look at their instruction.
-		CodeInstruction m_AnyInstruction;
 
 		private void ClearRegisters()
 		{
@@ -254,7 +250,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RStatement s = p.Statements[statement];
 
 				if (watcher != null)
-					ListenDebugger(watcher, ByteCode.AddressOfPosition(s.Source), statement, true, s.Pc == p.FirstStatement);
+					ListenDebugger(watcher, ByteCode.AddressOfPosition(s.Source), statement, s.Pc == p.FirstStatement);
 				else
 					TrapNote(ByteCode.AddressOfPosition(s.Source), statement, s.Pc == p.FirstStatement);
 			}
@@ -366,8 +362,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int LET_GO_LEVELS = 16;
 
 		/// <summary>
-		/// Drops what the locals of register code held that are not in use now, in the last <paramref name="levels"/> calls: stack code
-		/// clears the variables of a block at its end, and a coroutine can wait for long after it.
+		/// Drops what the locals of register code held that are not in use now, in the last <paramref name="levels"/> calls: the end
+		/// of a block does not clear its variables, and a coroutine can wait for long after it.
 		/// </summary>
 		private void ForgetDeadLocals(int levels)
 		{
@@ -570,16 +566,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		private bool HasOpenUpvalue(int index)
-		{
-			Upvalue upvalue = m_OpenUpvalues;
-
-			while (upvalue != null && upvalue.Index > index)
-				upvalue = upvalue.NextOpen;
-
-			return upvalue != null && upvalue.Index == index;
-		}
-
 		private static FieldCache RegisterCache(RegisterProto p, int index)
 		{
 			return p.Caches[index] = new FieldCache(p.Keys[index]);
@@ -659,9 +645,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
-		/// <summary>
-		/// The general way of an assignment, with the values where the stack instruction looks for them.
-		/// </summary>
 		// Of an access without a cache.
 		private static IndexKind KindOfIndex(RegisterProto p, int pc, ROp many)
 		{
@@ -792,7 +775,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The return of one value to C# or to stack code, from a frame without handlers.
+		/// The return of one value to C#, from a frame without handlers.
 		/// </summary>
 		private int RegisterReturnOne(ref LuaValue result)
 		{
@@ -851,7 +834,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// t[f()]: the results of f from <paramref name="first"/> on, as the stack code gives them to a userdata.
+		/// t[f()]: the results of f from <paramref name="first"/> on, as a userdata gets them.
 		/// </summary>
 		private LuaValue RegisterKeys(int first, int count)
 		{
@@ -887,7 +870,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The method of a string or a userdata, as FusedSelf finds it.
+		/// The method of a string or a userdata.
 		/// </summary>
 		private bool RegisterSelf(FieldCache cache, ref LuaValue self, ref LuaValue method)
 		{
@@ -1053,7 +1036,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// A step of a generic for over next or the iterator of ipairs: 1, 0 at its end, or -1 for any other iterator and
-		/// for what the library reports (see FusedIteratorStep).
+		/// for what the library reports.
 		/// </summary>
 		private int RegisterForEach(int state, int first, int variables)
 		{
@@ -1125,7 +1108,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int index = (int)key.Number + 1;
 
-				if (index <= 1) // see FusedIteratorStep
+				if (index <= 1) // the first, or a number outside of int
 					index = Interop.Converters.NumericConversions.TruncateToInt32(key.Number) + 1;
 
 				if (variables < 2 || !table.TryGetArrayValue(index, ref items[first + 1]))
@@ -1289,7 +1272,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The values from <paramref name="first"/> on leave a function that stack code or C# called, or that has
+		/// The values from <paramref name="first"/> on leave a function that C# called, or that has
 		/// handlers. Returns the address to go on at.
 		/// </summary>
 		private int RegisterReturn(RegisterProto p, int pc, int first, int count, ref int errorPtr)
@@ -1344,8 +1327,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (next != NOT_FUSED)
 					return next;
 
-				CodeInstruction tuple = new CodeInstruction() { NumVal = count };
-				ExecMkTuple(ref tuple);
+				ExecMkTuple(count);
 			}
 
 			// A handler of the return can fail when this frame is gone: at the return, in this chunk.
@@ -1356,7 +1338,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Runs the register frame on top from its SavedPc on, and the functions that it calls and returns to as long
 		/// as they have register code. With <paramref name="finishes"/> the instruction before SavedPc first takes its
-		/// result from the top of the value stack. Returns the address where the stack code goes on, or a trap.
+		/// result from the top of the value stack. Returns the address where the caller goes on, or a trap.
 		/// </summary>
 		private int RegisterLoop(ref int errorPtr, bool finishes)
 		{
@@ -1371,7 +1353,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The number of values that the last instruction left, when it left all of them. Until one takes them the count of the
 			// stack is their end: a checkpoint can come before every instruction, and what is above the count is gone then.
 			int open = 0;
-			int address;        // where a method of the stack code goes on
+			int address;        // where a general method goes on
 			int first, count;   // the results of a return
 
 			// The operands of the instruction. One set for all: .NET and Mono have a place for each such variable in the
@@ -2038,7 +2020,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecEq(ref m_AnyInstruction, resume);
+							address = ExecEq(resume);
 						}
 						goto finish;
 					case ROp.LenI:
@@ -2217,7 +2199,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							SavePc(pc);
 							m_ValueStack.PushCopy(ref v);
-							address = ExecNeg(ref m_AnyInstruction, resume);
+							address = ExecNeg(resume);
 						}
 						goto finish;
 					case ROp.Not:
@@ -2241,7 +2223,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							SavePc(pc);
 							m_ValueStack.PushCopy(ref v);
-							address = ExecLen(ref m_AnyInstruction, resume);
+							address = ExecLen(resume);
 						}
 						goto finish;
 					case ROp.Concat:
@@ -2267,7 +2249,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 
 							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecConcat(ref m_AnyInstruction, resume);
+							address = ExecConcat(resume);
 						}
 						goto finish;
 					case ROp.ToStr:
@@ -2398,7 +2380,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecEq(ref m_AnyInstruction, resume);
+							address = ExecEq(resume);
 						}
 						goto finish;
 
@@ -2925,7 +2907,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					SavePc(pc);
 					m_ValueStack.PushCopies(ref l, ref r);
-					address = op < 2 ? ExecLess(ref m_AnyInstruction, resume) : ExecLessEq(ref m_AnyInstruction, resume);
+					address = op < 2 ? ExecLess(resume) : ExecLessEq(resume);
 				}
 				goto finish;
 
@@ -3012,7 +2994,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				continue;
 
 			finish:
-				// A method of the stack code ran for the instruction before pc. When it is done its result is on top.
+				// A general method ran for the instruction before pc. When it is done its result is on top.
 				if (address == resume)
 					goto finish_instruction;
 
@@ -3252,7 +3234,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Gives the instruction before <paramref name="pc"/> the result that a method of the stack code, or a function
+		/// Gives the instruction before <paramref name="pc"/> the result that a general method, or a function
 		/// that it called, left on top of the value stack.
 		/// </summary>
 		private void RegisterFinish(RegisterProto p, int bp, ref int pc, ref int open)

@@ -1,7 +1,7 @@
 # What a debugger costs a script that runs: the same three workloads without a debug server, with one and no client,
 # with a client of the Debug Adapter Protocol and no breakpoint, with breakpoints that are never hit, and under a step
 # over the call. Prints the time of each and the ratio to the first. See README.md.
-#   python3 cost.py [rounds]        DBG_HOST, MONO and REGVM choose the host, as for dap.py
+#   python3 cost.py [rounds]        DBG_HOST and MONO choose the host, as for dap.py
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dap import *

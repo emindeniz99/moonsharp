@@ -94,9 +94,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				lcontext.Scope.CurrentVarArgTable = m_VarArgTable;
 			}
 
-			// A goto cannot leave the function, so its loops count from zero.
-			int loopStackValues = lcontext.LoopStackValues;
-			lcontext.LoopStackValues = 0;
 			int callCount = lcontext.CallCount;
 
 			if(isLambda)
@@ -104,7 +101,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			else
 				m_Statement = CreateBody(lcontext, openRound.FromLine);
 
-			lcontext.LoopStackValues = loopStackValues;
 			lcontext.CallCount = callCount;
 
 			m_StackFrame = lcontext.Scope.PopFunction();
@@ -355,81 +351,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				Begin = m_Begin,
 				End = m_End,
 			};
-		}
-
-		public int CompileBody(ByteCode bc, string friendlyName)
-		{
-			bc.PushSourceRef(m_Begin);
-
-			int jump = bc.Emit_Jump(OpCode.Jump, -1);
-
-			int meta = bc.Emit_FunctionEntry(friendlyName);
-
-			bc.Emit_BeginFn(m_StackFrame);
-
-			bc.LoopTracker.Loops.Add(new LoopBoundary());
-
-			int entryPoint = bc.GetJumpPointForLastInstruction();
-
-			if (m_UsesGlobalEnv)
-			{
-				bc.Emit_Load(SymbolRef.Upvalue(WellKnownSymbols.ENV, 0));
-				bc.Emit_Store(m_Env, 0, 0);
-				bc.Emit_Pop();
-			}
-
-			if (m_ParamNames.Length > 0)
-				bc.Emit_Args(m_ParamNames);
-
-			if (m_VarArgTable != null)
-			{
-				bc.Emit_Load(m_ParamNames[m_ParamNames.Length - 1]);
-				bc.Emit_VarArgTable(true);
-				bc.Emit_Store(m_VarArgTable, 0, 0);
-				bc.Emit_Pop();
-			}
-
-			m_Statement.Compile(bc);
-
-			bc.PopSourceRef();
-			bc.PushSourceRef(m_End);
-
-			if (m_StackFrame.HasToBeClosed)
-				bc.Emit_Close(0);
-
-			bc.Emit_Ret(0);
-
-			bc.LoopTracker.Loops.RemoveLast();
-
-			bc.SetNumVal(jump, bc.GetJumpPointForNextInstruction());
-			bc.SetNumVal(meta, bc.GetJumpPointForLastInstruction() - meta);
-
-			bc.PopSourceRef();
-
-			return entryPoint;
-		}
-
-		/// <summary>
-		/// Compiles the function. <paramref name="declaration"/>, or null, is the statement that stores it under
-		/// its name, between the closure and the body.
-		/// </summary>
-		public int Compile(ByteCode bc, Statements.FunctionDefinitionStatement declaration, string friendlyName)
-		{
-			using (bc.EnterSource(m_Begin))
-			{
-				int closure = bc.Emit_Closure(Upvalues(), bc.GetJumpPointForNextInstruction());
-				int ops = declaration != null ? declaration.CompileStore(bc) : 0;
-
-				bc.SetNumVal(closure, closure + 2 + ops);
-			}
-
-			return CompileBody(bc, friendlyName);
-		}
-
-
-		public override void Compile(ByteCode bc)
-		{
-			Compile(bc, null, null);
 		}
 	}
 }

@@ -11,9 +11,6 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 
-		public abstract void Compile(ByteCode bc);
-
-
 		protected static Token UnexpectedTokenType(Token t)
 		{
 			throw new SyntaxErrorException(t, "unexpected symbol near {0}", Near(t))

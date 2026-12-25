@@ -20,11 +20,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return m_Exp.Eval(context);
 		}
 
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			throw new InvalidOperationException();
-		}
-
 		public override SymbolRef FindDynamic(ScriptExecutionContext context)
 		{
 			return m_Exp.FindDynamic(context);

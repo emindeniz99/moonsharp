@@ -120,8 +120,7 @@ namespace MoonSharp.Interpreter
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,
 				ScriptLoader = PlatformAutoDetector.GetDefaultScriptLoader(),
-				TailCallOptimizationThreshold = 65536,
-				RegisterVm = true
+				TailCallOptimizationThreshold = 65536
 			};
 		}
 
@@ -1077,7 +1076,7 @@ namespace MoonSharp.Interpreter
 					try
 					{
 						bool hasUpvalues;
-						int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, globalTable ?? m_GlobalTable, whole, verified, out hasUpvalues);
+						int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, whole, verified, out hasUpvalues);
 						function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
 					}
 					catch (Exception ex) when (!(ex is InterpreterException))
@@ -1092,20 +1091,7 @@ namespace MoonSharp.Interpreter
 
 					// The places that can have a breakpoint. For source code, the compiler registers them.
 					var places = new GrowingArray<SourceRef>();
-					SourceRef last = null;
-
-					if (chunk.Registers.Length > 0)
-						chunk.AddPlacesTo(places);
-
-					// Of stack code.
-					for (int i = 0; chunk.Registers.Length == 0 && i < chunk.Count; i++)
-					{
-						SourceRef sref = chunk.SourceOf(i);
-
-						if (sref != null && sref != last)
-							places.Add(last = sref);
-					}
-
+					chunk.AddPlacesTo(places);
 					source.Refs = places.ToArray();
 
 					return function;
@@ -1332,11 +1318,11 @@ namespace MoonSharp.Interpreter
 			if (envTable == null)
 			{
 				// if we find the meta for a new chunk, we use the value in the meta for the _ENV upvalue
-				if (chunk.FindMeta(ref address) && chunk.Code[address].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint)
+				if (chunk.RegisterCodeAt(address).IsChunk)
 				{
 					c = new Closure(chunk, address,
 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
-						new DynValue[] { chunk.MetaValue(address) });
+						new DynValue[1]);
 				}
 				else
 				{

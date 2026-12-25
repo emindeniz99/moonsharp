@@ -18,15 +18,5 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_FunctionCallExpression = functionCallExpression;
 			lcontext.Refs.Add(m_FunctionCallExpression.SourceRef);
 		}
-
-
-		public override void Compile(ByteCode bc)
-		{
-			using (bc.EnterSource(m_FunctionCallExpression.SourceRef))
-			{
-				m_FunctionCallExpression.Compile(bc);
-				bc.Emit_Pop();
-			}
-		}
 	}
 }

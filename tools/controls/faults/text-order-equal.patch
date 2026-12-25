@@ -1,5 +1,5 @@
 Fault: <= of two equal texts is false in register code
-Test: unit TextFunctionTests.TextFunction_TextsInOrder REGISTER_VM=1
+Test: unit TextFunctionTests.TextFunction_TextsInOrder
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ec45c4c34..4b9370d34 100644

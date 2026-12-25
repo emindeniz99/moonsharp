@@ -326,13 +326,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// Register code goes from a function to one of another chunk and back without the loop of the stack code. Every chunk
+		// The loop goes from a function to one of another chunk and back. Every chunk
 		// here has its names, constants and strings at other places.
 		[Test]
 		public void Chunk_RegisterCodeOfSeveralChunks()
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = true;
 			s.DoString("local pad = { 'p', 'q' } function add(a, b) return a.first + b.first + 1000 end function three(x) return x, x .. 'three', { x } end", null, "A");
 			s.DoString("local v, w, u = 1, 2, 3 function maker(n) local count = n return function(...) count = count + 77 return count, ... end end function none() end", null, "B");
 			s.DoString(@"local t = { first = 5, second = 'zwei', third = 0.25 } function bad(x) return x.missing.field end
@@ -376,7 +375,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Chunk_RegisterCodeGoesWithItsChunk()
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = true;
 			s.DoString("function outer(f) return f() end");
 			long before = s.MeasureMemory();
 			OnAnotherThread(() => s.DoString("t = { x = 1 } local function f() local s = 0 " + string.Concat(Enumerable.Repeat("s = s + t.x * 2.5 ", 300)) + " return s end held = f return outer(f)", null, "reloaded"));
@@ -652,7 +650,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					StringAssert.Contains("not enough memory", ex.Message);
 				}
 
-				// Each holds about 0.4 MB, four times that with stack code. The load of the next one fails: the error comes here, or coroutine.resume gives it to the script.
+				// Each holds about 0.4 MB. The load of the next one fails: the error comes here, or coroutine.resume gives it to the script.
 				Assert.Less(holding, 60, run);
 				Assert.Greater(holding, 5, run);
 			}

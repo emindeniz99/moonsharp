@@ -8,10 +8,5 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			: base(lcontext)
 		{
 		}
-
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-		}
 	}
 }

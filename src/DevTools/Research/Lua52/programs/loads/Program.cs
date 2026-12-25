@@ -8,7 +8,7 @@ using MoonSharp.Interpreter;
 /// <summary>
 /// loads PROGRAMS OUT: loads each program of a file and writes one line for it: "ok", or the message of the error. With
 /// DUMP=1 the line of a program that loads is a hash of its bytecode, and the messages have MoonSharp's columns: that
-/// compares two builds. Without it the output is that of loads.lua on Lua. Environment: LUA_VERSION, REGISTER_VM, LUAU.
+/// compares two builds. Without it the output is that of loads.lua on Lua. Environment: LUA_VERSION, LUAU.
 /// </summary>
 static class Loads
 {
@@ -36,10 +36,6 @@ static class Loads
 
 				if (env("LUAU") == "1")
 					script.Options.LuauFeatures = LuauFeatures.All;
-
-				// Not in every build that this compares.
-				if (env("REGISTER_VM") is string engine)
-					typeof(ScriptOptions).GetProperty("RegisterVm")?.SetValue(script.Options, engine != "0");
 			}
 
 			string line;

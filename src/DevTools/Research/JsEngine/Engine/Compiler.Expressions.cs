@@ -364,9 +364,18 @@ namespace JsEngine
 						Call(t.Tag, t.Quasi.Expressions, false, to, t.Quasi);
 					}
 					break;
+				case NodeKind.ImportExpression:
+					Emit(Op.Import, to, Register(((ImportExpression)e).Source), ~Constant(Value.Of(m_File)));
+					break;
 				case NodeKind.MetaProperty:
-					if (((MetaProperty)e).Property != "target" || m_Kind == FunctionKind.Arrow)
-						throw NotYet("import.meta, or new.target in an arrow function,");
+					if (((MetaProperty)e).Property != "target")
+					{
+						ReadVariable(s_Meta, to);
+						break;
+					}
+
+					if (m_Kind == FunctionKind.Arrow)
+						throw NotYet("new.target in an arrow function");
 
 					Emit(Op.GetNewTarget, to, 0, 0);
 					break;
@@ -953,12 +962,17 @@ namespace JsEngine
 		// The object of an enum or a namespace: the one that there is, or a new one. In a register.
 		int SharedObject(Identifier id)
 		{
-			int o = Read(id, Temporary()), save = m_Next;
-			int over = Emit(Op.JmpT, o, 0, 0);
+			Variable v = id.Variable;
+			bool isNew = m_Shared.Add(v) && v.Kind != VariableKind.Class && v.Kind != VariableKind.Function;
+			int o = isNew ? Temporary() : Read(id, Temporary()), save = m_Next;
+			int over = isNew ? -1 : Emit(Op.JmpT, o, 0, 0);
 			m_Objects.Add(new ObjectLiteral { Keys = new Name[0] });
 			Emit(Op.NewObject, o, 0, m_Objects.Count - 1);
 			Write(id, o, true);
-			Patch(over, Here);
+
+			if (over >= 0)
+				Patch(over, Here);
+
 			m_Next = save;
 			return o;
 		}

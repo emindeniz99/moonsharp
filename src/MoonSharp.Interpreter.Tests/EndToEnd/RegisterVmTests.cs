@@ -1850,7 +1850,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			for (int k = 0; k < 2; k++)
 			{
-				Script s = new Script();
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55); // integers and floats
 				s.Options.RegisterVm = k == 1;
 				results[k] = s.DoString(src.ToString()).String;
 			}

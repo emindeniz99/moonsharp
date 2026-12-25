@@ -89,7 +89,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (39)</summary>
+<details><summary><b>Limits, memory and threads</b> (40)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -128,6 +128,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Library calls that worked for seconds now ask the limits](#library-calls-that-worked-for-seconds-now-ask-the-limits)
 - [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
 - [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
+- [A message handler that runs out of memory leaves the error as it was](#a-message-handler-that-runs-out-of-memory-leaves-the-error-as-it-was)
 - [The limits see the time in C# functions](#the-limits-see-the-time-in-c-functions)
 - [A script can go on after a recursion that ran out of memory](#a-script-can-go-on-after-a-recursion-that-ran-out-of-memory)
 
@@ -3152,6 +3153,10 @@ they are not: after about 120 levels on a thread with 1 MB, 55 with 512 KB. The 
 syntax levels") and `json` ("json nesting exceeds 200 levels") ask the same question on .NET and Mono. IL2CPP is as
 before.
 
+On Mono for ARM64 the size of the thread's stack decides, because Mono 6.8 on Linux ends the process instead of raising an exception there: 123 levels
+with 1 MB, 50 with 512 KB, 13 with 256 KB. Threads of 2 MB, the size that Mono gives by default, keep all 200. A thread that native code
+started counts as one of 512 KB.
+
 **Affected:** nobody who did not come near the end of the stack.
 
 ## A `\u{...}` escape without a code point
@@ -5756,6 +5761,16 @@ keys in a table that took more than half of the limit. On a table that was more 
 **After:** the array is as large as the keys that are left need, and only an array that grows is counted.
 
 **Affected:** nobody who did not get the error.
+
+## A message handler that runs out of memory leaves the error as it was
+
+**Before:** `xpcall` gave "error in error handling" when its handler got "not enough memory", so "not enough memory" of the function was
+lost: the handler of a recursion that had reached `Script.MemoryLimit` mostly had no room to run.
+
+**After:** under a memory limit a message handler and a `__close` have room for 256 values and 64 calls that the limit does not count, one at a
+time in a `Script`, until they return. When that is not enough, `xpcall` gives the error that the handler was called for.
+
+**Affected:** scripts and hosts that compare the message of such an error. A handler that fails in another way still gives "error in error handling".
 
 ## What the original changed between 2.0.0 and the base of this fork
 

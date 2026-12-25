@@ -96,7 +96,7 @@ namespace JsEngine
 
 		public Value Evaluate(string source, bool typeScript = false)
 		{
-			return CallFunction(new JsFunction { Code = Compiler.Compile(this, source, typeScript), Name = "" }, Value.Undefined);
+			return CallFunction(new JsFunction { Code = Compiler.Compile(this, source, typeScript), Name = "" }, Value.Of(Global));
 		}
 
 		// The text of a value, for C#; "[object]" if a script's toString fails.

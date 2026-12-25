@@ -162,6 +162,17 @@ log("Reflect.setPrototypeOf", () => { const a = {}, b = Object.create(a); return
 log("Reflect.has", () => [Reflect.has({ a: 1 }, "a"), Reflect.has([1], 0), Reflect.has({}, "toString"), Reflect.has({}, "x")]);
 log("Reflect and closed objects", () => { const o = {}; return [Reflect.isExtensible(o), Reflect.preventExtensions(o), Reflect.isExtensible(o), String(Reflect)]; });
 log("Reflect of 5", () => Reflect.ownKeys(5));
+log("Reflect.construct with a getter for the prototype", () => {
+  const t = (function () { }).bind(), p = {}; Object.defineProperty(t, "prototype", { get() { return p; } }); class A { constructor() { this.a = 1; } }
+  const o = Reflect.construct(A, [], t), e = Reflect.construct(Error, ["m"], t); return [o, Object.getPrototypeOf(o) === p, Object.getPrototypeOf(e) === p];
+});
+log("Reflect.construct with a getter that throws", () => { const t = (function () { }).bind(); Object.defineProperty(t, "prototype", { get() { throw new RangeError("no"); } }); return Reflect.construct(class { }, [], t); });
+log("fromEntries closes its iterator", () => { let closed = 0; try { Object.fromEntries({ [Symbol.iterator]() { return { next() { return { value: 5, done: false }; }, return() { closed++; return {}; } }; } }); } catch (e) { return [e.name, closed]; } });
+log("groupBy of a generator", () => Object.groupBy((function* () { yield 1; yield 2; yield 3; })(), (x) => x & 1));
+log("a bound function as new.target", () => { let t; function A() { t = new.target; } const B = A.bind(), C = B.bind(); const c = Reflect.construct(C, [], B); return [t === A, Object.getPrototypeOf(c) === A.prototype]; });
+log("Boolean.prototype", () => [Boolean.prototype.valueOf(), Object.prototype.toString.call(Boolean.prototype)]);
+const top = this;
+log("this at the top", () => top === globalThis);
 // ---- the caches of the loop see all of it ----
 log("a field frozen in a loop", () => { const o = { a: 0 }; for (let i = 0; i < 6; i++) { if (i === 3) Object.freeze(o); o.a = i; } return o; });
 log("an element frozen in a loop", () => { const o = [0]; for (let i = 0; i < 6; i++) { if (i === 3) Object.freeze(o); o[0] = i; } return o; });

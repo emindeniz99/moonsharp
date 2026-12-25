@@ -247,10 +247,21 @@ namespace JsEngine
 			Define(o, name, flags | Flags.Accessor, Value.Of(Tag.Literal, pair));
 		}
 
+		// Null: an error.
 		Shape MakeInstance(JsFunction f)
 		{
 			JsObject properties = PropertiesOf(f);
-			int slot = properties.Shape.Find(NamePrototype);
+			int slot = properties.Shape.Find(NamePrototype), at;
+
+			// Something can have given a bound function a prototype with a getter, which is asked each time.
+			if (slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
+			{
+				if (!Spare(1, out at) || !CallGetter((Accessor)properties.Slot(slot).Object, Value.Of(f), at))
+					return null;
+
+				return NewRoot(ObjectOf(ref Stack[at]) ?? ObjectProto);
+			}
+
 			JsObject proto = slot >= 0 ? ObjectOf(ref properties.Slot(slot)) : null;
 			return f.Instance = NewRoot(proto ?? ObjectProto);
 		}
@@ -259,7 +270,8 @@ namespace JsEngine
 		bool Adopt(int at, JsFunction target)
 		{
 			JsObject o = ObjectOf(ref Stack[at]);
-			return SetPrototype(o, (target.Instance ?? MakeInstance(target)).Proto);
+			Shape shape = target.Instance ?? MakeInstance(target);
+			return shape != null && SetPrototype(o, shape.Proto);
 		}
 
 		// ---- reading ----

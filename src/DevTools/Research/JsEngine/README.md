@@ -32,7 +32,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 106 lines that agree
   with Node.
 
-- **`Object`, `Function`, `Reflect`, `Boolean`**, in full but for proxies. `objects.js` has 142 lines that agree with Node. `new Function` compiles a text at run
+- **`Object`, `Function`, `Reflect`, `Boolean`**, in full but for proxies. `objects.js` has 149 lines that agree with Node. `new Function` compiles a text at run
   time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
 - **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
   writing to an array that has one to `SetElement`.

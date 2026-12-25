@@ -19,6 +19,7 @@ namespace JsEngine
 			// Extra: how many arguments are under the frame, if RestOnStack; with ArgumentsStay how many there are: under the frame if that is more than the parameters.
 			public int Pc, Base, Result, Open, Extra;
 			public bool FromHost, Constructs;
+			public bool Steps; // a generator that a for-of of the frame below lets go on
 		}
 
 		const int MaxFrames = 20000, MaxStack = 4000000, MaxNativeDepth = 200;
@@ -310,6 +311,7 @@ namespace JsEngine
 					frame.Result = 0;
 					frame.FromHost = true;
 					frame.Constructs = false;
+					frame.Steps = false;
 					m_NativeTop = 0;
 					ok = Run();
 					m_Pc = m_Frames[m_FrameCount - 1].Pc;
@@ -440,6 +442,7 @@ namespace JsEngine
 			frame.Result = result;
 			frame.FromHost = fromHost;
 			frame.Constructs = constructs;
+			frame.Steps = false;
 			return true;
 		}
 
@@ -466,6 +469,7 @@ namespace JsEngine
 			frame.Result = result;
 			frame.FromHost = false;
 			frame.Constructs = false;
+			frame.Steps = false;
 			return true;
 		}
 
@@ -690,6 +694,9 @@ namespace JsEngine
 				if (pair != NoPair)
 					return pair < 0 || --m_Countdown <= 0 && !Interrupt(pc) ? FailedAt(pc) : pair == 0 ? i.Target : function.Patterns[next.B].After;
 			}
+
+			if (StepsInside(bp + i.A, i.B, pc))
+				return -1;
 
 			Value last = Stack[bp + i.B];
 			int step = StepIterator(bp + i.A, bp + i.B);
@@ -972,6 +979,20 @@ namespace JsEngine
 		// Error is set: finds the handler of the innermost try and makes its frame the top one. False: there is none before the frame that C# called.
 		bool Unwind()
 		{
+			// No error: NextOf has put the frame of a generator above this one, and the loop comes here without a question of its own.
+			if (m_StepsTo >= 0)
+			{
+				m_Frames[m_FrameCount - 1].Pc = m_StepsTo;
+				m_StepsTo = -1;
+				return true;
+			}
+
+			if (m_FailedPc >= 0)
+			{
+				m_Frames[m_FrameCount - 1].Pc = m_FailedPc;
+				m_FailedPc = -1;
+			}
+
 			if (m_IsNew)
 			{
 				ref Frame top = ref m_Frames[m_FrameCount - 1];
@@ -1013,6 +1034,9 @@ namespace JsEngine
 
 				if (frame.FromHost)
 					return false;
+
+				if (frame.Steps)
+					FailSteps(GeneratorIn(frame.Function.Code, frame.Base));
 			}
 		}
 

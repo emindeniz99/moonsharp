@@ -76,9 +76,11 @@ namespace JsEngine
 		ForOf,      // R(B) = the next value of the iterator R(A), or to C
 
 		// These leave the function; Generators.cs.
+		// Of a function that goes on later only the C first registers are kept: nothing is in the others at that place.
 		StartGenerator, // the call ends with a generator that goes on after this
 		Yield,      // yield R(B); then R(A) = what next() got and R(A + 1) the ResumeMode
 		Await,      // R(A) = await R(B)
+		GeneratorReturn, // the generator ends with RK(A)
 		AsyncReturn, // the promise of this async function gets RK(A)
 		Trap,       // a debugger wants to see this statement; the instruction that belongs here is in an island: DebugInfo
 		AsyncFail,  // and the error R(A)

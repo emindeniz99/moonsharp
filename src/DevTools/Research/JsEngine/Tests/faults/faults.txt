@@ -1500,3 +1500,41 @@ file Engine/Runtime.cs
 test language.js
 -return Stack[bp].HasProperties ? 1 : 0;
 +return 1;
+
+== speed-steps-end: the variable of a loop gets what its generator returned
+file Engine/Generators.cs
+test generator-loops.js
+-if (g.State == GeneratorState.Done)
+-{
+-EndSteps(bp, loop.Function.Code, pc);
++if (g.State == GeneratorState.Done)
++{
++Stack[to].Set(ref m_Result);
++EndSteps(bp, loop.Function.Code, pc);
+
+== speed-steps-fail: a generator that ended with an error is closed by the loop, and can go on
+file Engine/Generators.cs
+test generator-loops.js
+-g.State = GeneratorState.Done;
+-g.Registers = null;
+-EndSteps(loop.Base, loop.Function.Code, loop.Pc);
++g.State = GeneratorState.Suspended;
+
+== speed-steps-result: a loop gets the result object of a yield* for the value
+file Engine/Generators.cs
+test generator-loops.js
+-if (!g.IsResult)
++if (g.Requests == null)
+
+== speed-kept-registers: a generator keeps one register too few
+file Engine/Compiler.cs
+test generator-loops.js
+-c = m_Next; // the registers that are wanted afterwards
++c = m_Next - 4;
+
+== speed-spare-registers: the registers of an ended generator go to the next two
+file Engine/Generators.cs
+test generator-loops.js
+-m_Spares[k].Registers = m_Spares[--m_SpareCount].Registers;
+-m_Spares[m_SpareCount].Registers = null;
++

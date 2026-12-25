@@ -867,6 +867,9 @@ namespace JsEngine
 
 		int Emit(Op op, int a, int b, int c, int n = 0)
 		{
+			if (op == Op.Yield || op == Op.Await || op == Op.StartGenerator)
+				c = m_Next; // the registers that are wanted afterwards
+
 			m_Positions.Add(m_Position);
 			m_Code.Add(new Instr { Op = op, A = (short)a, B = (short)b, C = (short)c, N = (sbyte)n });
 			return m_Code.Count - 1;
@@ -2117,7 +2120,7 @@ namespace JsEngine
 			if (m_ThisCell >= 0)
 				Emit(Op.ThisBack, 0, m_ThisCell, 0);
 
-			Emit(m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
+			Emit(!m_IsAsync && m_IsGenerator ? Op.GeneratorReturn : m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
 		}
 
 		// The value of a return. Nothing jumps over the last instruction of an array literal.

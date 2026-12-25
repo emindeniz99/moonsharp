@@ -17,6 +17,7 @@ namespace JsEngine
 		public int Target; // the register that gets what it goes on with; after a yield the next one gets the ResumeMode
 		public bool Awaits; // it waits for a promise and not for next()
 		public GeneratorState State;
+		public int Count; // of Registers, that it needs
 		public bool IsResult; // what it gave is the result object of the iterator of a yield*
 		public JsObject Promise; // of an async function
 		public Rows<GeneratorRequest> Requests; // of an async generator
@@ -65,7 +66,7 @@ namespace JsEngine
 					Charge(100);
 					Stack[bp + code.Generator].SetObject(Tag.Literal, made);
 					m_Result.SetObject(Tag.Literal, made);
-					return Save(made, code, bp, 0);
+					return Save(made, bp, 0, i.C);
 				}
 
 				PropertiesOf(f);
@@ -79,7 +80,7 @@ namespace JsEngine
 				Shape shape = f.Instance != null && f.Instance.Proto == proto ? f.Instance : f.Instance = NewRoot(proto);
 				Stack[bp + code.Generator].SetObject(Tag.Literal, made);
 				m_Result = Value.Of(new PlainObject(shape) { Data = made });
-				return Save(made, code, bp, 0);
+				return Save(made, bp, 0, i.C);
 			}
 
 			Generator g = GeneratorIn(code, bp);
@@ -99,6 +100,11 @@ namespace JsEngine
 
 					m_Result = g.Promise != null ? Value.Of(g.Promise) : Value.Undefined;
 					break;
+				case Op.GeneratorReturn:
+					m_Result = i.A >= 0 ? Stack[bp + i.A] : code.K[~i.A];
+					g.State = GeneratorState.Done;
+					LetGoOf(g);
+					return true;
 				default: // AsyncReturn, AsyncFail
 					{
 						Value v = i.A >= 0 ? Stack[bp + i.A] : code.K[~i.A];
@@ -114,7 +120,7 @@ namespace JsEngine
 					}
 			}
 
-			return Save(g, code, bp, i.A);
+			return Save(g, bp, i.A, i.C);
 		}
 
 		// Array.Copy is five calls and marks all of it for the collector; most registers of a generator have the object that they had at the last yield.
@@ -132,17 +138,55 @@ namespace JsEngine
 				target[k].Set(ref source[k]);
 		}
 
-		bool Save(Generator g, FunctionCode code, int bp, int target)
+		struct SpareRegisters { public Value[] Registers; }
+		const int MostSpares = 8, LongestSpare = 32;
+		readonly SpareRegisters[] m_Spares = new SpareRegisters[MostSpares]; // of generators and async functions that have ended, for the next ones
+		int m_SpareCount;
+
+		Value[] RegistersFor(int count)
 		{
-			if (g.Registers == null)
+			if (count > LongestSpare)
+				return new Value[count];
+
+			for (int k = m_SpareCount - 1; k >= 0; k--)
+				if (m_Spares[k].Registers.Length >= count)
+				{
+					Value[] registers = m_Spares[k].Registers;
+					m_Spares[k].Registers = m_Spares[--m_SpareCount].Registers;
+					m_Spares[m_SpareCount].Registers = null;
+					return registers;
+				}
+
+			return new Value[count + 3 & ~3];
+		}
+
+		// It has ended.
+		void LetGoOf(Generator g)
+		{
+			Value[] registers = g.Registers;
+			g.Registers = null;
+
+			if (registers == null || registers.Length > LongestSpare + 3 || m_SpareCount == MostSpares)
+				return;
+
+			for (int k = 0; k < registers.Length; k++)
+				registers[k].SetEmpty(Tag.Undefined);
+
+			m_Spares[m_SpareCount++].Registers = registers;
+		}
+
+		bool Save(Generator g, int bp, int target, int count)
+		{
+			if (g.Registers == null || g.Registers.Length < count)
 			{
-				if (!Room(24 + 16L * code.FrameSize))
+				if (!Room(24 + 16L * count))
 					return false;
 
-				g.Registers = new Value[code.FrameSize];
+				g.Registers = RegistersFor(count);
 			}
 
-			CopyRegisters(Stack, bp, g.Registers, 0, code.FrameSize);
+			CopyRegisters(Stack, bp, g.Registers, 0, count);
+			g.Count = count;
 			g.Pc = m_Frames[m_FrameCount - 1].Pc;
 			g.Target = target;
 
@@ -150,6 +194,138 @@ namespace JsEngine
 				g.State = GeneratorState.Suspended;
 
 			return true;
+		}
+
+		// As Enter, for a function whose registers are given: nothing is prepared for it.
+		bool EnterAgain(JsFunction f, int at, int pc)
+		{
+			int end = at + f.Code.FrameSize;
+
+			if (end + 1 > Stack.Length && !Grow(end + 1))
+				return false;
+
+			if (end > m_Used)
+				m_Used = end;
+
+			if (m_FrameCount == m_Frames.Length)
+			{
+				if (m_FrameCount >= MaxFrames)
+					return Fail("RangeError", "Maximum call stack size exceeded");
+
+				Array.Resize(ref m_Frames, 2 * m_FrameCount);
+			}
+
+			if (m_FrameCount > 0)
+				m_Frames[m_FrameCount - 1].Pc = m_Pc;
+
+			ref Frame frame = ref m_Frames[m_FrameCount++];
+
+			if (!ReferenceEquals(frame.Function, f))
+				frame.Function = f;
+
+			frame.Pc = pc;
+			frame.Base = at;
+			frame.Result = 0;
+			frame.FromHost = true;
+			frame.Constructs = false;
+			frame.Steps = false;
+			return true;
+		}
+
+		// ---- a generator in a for-of ----
+		//
+		// Its frame goes above that of the loop, in the same Runtime.Run: a call of C# for each value would cost more than what most generators do.
+
+		int m_StepsTo = -1; // where the generator goes on that StepsInside put there
+
+		// Whether the iterator in Stack[at] is a generator whose next value the frame above now makes for R(to). pc: behind the ForOf.
+		bool StepsInside(int at, int to, int pc)
+		{
+			if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_GeneratorNext))
+				return false;
+
+			var g = ((PlainObject)Stack[at].Object).Data as Generator;
+
+			if (g == null || g.Requests != null || g.State != GeneratorState.Suspended && g.State != GeneratorState.Start || m_FrameCount >= MaxFrames || --m_Countdown <= 0)
+				return false;
+
+			int first = Top();
+
+			if (!EnterAgain(g.Function, first, g.Pc))
+				return false;
+
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+			frame.FromHost = false;
+			frame.Steps = true;
+			frame.Result = to;
+			CopyRegisters(g.Registers, 0, Stack, first, g.Count);
+
+			if (g.State != GeneratorState.Start)
+			{
+				Stack[first + g.Target].SetEmpty(Tag.Undefined);
+				Stack[first + g.Target + 1].SetNumber((int)ResumeMode.Next);
+			}
+
+			g.State = GeneratorState.Running;
+			m_StepsTo = g.Pc;
+			return true;
+		}
+
+		// What it gave last goes to the loop, whose frame is the top one again. False: an error.
+		bool HasStepped(Generator g, int register)
+		{
+			ref Frame loop = ref m_Frames[m_FrameCount - 1];
+			int pc = loop.Pc, bp = loop.Base, to = bp + register;
+
+			if (g.State == GeneratorState.Done)
+			{
+				EndSteps(bp, loop.Function.Code, pc);
+				loop.Pc = loop.Function.Code.Code[pc - 1].Target; // the variable of the loop keeps its value
+				return true;
+			}
+
+			if (!g.IsResult)
+			{
+				Stack[to].Set(ref m_Result);
+				return true;
+			}
+
+			// From the iterator of a yield*: that gave an object with the value. To read it can run a script.
+			FunctionCode code = loop.Function.Code;
+			Value last = Stack[to];
+			bool done;
+			m_Pc = pc;
+			Stack[to] = m_Result;
+
+			if (!ReadResult(to, out done, false))
+			{
+				EndSteps(bp, code, pc);
+				m_FailedPc = pc;
+				return false;
+			}
+
+			if (done)
+			{
+				Stack[to] = last;
+				EndSteps(bp, code, pc);
+				m_Frames[m_FrameCount - 1].Pc = code.Code[pc - 1].Target;
+			}
+
+			return true;
+		}
+
+		int m_FailedPc = -1; // of the loop, when the instruction that ran was one of the generator
+
+		// Nothing has to be closed any more.
+		void EndSteps(int bp, FunctionCode code, int pc) { ForgetIterator(bp + code.Code[pc - 1].A); }
+
+		// An error left the generator of a frame that StepsInside made.
+		void FailSteps(Generator g)
+		{
+			ref Frame loop = ref m_Frames[m_FrameCount - 1];
+			g.State = GeneratorState.Done;
+			LetGoOf(g);
+			EndSteps(loop.Base, loop.Function.Code, loop.Pc);
 		}
 
 		// Lets g run until it waits again or ends (done). Its value goes to Stack[to].
@@ -163,7 +339,7 @@ namespace JsEngine
 			if (g.State == GeneratorState.Done || g.State == GeneratorState.Start && mode != ResumeMode.Next)
 			{
 				g.State = GeneratorState.Done;
-				g.Registers = null;
+				LetGoOf(g);
 				done = true;
 
 				if (mode != ResumeMode.Throw)
@@ -178,11 +354,10 @@ namespace JsEngine
 
 			int at = Top(), top = m_NativeTop;
 
-			if (!Enter(g.Function, at, 0, 0, true, false))
+			if (!EnterAgain(g.Function, at, g.Pc))
 				return false;
 
-			CopyRegisters(g.Registers, 0, Stack, at, g.Registers.Length);
-			m_Frames[m_FrameCount - 1].Pc = g.Pc;
+			CopyRegisters(g.Registers, 0, Stack, at, g.Count);
 
 			if (g.State != GeneratorState.Start && mode != ResumeMode.Throw)
 			{
@@ -211,7 +386,7 @@ namespace JsEngine
 			if (!ok || g.State == GeneratorState.Running || g.State == GeneratorState.Done)
 			{
 				g.State = GeneratorState.Done;
-				g.Registers = null;
+				LetGoOf(g);
 				done = true;
 			}
 

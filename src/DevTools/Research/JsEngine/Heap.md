@@ -10,11 +10,14 @@ time goes; this page is about what stays. The calls are in [API.md](API.md#who-k
 3. Play ten rounds, back to the same state, and write `CountHeap().Since(before)` to the log. What grew by 10 or by a multiple of it is the leak:
 
 ```text
-+2,560 bytes
++2,752 bytes
      bytes    count  kind
     +1,440      +10  function (anonymous) made at round (enemy.js:3)
     +1,120      +10  Enemy made at round (enemy.js:3)
+      +192        0  Array made at enemy.js:2
 ```
+
+   A line with the count 0 has as many objects as before, and they grew.
 
 4. `WhoKeepsAll("Enemy made at round (enemy.js:3)")` says who holds them. Ways that differ only in an index or a key are one line:
 
@@ -46,7 +49,7 @@ time goes; this page is about what stays. The calls are in [API.md](API.md#who-k
 - **Bytes** are those of the memory limit (`MemoryMeter.cs`, the only place with sizes): about what .NET and IL2CPP give an object of the engine. An object of C# counts with what the scripts have of it, not with its own size.
 - They are an object's own: an array of 1,000 enemies is 16 KB, and the enemies are another line. The entries of a `Map` belong to the `Map`. What an object keeps alive altogether, Chrome's tool shows (below).
 - Kinds in brackets are no objects of a script: `(shape)` is what objects with the same names share, `(variable of a closure)` one that several functions use and somebody assigns to, `(engine)` tables of the engine.
-- A new engine has about 260 KB of its own library. A difference does not show it.
+- A new engine has about 200 KB of its own library. A difference does not show it.
 
 ## What it does not see
 
@@ -64,8 +67,8 @@ using (var file = System.IO.File.CreateText("game.heapsnapshot"))
 	engine.WriteHeapSnapshot(file);
 ```
 
-*Memory > Load profile* opens it. New there are the *Retained size*, which is what would go together with an object, and all ways to it under *Retainers*. The first bytes of a retained size are those of the
-[section above](#what-the-numbers-are). Two files of the same engine can be compared by their counts (*Comparison*, `# Delta`), but the numbers of the objects (`@2493`) are new in each file, so *New* and *Deleted* there
+*Memory > Load profile* opens it. New there are the *Retained size*, which is what would go together with an object, and all ways to it under *Retainers*. The bytes are those of [the section above](#what-the-numbers-are).
+Two files of the same engine can be compared by their counts (*Comparison*, `# Delta`), but the numbers of the objects (`@2493`) are new in each file, so *New* and *Deleted* there
 mean nothing. The places are not in the file.
 
 Is it worth its code? The format is a table of nodes, a table of edges and a list of texts, with a description of its own fields at the begin, and 110 lines write it. It is not a standard: Chrome's newest version writes fields
@@ -105,4 +108,4 @@ into the developer tools of Chromium 159.
 ## Tests
 
 `Tests/Api/Heaps.cs` and `Interop/Tests/Heaps.cs` plant a leak of each kind and compare the whole way. `JS_HEAP=1 Tests/check.sh dotnet out/app.dll` runs all tests of the engine with `Op.Made` in every function.
-`Tests/faults/check.py heap-` breaks the walk and the recording in 18 places.
+`Tests/faults/check.py heap-` breaks the walk and the recording in 20 places.

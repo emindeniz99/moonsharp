@@ -144,6 +144,16 @@ static partial class Tests
 		Check.Same(-10, before.Since(engine.CountHeap()).Lines.Single(l => l.Kind == "Enemy").Count);
 		Check.Same("11 x Enemy\n     11  all[*]\n         such as all[0]" + Made, engine.WhoKeepsAll("Enemy"));
 
+		// The same array, but larger.
+		before = engine.CountHeap();
+		engine.Run("texts = []; for (let k = 0; k < 1000; k++) texts.push(k)");
+		since = engine.CountHeap().Since(before);
+		Check.That(since.Lines.Any(l => l.Kind == "Array" && l.Bytes > 16000), since.ToString());
+		before = engine.CountHeap();
+		engine.Run("for (let k = 0; k < 9000; k++) texts.push(k)");
+		since = engine.CountHeap().Since(before);
+		Check.That(since.Lines.Any(l => l.Kind == "Array" && l.Count == 0 && l.Bytes > 100000), since.ToString());
+
 		// They go when nothing holds them.
 		engine.Run("all.length = 0");
 		Gone(engine);
@@ -231,6 +241,10 @@ static partial class Tests
 		Check.Same(meta.GetProperty("edge_count").GetInt32() * 3, edges.Length);
 		Check.That(strings.Contains("\"\\\n\u00fc"), "texts");
 		Check.Same(engine.CountHeap().Bytes, Enumerable.Range(0, nodes.Length / 5).Sum(k => (long)nodes[5 * k + 3]));
+
+		// Each object has its bytes, also those that came when a table of the walk grew.
+		for (int k = 0; k < nodes.Length; k += 5)
+			Check.That(nodes[k] != 2 && nodes[k] != 4 && nodes[k] != 7 || nodes[k + 3] > 0, strings[nodes[k + 1]] + " has no bytes");
 
 		// Who holds the two enemies: name -> the number of the edge or its text.
 		var holders = new List<string>();

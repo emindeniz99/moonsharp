@@ -91,7 +91,8 @@ namespace JsEngine
 				while (m_Open.Count > 0 || m_Later.Count > 0)
 				{
 					m_From = (m_Open.Count > 0 ? m_Open : m_Later).Dequeue();
-					m_Bytes.Items[m_From] = m_Meter.Weigh(m_Nodes[m_From]);
+					long bytes = m_Meter.Weigh(m_Nodes[m_From]); // first: Found makes the table larger
+					m_Bytes.Items[m_From] = bytes;
 				}
 			}
 

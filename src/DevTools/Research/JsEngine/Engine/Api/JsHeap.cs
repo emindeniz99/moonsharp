@@ -60,7 +60,7 @@ namespace JsEngine
 		/// <summary>Each kind of object with each place that made some, the most bytes first.</summary>
 		public IReadOnlyList<JsHeapLine> Lines { get { return m_Lines; } }
 
-		/// <summary>What came since an earlier count, and with a number below 0 what went. Lines with the same number of objects are not in it.</summary>
+		/// <summary>What came since an earlier count, and with a number below 0 what went. A line whose objects only grew has a count of 0.</summary>
 		public JsHeap Since(JsHeap before)
 		{
 			if (before == null)
@@ -84,7 +84,7 @@ namespace JsEngine
 			var all = new List<JsHeapLine>();
 
 			foreach (JsHeapLine line in lines.Values)
-				if (line.Count != 0)
+				if (line.Count != 0 || line.Bytes != 0) // one array can be the leak
 					all.Add(line);
 
 			return new JsHeap(all.ToArray(), true);

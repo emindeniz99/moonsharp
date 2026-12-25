@@ -22,4 +22,5 @@ test was cut before the place that counts, and the loop of the time limit in the
 `eval(["1 + 1"])` ran the text in the array, and an own function `eval(...all)` got `false` as its second argument.
 
 18 faults in the walk that says who holds an object (`heap-`), the same day: 16 were noticed. An error in an instruction that makes an object, inside a `try`, and a way through a prototype that is shorter than
-the one that is meant were in no test, and are now.
+the one that is meant were in no test, and are now. Two more came later, one of them a fault that really was there for an hour: `table[i] = f()` in C# takes the table
+before it calls `f`, which made a larger one, so some objects had 0 bytes. The page about the heap showed it, no test did.

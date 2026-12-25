@@ -1479,3 +1479,16 @@ file Engine/Heap.cs
 test api
 - Action<int, int, int> edge = (type, name, id) => edges.Append(edgeCount++ == 0 ? "" : ",").Append(type).Append(',').Append(name).Append(',').Append(5 * (id + 2)).Append('\n');
 + Action<int, int, int> edge = (type, name, id) => edges.Append(edgeCount++ == 0 ? "" : ",").Append(type).Append(',').Append(name).Append(',').Append(5 * (id + 1)).Append('\n');
+
+== heap-table-grows: the bytes of an object go into the table that was there before it grew
+file Engine/Heap.cs
+test api
+- long bytes = m_Meter.Weigh(m_Nodes[m_From]); // first: Found makes the table larger
+- m_Bytes.Items[m_From] = bytes;
++ m_Bytes.Items[m_From] = m_Meter.Weigh(m_Nodes[m_From]);
+
+== heap-larger: an array that only grew is not in a difference
+file Engine/Api/JsHeap.cs
+test api
+- if (line.Count != 0 || line.Bytes != 0) // one array can be the leak
++ if (line.Count != 0)

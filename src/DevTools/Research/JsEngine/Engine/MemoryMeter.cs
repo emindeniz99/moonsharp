@@ -11,6 +11,7 @@ namespace JsEngine
 		readonly Stack<object> m_Open = new Stack<object>();
 		long m_Bytes, m_Deadline;
 		bool m_IsLate;
+		public bool HasOldNames; // the table of names has not all of them
 
 		// False when the deadline comes first: a walk over 100 MB takes a tenth of a second and more.
 		public bool Measure(Runtime runtime, long deadline, out long bytes)

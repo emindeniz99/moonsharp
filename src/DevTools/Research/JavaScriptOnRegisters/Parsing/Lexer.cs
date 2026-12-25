@@ -269,6 +269,9 @@ namespace JsEngine.Parsing
 			m_Pos = at;
 		}
 
+		public Func<bool> GoesOn; // ParserOptions
+		int m_UntilLook = 1024;
+
 		public void Next()
 		{
 			// Also when the parser looked ahead, met the error there, and came back: what is wrong would be read again and again.
@@ -276,6 +279,18 @@ namespace JsEngine.Parsing
 			{
 				Fail(Error, ErrorAt);
 				return;
+			}
+
+			// A parse that only tries something goes back and forgets the error: so the next look is at once.
+			if (GoesOn != null && --m_UntilLook == 0)
+			{
+				m_UntilLook = GoesOn() ? 1024 : 1;
+
+				if (m_UntilLook == 1)
+				{
+					Fail("The script is too long for the limits", m_Pos);
+					return;
+				}
 			}
 
 			LastEnd = End;

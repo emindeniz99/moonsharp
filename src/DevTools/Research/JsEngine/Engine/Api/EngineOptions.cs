@@ -6,7 +6,7 @@ namespace JsEngine
 	/// <summary>What a new <see cref="Engine"/> is like.</summary>
 	public sealed class EngineOptions
 	{
-		/// <summary>The most milliseconds that one call from C# may take, 0 for no limit. No try of a script catches it.</summary>
+		/// <summary>The most milliseconds that one call from C# may take, 0 for no limit, reading a script included. No try of a script catches it, and no catch of C# that the script called.</summary>
 		public int TimeLimitMs { get; set; }
 
 		/// <summary>The most bytes that scripts may hold at a time, 0 for no limit. What the standard library itself takes does not count.</summary>
@@ -51,7 +51,7 @@ namespace JsEngine
 	{
 		internal readonly Action<Runtime> Install;
 
-		JsLibrary(Action<Runtime> install) { Install = install; }
+		internal JsLibrary(Action<Runtime> install) { Install = install; }
 
 		/// <summary>ArrayBuffer, DataView and the typed arrays such as Uint8Array.</summary>
 		public static JsLibrary TypedArrays { get { return new JsLibrary(Library.Buffers.Install); } }

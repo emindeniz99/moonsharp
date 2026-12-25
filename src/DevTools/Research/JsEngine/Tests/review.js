@@ -62,5 +62,21 @@
 	t("delete with ?.", () => { const o = { a: { b: 1, c: 2 }, f() { return this.a; } }, n = null; return [delete n?.a, delete n?.a.b.c, delete o?.a.b, delete o.x?.y, delete o.f?.().c, delete n?.[missing()], o]; });
 	t("the value of a try", () => ["try { 8 } finally { 9 }", "do { try { 2 } finally { 3; break } } while (0)", "try { throw 1 } catch { 5 } finally { 6 }", "for (const x of [1, 2]) try { x } finally { x * 10 }"].map(s => (0, eval)(s)));
 	t("-1 beside ~", () => [x => { ~1; return x ^ -1; }, x => { const y = x ^ -1; return [y, ~x]; }].map(f => { try { return f(3n); } catch (e) { return e.name; } }));
+
+	// A large object is a map: names go and come, their order and their flags stay.
+	t("delete in a large object", () => {
+		const o = {}, model = new Map(), seen = []; let seed = 7, n = 0; const next = m => (seed = seed * 16807 % 2147483647) % m, at = k => o[k], put = (o, k, v) => { o[k] = v; };
+		for (let k = 0; k < 40000; k++) {
+			const key = (next(5) ? "k" : "longer") + next(k < 25000 ? 900 : 150);
+			if (next(k < 20000 ? 5 : 2)) { o[key] = k; model.set(key, k); } else { if (delete o[key] !== true) n++; model.delete(key); }
+			if (at("k7") !== model.get("k7") || o.k100 !== model.get("k100") || (key in o) !== model.has(key)) n++;
+			if (k % 1000 === 0) { if (Object.keys(o).join() !== [...model.keys()].join() || Object.values(o).join() !== [...model.values()].join()) n++; seen.push(model.size); }
+		}
+		Object.defineProperty(o, "fixed", { value: 1 }); let count = 0;
+		for (const k in o) { if (count++ % 2) delete o[k]; else if (count % 5 === 0) delete o["k" + count]; }
+		const cached = []; for (const k of ["a1", "a2", "a3"]) { put(o, "last", k); cached.push(o.last); delete o.last; cached.push(o.last); }
+		return [n, seen.join(), Object.keys(o).length, o.fixed, (() => { "use strict"; try { delete o.fixed; } catch (e) { return e.name; } })(), cached, JSON.stringify({ ...o }).length];
+	});
+	t("delete the names of a class or a function", () => { function f() { } class A { } const r = []; for (const o of [f, A, [], Object.create({ inherited: 1 })]) { for (let k = 0; k < 200; k++) o["n" + k] = k; for (let k = 0; k < 200; k += 3) delete o["n" + k]; r.push(o.n1, o.n3, o.n199, Object.keys(o).length); } return r; });
 	return out.join("\n");
 })()

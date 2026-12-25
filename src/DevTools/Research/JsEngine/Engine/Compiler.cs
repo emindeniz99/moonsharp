@@ -198,7 +198,7 @@ namespace JsEngine
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript }, out error);
+			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn }, out error);
 
 			if (program == null)
 				throw Refused(error, file);
@@ -2018,11 +2018,13 @@ namespace JsEngine
 
 		static bool IsCall(Op op) { return op >= Op.Call && op <= Op.CallValue; }
 
-		// The same for [a, b].
+		// The same for [a, b], and not only after a call: any array has its items taken at once, and a loop gives the two of a pair without the pair.
 		PatternCode UnpackItems(Node[] elements, int from, bool declares)
 		{
-			if (elements.Length == 0 || m_Code.Count == 0 || !IsCall(m_Code.Items[m_Code.Count - 1].Op) || m_Code.Items[m_Code.Count - 1].B != from)
+			if (elements.Length == 0 || from < 0)
 				return null;
+
+			bool isResult = m_Code.Count > 0 && IsCall(m_Code.Items[m_Code.Count - 1].Op) && m_Code.Items[m_Code.Count - 1].B == from;
 
 			var pattern = new PatternCode { Registers = new int[elements.Length] };
 
@@ -2037,7 +2039,7 @@ namespace JsEngine
 			}
 
 			m_Patterns.Add(pattern);
-			Emit(Op.Unpack, from, m_Patterns.Count - 1, 0);
+			Emit(Op.Unpack, from, m_Patterns.Count - 1, isResult ? 0 : 1);
 			return pattern;
 		}
 

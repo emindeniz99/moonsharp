@@ -606,6 +606,9 @@ namespace JsEngine
 
 		// ---- a function for each item ----
 
+		// What a comparison gives is told by a look.
+		static bool IsYes(ref Value v) { return v.IsJustTrue || !v.IsJustFalse && v.Truthy; }
+
 		bool Each(int at, int count, int to, Walk walk)
 		{
 			JsFunction f;
@@ -636,8 +639,9 @@ namespace JsEngine
 			if (result != null)
 				Stack[c].SetObject(Tag.Array, result);
 
-			bool looksAtHoles = walk >= Walk.Find, back = walk >= Walk.FindLast;
-			int call = c + 2;
+			bool looksAtHoles = walk >= Walk.Find, back = walk >= Walk.FindLast, isPlain = Stack[made].IsUndefined;
+			bool keeps = walk == Walk.Filter || walk == Walk.Find || walk == Walk.FindLast; // the item: the function can change its parameter
+			int call = c + 2, seen = Seen(f, 3);
 			JsArray plain = Stack[at].IsArray ? (JsArray)Stack[at].Object : null;
 
 			if (walk == Walk.Map && isLong && result != null)
@@ -670,14 +674,20 @@ namespace JsEngine
 				if (!there && !looksAtHoles)
 					continue;
 
-				if (walk >= Walk.Filter)
-					Stack[c + 1].Set(ref Stack[call + 1]); // the function can change its parameter
+				if (keeps)
+					Stack[c + 1].Set(ref Stack[call + 1]);
 
 				Stack[call].Set(ref self);
-				Stack[call + 2].SetNumber(k);
-				Stack[call + 3].Set(ref Stack[at]);
 
-				if (!Call(f, call, 3, call))
+				if (seen > 1)
+				{
+					Stack[call + 2].SetNumber(k);
+
+					if (seen > 2)
+						Stack[call + 3].Set(ref Stack[at]);
+				}
+
+				if (!Call(f, call, seen, call))
 					return false;
 
 				switch (walk)
@@ -697,18 +707,24 @@ namespace JsEngine
 
 						break;
 					case Walk.Filter:
-						if (Stack[call].Truthy && !PutResult(made, result, kept++, c + 1))
+						if (!IsYes(ref Stack[call]))
+							break;
+
+						if (isPlain && result.Length < result.Items.Length)
+							result.Items[result.Length++].Set(ref Stack[c + 1]);
+						else if (!PutResult(made, result, kept, c + 1))
 							return false;
 
+						kept++;
 						break;
 					case Walk.Some:
 					case Walk.Every:
-						if (Stack[call].Truthy == (walk == Walk.Some))
+						if (IsYes(ref Stack[call]) == (walk == Walk.Some))
 							return Return(to, walk == Walk.Some);
 
 						break;
 					default:
-						if (Stack[call].Truthy)
+						if (IsYes(ref Stack[call]))
 							return Return(to, walk == Walk.Find || walk == Walk.FindLast ? Stack[c + 1] : Value.Of(k));
 
 						break;
@@ -735,7 +751,7 @@ namespace JsEngine
 
 			// The result so far, and the registers of the call.
 			bool has = count > 1;
-			int call = c + 1;
+			int call = c + 1, seen = Seen(f, 4);
 			JsArray plain = Stack[at].IsArray ? (JsArray)Stack[at].Object : null;
 
 			if (has)
@@ -775,10 +791,16 @@ namespace JsEngine
 
 				Stack[call].SetEmpty(Tag.Undefined);
 				Stack[call + 1].Set(ref Stack[c]);
-				Stack[call + 3].SetNumber(k);
-				Stack[call + 4].Set(ref Stack[at]);
 
-				if (!Call(f, call, 4, c))
+				if (seen > 2)
+				{
+					Stack[call + 3].SetNumber(k);
+
+					if (seen > 3)
+						Stack[call + 4].Set(ref Stack[at]);
+				}
+
+				if (!Call(f, call, seen, c))
 					return false;
 			}
 

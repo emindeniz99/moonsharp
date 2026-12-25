@@ -56,7 +56,9 @@ static class SampleCheck
 		cube.Turned = 0;
 		Frames(4);
 		Is("a repaired script", (cube.Turned > 0) + Lines(), "True" + took);
+		Is("Unity's Profiler", string.Join(" ", Unity.Profiling.ProfilerMarker.Seen.Distinct()) + " " + Unity.Profiling.ProfilerMarker.Open.Count, "Spinner 0");
 #else
+		Is("a player that is finished has no markers", Unity.Profiling.ProfilerMarker.Seen.Count.ToString(), "0");
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif
 		Recompile();
@@ -151,6 +153,21 @@ static class SampleCheck
 		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);
 #endif
+
+		// The page with the modules in the project's settings: a tick is a scripting define symbol for every platform.
+		PlayerSettings.Defines["Android"] = new[] { "MINE" };
+		SettingsProvider page = JsEngine.Editor.JsModules.Page();
+		page.guiHandler("");
+		string temporal = EditorGUILayout.Shown.Find(l => l.StartsWith("[ ] Temporal"));
+		Is("a module is off", temporal != null, true);
+		EditorGUILayout.Click = temporal.Substring(4);
+		page.guiHandler("");
+		Is("a module is on", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))),
+			"Android:MINE,JSENGINE_TEMPORAL Server:JSENGINE_TEMPORAL Standalone:JSENGINE_TEMPORAL WebGL:JSENGINE_TEMPORAL iPhone:JSENGINE_TEMPORAL");
+		page.guiHandler("");
+		Is("and off again", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))), "Android:MINE Server: Standalone: WebGL: iPhone:");
+		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
+			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
 
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");

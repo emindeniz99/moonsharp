@@ -10,9 +10,11 @@ ours host || bad=1
 says "plain-time.js" "$(ours run "$here/plain-time.js" | head -1 | cut -c1-34)" "13:00:00 23:03:00 01:02:09.004 fun"
 { echo "const SEED = 1, COUNT = 50000;"; cat "$here/hostile.js"; } > "$tmp/hostile.js"; says "hostile calls" "$(ours run "$tmp/hostile.js" | grep -c '^[A-Z]')" 50000
 if [ -n "$node" ]; then
+  if [ -d /usr/share/zoneinfo/Europe ]; then export FOLDER=/usr/share/zoneinfo; fi
   "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
-  SCRIPT=hostile FOLDER="$([ ! -d /usr/share/zoneinfo/Europe ] || echo /usr/share/zoneinfo)" "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
-  if [ -d /usr/share/zoneinfo/Europe ]; then "$here/zones.sh" "$node" || bad=1; fi
+  SCRIPT=texts "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
+  SCRIPT=hostile "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
+  if [ -n "${FOLDER:-}" ]; then "$here/zones.sh" "$node" || bad=1; fi
 fi
 [ $bad = 0 ] && echo TEMPORAL_PASS
 exit $bad

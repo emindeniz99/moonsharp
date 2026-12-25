@@ -36,6 +36,8 @@ namespace JsEngine
 		BitsK,      // R(A) = R(B) op the whole number C, of 16 bits: for & without a sign
 		MathStart,  // on to C, with a number in R(A), if the function N of Math is that of the library; else the next ones read it into R(A) and Math into R(A + 1)
 		MathEnd,    // if R(A) is that number: R(B) = the function for the numbers from R(A + 2) on, and on to C; else Op.Call follows
+		// N = 2: R(A) = f.call, R(A + 1) = f: on to the Call of f after the next two, which has x of f.call(x, ..) as its this. 4: the same for f.apply(x, list). 3: for f.apply(x, arguments),
+		// where the next three are for a changed one. 5: R(A) = arguments.length. 6: R(A) = arguments[R(B)], and over the next two if it has that; 7: arguments[B]. 8: over a SloppyThis if this is an object.
 		KnownCall,  // before Op.Call with the same A and B and one argument, if the method has the name of N, 0 push, 1 charCodeAt: does the usual case and goes on after the call
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
 		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one
@@ -74,9 +76,11 @@ namespace JsEngine
 		ForOf,      // R(B) = the next value of the iterator R(A), or to C
 
 		// These leave the function; Generators.cs.
+		// Of a function that goes on later only the C first registers are kept: nothing is in the others at that place.
 		StartGenerator, // the call ends with a generator that goes on after this
 		Yield,      // yield R(B); then R(A) = what next() got and R(A + 1) the ResumeMode
 		Await,      // R(A) = await R(B)
+		GeneratorReturn, // the generator ends with RK(A)
 		AsyncReturn, // the promise of this async function gets RK(A)
 		Trap,       // a debugger wants to see this statement; the instruction that belongs here is in an island: DebugInfo
 		AsyncFail,  // and the error R(A)
@@ -105,6 +109,7 @@ namespace JsEngine
 		IteratorNext, // R(B) = the next value of the iterator R(A), or undefined
 		IteratorRest, // R(B) = an array of those that are left
 		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
+		MakeArguments, // R(A) = `arguments`, of a function that has it on the stack: ArgumentsStay
 		MapArguments, // the elements of the arguments object R(A) are the cells in the C registers from R(B) on
 		Brand,      // the object R(A) gets the private methods of its class; B is the name of the brand
 		MemberClosure, // as Closure, for a class with private names: R(C) is what Class left in R(made + 1)
@@ -221,7 +226,7 @@ namespace JsEngine
 		}
 	}
 
-	sealed class FunctionCode
+	sealed partial class FunctionCode
 	{
 		public int CopiedBytes; // of a copy with other private names
 
@@ -236,6 +241,12 @@ namespace JsEngine
 		{
 			if (IsUnread)
 				From.Read(this, false);
+
+			if (Late != null)
+			{
+				LateCode late = Late.With(names);
+				return late == Late ? this : new FunctionCode(late, this) { CopiedBytes = 300 };
+			}
 
 			FunctionCode[] functions = System.Array.ConvertAll(Functions, f => f.With(names));
 			bool changes = false;
@@ -298,7 +309,8 @@ namespace JsEngine
 		public int Parameters;
 		public bool HasRest; // the register after the parameters gets the array
 		public bool RestOnStack; // the rest parameter is only spread into calls: no array, the arguments stay under the frame
-		public bool IsPlain; // none of the two, and no `arguments`: a call has nothing to prepare
+		public bool ArgumentsStay; // `arguments` is only read and passed on: no object, all arguments stay on the stack, under the frame if there are more than parameters
+		public bool IsPlain; // none of the three, and no `arguments`: a call has nothing to prepare
 		public int PlainCount; // then the number of parameters, else -1
 		public bool IsConstructor;
 		public int FrameSize;
@@ -326,6 +338,9 @@ namespace JsEngine
 		// A script can make functions out of texts, as many and as long as it likes.
 		public void Visit(MemoryMeter meter)
 		{
+			if (Late != null)
+				Late.Visit(meter);
+
 			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + (m_Places != null ? m_Places.Length : 0) + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length
 				+ 280L * (Patterns.Length + Classes.Length) + 160L * Objects.Length);
 			meter.Add(m_Source);

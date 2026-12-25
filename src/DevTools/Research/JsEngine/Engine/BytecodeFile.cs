@@ -490,7 +490,7 @@ namespace JsEngine
 			var code = new FunctionCode
 			{
 				From = this, Index = index, IsUnread = true, File = Name, Name = name, Kind = (FunctionKind)kind, Parameters = parameters, FrameSize = registers, Length = Number(), PlainCount = -1,
-				HasRest = (bits & Bytecode.HasRest) != 0, RestOnStack = (bits & Bytecode.RestOnStack) != 0, Strict = (bits & Bytecode.Strict) != 0, IsAsync = (bits & Bytecode.Async) != 0,
+				HasRest = (bits & Bytecode.HasRest) != 0, RestOnStack = (bits & Bytecode.RestOnStack) != 0, ArgumentsStay = (bits & Bytecode.ArgumentsStay) != 0, Strict = (bits & Bytecode.Strict) != 0, IsAsync = (bits & Bytecode.Async) != 0,
 				IsGenerator = (bits & Bytecode.Generator) != 0, HasPlainArguments = (bits & Bytecode.PlainArguments) != 0, Arguments = Number() - 1, Generator = Number() - 1, Start = Number(),
 				Code = s_NoCode, Sites = s_NoSites, Names = Array.Empty<Name>(), K = Array.Empty<Value>(), Functions = Array.Empty<FunctionCode>(), Caches = Array.Empty<PropertyCache>(), Handlers = Array.Empty<Handler>(),
 				Objects = Array.Empty<ObjectLiteral>(), Patterns = Array.Empty<PatternCode>(), Classes = Array.Empty<ClassCode>(),
@@ -503,7 +503,8 @@ namespace JsEngine
 			code.End = length > 0 ? code.Start + length - 1 : 0;
 			code.IsConstructor = code.Kind == FunctionKind.Function && code.Generator < 0 || code.Kind >= FunctionKind.Constructor;
 
-			if (registers > short.MaxValue + 1 || parameters + (code.HasRest ? 1 : 0) >= registers || code.Arguments >= registers || code.Generator >= registers || code.Generator < 0 && (code.IsAsync || code.IsGenerator))
+			if (registers > short.MaxValue + 1 || parameters + (code.HasRest ? 1 : 0) >= registers || code.Arguments >= registers || code.Generator >= registers || code.Generator < 0 && (code.IsAsync || code.IsGenerator)
+				|| code.ArgumentsStay && (code.HasRest || code.RestOnStack || code.Arguments >= 0 || code.Generator >= 0))
 				throw Damaged();
 
 			code.Captures = Captures(outer == null ? 0 : outer.Index == 0 ? m_CellCount : outer.Captures.Length, outer);
@@ -623,6 +624,7 @@ namespace JsEngine
 			m_Sizes[9] = code.Values.Length;
 			m_Sizes[10] = short.MaxValue;
 			m_Sizes[11] = 3;
+			m_Sizes[12] = code.FrameSize + 1;
 			m_Sizes[Bytecode.RegisterOrConstant] = constants + code.FrameSize;
 			m_Sizes[Bytecode.RegisterOrConstant + 1] = code.FrameSize + 1;
 			m_Sizes[Bytecode.RegisterOrConstant + 2] = 1 << 16;
@@ -670,6 +672,13 @@ namespace JsEngine
 					case Op.NewObject:
 						made += code.Objects[i.C].Keys.Length;
 						break;
+					case Op.KnownCall:
+					case Op.MakeArguments:
+						// Those of `arguments` look at the stack under the frame.
+						if (!code.ArgumentsStay && (i.Op == Op.MakeArguments || i.N == 3 || i.N >= 5 && i.N <= 7) || i.N == 6 && i.B >= code.FrameSize)
+							throw Damaged();
+
+						break;
 					case Op.Unpack:
 						if (code.Patterns[i.B].After <= pc)
 							throw Damaged();
@@ -689,7 +698,7 @@ namespace JsEngine
 				functions[j] = Head(first + j, code);
 
 			code.Functions = functions;
-			code.IsPlain = !code.HasRest && !code.RestOnStack && code.Arguments < 0;
+			code.IsPlain = !code.HasRest && !code.RestOnStack && !code.ArgumentsStay && code.Arguments < 0;
 			code.PlainCount = code.IsPlain ? code.Parameters : -1;
 			code.IsUnread = false;
 			return true;
@@ -870,14 +879,17 @@ namespace JsEngine
 			}
 		}
 
-		// All functions, for BytecodeWriter.
-		public static void ReadAll(FunctionCode code)
+		// All functions, for BytecodeWriter: also those that nobody has called yet.
+		public static void ReadAll(Runtime runtime, FunctionCode code)
 		{
 			if (code.IsUnread)
 				code.From.Read(code, false);
 
+			if (code.Late != null)
+				Compiler.CompileLate(runtime, code);
+
 			foreach (FunctionCode inner in code.Functions)
-				ReadAll(inner);
+				ReadAll(runtime, inner);
 		}
 	}
 }

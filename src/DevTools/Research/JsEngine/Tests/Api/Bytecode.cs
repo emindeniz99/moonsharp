@@ -10,8 +10,13 @@ static partial class Tests
 	static byte[] Saved(string code, string name = "script.js", JsBytecode parts = JsBytecode.Places, bool isModule = false, EngineOptions options = null)
 	{
 		using var engine = new Engine(options ?? new EngineOptions());
+		return Saved(isModule ? engine.CompileModule(code, name) : engine.Compile(code, name), parts);
+	}
+
+	static byte[] Saved(CompiledScript script, JsBytecode parts = JsBytecode.Places)
+	{
 		var stream = new MemoryStream();
-		(isModule ? engine.CompileModule(code, name) : engine.Compile(code, name)).Save(stream, parts);
+		script.Save(stream, parts);
 		return stream.ToArray();
 	}
 
@@ -251,6 +256,23 @@ Error: This is no bytecode$"), all);
 		using var engine = new Engine();
 		Check.Same(3.0, engine.Load(Saved(code, "e.js", JsBytecode.Source)).Run().AsNumber());
 		Check.Same(5.0, engine.Load(Saved("var g = 5; (0, eval)('g')")).Run().AsNumber()); // only the globals
+	}
+
+	// In a long text a function is compiled at its first call, or by Save.
+	static void BytecodeOfWhatNobodyCalled()
+	{
+		string rest = "; return " + string.Join(" + ", Enumerable.Range(0, 40)) + " }\n", all = string.Concat(Enumerable.Range(0, 200).Select(k => "function f" + k + "(a) { const g = b => { let c = a + b; return c" + rest + " return g(" + k + ") }\n"));
+		using var engine = new Engine();
+		CompiledScript script = engine.Compile(all + "[f3(1), f4]");
+		Check.Same("4,6", script.Run().Get(0) + "," + script.Run().Get(1).Call(2));
+		byte[] saved = Saved(script);
+		Check.That(saved.SequenceEqual(Saved(all + "[f3(1), f4]")), "the same file after two calls");
+
+		using var other = new Engine();
+		Check.Same(6.0, other.Load(saved).Run().Get(1).Call(2).AsNumber());
+
+		JsException e = Fails(() => Saved(engine.Compile(all + "function late() { return eval('1')" + rest)));
+		Check.That(e.Message.StartsWith("SyntaxError: eval(..) by its name"), e.Message);
 	}
 
 	static void BytecodeAndLibraries()

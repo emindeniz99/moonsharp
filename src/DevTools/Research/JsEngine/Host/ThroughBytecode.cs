@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using JsEngine;
+using JsEngine.Parsing;
 
 // JS_BYTECODE=source, places or code: each script and module is compiled in an engine of its own, saved, and loaded from the bytes. What is loaded is saved once more, and must give the same bytes.
 // JS_BYTECODE=cache: the text goes to an engine that finds what another one has kept (JsCache), and must do everything as a text does.
@@ -66,16 +67,18 @@ static class ThroughBytecode
 	static byte[] CompileNew(string text, bool typeScript, string name, bool isModule)
 	{
 		var engine = new Engine(NewRuntime());
+		engine.Used.WantsAll = s_Parts != "source";
 		byte[] first, second;
+#if !UNITY_5_3_OR_NEWER
+		int late = ParserOptions.ShortestLate, much = ParserOptions.ShortestLateText;
+		ParserOptions.ShortestLate = ParserOptions.ShortestLateText = 0; // every function that can be is compiled by Save, or with WantsAll at once
+#endif
 
-		try
-		{
-			first = Save(isModule ? engine.CompileModule(text, name) : engine.Compile(text, name));
-		}
-		catch (JsException)
-		{
-			return null;
-		}
+		try { first = Save(isModule ? engine.CompileModule(text, name) : engine.Compile(text, name)); }
+		catch (JsException) { return null; }
+#if !UNITY_5_3_OR_NEWER
+		finally { (ParserOptions.ShortestLate, ParserOptions.ShortestLateText) = (late, much); }
+#endif
 
 		var other = new Engine(NewRuntime());
 
@@ -165,7 +168,7 @@ static class ThroughBytecode
 				// All functions, as if each was called.
 				f = ForTimes().LoadBytecode(bytes, null, null, out source, out ts, out name);
 				start = Stopwatch.GetTimestamp();
-				BytecodeFile.ReadAll(f.Code);
+				BytecodeFile.ReadAll(runtime, f.Code);
 				Keep(first, best, 4, r, ready + Ms(start));
 			}
 
@@ -217,7 +220,7 @@ static class ThroughBytecode
 			JsFunction f = isText ? runtime.CodeOf(text, isTypeScript, "file.js", null) : runtime.LoadBytecode(bytes, null, null, out source, out ts, out name);
 
 			if (way == "file-all")
-				BytecodeFile.ReadAll(f.Code);
+				BytecodeFile.ReadAll(runtime, f.Code);
 			else if (runs)
 				runtime.CallFunction(f, Value.Of(runtime.Global));
 

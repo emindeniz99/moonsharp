@@ -21,6 +21,7 @@ namespace JsEngine
 		}
 
 		TypeScriptFile m_Types;
+		void SetTypes(object types) { m_Types = (TypeScriptFile)types; }
 
 		void NoteConstant(VariableDeclarator d, Identifier id)
 		{
@@ -349,6 +350,7 @@ namespace JsEngine
 	{
 		sealed class TypeScriptFile { }
 		TypeScriptFile m_Types = null;
+		void SetTypes(object types) { }
 
 		void NoteConstant(VariableDeclarator d, Identifier id) { throw LeftOut.Never(); }
 		static bool ImportsTypesOnly(ImportDeclaration i, Scope scope) { return false; }

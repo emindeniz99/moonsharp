@@ -135,7 +135,7 @@ namespace JsEngine
 		string m_NameHint; // for a function without a name: let f = function () { }
 		string m_Source, m_SourceName;
 		int m_Position, m_Try, m_Length, m_Arguments = -1, m_Generator = -1;
-		bool m_IsAsync, m_IsGenerator;
+		bool m_IsAsync, m_IsGenerator, m_ArgumentsStay;
 		Variable m_Rest; // a rest parameter that needs no array as long as it is only spread
 		bool m_RestIsRead;
 		// Registers for the arrow functions in it: a cell with `this` in a constructor of a class with extends, whose super() an arrow function may call; new.target; the function itself.
@@ -153,7 +153,7 @@ namespace JsEngine
 
 		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, Program program = null, string file = null, bool isDebugged = false)
 		{
-			m_Free = parent != null ? parent.m_Free : new Stack<Lists>();
+			m_Free = parent != null ? parent.m_Free : (Stack<Lists>)(runtime.CompilerLists ?? (runtime.CompilerLists = new Stack<Lists>()));
 			m_Lists = m_Free.Count > 0 ? m_Free.Pop() : new Lists();
 			m_Scopes = m_Lists.Scopes;
 			m_Code = m_Lists.Code;
@@ -195,6 +195,7 @@ namespace JsEngine
 #endif
 				m_Depth = parent.m_Depth;
 				m_Types = parent.m_Types;
+				m_LateFile = parent.m_LateFile;
 				m_FieldKeys = parent.m_FieldKeys;
 				m_Decorated = parent.m_Decorated;
 			}
@@ -205,13 +206,15 @@ namespace JsEngine
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn }, out error);
+			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && frame == null && runtime.HasMuchText(source), Names = new NameTable() };
+			options.Room = options.Late ? runtime.TakeParserRoom() : null;
+			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
 				throw Refused(error, file);
 
 			RefuseForms(program, source, file);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, file, null, options) : null };
 			var added = new Many<ScriptVariable>();
 
 			for (int k = 0; k < program.Scope.Count; k++)
@@ -265,6 +268,12 @@ namespace JsEngine
 			if (code.Debug != null)
 				runtime.Debugger.Loaded(code);
 
+			LetGoOfTree(code);
+
+			if (options.Room != null)
+				runtime.GiveBack(options.Room);
+
+			options.Room = null;
 			return new JsFunction { Code = code, Cells = cells, Name = "" };
 		}
 
@@ -380,6 +389,12 @@ namespace JsEngine
 			if (f.DecoratorAt > 0)
 				Refuse("Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields", f.DecoratorAt, m_Source, m_SourceName);
 
+			if (f.Late != null)
+			{
+				m_Functions.Add(LateCodeOf(f, name));
+				return m_Functions.Count - 1;
+			}
+
 			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c, m_IsAsync = f.Async, m_IsGenerator = f.Generator };
 			m_Functions.Add(inner.Body(f, name));
 			return m_Functions.Count - 1;
@@ -425,7 +440,9 @@ namespace JsEngine
 			for (int k = 0; k < f.Scope.Count; k++)
 				f.Scope.Variables[k].Slot = -1;
 
-			if (f.Scope.UsesArguments && m_Kind != FunctionKind.Arrow)
+			m_ArgumentsStay = f.Scope.UsesArguments && m_Kind != FunctionKind.Arrow && ArgumentsCanStay(f);
+
+			if (f.Scope.UsesArguments && m_Kind != FunctionKind.Arrow && !m_ArgumentsStay)
 				m_Arguments = Temporary();
 
 			if (m_IsAsync || m_IsGenerator)
@@ -623,6 +640,26 @@ namespace JsEngine
 			return code;
 		}
 
+		// Whether `arguments` needs no object: it is only read, or passed on by f.apply(x, arguments), and the parameters keep what they got.
+		bool ArgumentsCanStay(FunctionNode f)
+		{
+			Scope scope = f.Scope;
+
+			if (scope.ArgumentsGoOut > 0 || scope.ArrowsUseArguments || scope.HasEval || !f.SimpleParameters || m_IsAsync || m_IsGenerator || m_Notes != null)
+				return false;
+
+			for (int k = 0; k < scope.Count; k++)
+			{
+				Variable v = scope.Variables[k];
+
+				if (v.StartsAsArguments || v.Kind == VariableKind.Parameter && (v.Assigned || v.LastVar >= 0 || InCell(v)))
+					return false;
+			}
+
+			// The variable of a parameter can be one of a function in the body with the same name.
+			return System.Array.TrueForAll(f.Params, p => Of((Identifier)Target(p)).Kind == VariableKind.Parameter);
+		}
+
 		// What a parameter is without its default.
 		static Node Target(Node p)
 		{
@@ -632,8 +669,11 @@ namespace JsEngine
 		// this, the own name of a function expression, the variables, the functions.
 		void Prologue(Scope scope, Action parameters = null)
 		{
-			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow && m_Parent != null)
+			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow && !IsTop)
+			{
+				Emit(Op.KnownCall, 0, 0, 0, 8);
 				Emit(Op.SloppyThis, 0, 0, 0);
+			}
 
 			for (int k = 0; k < scope.Count; k++)
 			{
@@ -818,7 +858,7 @@ namespace JsEngine
 			{
 				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
-				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, PlainCount = !rest && m_Arguments < 0 ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, StrictPlaces = m_StrictPlaces?.ToArray(), Arguments = m_Arguments,
+				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, ArgumentsStay = m_ArgumentsStay, IsPlain = !rest && m_Arguments < 0 && !m_ArgumentsStay, PlainCount = !rest && m_Arguments < 0 && !m_ArgumentsStay ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, StrictPlaces = m_StrictPlaces?.ToArray(), Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 				IsConstructor = m_Kind == Parsing.FunctionKind.Function && m_Generator < 0 || m_Kind >= Parsing.FunctionKind.Constructor,
 			};
@@ -833,7 +873,7 @@ namespace JsEngine
 			}
 
 			// Not those of a script or a module: what it captured is still wanted.
-			if (m_Parent != null)
+			if (!IsTop)
 			{
 				m_Lists.Clear();
 				m_Free.Push(m_Lists);
@@ -846,6 +886,9 @@ namespace JsEngine
 
 		int Emit(Op op, int a, int b, int c, int n = 0)
 		{
+			if (op == Op.Yield || op == Op.Await || op == Op.StartGenerator)
+				c = m_Next; // the registers that are wanted afterwards
+
 			m_Positions.Add(m_Position);
 			m_Code.Add(new Instr { Op = op, A = (short)a, B = (short)b, C = (short)c, N = (sbyte)n });
 			return m_Code.Count - 1;
@@ -1170,6 +1213,9 @@ namespace JsEngine
 			if (k >= 0)
 				return k;
 
+			if (m_IsLate)
+				throw new InvalidOperationException("a late function did not say that it takes " + v.Name);
+
 			if (m_Parent == null)
 			{
 				// A module: its linker gives the cells in this order.
@@ -1177,35 +1223,41 @@ namespace JsEngine
 				return m_Captured.Count - 1;
 			}
 
+			m_Captures.Add(m_Parent.CellFor(v));
+			m_Captured.Add(v);
+			return m_Captured.Count - 1;
+		}
+
+		// Where a function in this one finds the cell of v.
+		Capture CellFor(Variable v)
+		{
 			var capture = new Capture();
 
 			if (v == s_This || v == s_Arguments || v == s_NewTarget || v == s_Callee)
 			{
-				if (v == s_NewTarget && m_Parent.m_InField)
+				if (v == s_NewTarget && m_InField)
 				{
 					capture.From = CaptureFrom.Value;
-					capture.Index = m_Parent.m_NewTarget;
+					capture.Index = m_NewTarget;
 				}
-				else if (m_Parent.m_Kind == FunctionKind.Arrow)
-					capture.Index = m_Parent.CaptureOf(v);
+				else if (m_Kind == FunctionKind.Arrow)
+					capture.Index = CaptureOf(v);
 				else
 				{
-					bool cell = v == s_This && m_Parent.m_ThisCell >= 0;
+					bool cell = v == s_This && m_ThisCell >= 0;
 					capture.From = cell ? CaptureFrom.Cell : CaptureFrom.Value;
-					capture.Index = cell ? m_Parent.m_ThisCell : v == s_This ? 0 : v == s_Arguments ? m_Parent.m_Arguments : v == s_NewTarget ? m_Parent.m_NewTarget : m_Parent.m_Callee;
+					capture.Index = cell ? m_ThisCell : v == s_This ? 0 : v == s_Arguments ? m_Arguments : v == s_NewTarget ? m_NewTarget : m_Callee;
 				}
 			}
-			else if (m_Parent.IsOwn(v))
+			else if (IsOwn(v))
 			{
 				capture.From = CaptureFrom.Cell;
 				capture.Index = v.Slot;
 			}
 			else
-				capture.Index = m_Parent.CaptureOf(v);
+				capture.Index = CaptureOf(v);
 
-			m_Captured.Add(v);
-			m_Captures.Add(capture);
-			return m_Captured.Count - 1;
+			return capture;
 		}
 
 		// The place among the values that this function takes with it.
@@ -1216,10 +1268,19 @@ namespace JsEngine
 			if (k >= 0)
 				return k;
 
-			bool own = v == s_This ? m_Parent.m_Kind != FunctionKind.Arrow : m_Parent.IsOwn(v);
-			m_Taken.Add(own ? new Capture { From = CaptureFrom.Value, Index = v == s_This ? 0 : v.Slot } : new Capture { Index = m_Parent.ValueOf(v) });
+			if (m_IsLate)
+				throw new InvalidOperationException("a late function did not say that it takes the value of " + v.Name);
+
+			m_Taken.Add(m_Parent.ValueFor(v));
 			m_TakenVariables.Add(v);
 			return m_TakenVariables.Count - 1;
+		}
+
+		// The same for its value.
+		Capture ValueFor(Variable v)
+		{
+			bool own = v == s_This ? m_Kind != FunctionKind.Arrow : IsOwn(v);
+			return own ? new Capture { From = CaptureFrom.Value, Index = v == s_This ? 0 : v.Slot } : new Capture { Index = ValueOf(v) };
 		}
 
 		// Whether the function whose this an arrow function has gets it only from super().
@@ -1229,6 +1290,9 @@ namespace JsEngine
 
 			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
 				c = c.m_Parent;
+
+			if (c.m_IsLate && c.m_Kind == FunctionKind.Arrow)
+				return c.m_Captured.IndexOf(s_This) >= 0;
 
 			return c.m_ThisCell >= 0 || c.m_Site != null;
 		}
@@ -1240,7 +1304,7 @@ namespace JsEngine
 				if (to < 0)
 					to = Temporary();
 
-				if (m_Parent != null && !ThisIsInCell())
+				if (!IsTop && !ThisIsInCell())
 					Emit(Op.GetValue, to, ValueOf(s_This), 0);
 				else
 					Emit(Op.GetUp, to, CaptureOf(s_This), Constant(Value.Of("this")));
@@ -1340,7 +1404,10 @@ namespace JsEngine
 			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
 				c = c.m_Parent;
 
-			return c.m_Site != null ? c.m_Site.HasArguments : c.m_Arguments >= 0;
+			if (c.m_IsLate && c.m_Kind == FunctionKind.Arrow)
+				return c.m_Captured.IndexOf(s_Arguments) >= 0;
+
+			return c.m_Site != null ? c.m_Site.HasArguments : c.m_Arguments >= 0 || c.m_ArgumentsStay;
 		}
 
 		// rk: a register or a constant.
@@ -1697,7 +1764,7 @@ namespace JsEngine
 		// Reads what a loop takes from the closure before the loop, once: each read is a store of a reference.
 		bool Hold(Statement loop)
 		{
-			if (m_Held.Count > 0 || m_Parent == null || m_Program == null || m_Notes != null)
+			if (m_Held.Count > 0 || IsTop || m_Program == null || m_Notes != null)
 				return false;
 
 			int low = 0, high = m_Program.UseCount;
@@ -2077,7 +2144,7 @@ namespace JsEngine
 			if (m_ThisCell >= 0)
 				Emit(Op.ThisBack, 0, m_ThisCell, 0);
 
-			Emit(m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
+			Emit(!m_IsAsync && m_IsGenerator ? Op.GeneratorReturn : m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
 		}
 
 		// The value of a return. Nothing jumps over the last instruction of an array literal.

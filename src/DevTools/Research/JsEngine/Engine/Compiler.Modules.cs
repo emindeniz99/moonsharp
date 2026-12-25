@@ -14,13 +14,18 @@ namespace JsEngine
 		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript, Reloading reload = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, Module = true, GoesOn = runtime.CompilesOn }, out error);
+			var options = new ParserOptions { TypeScript = typeScript, Module = true, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && runtime.HasMuchText(source), Names = new NameTable() };
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
+			options.Late &= reload == null && !runtime.HotReload; // what is new is compared with the whole of what was there
+#endif
+			options.Room = options.Late ? runtime.TakeParserRoom() : null;
+			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
 				throw Refused(error, module.Name);
 
 			RefuseForms(program, source, module.Name);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, module.Name, module.Name, options) : null };
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			c.m_Reload = reload ?? (runtime.HotReload ? new Reloading() : null);
 #endif
@@ -74,6 +79,12 @@ namespace JsEngine
 			if (code.Debug != null && reload == null)
 				runtime.Debugger.Loaded(code);
 
+			LetGoOfTree(code);
+
+			if (options.Room != null)
+				runtime.GiveBack(options.Room);
+
+			options.Room = null;
 			module.Cells = new ModuleImport[c.m_Captured.Count];
 
 			for (int k = 0; k < module.Cells.Length; k++)

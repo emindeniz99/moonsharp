@@ -189,7 +189,7 @@ namespace JsEngine
 
 			static byte[] BytesOf(Script script)
 			{
-				var r = new Runtime();
+				var r = new Runtime { WantsAll = true };
 
 				if (script.HasBigIntegers)
 					Library.BigInts.Install(r);

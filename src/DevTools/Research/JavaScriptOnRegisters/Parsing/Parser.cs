@@ -34,6 +34,17 @@ namespace JsEngine.Parsing
 		public EvalPlace Place;
 		public System.Collections.Generic.ICollection<string> PrivateNames;
 
+#if UNITY_5_3_OR_NEWER
+		public const int ShortestLate = 100, ShortestLateText = 12000;
+#else
+		// Characters of a function: a shorter one is compiled in the time that it takes to note what it needs. And of all that an engine has loaded.
+		public static int ShortestLate = 100, ShortestLateText = 12000; // Tests/check.sh has all late too
+#endif
+		/// <summary>Functions inside are only checked: each leaves a LateFunction in place of its body.</summary>
+		public bool Late;
+		/// <summary>For a tree that nobody looks at after the compiler, else null.</summary>
+		public ParserRoom Room;
+
 		// A Unity game can leave out eval and with. Then a call of eval is one like any other, whose function says so.
 		internal static bool HasEval
 		{
@@ -70,11 +81,11 @@ namespace JsEngine.Parsing
 		Scope[] m_RefScopes;
 		int m_RefCount;
 		// every scope in the order of its start, for the parameters of an arrow function, which are read as an expression first
-		Scope[] m_Scopes = new Scope[16];
+		Scope[] m_Scopes;
 		int m_ScopeCount;
 
 		// lists under construction: the children of a node are pushed here and taken as an array of the exact size
-		Node[] m_Stack = new Node[32];
+		Held[] m_Stack;
 		int m_Sp;
 
 		// where the expression starts that may be the parameters of an arrow function
@@ -84,15 +95,11 @@ namespace JsEngine.Parsing
 			n_constructor, n_prototype, n_target, n_meta, n_accessor, n_using, n_new, n_import, n_default, n_useStrict;
 
 		Parser(string source, ParserOptions options)
+			: this(options, options.Names ?? new NameTable(), source.Length)
 		{
-			m_Names = options.Names ?? new NameTable();
-			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
-			m_Refs = new Identifier[source.Length / 8 + 16]; // about as many as a script that is not minified has
-			m_RefScopes = new Scope[m_Refs.Length];
-			m_TS = options.TypeScript;
-			m_Module = options.Module;
-			m_MaxDepth = options.MaxDepth;
+			L = new Lexer(source, m_Names, options.Room != null ? options.Room.CharsFor(source) : null) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
 			m_Strict = options.Module;
+			m_MakesLate = options.Late && options.Room != null;
 
 			if (options.Outer != null)
 			{
@@ -106,22 +113,57 @@ namespace JsEngine.Parsing
 				m_AllowSuperProperty = m_Place.SuperProperty;
 				m_AllowSuperCall = m_Place.SuperCall;
 			}
+		}
 
-			n_let = m_Names.Intern("let"); n_static = m_Names.Intern("static"); n_async = m_Names.Intern("async");
-			n_await = m_Names.Intern("await"); n_yield = m_Names.Intern("yield"); n_of = m_Names.Intern("of");
-			n_get = m_Names.Intern("get"); n_set = m_Names.Intern("set"); n_as = m_Names.Intern("as"); n_from = m_Names.Intern("from");
-			n_arguments = m_Names.Intern("arguments"); n_eval = m_Names.Intern("eval"); n_constructor = m_Names.Intern("constructor");
-			n_prototype = m_Names.Intern("prototype"); n_target = m_Names.Intern("target"); n_meta = m_Names.Intern("meta");
-			n_accessor = m_Names.Intern("accessor"); n_using = m_Names.Intern("using"); n_new = m_Names.Intern("new");
-			n_import = m_Names.Intern("import"); n_default = m_Names.Intern("default"); n_useStrict = "use strict";
+		// Of one function that was read before.
+		Parser(string source, LateFunction late, ParserOptions options)
+			: this(options, options.Names, late.End - late.At)
+		{
+			L = new Lexer(source, m_Names, options.Room.CharsFor(source), late.At, late.End) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
+		}
+
+		Parser(ParserOptions options, NameTable names, int length)
+		{
+			m_Names = names;
+			m_Room = options.Room;
+
+			if (m_Room != null)
+			{
+				m_Refs = m_Room.Uses;
+				m_RefScopes = m_Room.UsedIn;
+				m_Scopes = m_Room.Opened;
+				m_Stack = m_Room.Stack;
+			}
+			else
+			{
+				m_Refs = new Identifier[length / 8 + 16]; // about as many as a script that is not minified has
+				m_RefScopes = new Scope[m_Refs.Length];
+				m_Scopes = new Scope[16];
+				m_Stack = new Held[32];
+			}
+
+			m_TS = options.TypeScript;
+			m_Module = options.Module;
+			m_MaxDepth = options.MaxDepth;
+
+			n_let = Word("let"); n_static = Word("static"); n_async = Word("async");
+			n_await = Word("await"); n_yield = Word("yield"); n_of = Word("of");
+			n_get = Word("get"); n_set = Word("set"); n_as = Word("as"); n_from = Word("from");
+			n_arguments = Word("arguments"); n_eval = Word("eval"); n_constructor = Word("constructor");
+			n_prototype = Word("prototype"); n_target = Word("target"); n_meta = Word("meta");
+			n_accessor = Word("accessor"); n_using = Word("using"); n_new = Word("new");
+			n_import = Word("import"); n_default = Word("default"); n_useStrict = "use strict";
 			InternTypeScriptNames();
 		}
+
+		int m_Words;
+		string Word(string name) { return m_Names.Word(m_Words++, name); }
 
 		readonly EvalPlace m_Place; // of a text of eval, else null
 		readonly System.Collections.Generic.ICollection<string> m_PrivatesAround;
 		int m_LastEvalAt = -1;
 
-		bool IsPrivateAround(string name) { return m_PrivatesAround != null && m_PrivatesAround.Contains(name); }
+		bool IsPrivateAround(string name) { return m_Inner != null || m_PrivatesAround != null && m_PrivatesAround.Contains(name); }
 
 		/// <summary>The tree of a file, or null and the error.</summary>
 		public static Program Parse(string source, ParserOptions options, out ParseError error)
@@ -133,8 +175,20 @@ namespace JsEngine.Parsing
 				return null;
 			}
 #endif
-			var p = new Parser(source, options ?? new ParserOptions());
+			options = options ?? new ParserOptions();
+			var p = new Parser(source, options);
 			Program program = p.ParseProgram();
+			p.KeepLists();
+
+			// A name in a late function would mean something else for an eval or a `with` around it: too late to say.
+			if (p.m_NeedsWhole)
+			{
+				options.Late = false;
+				options.Room.Reset();
+				p = new Parser(source, options);
+				program = p.ParseProgram();
+				p.KeepLists();
+			}
 
 			if (p.L.Error == null)
 			{
@@ -246,7 +300,7 @@ namespace JsEngine.Parsing
 			if (m_Sp == m_Stack.Length)
 				Array.Resize(ref m_Stack, m_Sp * 2);
 
-			m_Stack[m_Sp++] = n;
+			m_Stack[m_Sp++].Node = n;
 		}
 
 		T[] Take<T>(int mark) where T : Node
@@ -256,8 +310,7 @@ namespace JsEngine.Parsing
 
 			for (int i = 0; i < n; i++)
 			{
-				result[i] = (T)m_Stack[mark + i];
-				m_Stack[mark + i] = null;
+				result[i] = (T)m_Stack[mark + i].Node;
 			}
 
 			m_Sp = mark;
@@ -282,7 +335,11 @@ namespace JsEngine.Parsing
 
 		Scope OpenScope(ScopeKind kind)
 		{
-			var s = new Scope { Kind = kind, Parent = m_Scope, Strict = m_Strict, Start = L.Start };
+			Scope s = NewScope();
+			s.Kind = kind;
+			s.Parent = m_Scope;
+			s.Strict = m_Strict;
+			s.Start = L.Start;
 			s.Function = kind <= ScopeKind.Arrow || kind == ScopeKind.ClassStaticBlock ? s : m_Scope.Function;
 
 			if (m_ScopeCount == m_Scopes.Length)
@@ -307,7 +364,12 @@ namespace JsEngine.Parsing
 				}
 
 			if (s.HasEval)
+			{
 				s.OpenToEval();
+
+				if (s.Function == s)
+					CheckEval(s, s.Start);
+			}
 
 			return s.Count > 0 || s.Kind <= ScopeKind.Arrow || s.Kind == ScopeKind.Class || s.Kind == ScopeKind.ClassStaticBlock || s.Kind == ScopeKind.With ? s : null;
 		}
@@ -450,7 +512,7 @@ namespace JsEngine.Parsing
 			}
 			else
 			{
-				v = scope.Add(name, kind, id.Start);
+				v = Add(scope, name, kind, id.Start);
 				v.PlainFunction = kind == VariableKind.Function && m_PlainFunction;
 				v.IsImport = m_TS && (kind == VariableKind.Import || m_IsAlias);
 			}
@@ -543,7 +605,7 @@ namespace JsEngine.Parsing
 				if (id.Variable != null)
 					continue; // it turned out to be a parameter of an arrow function
 
-				Resolve(id, m_RefScopes[i]);
+				Resolve(id, m_RefScopes[i], null);
 			}
 
 			if (m_TS)
@@ -579,7 +641,8 @@ namespace JsEngine.Parsing
 			id.Variable = v.Body;
 		}
 
-		void Resolve(Identifier id, Scope from)
+		// last: how far out to look, or null. False: the name is not found, and it is no `arguments` of its own function.
+		bool Resolve(Identifier id, Scope from, Scope last)
 		{
 			{
 				string name = id.Name;
@@ -590,6 +653,12 @@ namespace JsEngine.Parsing
 				for (Scope s = from; s != null; s = s.Parent)
 				{
 					Variable v = s.FindHere(name);
+
+					if (s.IsAroundLate)
+					{
+						id.Variable = v;
+						break;
+					}
 
 					if (v != null && (v.IsOutside || v.Kind == VariableKind.FunctionName && (object)name == n_arguments || v.Kind == VariableKind.CatchParameter && id.PassesCatch))
 						v = null;
@@ -644,10 +713,14 @@ namespace JsEngine.Parsing
 
 						if (s.Kind == ScopeKind.Function)
 						{
-							dynamic |= s.DeclaresByEval;
-							break;
+							s.ArrowsUseArguments |= outer != null;
+							id.Dynamic = dynamic || s.DeclaresByEval;
+							return true;
 						}
 					}
+
+					if (s == last)
+						return false;
 
 					if (s == s.Function)
 					{
@@ -671,6 +744,8 @@ namespace JsEngine.Parsing
 
 				if (id.Variable == null)
 					id.Dynamic = dynamic;
+
+				return id.Variable != null;
 			}
 		}
 
@@ -698,7 +773,7 @@ namespace JsEngine.Parsing
 				Push(s);
 			}
 
-			program.Body = Take<Statement>(mark);
+			program.Body = TakeStatements(mark);
 			program.Scope = m_Scope;
 			program.Scope.Strict = m_Strict;
 
@@ -938,7 +1013,8 @@ namespace JsEngine.Parsing
 
 						for (; ; )
 						{
-							var n = new IfStatement { Start = L.Start };
+							IfStatement n = NewIf();
+							n.Start = L.Start;
 							L.Next();
 							Expect(T.LParen);
 							n.Test = ParseExpression();
@@ -998,7 +1074,7 @@ namespace JsEngine.Parsing
 						if (!m_InFunction || m_InStaticBlock)
 							Fail("Illegal return statement");
 
-						var n = new ReturnStatement();
+						ReturnStatement n = NewReturn();
 						L.Next();
 
 						if (L.Kind != T.Semicolon && L.Kind != T.RBrace && L.Kind != T.EOF && !L.NewlineBefore)
@@ -1034,6 +1110,7 @@ namespace JsEngine.Parsing
 						Fail(LeftOut.Why("with", LeftOut.Eval));
 #endif
 
+						NeedWhole();
 						var n = new WithStatement();
 						L.Next();
 						Expect(T.LParen);
@@ -1104,7 +1181,7 @@ namespace JsEngine.Parsing
 			}
 
 			CheckCover(start);
-			var statement = new ExpressionStatement { Expression = e };
+			ExpressionStatement statement = NewStatement(e);
 			Semicolon();
 			return Finish(statement, start);
 		}
@@ -1137,7 +1214,7 @@ namespace JsEngine.Parsing
 
 		BlockStatement ParseBlock(ScopeKind kind)
 		{
-			var block = new BlockStatement();
+			BlockStatement block = NewBlock();
 			int start = L.Start;
 			Expect(T.LBrace);
 
@@ -1149,7 +1226,7 @@ namespace JsEngine.Parsing
 			while (L.Kind != T.RBrace && L.Kind != T.EOF)
 				Push(ParseStatementListItem());
 
-			block.Body = Take<Statement>(mark);
+			block.Body = TakeStatements(mark);
 
 			if (kind != ScopeKind.Function)
 				block.Scope = CloseScope();
@@ -1272,7 +1349,7 @@ namespace JsEngine.Parsing
 				while (L.Kind != T.Case && L.Kind != T.Default && L.Kind != T.RBrace && L.Kind != T.EOF)
 					Push(ParseStatementListItem());
 
-				c.Consequent = Take<Statement>(inner);
+				c.Consequent = TakeStatements(inner);
 				Push(Finish(c, at));
 			}
 
@@ -1294,7 +1371,7 @@ namespace JsEngine.Parsing
 		// The token is var, let or const. In the head of a for statement `in` ends an initializer.
 		VariableDeclaration ParseVariableDeclaration(DeclarationKind kind, bool forHead)
 		{
-			var d = new VariableDeclaration { DeclarationKind = kind };
+			VariableDeclaration d = NewDeclaration(kind);
 			int start = L.Start;
 
 			if (kind == DeclarationKind.AwaitUsing)
@@ -1309,7 +1386,7 @@ namespace JsEngine.Parsing
 
 			do
 			{
-				var v = new VariableDeclarator();
+				VariableDeclarator v = NewDeclarator();
 				int at = L.Start;
 				Scope scope = m_Scope;
 				int declaredBefore = scope.Count;
@@ -1459,7 +1536,7 @@ namespace JsEngine.Parsing
 
 		Identifier ParseBindingIdentifier(VariableKind kind)
 		{
-			var id = new Identifier { Name = L.Value ?? "" };
+			Identifier id = NewIdentifier(L.Value ?? "");
 			int start = L.Start;
 
 			if (L.Kind != T.Name)
@@ -1562,7 +1639,7 @@ namespace JsEngine.Parsing
 						break;
 					}
 
-					var p = new Property();
+					Property p = NewProperty();
 					bool wasName = L.Kind == T.Name;
 					bool escaped = L.Escaped;
 					p.Key = ParsePropertyName(out p.Computed);
@@ -1582,7 +1659,9 @@ namespace JsEngine.Parsing
 							break;
 						}
 
-						var id = new Identifier { Name = key.Name, Start = key.Start, End = key.End };
+						Identifier id = NewIdentifier(key.Name);
+						id.Start = key.Start;
+						id.End = key.End;
 						L.Escaped = escaped;
 						CheckBindingName(id.Name, id.Start);
 						Declare(id, kind);
@@ -1647,8 +1726,8 @@ namespace JsEngine.Parsing
 		// What a function saves of the function around it.
 		struct Outer
 		{
-			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget, InParameters;
-			public int Loops, Breakables, LabelCount, LabelBase, DuplicateParameterAt, LastYieldAt, LastAwaitAt;
+			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget, InParameters, InCall;
+			public int Loops, Breakables, LabelCount, LabelBase, DuplicateParameterAt, LastYieldAt, LastAwaitAt, Mark;
 		}
 
 		int m_LabelBase;
@@ -1745,7 +1824,7 @@ namespace JsEngine.Parsing
 				InStaticBlock = m_InStaticBlock, ContainsYield = m_ContainsYield, ContainsAwait = m_ContainsAwait,
 				SuperCall = m_AllowSuperCall, SuperProperty = m_AllowSuperProperty, NewTarget = m_AllowNewTarget, InParameters = m_InParameters,
 				Loops = m_Loops, Breakables = m_Breakables, LabelCount = m_LabelCount, LabelBase = m_LabelBase,
-				DuplicateParameterAt = m_DuplicateParameterAt, LastYieldAt = m_LastYieldAt, LastAwaitAt = m_LastAwaitAt,
+				DuplicateParameterAt = m_DuplicateParameterAt, LastYieldAt = m_LastYieldAt, LastAwaitAt = m_LastAwaitAt, Mark = Mark(), InCall = m_InCall,
 			};
 
 			m_DuplicateParameterAt = -1;
@@ -1760,6 +1839,7 @@ namespace JsEngine.Parsing
 			m_InClassField |= m_InStaticBlock; // an arrow function there has no arguments either, but `await` is a name in it
 			m_InStaticBlock = false;
 			m_InParameters = false;
+			m_InCall = false;
 
 			if (!arrow)
 			{
@@ -1775,7 +1855,7 @@ namespace JsEngine.Parsing
 		{
 			m_Strict = o.Strict; m_InFunction = o.InFunction; m_Async = o.Async; m_Generator = o.Generator; m_InClassField = o.InClassField;
 			m_InStaticBlock = o.InStaticBlock; m_ContainsYield = o.ContainsYield; m_ContainsAwait = o.ContainsAwait;
-			m_InParameters = o.InParameters; m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
+			m_MarkCount = o.Mark; m_InCall = o.InCall; m_InParameters = o.InParameters; m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
 			m_Loops = o.Loops; m_Breakables = o.Breakables; m_LabelCount = o.LabelCount; m_LabelBase = o.LabelBase; m_DuplicateParameterAt = o.DuplicateParameterAt;
 			m_LastYieldAt = o.LastYieldAt; m_LastAwaitAt = o.LastAwaitAt; // those of the function are not in the parameters of an arrow function around it
 		}
@@ -1821,6 +1901,7 @@ namespace JsEngine.Parsing
 			}
 
 			Outer outer = EnterFunction(isAsync, f.Generator, false);
+			int refMark = m_RefCount, scopeMark = m_ScopeCount;
 			Scope scope = OpenScope(ScopeKind.Function);
 			scope.Hoisted = kind == NodeKind.FunctionDeclaration;
 
@@ -1837,18 +1918,19 @@ namespace JsEngine.Parsing
 				int at = L.Start;
 				L.Next();
 				Finish(name, at);
-				name.Variable = scope.Add(name.Name, VariableKind.FunctionName, 0);
+				name.Variable = Add(scope, name.Name, VariableKind.FunctionName, 0);
 			}
 
 			f.Id = name;
 
-			if (m_TS && L.Kind == T.Less)
-				SkipTypeParameters();
-
-			bool hasBody = ParseParametersAndBody(f, false);
+			int from = L.Start;
+			bool hasBody = Skip(f) || ParseParametersAndBody(f, false);
 			f.Scope = CloseScope();
 			LeaveFunction(outer);
 			Finish(f, start);
+
+			if (hasBody)
+				MakeLate(f, from, refMark, scopeMark, outer.Mark);
 
 			if (!hasBody)
 			{
@@ -1908,7 +1990,7 @@ namespace JsEngine.Parsing
 				return;
 
 			if (v == null)
-				v = function.Add(name, VariableKind.Var, f.Id.Start);
+				v = Add(function, name, VariableKind.Var, f.Id.Start);
 			else if (v.Kind == VariableKind.FunctionName)
 				v.Kind = VariableKind.Var;
 
@@ -1932,6 +2014,9 @@ namespace JsEngine.Parsing
 		// From ( to the end of the body, in the function's scope. False for a signature of TypeScript without a body.
 		bool ParseParametersAndBody(FunctionNode f, bool method)
 		{
+			if (m_TS && L.Kind == T.Less)
+				SkipTypeParameters();
+
 			Expect(T.LParen);
 			int mark = m_Sp;
 			bool simple = true;
@@ -1973,7 +2058,7 @@ namespace JsEngine.Parsing
 
 				if (m_TS && L.Kind == T.At)
 				{
-					f.DecoratorAt = L.Start;
+					f.DecoratorAt = m_LastWholeAt = L.Start;
 					ParseDecorators();
 				}
 
@@ -2008,7 +2093,7 @@ namespace JsEngine.Parsing
 
 		BlockStatement ParseFunctionBody(FunctionNode f)
 		{
-			var block = new BlockStatement();
+			BlockStatement block = NewBlock();
 
 			if (!Enter())
 				return block;
@@ -2033,7 +2118,7 @@ namespace JsEngine.Parsing
 			}
 
 			m_LabelCount = labels;
-			block.Body = Take<Statement>(mark);
+			block.Body = TakeStatements(mark);
 
 			if (m_SawUseStrict && !f.SimpleParameters)
 				FailAt("Illegal 'use strict' directive in function with non-simple parameter list", start);
@@ -2093,15 +2178,15 @@ namespace JsEngine.Parsing
 			Outer outer = EnterFunction(isAsync, generator, false);
 			m_AllowSuperProperty = true;
 			m_AllowSuperCall = constructor && derived;
+			int refMark = m_RefCount, scopeMark = m_ScopeCount, from = L.Start;
 			OpenScope(ScopeKind.Function);
-
-			if (m_TS && L.Kind == T.Less)
-				SkipTypeParameters();
-
-			bool hasBody = ParseParametersAndBody(f, true);
+			bool hasBody = Skip(f) || ParseParametersAndBody(f, true);
 			f.Scope = CloseScope();
 			LeaveFunction(outer);
 			Finish(f, start);
+
+			if (hasBody && !constructor) // what a constructor does to the fields is with their class
+				MakeLate(f, from, refMark, scopeMark, outer.Mark);
 
 			if (!hasBody)
 			{
@@ -2156,7 +2241,7 @@ namespace JsEngine.Parsing
 
 			if (outerName != null)
 			{
-				Variable inner = scope.Add(outerName.Name, VariableKind.Const, int.MaxValue);
+				Variable inner = Add(scope, outerName.Name, VariableKind.Const, int.MaxValue);
 
 				if (kind == NodeKind.ClassExpression)
 					outerName.Variable = inner;
@@ -2217,6 +2302,7 @@ namespace JsEngine.Parsing
 		Decorator[] ParseDecorators()
 		{
 			int mark = m_Sp;
+			m_LastWholeAt = L.Start;
 
 			while (L.Kind == T.At)
 			{
@@ -2289,7 +2375,7 @@ namespace JsEngine.Parsing
 					while (L.Kind != T.RBrace && L.Kind != T.EOF)
 						Push(ParseStatementListItem());
 
-					block.Body = Take<Statement>(mark);
+					block.Body = TakeStatements(mark);
 					CheckArguments(start);
 					block.Scope = CloseScope();
 					block.Scope.ClassMember = true;
@@ -2386,10 +2472,10 @@ namespace JsEngine.Parsing
 					hasConstructor = true;
 				}
 
-				if (kind == PropertyKind.Get && m.Value.Params.Length != 0)
+				if (kind == PropertyKind.Get && m.Value.Params != null && m.Value.Params.Length != 0)
 					FailAt("Getter must not have any formal parameters", m.Value.Start);
 
-				if (kind == PropertyKind.Set && (m.Value.Params.Length != 1 || m.Value.Params[0].Kind == NodeKind.RestElement))
+				if (kind == PropertyKind.Set && m.Value.Params != null && (m.Value.Params.Length != 1 || m.Value.Params[0].Kind == NodeKind.RestElement))
 					FailAt("Setter must have exactly one formal parameter", m.Value.Start);
 
 				return Finish(m, start);
@@ -2463,7 +2549,7 @@ namespace JsEngine.Parsing
 
 		StringLiteral ParseStringLiteral()
 		{
-			var s = new StringLiteral { Value = L.Value ?? "", LegacyOctal = L.LegacyOctal };
+			StringLiteral s = NewString(L.Value ?? "", L.LegacyOctal);
 			int start = L.Start;
 
 			if (L.Kind != T.String)
@@ -2494,7 +2580,7 @@ namespace JsEngine.Parsing
 
 				for (int i = mark; i < m_Sp; i++)
 				{
-					if (AttributeKey((ImportAttribute)m_Stack[i]) == AttributeKey(a))
+					if (AttributeKey((ImportAttribute)m_Stack[i].Node) == AttributeKey(a))
 						FailAt("Duplicate import attribute '" + AttributeKey(a) + "'", at);
 				}
 

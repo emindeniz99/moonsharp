@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using JsEngine;
 
 static class App
@@ -119,6 +120,13 @@ static class App
 			Console.WriteLine("version " + Bytecode.Version + "\n" + string.Join(" ", Enum.GetNames(typeof(Op))) + "\n" + string.Join(" ", Bytecode.Forms) + "\n" + string.Join(" ", Runtime.MathNames));
 			return 0;
 		}
+#if !UNITY_5_3_OR_NEWER
+		if (args[0] == "late") // before run and the others: every function that can be is compiled at its first call
+		{
+			JsEngine.Parsing.ParserOptions.ShortestLateText = JsEngine.Parsing.ParserOptions.ShortestLate = 0;
+			args = args.Skip(1).ToArray();
+		}
+#endif
 
 		long began = Stopwatch.GetTimestamp();
 		var runtime = new Runtime();
@@ -167,8 +175,10 @@ static class App
 				return 3;
 		}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD // as in the engine
 		if (args[0] == "reload")
 			return Reloads.Run(args[1]);
+#endif
 
 		if (args[0] == "typecheck")
 			return JsEngine.TypeCheck.Trial.Run(args);
@@ -389,6 +399,39 @@ static class App
 			}
 
 			Console.WriteLine("parse " + parse.ToString("F3") + " (first " + firstParse.ToString("F1") + "), with the compiler " + best.ToString("F3") + " (first " + first.ToString("F1") + ")");
+			return 0;
+		}
+
+		if (args[0] == "open") // a file in an engine of its own, again and again: to its first line, and from there to its last one; the first time and the middle of the others, in ms
+		{
+			string source = File.ReadAllText(args[1]);
+			int rounds = args.Length > 2 ? int.Parse(args[2]) : 21;
+			double[] opened = new double[rounds], ran = new double[rounds];
+
+			for (int r = 0; r < rounds; r++)
+			{
+				var one = new Runtime();
+				began = Stopwatch.GetTimestamp();
+				JsFunction script = Compiler.CompileScript(one, source, args[1].EndsWith(".ts"), false);
+				opened[r] = Since(ref began);
+
+				try
+				{
+					one.CallFunction(script, Value.Of(one.Global));
+				}
+				catch (JsError e)
+				{
+					if (r == 0)
+						Console.WriteLine(e.Text);
+				}
+
+				ran[r] = Since(ref began);
+			}
+
+			double firstOpened = opened[0], firstRan = ran[0];
+			Array.Sort(opened, 1, rounds - 1);
+			Array.Sort(ran, 1, rounds - 1);
+			Console.WriteLine("open " + opened[1 + (rounds - 1) / 2].ToString("F3") + " (first " + firstOpened.ToString("F1") + "), run " + ran[1 + (rounds - 1) / 2].ToString("F3") + " (first " + firstRan.ToString("F1") + ")");
 			return 0;
 		}
 

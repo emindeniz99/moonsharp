@@ -105,6 +105,11 @@ static class Hostile
 			("one of eval", File(F(I(Op.DirectEval), s_Return)), damaged),
 			("an N that is none", File(F(I(Op.Bits, N(1), S(1), S(1), N(6)), s_Return)), damaged),
 			("no end", File(F(s_Undefined)), late),
+			("more registers for later than there are", File(F(I(Op.StartGenerator, N(0), N(9)), s_Return)), damaged),
+			("arguments of a function that has none on the stack", File(F(I(Op.KnownCall, N(1), N(0), N(0), N(5)), s_Return)), damaged),
+			("their object", File(F(I(Op.MakeArguments, N(1)), s_Return)), damaged),
+			("one of them by a register that is not there", File(new Function { K = s_K, Bits = Bytecode.ArgumentsStay, Code = new[] { I(Op.KnownCall, N(1), N(8), N(0), N(6)), s_Return } }), damaged),
+			("arguments on the stack and as an object", File(new Function { K = s_K, Bits = Bytecode.ArgumentsStay, Arguments = 2, Code = new[] { s_Return } }), damaged),
 			// What would go on for ever without a look at the time.
 			("a short way of Math that leads back", File(F(I(Op.MathStart, N(1), S(0), N(1)), s_Return)), damaged),
 			("a handler inside of what it is for", File(new Function { K = s_K, Code = new[] { I(Op.Throw, S(0), N(0)), s_Return }, Handlers = 1, HandlerList = Join(N(0), N(1), N(int.MaxValue), N(1)) }), damaged),

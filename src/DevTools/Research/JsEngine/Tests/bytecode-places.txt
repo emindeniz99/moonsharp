@@ -46,6 +46,11 @@
 > object literals: {0:'h',1:'i',5:4,a:7,key1:2,s t:3,m:function m() { [native code] },b:6}
 < fields: [{5:2,a:1,b:2,c:undefined,f:() => this.a,x y:1},2,2,5,6]
 > fields: [{5:2,a:1,b:2,c:undefined,f:function f() { [native code] },x y:1},2,2,5,6]
+== late.js
+< shape: 1 shape true 152 get late g 0 false object called
+< text: set late(x)  ["c" + 1](x =  async *g(n) function () { 
+> shape: 1 shape true 34 get late g 0 false object called
+> text: function set function c1()  function g( function () { 
 == library-array.js
 < join inherited: ["0x => xprotox => x2x => xobjx => x4",[0,hole,2,hole,4],"0,2,4"]
 > join inherited: ["0function () { [native code] }protofunction () { [native code] }2function () { [native code] }objfunction () { [native code] }4",[0,hole,2,hole,4],"0,2,4"]
@@ -156,13 +161,18 @@
 < 109 TypeError: Class extends value f() { return this; } is not a constructor or null 28:79
 > 109 TypeError: Class extends value function f() { [native code] } is not a constructor or null 28:79
 < 139 TypeError: o.f.call.call is not a function 30:470
-> 139 TypeError: (intermediate value).f.call.call is not a function 30:470
+> 139 TypeError: (intermediate value).f.call is not a function 30:470
 == old.js
 < texts of functions: ["async /* a */ m() { }","get x() { return 1; }","#p() { }","class A { static  async /* a */ m() { } static get x() { return 1; } static #p() { } static p() { return this.#p; } constructor() { } }"]
 > texts of functions: ["function m() { [native code] }","function get x() { [native code] }","function () { [native code] }","function A() { [native code] }"]
 == pairs.js
 < TypeError undefined is not iterable
 > TypeError undefined is not iterable (cannot read property Symbol(Symbol.iterator))
+== passed-arguments.js
+< wrong: "TypeError: Cannot read properties of undefined (reading 'apply')" [1,2] "TypeError: 5.apply is not a function" "TypeError: Class constructor C cannot be invoked without 'new'"
+> wrong: "TypeError: Cannot read properties of undefined (reading 'apply')" [1,2] "TypeError: (intermediate value).apply is not a function" "TypeError: Class constructor C cannot be invoked without 'new'"
+< call of none: "TypeError: target.call.call is not a function" "TypeError: {}.call is not a function" "TypeError: Cannot read properties of null (reading 'call')" "TypeError: Class constructor C cannot be invoked without 'new'" [1,2,null,1] "TypeError: Object.create(...).call is not a function"
+> call of none: "TypeError: (intermediate value).call is not a function" "TypeError: (intermediate value).call is not a function" "TypeError: Cannot read properties of null (reading 'call')" "TypeError: Class constructor C cannot be invoked without 'new'" [1,2,null,1] "TypeError: (intermediate value).call is not a function"
 == readonly.js
 < Cannot assign to read only property 'a' of function 'function foo() { }'
 < Cannot delete property 'a' of function foo() { }

@@ -335,6 +335,12 @@ namespace JsEngine
 			if (m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
 				return to < 0 ? m_Arguments : Move(to, m_Arguments);
 
+			if (m_Kind != FunctionKind.Arrow && m_ArgumentsStay)
+			{
+				Emit(Op.MakeArguments, to = to < 0 ? Temporary() : to, 0, 0);
+				return to;
+			}
+
 			if (to < 0)
 				to = Temporary();
 
@@ -639,6 +645,12 @@ namespace JsEngine
 		{
 			if (m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
 				return to < 0 ? m_Arguments : Move(to, m_Arguments);
+
+			if (m_Kind != FunctionKind.Arrow && m_ArgumentsStay)
+			{
+				Emit(Op.MakeArguments, to = to < 0 ? Temporary() : to, 0, 0);
+				return to;
+			}
 
 			if (to < 0)
 				to = Temporary();

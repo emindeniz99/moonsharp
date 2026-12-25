@@ -59,10 +59,28 @@ namespace JsEngine
 		// What came from a file is read to its end for that, and can be wrong.
 		internal byte[] Write(JsFunction script, Module module, JsBytecode parts)
 		{
+			Hold();
+			Runtime r = Used;
+			Entry entry = r.Open(); // functions that nobody has called yet are compiled here
 			Exception damage;
+			JsException limit = null;
 
 			try { return AsFile(script, module, parts); }
 			catch (Exception e) { damage = e; }
+			finally
+			{
+				if (r.IsStopped)
+					limit = r.ExceptionFor(this, r.Error, true);
+
+				r.Close(ref entry);
+				LetGo();
+			}
+
+			if (limit != null)
+				throw limit;
+
+			if (damage is JsError)
+				throw new JsException((JsError)damage, default(JsValue), false, null);
 
 			if (damage is InvalidOperationException) // what the host may not do
 				ExceptionDispatchInfo.Capture(damage).Throw();
@@ -73,6 +91,10 @@ namespace JsEngine
 		byte[] AsFile(JsFunction script, Module module, JsBytecode parts)
 		{
 			FunctionCode code = module != null ? module.Code : script.Code;
+
+			if (code.Debug == null)
+				BytecodeFile.ReadAll(Used, code);
+
 			FunctionCode evals = Evals(code);
 
 			if (evals == null)

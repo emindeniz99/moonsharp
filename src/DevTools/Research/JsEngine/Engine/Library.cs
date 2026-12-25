@@ -157,6 +157,62 @@ namespace JsEngine
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
 
+		public object CompilerLists; // the compiler's, from one function to the next
+		// Of a small game most functions are called in its first step, and to read them twice is slower. All files together count.
+		public bool HasMuchText(string source) { return (m_TextLength += source.Length) >= Parsing.ParserOptions.ShortestLateText && !WantsAll; }
+		public bool WantsAll; // the code is for a file, so all of it is compiled at once
+		long m_TextLength;
+		WeakReference m_ParserRoom; // as long as the collector lets it be
+
+		public Parsing.ParserRoom TakeParserRoom()
+		{
+			var room = m_ParserRoom != null ? (Parsing.ParserRoom)m_ParserRoom.Target : null;
+
+			if (room == null)
+				return new Parsing.ParserRoom();
+
+			m_ParserRoom.Target = null; // another parse has its own
+			return room;
+		}
+
+		public void GiveBack(Parsing.ParserRoom room)
+		{
+			room.Reset();
+
+			if (m_ParserRoom == null)
+				m_ParserRoom = new WeakReference(room);
+			else
+				m_ParserRoom.Target = room;
+		}
+
+		// The first call of a function. Its text was right when it was loaded, so it can only fail for the limits.
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		bool CompileLate(FunctionCode code)
+		{
+			LateCode late = code.Late;
+
+			if (!Room(40L * (late.Function.End - late.Function.At)))
+				return false;
+
+			try
+			{
+				Compiler.CompileLate(this, code);
+				return true;
+			}
+			catch (JsError e)
+			{
+				if (m_Stopped)
+					return false;
+
+				// It was not too deep at the start: the stack is nearly used up here.
+				return e.Text != null && e.Text.IndexOf("too deep", StringComparison.Ordinal) >= 0 ? Fail("RangeError", "Maximum call stack size exceeded") : FailRefused(e);
+			}
+			catch (NotSupportedException e)
+			{
+				return Fail("SyntaxError", e.Message);
+			}
+		}
+
 		// A host compiles the texts of strangers too: the limits are asked before, for the memory, and by the parser and the compiler after each piece of work, for the time.
 		public bool MayCompile(string source) { return Room(TreeBytes(source)); }
 
@@ -173,7 +229,7 @@ namespace JsEngine
 			long bytes = 20L * source.Length;
 			bool inWord = false;
 
-			foreach (char c in source)
+			foreach (char c in source.AsSpan())
 			{
 				bool isWord = c >= '0' && c <= '9' || (c | 32) >= 'a' && (c | 32) <= 'z';
 

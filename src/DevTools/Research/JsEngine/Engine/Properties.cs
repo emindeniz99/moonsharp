@@ -554,6 +554,13 @@ namespace JsEngine
 				return true;
 			}
 
+			// A static member of a class, f.call.
+			if (v.IsFunction && ReferenceEquals(((JsFunction)v.Object).Shape, c.Shape) && c.Epoch == Epoch && c.Slot >= 0 && c.Shape != null)
+			{
+				Stack[to].Set(ref (c.Holder != null ? ref c.Holder.At(c.Slot) : ref ((JsFunction)v.Object).Slots[c.Slot]));
+				return true;
+			}
+
 			if (IsRemembered(ref v, ref c))
 				return CallGetter((Accessor)c.Holder.At(c.Slot).Object, v, to);
 

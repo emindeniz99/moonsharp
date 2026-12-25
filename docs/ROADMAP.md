@@ -165,9 +165,10 @@ As of 2026-12-24, 22:20 UTC. The branch has the documents.
 The plan is [the verdict](research/2026-12-24-next-engine-verdict.md#3-one-plan) on three studies. It has for each item what a player gets,
 the days, the risk, and the cheapest experiment that could stop it.
 
-1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). Left: the time of a load as IL2CPP
-   code, on NativeAOT it takes 0.8 of the time from source; the stack check refuses a chain of more than about 100 `..` in a rare Luau program ("the
-   dump takes too long to check"); and the sample of a game that keeps the dump of a downloaded script ([script-updates.md](script-updates.md)).
+1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
+   from source. The load gains little on NativeAOT, x64, for 164 KB of source: 7.6 ms, from source 8.2, from a dump without register code 6.1; the check of the
+   register code takes most of the 1.5 ms between. Next: the same three numbers as IL2CPP code, in a cold process too. They decide whether a game should keep the dump of a
+   downloaded script at all ([script-updates.md](script-updates.md)), and whether the check has to become faster.
 2. **Register against stack engine on real ARM64 processors**, with `arm64.yml`. One run on Linux exists
    ([numbers](../tools/arm64/results/2026-12-24-register-vm-linux.md)).
 3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.

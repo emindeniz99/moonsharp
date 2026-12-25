@@ -62,12 +62,21 @@ static class App
 			AppDomain.CurrentDomain.ProcessExit += (s, e) => Console.Error.WriteLine(stops + " stops");
 	}
 
+	static double Since(ref long from)
+	{
+		long now = Stopwatch.GetTimestamp();
+		double ms = (now - from) * 1e3 / Stopwatch.Frequency;
+		from = now;
+		return ms;
+	}
+
 	static int Main(string[] args)
 	{
 		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 		if (args.Length == 0)
 			return 0; // the build script starts what it built
 
+		long began = Stopwatch.GetTimestamp();
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
 		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");
@@ -237,6 +246,31 @@ static class App
 			int instructions = 0, bytes = 0;
 			Count(Compiler.CompileScript(runtime, File.ReadAllText(args[1]), args[1].EndsWith(".ts"), true).Code, ref instructions, ref bytes);
 			Console.WriteLine(instructions + " instructions, " + bytes + " bytes for their places");
+			return 0;
+		}
+
+		if (args[0] == "start") // what a game waits for: the engine, its script, and the first and the second step of each program in it, in ms
+		{
+			double made = Since(ref began);
+			string text = File.ReadAllText(args[1]);
+			began = Stopwatch.GetTimestamp();
+			Value programs = runtime.Evaluate(text);
+			double loaded = Since(ref began);
+			var each = (JsObject)programs.Object;
+			double[] steps = new double[2];
+
+			for (int r = 0; r < 2; r++)
+			{
+				for (int g = 0; g < each.Shape.Count; g++)
+				{
+					Value one = Value.Of(1);
+					runtime.CallFunction((JsFunction)each.Slot(g).Object, Value.Undefined, one);
+				}
+
+				steps[r] = Since(ref began);
+			}
+
+			Console.WriteLine("engine " + made.ToString("F2") + ", script " + loaded.ToString("F2") + ", first step of all " + steps[0].ToString("F2") + ", second " + steps[1].ToString("F2"));
 			return 0;
 		}
 

@@ -25,8 +25,11 @@ namespace JsEngine
 			var o = new PlainObject(ObjectShape);
 			Define(Global, NameOf("console", true), Flags.Writable | Flags.Configurable, Value.Of(o));
 
-			foreach (ConsoleLevel level in new[] { ConsoleLevel.Log, ConsoleLevel.Info, ConsoleLevel.Warn, ConsoleLevel.Error, ConsoleLevel.Debug })
-				Method(o, level.ToString().ToLowerInvariant(), 0, (r, at, n, to) => r.Print(level, at, 0, n, "", to));
+			Method(o, "log", 0, (r, at, n, to) => r.Print(ConsoleLevel.Log, at, 0, n, "", to));
+			Method(o, "info", 0, (r, at, n, to) => r.Print(ConsoleLevel.Info, at, 0, n, "", to));
+			Method(o, "warn", 0, (r, at, n, to) => r.Print(ConsoleLevel.Warn, at, 0, n, "", to));
+			Method(o, "error", 0, (r, at, n, to) => r.Print(ConsoleLevel.Error, at, 0, n, "", to));
+			Method(o, "debug", 0, (r, at, n, to) => r.Print(ConsoleLevel.Debug, at, 0, n, "", to));
 
 			Method(o, "trace", 0, (r, at, n, to) =>
 			{

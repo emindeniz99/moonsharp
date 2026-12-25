@@ -4727,9 +4727,11 @@ less than half the time.
 **Before:** a `Script` kept the text of each chunk twice, as a string and as an array of lines, and `Script.MemoryLimit` counted both.
 
 **After:** the lines are made when `SourceCode.Lines` or `GetCodeSnippet` is called for the first time, on any thread, and the limit counts
-the text once. A script under a limit can load more text.
+the text once. A script under a limit can load more text. A text of ASCII characters is held as bytes, one for each character instead of
+two, and `SourceCode.Code` makes the string again: once for as long as somebody holds it, and once for each call that finds none. A
+text with any other character, or of a load while a debugger is attached, stays the string that it was.
 
-**Affected:** hosts that rely on the exact size at which a chunk is refused.
+**Affected:** hosts that rely on the exact size at which a chunk is refused, and hosts that read `Code` in a loop: keep it in a variable.
 
 ## Generated descriptors have a class of their own
 

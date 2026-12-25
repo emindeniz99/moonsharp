@@ -381,6 +381,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(s.MeasureMemory() < 64 * MB);
 		}
 
+		// Nothing in the engine reads the text after a load, so ASCII is held as bytes and is a string again for who asks.
+		[Test]
+		public void MemoryLimit_ATextOfAsciiIsHeldAsBytes()
+		{
+			foreach (string end in new[] { "", "\u007f", "\u0080", "\u00e9", "\ud83d\ude00", ((char)0xd83d).ToString() })
+			{
+				bool ascii = end.Length == 0 || end[0] < 128;
+				string code = new System.Text.StringBuilder().Insert(0, "-- ten chars\n", 10000).ToString() + "error('x') -- " + end;
+				Script s = Limited();
+				long before = s.MeasureMemory();
+				DynValue function = s.LoadString(code, null, "text");
+				s.Globals["held"] = function;
+				long held = s.MeasureMemory() - before;
+				Assert.Less(Math.Abs((ascii ? 1 : 2) * code.Length - held), 5000, end);
+
+				Debugging.SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
+				string text = source.Code;
+				Assert.AreEqual(code, text);
+				Assert.AreSame(text, source.Code);
+				Assert.AreEqual(held, s.MeasureMemory() - before); // the string is of who asked
+				ScriptRuntimeException e = Assert.Throws<ScriptRuntimeException>(() => s.Call(function));
+				Assert.AreEqual("text:(10001,5-10): x", e.DecoratedMessage);
+				Assert.AreEqual("error('x') -- " + end, source.Lines[10001]);
+				GC.KeepAlive(text);
+			}
+		}
+
 		// Every load split its source into lines before it compiled it, and charged the text once more for them:
 		// 10 MB of text in 5 million lines took 240 MB under a limit of 64 MB, and ended a host with a hard cap.
 		[Test]
@@ -392,7 +419,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			long before = AllocationBudgetTests.AllocatedBytes();
 			s.LoadString(code, null, "lines");
 			long allocated = AllocationBudgetTests.AllocatedBytes() - before;
-			Assert.IsTrue(allocated < 1 * MB, "allocated " + allocated);
+			Assert.IsTrue(allocated < code.Length + 1 * MB, "allocated " + allocated); // the text as bytes
 		}
 
 		[Test]
@@ -465,18 +492,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped("local s = ('x'):rep(1000) load(function() return s end)");
 		}
 
-		// The strings in the code of a chunk are another copy of a part of its text.
+		// The strings in the code of a chunk are another copy of a part of its text, which is held as bytes: 100 KB.
 		[Test]
 		public void MemoryLimit_TheConstantsAndNamesOfAChunkAreCounted()
 		{
 			const string text = "('x'):rep(100000)"; // 200 KB
-			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return \"' .. i .. " + text + " .. '\"') end");
-			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load(" + text + " .. i .. ' = 1') end");
-			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return a.' .. " + text + " .. i) end");
+			AssertAbout(20 * 300000, "held = {} for i = 1, 20 do held[i] = load('return \"' .. i .. " + text + " .. '\"') end");
+			AssertAbout(20 * 300000, "held = {} for i = 1, 20 do held[i] = load(" + text + " .. i .. ' = 1') end");
+			AssertAbout(20 * 300000, "held = {} for i = 1, 20 do held[i] = load('return a.' .. " + text + " .. i) end");
 			// the constant of the dump; the chunk that was dumped is gone, with its text and its constant
 			AssertAbout(200000, "local s = " + text + " local d = string.dump(load('return \"' .. s .. '\"')) s = nil held = load(d)");
 			// the script holds the constant itself, once with its chunk and once without
-			AssertAbout(400000, "chunk = load('return \"' .. " + text + " .. '\"') held = chunk()");
+			AssertAbout(300000, "chunk = load('return \"' .. " + text + " .. '\"') held = chunk()");
 			AssertAbout(200000, "held = load('return \"' .. " + text + " .. '\"')()");
 		}
 
@@ -935,7 +962,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Options.RegisterVm = false; // the stack code alone
 			long before = s.MeasureMemory();
 			s.Globals["held"] = s.LoadString(text.ToString());
-			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
+			double measured = (double)(s.MeasureMemory() - before) / count - statement.Length;
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.1 * expected, statement + ": " + measured + " bytes, expected about " + expected);
 		}
 

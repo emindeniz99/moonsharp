@@ -68,26 +68,26 @@ What the script gets arrives in the next `Engine.Tick`.
 
 ## Which one: C# or JavaScript?
 
-Each part was JavaScript first. µs for a call, NativeAOT and IL2CPP (Unity 6000.0.85f1, `-O3`), both x64, on a cloud machine with 4 cores at
-28d975f5, the best of several runs; two runs differ by up to 10%. A phone takes longer, not measured. **Bold** is what the module does.
+Each part was JavaScript first. µs for a call, NativeAOT and IL2CPP (Unity 6000.0.85f1, `-O3`), both x64, at 7aea241a on a cloud machine with 4 cores: the best of six runs in one start, and the middle one of three starts. They differ
+by up to 10%, `encode` and the events by up to a half. A phone takes longer, not measured. **Bold** is what the module does.
 
 | | in C# | in JavaScript |
 |---|---:|---:|
-| `encode`, 3,000 letters | **7.5, 16** | 273, 305 |
-| `encode`, 9 letters | **0.25, 0.53** | 1.4, 2.1 |
-| `decode`, 3,000 bytes of ASCII | **6, 13** | 250, 281 |
-| `decode`, 9,000 bytes of Japanese | **28, 39** | 1,156, 1,156 |
-| `btoa`, 3,000 letters | by the engine's `toBase64` **211, 203** | 594, 641 |
-| `atob`, 4,000 letters | by the engine's `fromBase64` **72, 164** | 719, 906 |
-| `structuredClone`, 150 objects with 1,000 numbers | `JSON` there and back 148, 227 | **305, 422** |
-| `new URL(address)` | | **16, 21** |
-| `searchParams.get(name)` | | **0.8, 0.9** |
-| `new Event`, `dispatchEvent` | | **1.3, 1.7** and **1.0, 1.2** |
-| `new AbortController` with `abort` | | **10** |
-| `crypto.randomUUID()` | | **3.4, 7.6** |
-| `performance.now()` | | **0.17, 0.15** |
+| `encode`, 3,000 letters | **28, 50** | 312, 297 |
+| `encode`, 9 letters | **0.28, 0.57** | 1.5, 2.3 |
+| `decode`, 3,000 bytes of ASCII | **7, 14** | 266, 242 |
+| `decode`, 9,000 bytes of Japanese | **24, 38** | 1,250, 1,250 |
+| `btoa`, 3,000 letters | by the engine's `toBase64` **230, 230** | 430, 617 |
+| `atob`, 4,000 letters | by the engine's `fromBase64` **77, 180** | 336, 516 |
+| `structuredClone`, 150 objects with 1,000 numbers | `JSON` there and back 148, 258 | **297, 391** |
+| `new URL(address)` | | **17, 22** |
+| `searchParams.get(name)` | | **0.7, 1.0** |
+| `new Event`, `dispatchEvent` | | **2.4, 2.4** and **1.2, 1.3** |
+| `new AbortController` with `abort` | | **5, 11** |
+| `crypto.randomUUID()` | | **3.3, 5.4** |
+| `performance.now()` | | **0.15, 0.20** |
 
-So UTF-8 is C#, 20 to 40 times as fast. `DOMException` and the encoding can do without their C#, which `WEB_IN_JAVASCRIPT=1` tests. `structuredClone` asks C# only what an object is, which no script can find out: whether
+So UTF-8 is C#, 4 to 50 times as fast. `DOMException` and the encoding can do without their C#, which `WEB_IN_JAVASCRIPT=1` tests. `structuredClone` asks C# only what an object is, which no script can find out: whether
 `{}` is a `Proxy`, or a thing with a prototype of its own is a `Map`. URL and events stay JavaScript: nobody makes 1,000 addresses in a frame.
 
 ## What it costs

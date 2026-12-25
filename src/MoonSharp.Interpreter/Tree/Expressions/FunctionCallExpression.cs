@@ -90,7 +90,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				bc.Emit_Copy(0);
 				bc.Emit_Index(m_Name);
 				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), SourceRef.FromLine);
-				SelfAddress = bc.GetJumpPointForLastInstruction();
 				bc.Emit_Swap(0, 1);
 				++argslen;
 			}
@@ -108,7 +107,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
-			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

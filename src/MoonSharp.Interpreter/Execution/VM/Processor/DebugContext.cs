@@ -212,7 +212,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private struct FrameTrace
 		{
 			public SourceRef Statement;
-			public int InstructionPtr;
+			public int Order; // of the last place in the function that the debugger was at
 			// The line of the function itself. Only instructions that set the frame up have it.
 			public SourceRef Header;
 			// The header had a breakpoint when the function was called: it is for the first statement.

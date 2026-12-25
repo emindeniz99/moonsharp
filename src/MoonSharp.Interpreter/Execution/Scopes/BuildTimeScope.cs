@@ -62,6 +62,11 @@ namespace MoonSharp.Interpreter.Execution
 			return block;
 		}
 
+		public bool IsInLoop
+		{
+			get { return m_Frames[m_Frames.Count - 1].CurrentLoop != null; }
+		}
+
 		public bool RegisterContinue(Tree.Token token)
 		{
 			return m_Frames[m_Frames.Count - 1].RegisterContinue(token);

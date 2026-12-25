@@ -44,7 +44,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Keys.Clear();
 			Refs.Clear();
 
-			if (Code.Length <= MaxSmall)
+			if (Code.Length <= MaxSmall && Sources.Length <= MaxSmall)
 				Interlocked.Exchange(ref s_Small, this);
 			else
 				Interlocked.Exchange(ref s_Large, new WeakReference(this));

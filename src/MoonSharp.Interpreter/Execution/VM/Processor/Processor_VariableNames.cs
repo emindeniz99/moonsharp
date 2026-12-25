@@ -56,7 +56,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		static readonly string[] s_SystemFunctions = { "execute", "exit", "getenv", "remove", "rename", "setlocale", "tmpname" };
-		// The function of the register frame on top, as StackAddress finds it.
+		// The function of the register frame on top, as RegisterSource finds it.
 		private Closure RegisterFunction()
 		{
 			for (int level = 0; level < m_ExecutionStack.Count; level++)
@@ -381,10 +381,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The error of an Index or IndexSet that met a value it cannot index. Only the first value of the
 		/// loop is the instruction's operand; the ones after it come from metatables and have no name.
 		/// </summary>
-		private ScriptRuntimeException IndexError(ref CodeInstruction i, LuaValue obj, int address, int loopsLeft)
+		private ScriptRuntimeException IndexError(bool constantKey, LuaValue obj, int address, int loopsLeft)
 		{
 			ScriptRuntimeException named = loopsLeft == MaxIndexLoop - 1
-				? NamedTypeError("index", obj.Type, address, i.Ref >= 0 ? 0 : 1, TypeName(ref obj)) : null;
+				? NamedTypeError("index", obj.Type, address, constantKey ? 0 : 1, TypeName(ref obj)) : null;
 
 			return named ?? ScriptRuntimeException.IndexType(obj.ToDynValue());
 		}

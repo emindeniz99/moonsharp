@@ -57,22 +57,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal LoopTracker LoopTracker = new LoopTracker();
 
-		// The functions of the running load, for RegisterCompiler.CompileAll.
-		internal GrowingArray<Tree.RegisterCandidate> RegisterCandidates = new GrowingArray<Tree.RegisterCandidate>();
-		// The register code of the chunk's functions.
+		// The register code of the chunk's functions, or none when they have stack code.
 		internal RegisterProto[] Registers = new RegisterProto[0];
 		// What the traps of breakpoints replaced, by address; null without one (BreakpointTraps).
 		internal Dictionary<int, TrapSite> Traps;
 		int m_RegisterCount;
 		long m_RegisterBytes;
+		/// <summary>What the register compiler holds of the function that it compiles.</summary>
+		internal long UnfinishedBytes;
 
 		// Every chunk starts with the places where the stack code goes on in register code, also a chunk that has none:
 		// so these addresses mean nothing else in any chunk. The Nop before each is what "the instruction before the return
-		// address" finds (Processor.StackAddress).
+		// address" finds (Processor.RegisterSource).
 		internal const int RegisterReturns = 6;
 		// A call that register code makes returns here (RegResume), a tail call here (Ret), and a coroutine that yielded by
 		// itself goes on here (RegCont).
 		internal const int RegisterResume = 1, RegisterTailReturn = 3, RegisterContinue = 5;
+		// The call instruction of a call that register code makes: the Nop before.
+		internal const int RegisterCall = RegisterResume - 1;
 
 		void EmitRegisterReturns()
 		{
@@ -86,15 +88,35 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Gives the function whose Meta is at <paramref name="meta"/> its register code.
+		/// Adds a function with register code: a Meta, where every call from outside of register code enters it.
 		/// </summary>
-		internal void AddRegisterCode(int meta, RegisterProto code)
+		internal void AddRegisterCode(RegisterProto code)
 		{
 			Script.LargestFrame = Math.Max(Script.LargestFrame, code.FrameSize);
 			Append(ref Registers, ref m_RegisterCount, code);
+			UnfinishedBytes = 0;
 			m_RegisterBytes += code.Bytes;
-			Code[meta].FusedOpCode = OpCode.RegEnter;
-			Code[meta].NumVal3 = m_RegisterCount - 1;
+			Reserve(ref Code, Count + 1);
+			Reserve(ref m_SourceOf, Count + 1);
+			ref CodeInstruction entry = ref Code[Count];
+			entry.OpCode = OpCode.Meta;
+			entry.FusedOpCode = OpCode.RegEnter;
+			entry.NumVal2 = (int)(code.IsChunk ? OpCodeMetadataType.ChunkEntrypoint : OpCodeMetadataType.FunctionEntrypoint);
+			entry.NumVal3 = m_RegisterCount - 1;
+			entry.Slot = entry.Ref = -1;
+			m_SourceOf[Count++] = code.IsChunk ? 0 : code.FirstSource; // the first position is null, that of the return addresses
+		}
+
+		/// <summary>
+		/// Takes the functions away again: one of the chunk cannot have register code, so all get stack code.
+		/// </summary>
+		internal void DropRegisterCode()
+		{
+			Count = CountedInstructions = RegisterReturns;
+			Registers = new RegisterProto[0];
+			m_RegisterCount = 0;
+			m_RegisterBytes = UnfinishedBytes = 0;
+			m_Buffers.Keys.Clear();
 		}
 
 		/// <summary>
@@ -102,10 +124,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void SealRegisters()
 		{
-			RegisterCandidates = null;
-			Trim(ref Registers, m_RegisterCount);
+			Script.AllowRegisters();
+			Array.Resize(ref Registers, m_RegisterCount);
 
-			// Each function inside another has its register code now, or has none.
 			for (int k = 0; k < m_RegisterCount; k++)
 			{
 				RFunction[] functions = Registers[k].Functions;
@@ -176,6 +197,35 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_CurrentSourceRef = (m_SourceRefStack.Count > 0) ? m_SourceRefStack[m_SourceRefStack.Count - 1] : null;
 		}
 
+		/// <summary>
+		/// The instructions as text, for a debugger (<see cref="IDebugger.SetByteCode"/>). Those of register code: one function after the
+		/// other, each with its operands A, B, C and N.
+		/// </summary>
+		internal string[] ToText()
+		{
+			var text = new List<string>();
+
+			foreach (RegisterProto p in Registers)
+				foreach (RInstr i in p.Code)
+					text.Add(string.Format("{0} {1} {2} {3} {4}", i.Op.ToString().ToUpperInvariant(), i.A, i.B, i.C, i.N));
+
+			for (int i = 0; Registers.Length == 0 && i < Count; i++)
+				text.Add(GetInstruction(i).ToString());
+
+			return text.ToArray();
+		}
+
+		/// <summary>
+		/// Where <see cref="ToText"/> has an instruction of register code.
+		/// </summary>
+		internal int LineOfText(RegisterProto function, int pc)
+		{
+			for (int k = 0; Registers[k] != function; k++)
+				pc += Registers[k].Code.Length;
+
+			return pc;
+		}
+
 		public void Dump(string file)
 		{
 			StringBuilder sb = new StringBuilder();
@@ -192,11 +242,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on. With register code the
-		/// RegisterCompiler follows, and fuses the functions that stay stack code. A dump brings its
-		/// <paramref name="registers"/>, by the address of the function.
+		/// Ends a chunk: its instructions become code. Stack code is fused from <paramref name="fuseFrom"/> on.
 		/// </summary>
-		internal void Seal(int fuseFrom, DataStructs.GrowingArray<RFunction> registers = null)
+		internal void Seal(int fuseFrom = int.MaxValue)
 		{
 			Script.CountCode(this);
 
@@ -220,24 +268,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			buffers.Release();
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
-			if (registers != null && registers.Count > 0)
-			{
-				for (int i = 0; i < registers.Count; i++)
-					AddRegisterCode(registers[i].Address, registers[i].Code);
-
-				SealRegisters();
-				Script.CountCode(this);
-
-				for (int p = fuseFrom; p < Count; p++)
-				{
-					if (Code[p].OpCode == OpCode.Meta && RegisterCodeAt(p) == null)
-						InstructionFusion.FuseFunction(this, p);
-				}
-			}
-			else if (RegisterCandidates.Count == 0)
-			{
+			if (fuseFrom < Count)
 				InstructionFusion.Fuse(this, fuseFrom, Count);
-			}
 		}
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)
@@ -358,6 +390,39 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_SourceOf[address] = AddSource(source);
 		}
 
+		/// <summary>
+		/// The number of a new position (<see cref="SourceAt"/>): <paramref name="place"/>, or the line of it that an error names, as
+		/// Lua does; 0 for all of it.
+		/// </summary>
+		internal int AddPosition(SourceRef place, int line = 0)
+		{
+			return AddSource(line != 0 && Script.Options.UseLuaErrorLocations && place != null && place.FromLine != line
+				? new SourceRef(place.SourceIdx, 0, 0, line, line, false).SetNoBreakPoint() : place);
+		}
+
+		/// <summary>
+		/// Adds the position of a dump that has the number <see cref="NextSource"/>.
+		/// </summary>
+		internal void AppendSource(SourceRef source)
+		{
+			Append(ref m_Sources, ref m_SourceCount, source);
+		}
+
+		internal int NextSource
+		{
+			get { return m_SourceCount; }
+		}
+
+		/// <summary>
+		/// Adds the places of register code that can have a breakpoint.
+		/// </summary>
+		internal void AddPlacesTo(GrowingArray<SourceRef> places)
+		{
+			for (int k = 0; k < m_SourceCount; k++)
+				if (m_Sources[k] != null)
+					places.Add(m_Sources[k]);
+		}
+
 		int AddSource(SourceRef source)
 		{
 			if (m_SourceCount == 0 || m_Sources[m_SourceCount - 1] != source)
@@ -378,7 +443,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_NameCount - 1;
 		}
 
-		int AddSymbolList(SymbolRef[] symbols)
+		internal int AddSymbolList(SymbolRef[] symbols)
 		{
 			Append(ref SymbolLists, ref m_SymbolListCount, symbols);
 
@@ -427,13 +492,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AddSite(same);
 		}
 
+		/// <summary>
+		/// Counts the name of a field that register code has, once.
+		/// </summary>
+		internal void AddKey(string name)
+		{
+			if (!m_Buffers.Keys.ContainsKey(name))
+			{
+				AddString(name);
+				m_Buffers.Keys.Add(name, null);
+			}
+		}
+
 		int AddSite(DynValue key)
 		{
 			Append(ref Fields, ref m_FieldCount, new FieldSite() { Key = key });
 			return m_FieldCount - 1;
 		}
 
-		void AddString(string s)
+		internal void AddString(string s)
 		{
 			if (s == "__mode")
 				Script.HasWeakTables = true;
@@ -485,13 +562,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
 		}
 
-		// Nothing is added after a chunk is complete, and it can stay as long as the game: the copy is worth the room.
-		static void Trim<T>(ref T[] items, int count)
-		{
-			if (items.Length - count > Math.Max(8, items.Length >> 4))
-				Array.Resize(ref items, count);
-		}
-
 		/// <summary>
 		/// The instruction at <paramref name="address"/> as it was compiled, for dumps and for the text of the code.
 		/// </summary>
@@ -538,6 +608,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal string NameOf(ref CodeInstruction i)
 		{
+			if (i.FusedOpCode == OpCode.RegEnter)
+				return NameOf(Registers[i.NumVal3]);
+
 			if (i.Ref >= -1)
 				return i.Ref >= 0 ? m_Names[i.Ref] : null;
 
@@ -546,7 +619,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The name of a function, as NameOf gives it for its Meta, from what its register code keeps of it.
+		/// The name of a function with register code.
 		/// </summary>
 		internal string NameOf(RegisterProto function)
 		{
@@ -555,31 +628,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				function.Name = "<" + m_Sources[function.NameSource].FormatLocation(Script, true) + ">";
 
 			return function.Name;
-		}
-
-		/// <summary>
-		/// What the register code of the function at <paramref name="meta"/> keeps of the stack code for a traceback and for
-		/// debug.getinfo: its name, or the position to make one from, and the positions of 'function' and of 'end'. The
-		/// register compiler and the load of a dump call it. False when the Meta names what the chunk does not have.
-		/// </summary>
-		internal bool NameAndPlace(RegisterProto function, int meta)
-		{
-			int name = Code[meta].Ref, last = meta + Code[meta].NumVal, first = meta;
-
-			if (name >= m_NameCount || -2 - name >= m_SourceCount || last < meta || last >= Count)
-				return false;
-
-			// A chunk is entered before its Meta, and a traceback has no name for it.
-			function.Name = name >= 0 && !function.IsChunk ? m_Names[name] : null;
-			function.NameSource = name < -1 && !function.IsChunk ? -2 - name : -1;
-
-			// A chunk's own instructions have no position, those of its statements do.
-			while (first < last && SourceOf(first) == null)
-				first++;
-
-			function.FirstSource = SourceIndexOf(first == last ? meta : first);
-			function.LastSource = SourceIndexOf(last);
-			return true;
 		}
 
 		/// <summary>
@@ -593,9 +641,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Code[address].OpCode == OpCode.Meta;
 		}
 
+		// Where an error can ask for a position with the address of an instruction, register code gives the number of the position
+		// itself (SourceAt), as an address from here down.
+		const int FirstPosition = -1000;
+
+		internal static int AddressOfPosition(int source)
+		{
+			return FirstPosition - source;
+		}
+
+		internal static bool IsPosition(int address)
+		{
+			return address <= FirstPosition;
+		}
+
+		internal bool IsAddress(int address)
+		{
+			return IsPosition(address) || (uint)address < (uint)Count;
+		}
+
 		internal SourceRef SourceOf(int address)
 		{
-			return m_Sources[m_SourceOf[address]];
+			return m_Sources[IsPosition(address) ? FirstPosition - address : m_SourceOf[address]];
 		}
 
 		internal bool HasBreakpoint()
@@ -610,11 +677,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// A position by its number, which register code keeps for each of its instructions (RegisterProto.Sources).
-		internal int SourceIndexOf(int address)
-		{
-			return m_SourceOf[address];
-		}
-
 		internal SourceRef SourceAt(int index)
 		{
 			return m_Sources[index];
@@ -630,7 +692,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return (long)MemoryMeter.InstructionBytes * Count + (long)MemoryMeter.ValueBytes * m_ConstantCount
 					+ (long)MemoryMeter.FieldSiteBytes * m_FieldCount + (long)MemoryMeter.SymbolBytes * (m_SymbolCount + m_SymbolListCount)
-					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_RegisterBytes + m_StringBytes + MemoryMeter.ChunkBytes + 8L * Names.Count;
+					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_RegisterBytes + UnfinishedBytes + m_StringBytes + MemoryMeter.ChunkBytes + 8L * Names.Count;
 			}
 		}
 
@@ -773,7 +835,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public void Emit_CloseBlock(RuntimeScopeBlock runtimeScopeBlock)
 		{
 			if (runtimeScopeBlock.HasToBeClosed)
-				runtimeScopeBlock.CloseAddress = Emit_Close(2 * runtimeScopeBlock.From + 1);
+				Emit_Close(2 * runtimeScopeBlock.From + 1);
 		}
 
 		public int Emit_Close(int fromKey)

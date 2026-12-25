@@ -58,23 +58,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public List<Ins> Code = new List<Ins>();
 			byte[] m_Locations;
 
-			// The register code of the functions, of a dump without source locations (CheckedRegisterCodeTests.cs).
-			public RegisterBlock Block;
-
-			public static Dump WithRegisterCode(string source, LuaVersion version, bool luau)
-			{
-				MemoryStream ms = new MemoryStream();
-				Script script = new Script(CoreModules.Preset_Complete, version);
-				script.Options.RegisterVm = true;
-
-				if (luau)
-					script.Options.LuauFeatures = LuauFeatures.All;
-
-				script.Dump(script.LoadString(source), ms, false);
-				ms.Position = 0;
-				return new Dump(ms);
-			}
-
 			public static byte Op(string name) { return (byte)Enum.Parse(s_OpCode, name); }
 
 			// The fields of an instruction in a dump; none for one that no dump holds.
@@ -92,8 +75,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			static MemoryStream Compile(string source, LuaVersion version)
 			{
 				MemoryStream ms = new MemoryStream();
-				Script script = new Script(CoreModules.Preset_Complete, version);
-				script.Options.RegisterVm = false; // the model has the stack code only
+				Script script = StackScript(version);
 				script.Dump(script.LoadString(source), ms);
 				ms.Position = 0;
 				return ms;
@@ -152,9 +134,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Code.Add(x);
 				}
 
-				if ((Flags & 9) == 8)
-					Block = RegisterBlock.Read(br);
-
 				m_Locations = br.ReadBytes((int)(ms.Length - ms.Position));
 			}
 
@@ -210,9 +189,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 
 				bw.Write(m_Locations);
-
-				if (Block != null)
-					Block.Write(bw);
 
 				bw.Flush();
 				return ms.ToArray();
@@ -293,9 +269,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			do local c <close> = nil end
 			return f(1, 2) + (7 // 2) + n";
 
-		static string LoadError(byte[] dump, LuaVersion version = LuaVersion.Lua52)
+		// The dumps of this file have stack code. Those with register code are in CheckedRegisterCodeTests.cs.
+		static Script StackScript(LuaVersion version)
 		{
 			Script script = new Script(CoreModules.Preset_Complete, version);
+			script.Options.RegisterVm = false;
+			return script;
+		}
+
+		static string LoadError(byte[] dump, LuaVersion version = LuaVersion.Lua52)
+		{
+			Script script = StackScript(version);
 
 			try
 			{
@@ -326,7 +310,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// host's function beside it: "refused: <message>", or "ran" and what the dump got hold of.
 		static string InASandbox(byte[] dump, string then = "return f()")
 		{
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).AllowingDumps();
+			Script script = StackScript(LuaVersion.Lua52).AllowingDumps();
 			script.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(dump));
 
 			return script.DoString(@"
@@ -385,7 +369,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			dead.Symbols[dead.SymbolNamed("a")].Index = 50;
 			byte[] bytes = dead.Write();
 
-			Script host = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script host = StackScript(LuaVersion.Lua52);
 			StringAssert.StartsWith("bad binary format (", Assert.Throws<SyntaxErrorException>(() => host.LoadStream(new MemoryStream(bytes))).Message);
 			host.Options.BinaryChunks = BinaryChunks.Allowed;
 			host.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(bytes));
@@ -574,7 +558,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Dump dump = new Dump(Program);
 				change(dump);
 
-				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+				Script script = StackScript(LuaVersion.Lua52);
 				Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).ToPrintString());
 			}
 		}
@@ -654,7 +638,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				if (dump.Code[i].Op == Dump.Op("Close") && dump.Code[i + 1].Op != Dump.Op("Ret"))
 					dump.Replace(i, "Nop");
 
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			Script script = StackScript(LuaVersion.Lua55);
 			script.MemoryLimit = 4 << 20;
 			script.Globals["dump"] = script.LoadStream(new MemoryStream(dump.Write()));
 
@@ -777,7 +761,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			dump.Replace(dump.Code.FindLastIndex(i => i.Op == Dump.Op("Ret") && i.N1 == 1), "Pop", i => i.N1 = 5);
 			StringAssert.Contains("POP: takes more values than the stack has", LoadError(dump.Write()));
 
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script script = StackScript(LuaVersion.Lua52);
 			script.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(dump.Write()));
 			script.Options.InterruptHandler = executed => true;
 
@@ -819,7 +803,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			bw.Write(new byte[800000]);
 			bw.Flush();
 
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script script = StackScript(LuaVersion.Lua52);
 			script.MemoryLimit = 4 << 20;
 			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => script.LoadStream(new MemoryStream(ms.ToArray())));
 			StringAssert.EndsWith("not enough memory", ex.Message);
@@ -873,7 +857,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				end
 				return f(0) .. f(1) .. f(2) .. f(3) .. f(9) .. n";
 
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			Script script = StackScript(LuaVersion.Lua55);
 			string fromSource = script.DoString(all).String;
 			Assert.AreEqual(fromSource, script.Call(script.LoadStream(new MemoryStream(new Dump(all, LuaVersion.Lua55).Write()))).String);
 			StringAssert.StartsWith("earlyendendenddeep", fromSource);
@@ -897,7 +881,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				value.Copy(),
 				new Ins { Op = Dump.Op("Jump"), N1 = table + 9 });
 
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script script = StackScript(LuaVersion.Lua52);
 			script.Globals["f"] = script.Call(script.LoadStream(new MemoryStream(dump.Write())));
 			Assert.AreEqual("nil 1 1 nil", script.DoString("local a, b = f(true) local c, d = f(false) return table.concat({tostring(a), tostring(b), tostring(c), tostring(d)}, ' ')").String);
 
@@ -909,7 +893,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			jump.N1++;
 			dump.Code.FindLast(i => i.Op == Dump.Op("Local")).Symbol = dump.SymbolNamed("k");
 
-			script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			script = StackScript(LuaVersion.Lua52);
 			Assert.AreEqual(DataType.Nil, script.Call(script.LoadStream(new MemoryStream(dump.Write()))).Type);
 		}
 
@@ -940,12 +924,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// Luau's loop over a table keeps a function of the interpreter in the slot of the iterator, which
 			// believes that the loop called it.
-			Script compiler = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script compiler = StackScript(LuaVersion.Lua52);
 			compiler.Options.LuauFeatures = LuauFeatures.All;
 			MemoryStream ms = new MemoryStream();
 			compiler.Dump(compiler.LoadString("local got for k, v in {1, 2} do got = k end return got"), ms);
 
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script script = StackScript(LuaVersion.Lua52);
 			ms.Position = 0;
 			SyntaxErrorException ex = Assert.Throws<SyntaxErrorException>(() => script.LoadStream(ms));
 			StringAssert.Contains("the chunk was compiled with Luau syntax", ex.Message);
@@ -972,7 +956,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Checked_ADumpIsTheWholeStream()
 		{
 			byte[] dump = new Dump(Program).Write();
-			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).AllowingDumps();
+			Script script = StackScript(LuaVersion.Lua52).AllowingDumps();
 
 			// A string is one dump: bytes after it would be loaded without anybody having looked at them. A stream
 			// of the host can hold the next thing to read (BinDump_AWrongInstructionCountIsRefused).

@@ -12,6 +12,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal RuntimeScopeBlock m_StackFrame;
 		internal SourceRef m_Start, m_End;
 
+		internal override SourceRef Place { get { return m_Start; } }
+
 		public WhileStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
@@ -60,7 +62,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_End);
-			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_Debug("..end");
 	
 			bc.Emit_Leave(m_StackFrame);

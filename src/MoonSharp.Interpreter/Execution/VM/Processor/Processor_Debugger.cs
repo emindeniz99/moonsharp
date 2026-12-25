@@ -114,15 +114,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			TrapSite site;
 
 			if (m_RunningChunk.Traps != null && m_RunningChunk.Traps.TryGetValue(address, out site) && site.IsTrap)
-				TrapNote(address, site.First);
+				TrapNote(address, address, site.First);
 		}
 
 		/// <summary>
 		/// A line can begin at <paramref name="address"/>, in stack code or in register code, of a function with a
 		/// breakpoint: what <see cref="ListenDebugger"/> does there for a debugger that looks at every instruction,
-		/// without the pause and the steps, which make a debugger look.
+		/// without the pause and the steps, which make a debugger look. <paramref name="order"/> grows from one place of the function to the
+		/// next, as the addresses of stack code and the numbers of the statements of register code do.
 		/// </summary>
-		private void TrapNote(int address, bool first)
+		private void TrapNote(int address, int order, bool first)
 		{
 			AttachedDebugger attached = m_Debug.ActiveDebugger;
 
@@ -132,10 +133,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			SourceRef here = m_RunningChunk.SourceOf(address);
 			ref FrameTrace trace = ref TraceOfFrame(attached, first);
 
-			if (address <= trace.InstructionPtr)
+			if (order <= trace.Order)
 				trace.Statement = null;
 
-			trace.InstructionPtr = address;
+			trace.Order = order;
 
 			// A statement of register code can be one that nobody wrote, as the return at the end of a function.
 			if (here == null || here.CannotBreakpoint || here == trace.Header)
@@ -237,10 +238,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ListenDebugger(AttachedDebugger attached, int instructionPtr, bool registers = false, bool first = false)
+		private void ListenDebugger(AttachedDebugger attached, int instructionPtr, int order, bool registers = false, bool first = false)
 		{
 			SourceRef here = m_RunningChunk.SourceOf(instructionPtr);
-			// Register code comes where a statement starts, with the address of the statement in stack code.
+			// Register code comes where a statement starts.
 			OpCode opcode = registers ? OpCode.Nop : m_RunningChunk.Code[instructionPtr].OpCode;
 			ref FrameTrace trace = ref TraceOfFrame(attached, registers && first);
 
@@ -259,10 +260,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					trace.Statement = here;
 			}
 			// A jump back starts a line again, as for Lua's line hook: a loop on one line.
-			else if (instructionPtr <= trace.InstructionPtr)
+			else if (order <= trace.Order)
 				trace.Statement = null;
 
-			trace.InstructionPtr = instructionPtr;
+			trace.Order = order;
 
 			// The instructions that set a frame up have the function's line; its parameters have no values yet.
 			bool inStatement = here != null && !here.CannotBreakpoint && here != trace.Header;
@@ -384,10 +385,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			attached.CurrentAction = DebuggerAction.ActionType.None;
 			attached.PauseRequested = false;
 			RefreshDebugger(attached, false, instructionPtr);
+			int line = LineOfText(instructionPtr);
 
 			while (true)
 			{
-				var action = attached.Debugger.GetAction(instructionPtr, m_RunningChunk.SourceOf(instructionPtr));
+				var action = attached.Debugger.GetAction(line, m_RunningChunk.SourceOf(instructionPtr));
 				DebuggerAction.ActionType step = action.Action;
 
 				// Register code has no instructions of stack code to step through: its steps are statements.
@@ -455,6 +457,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 						break;
 				}
 			}
+		}
+
+		/// <summary>
+		/// The number of the instruction in what the debugger got of its chunk (<see cref="IDebugger.SetByteCode"/>).
+		/// </summary>
+		private int LineOfText(int instructionPtr)
+		{
+			for (int level = 0; ByteCode.IsPosition(instructionPtr) && level < m_ExecutionStack.Count; level++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
+
+				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+					return frame.Function.Chunk.LineOfText(frame.Function.Register, Math.Max(frame.SavedPc - 1, 0));
+			}
+
+			return instructionPtr;
 		}
 
 		private void ResetBreakPoints(DebuggerAction action)
@@ -640,7 +658,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			var ex = new ScriptRuntimeException(thrown, thrown.GetType().Name + ": " + thrown.Message);
 			FillDebugData(ex, instructionPtr);
 
-			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RunningChunk.Count)
+			if (!m_RunningChunk.IsAddress(ex.Address))
 				return false;
 
 			bool stop;
@@ -656,7 +674,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (stop)
-				BreakInDebugger(attached, ex.InstructionPtr);
+				BreakInDebugger(attached, ex.Address);
 
 			return false;
 		}

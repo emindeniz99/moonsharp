@@ -15,11 +15,13 @@ class Model
 		Usage = new int[256]; foreach (object v in Enum.GetValues(op)) { try { Usage[(byte)v] = (int)usage.Invoke(null, new[] { v }); if ((byte)v >= OpCount) OpCount = (byte)v + 1; } catch { Usage[(byte)v] = -1; } }
 		for (int k = 0; k < 256; k++) if (!Enum.IsDefined(op, (byte)k)) Usage[k] = -1;
 	}
-	// blockAt: where the block of register code starts, the length of the same dump without it.
-	public static Model Parse(byte[] dump, int blockAt = -1)
+	// Of stack code, or of register code: then all is in Block.
+	public static Model Parse(byte[] dump)
 	{
 		var m = new Model(); var ms = new MemoryStream(dump); var br = new BinDumpBinaryReader(ms, Encoding.UTF8);
-		br.ReadUInt64(); m.Version = br.ReadInt32(); m.Flags = br.ReadByte(); var rel = new List<byte>(); for (byte c = br.ReadByte(); c != 0; c = br.ReadByte()) rel.Add(c); m.Release = rel.ToArray(); m.HasUpvalues = br.ReadBoolean(); m.Len = br.ReadInt32(); int n = br.ReadInt32();
+		br.ReadUInt64(); m.Version = br.ReadInt32(); m.Flags = br.ReadByte(); var rel = new List<byte>(); for (byte c = br.ReadByte(); c != 0; c = br.ReadByte()) rel.Add(c); m.Release = rel.ToArray(); m.HasUpvalues = br.ReadBoolean();
+		if ((m.Flags & 8) != 0) { m.Block = Block.Parse(br, (m.Flags & 1) != 0); return m; }
+		m.Len = br.ReadInt32(); int n = br.ReadInt32();
 		for (int i = 0; i < n; i++) m.Syms.Add(new Sym { Type = br.ReadByte(), Index = br.ReadInt32(), Name = br.ReadString() });
 		for (int i = 0; i < n; i++) m.Syms[i].Env = br.ReadInt32();
 		for (int i = 0; i <= m.Len; i++)
@@ -30,12 +32,14 @@ class Model
 			if ((u & SYMBOL) != 0) x.Sym = br.ReadInt32(); if ((u & SYMLIST) != 0) { x.Syms = new int[br.ReadInt32()]; for (int k = 0; k < x.Syms.Length; k++) x.Syms[k] = br.ReadInt32(); }
 			m.Code.Add(x);
 		}
-		m.Tail = br.ReadBytes((int)((blockAt >= 0 ? blockAt : ms.Length) - ms.Position)); if (blockAt >= 0) m.Block = Block.Parse(br); return m;
+		m.Tail = br.ReadBytes((int)(ms.Length - ms.Position)); return m;
 	}
 	public byte[] Write()
 	{
 		var ms = new MemoryStream(); var bw = new BinDumpBinaryWriter(ms, Encoding.UTF8);
-		bw.Write(0x1A0D234E4F4F4D1DUL); bw.Write(Version); bw.Write(Flags); bw.Write(Release); bw.Write((byte)0); bw.Write(HasUpvalues); bw.Write(Len); bw.Write(Syms.Count);
+		bw.Write(0x1A0D234E4F4F4D1DUL); bw.Write(Version); bw.Write(Flags); bw.Write(Release); bw.Write((byte)0); bw.Write(HasUpvalues);
+		if (Block != null) { Block.Write(bw); bw.Flush(); return ms.ToArray(); }
+		bw.Write(Len); bw.Write(Syms.Count);
 		foreach (Sym s in Syms) { bw.Write(s.Type); bw.Write(s.Index); bw.Write(s.Name ?? ""); }
 		foreach (Sym s in Syms) bw.Write(s.Env);
 		foreach (Ins x in Code)
@@ -45,7 +49,7 @@ class Model
 			if ((u & VALUE) != 0) { bw.Write(x.HasValue); if (x.HasValue) { bw.Write(x.ValueType); if (x.ValueType == 0xFF) bw.Write(x.Value is long ? (long)x.Value : 0L); else switch ((DataType)x.ValueType) { case DataType.Boolean: bw.Write(x.Value is bool && (bool)x.Value); break; case DataType.Number: bw.Write(x.Value is double ? (double)x.Value : 0.0); break; case DataType.String: bw.Write(x.Value as string ?? ""); break; } } }
 			if ((u & SYMBOL) != 0) bw.Write(x.Sym); if ((u & SYMLIST) != 0) { bw.Write(x.Syms.Length); foreach (int k in x.Syms) bw.Write(k); }
 		}
-		bw.Write(Tail); if (Block != null) Block.Write(bw); bw.Flush(); return ms.ToArray();
+		bw.Write(Tail); bw.Flush(); return ms.ToArray();
 	}
 	public Model Clone() { var m = new Model { Version = Version, Flags = Flags, Release = Release, HasUpvalues = HasUpvalues, Len = Len, Tail = Tail, Block = Block == null ? null : Block.Clone() }; foreach (Sym s in Syms) m.Syms.Add(new Sym { Type = s.Type, Index = s.Index, Name = s.Name, Env = s.Env }); foreach (Ins x in Code) m.Code.Add(x.Clone()); return m; }
 }

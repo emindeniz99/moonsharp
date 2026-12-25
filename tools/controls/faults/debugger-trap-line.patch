@@ -2,16 +2,23 @@ Fault: a breakpoint as a trap: a jump back does not begin the line again, so a l
 Test: unit DebuggerTests.Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
-index 09714051..501ded1c 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
-@@ -130,9 +130,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -126,17 +126,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			if (attached == null)
+ 				return;
+ 
  			SourceRef here = m_RunningChunk.SourceOf(address);
  			ref FrameTrace trace = ref TraceOfFrame(attached, first);
  
--			if (address <= trace.InstructionPtr)
+-			if (order <= trace.Order)
 -				trace.Statement = null;
 -
- 			trace.InstructionPtr = address;
+ 			trace.Order = order;
  
  			// A statement of register code can be one that nobody wrote, as the return at the end of a function.
+ 			if (here == null || here.CannotBreakpoint || here == trace.Header)
+ 				return;
+ 
+ 			bool isNew = trace.Statement == null || !IsSameStop(attached, trace.Statement, here);

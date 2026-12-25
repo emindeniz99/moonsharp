@@ -80,7 +80,7 @@ table ([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-byt
 still do that its source could not: carry names and line numbers that are not those of any file (they show in error
 messages and in the debugger, and nothing runs differently for them); and hold instructions in an order that no source
 compiles to, such as a jump into a loop, which runs as the instructions say. A dump of another version of MoonSharp
-is refused whole. The register code in a dump, which the faster engine runs, has rules of its own at the same load, and a
+is refused whole. Register code, which a dump holds by default, has rules of its own, and a
 function that breaks one is refused with the dump. One refusal could meet a script of your own: `the function ... is too costly to
 check; send this script as source`. The check has a budget for each function. Three of 10,500 random programs went over it, each with a
 table of several thousand values and conditions and calls among them; the compiler was repaired for those, and no source is known to

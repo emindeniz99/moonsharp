@@ -129,8 +129,9 @@ like `perf/register-paths` in these documents is such a branch. What somebody ca
 The plan is [the verdict](research/2026-12-24-next-engine-verdict.md#3-one-plan) on three studies. It has for each item what a player gets,
 the days, the risk, and the cheapest experiment that could stop it.
 
-**One engine** (branch `refactor/one-engine`, begun 2026-12-25): the stack engine is deleted once every function has register code and a phone has run it.
-[What is still needed, in which order, and what goes at the end](research/2026-12-25-one-engine.md). Nothing is deleted before the lead says so.
+**One engine** (branch `refactor/one-engine`): every function has register code, and a load makes no stack code any more. The stack engine runs only a
+script that asks for it, and is deleted when a phone has run this and the lead says so. The delete is prepared:
+[which lines and tests go, what a player saves and what a host sees](research/2026-12-25-one-engine.md).
 
 **Calls from C# into Lua** (`gsub` with a function, `table.sort`, events): 1,100 instructions to enter and leave, spread over a dozen methods
 ([where they are](research/2026-12-25-start-and-text.md#left)). It belongs to a smaller call frame, after the branch above.
@@ -138,9 +139,8 @@ the days, the risk, and the cheapest experiment that could stop it.
 1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
    from source. The load is 0.7 of the one from source as IL2CPP code (209 KB of source: 20.9 ms of 29.4, the best of 30) before the reader took the dump in
    blocks; on NativeAOT that made it 0.81 instead of 0.93 (164 KB: 6.9 ms of 8.5), and 3.6 ms with `Script.LoadVerifiedDump`, which checks nothing.
-   The check of the stack code takes 1.3 ms there and the one of the register code 1.9. Next: a dump that holds
-   register code alone, which is half the file and one check. Of 6,378 functions in 28 libraries one has no register code, a call
-   with more than 120 arguments: such a function keeps its stack code in the dump. A game keeps the dump of a downloaded script
+   The check of the stack code takes 1.3 ms there and the one of the register code 1.9. Since then a dump holds
+   register code alone, 0.56 of the file, with one check. A game keeps the dump of a downloaded script
    ([script-updates.md](script-updates.md)) when that is there and measured.
 2. **Register against stack engine on real ARM64 processors**: measured on 2026-12-25 with `arm64.yml`
    ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and
@@ -149,9 +149,9 @@ the days, the risk, and the cheapest experiment that could stop it.
    In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
    and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
 4. **The call from register code into C#** without the way through the stack engine: done (`RegisterClrFunction`).
-5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register
-   code. Errors, the debugger and dumps read it today. It is 44% of what a script holds of its source, and other changes
-   take another fifth ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
+5. **No stack code at load**: done; a load takes half the time and its code holds half the memory
+   ([numbers](MIGRATING.md#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)). Other changes take another fifth of what a script holds of
+   its source ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
    text of a source after its load would save 1 KB for each KB of ASCII; it is not built, because then a debugger that attaches later, or a host
    that shows the line of an error, has no text.
 6. **Reading again on a phone**: `self.pos.x` as one instruction (`perf/register-paths`, `6c2e5c09`) takes 119 of the 405 write barriers out of
@@ -177,7 +177,7 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **`pairs` and `ipairs` of a table with a metatable** make 176 and 416 bytes a loop as IL2CPP code, as does a host function that returns the three values
   of a loop as a tuple.
 - **`rawget` and `rawset`** take 1.2% more instructions since they count their key for the time limit; most of it is not explained.
-- **`a .. b .. c`** is one string in register code, up to eight values at a time. Stack code (a dump, a debugger) still joins two at a time.
+- **`a .. b .. c`** is one string in register code, up to eight values at a time.
 - **The general call of a library function** costs about 490 instructions of NativeAOT code beside those of the loop, 830 in `return f(x)` and
   `g(f(x))`. `rawequal` and `tostring` make a `DynValue` ([library-calls](research/2026-12-25-library-calls.md#what-is-left)).
 - **Inline caches**: a site that once met an `__index` function stops caching for good. Members of C# objects have no cache. Two to four
@@ -185,10 +185,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **Lua 5.5 against 5.2**: `string.format("%02d:%02d")` takes 1.14 of the instructions; `string.rep`, `table.unpack`, `assert` and
   `table.remove` 1.06 to 1.07.
 - **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)). More than half
-  of a load is memory. The two fields of `CodeInstruction` that only fused stack code uses are 4% of the garbage and about 1 KB of what a script holds for
-  each KB of source ([load time](research/2026-12-25-load-time.md#left)).
-- **Fusion of the stack code** gets no more work (upvalue operands, `repeat ... until`), because only functions without register code run
-  it.
+  of a load is memory. Of a load from bytecode the check is nearly half, 5.9 ms of 12.5 for 500 KB
+  ([measured](research/2026-12-24-checked-register-code.md#since-2026-12-25-a-dump-of-register-code-alone)); nobody has looked for a shorter way yet.
 - **Collections**: positions as numbers take a quarter off the scripts' part of a collection, but the debugger must keep breakpoints by
   position
   ([note](research/2026-12-24-collection-length.md#three-proposals)).
@@ -362,7 +360,8 @@ For app or game logic that a server sends and every client runs. The owner wante
 
 **To do, without a decision:**
 
-- **The phone run and the editor**, on a Mac: [PHONE.md](../src/Unity/PhoneTest/PHONE.md). `phone.py doctor` says what is missing.
+- **The phone run and the editor**, on a Mac: [PHONE.md](../src/Unity/PhoneTest/PHONE.md). `phone.py doctor` says what is missing. The delete of the
+  stack engine waits for one with `refactor/one-engine` in it ([one engine](research/2026-12-25-one-engine.md#6-order)).
 - **Unity secrets** for `.github/workflows/unity.yml`:
   1. Turn on two-factor sign-in of the Unity account (a Personal licence is enough) with an authenticator app, not email. Keep the setup
      key, the base32 text behind the QR code: that is `UNITY_TOTP_KEY`, not a six-digit code.

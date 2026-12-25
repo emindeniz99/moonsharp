@@ -14,13 +14,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		IVariable[] m_NameExps;
 		internal Expression[] m_RValues;
 		internal Statement m_Block;
-		internal int CallAddress = -1;
-		internal int LoopAddress = -1; // where each round starts
-		SourceRef m_RefFor, m_RefEnd;
-		int m_Line; // where the values after 'in' start, the line of the call of the iterator in Lua
+		internal SourceRef m_RefFor, m_RefEnd;
+		internal int m_Line; // where the values after 'in' start, the line of the call of the iterator in Lua
 		internal bool m_Lua55;
 		internal bool m_Generalized;
-		internal int ToCloseAddress = -1, PrepareAddress = -1;
+
+		internal override SourceRef Place { get { return m_RefFor; } }
 
 		public ForEachLoopStatement(ScriptLoadingContext lcontext, Token firstNameToken, Token forToken)
 			: base(lcontext)
@@ -111,9 +110,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					bc.Emit_MkTuple(2);
 
 				if (m_Lua55)
-					ToCloseAddress = bc.Emit_ToCloseLoop(m_StackFrame, false);
+					bc.Emit_ToCloseLoop(m_StackFrame, false);
 
-				PrepareAddress = bc.Emit_IterPrep(m_Generalized, 1);
+				bc.Emit_IterPrep(m_Generalized, 1);
 			}
 			else
 			{
@@ -140,16 +139,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 				// Without a fourth value only what __iter gives can wait, and IterPrep looks for this instruction.
 				if (closing || (m_Lua55 && m_Generalized))
-					ToCloseAddress = bc.Emit_ToCloseLoop(m_StackFrame, closing);
+					bc.Emit_ToCloseLoop(m_StackFrame, closing);
 
-				PrepareAddress = bc.Emit_IterPrep(m_Generalized, 3);
+				bc.Emit_IterPrep(m_Generalized, 3);
 			}
 
 			// Cleared once; each iteration ends with Emit_Leave (see ForLoopStatement).
 			bc.Emit_Enter(m_StackFrame);
 
 			// loop start - stack : f, s, var
-			int start = LoopAddress = bc.GetJumpPointForNextInstruction();
+			int start = bc.GetJumpPointForNextInstruction();
 
 			// copies of the three - stack : f, s, var, f, s, var
 			bc.Emit_Copy(2);
@@ -158,8 +157,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			// calls f(s, var) - stack : f, s, var, iteration result
 			bc.Emit_IterCall();
-			CallAddress = bc.GetJumpPointForLastInstruction();
-			bc.SetLuaLine(CallAddress, m_Line);
+			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
 
 			// perform assignment of iteration result- stack : f, s, var, iteration result
 			for (int i = 0; i < m_NameExps.Length; i++)
@@ -185,7 +183,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PushSourceRef(m_RefEnd);
 
 			// loop back again - stack : f, s, var
-			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jump, start);
 

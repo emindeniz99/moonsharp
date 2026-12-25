@@ -11,15 +11,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal SymbolRef m_FuncSymbol;
 		SourceRef m_SourceRef;
 
-		internal int StoreAddress = -1;
 
 		internal bool m_Local = false;
 		bool m_IsMethodCallingConvention = false;
 		internal string m_MethodName = null;
 
-		string m_FriendlyName;
+		internal string m_FriendlyName;
 		internal List<string> m_TableAccessors;
 		internal FunctionDefinitionExpression m_FuncDef;
+
+		internal override SourceRef Place { get { return m_SourceRef; } }
 
 		public FunctionDefinitionStatement(ScriptLoadingContext lcontext, bool local, Token localToken)
 			: base(lcontext)
@@ -136,7 +137,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		private int SetMethod(Execution.VM.ByteCode bc)
 		{
 			int cnt = 0;
-			StoreAddress = bc.GetJumpPointForNextInstruction();
 
 			cnt += bc.Emit_Load(m_FuncSymbol);
 
@@ -155,7 +155,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		private int SetFunction(Execution.VM.ByteCode bc, int numPop)
 		{
 			int num = bc.Emit_Store(m_FuncSymbol, 0, 0);
-			StoreAddress = bc.GetJumpPointForLastInstruction();
 			bc.Emit_Pop(numPop);
 			return num + 1;
 		}

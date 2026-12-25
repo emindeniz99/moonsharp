@@ -29,6 +29,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		bool m_Closes;
 		internal int m_CloseFromKey;
 
+		internal override SourceRef Place { get { return SourceRef; } }
+
 		public GotoStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{

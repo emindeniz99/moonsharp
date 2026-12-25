@@ -16,6 +16,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal SourceRef m_RefFor, m_RefEnd;
 		internal bool m_EvaluateAsWritten; // a call in one of the three values could change or see what another one reads
 
+		internal override SourceRef Place { get { return m_RefFor; } }
+
 		public ForLoopStatement(ScriptLoadingContext lcontext, Token nameToken, Token forToken)
 			: base(lcontext)
 		{
@@ -115,7 +117,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
-			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start);
 
@@ -151,7 +152,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);
 
-			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start, OpCode.ForLoop55);
 

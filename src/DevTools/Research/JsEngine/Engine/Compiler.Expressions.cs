@@ -1166,7 +1166,7 @@ namespace JsEngine
 			}
 			else if (isHeld)
 				DynamicCallee((Identifier)callee, f);
-			else if (template == null && !optional && (known = Known(callee, out place)) != Op.Call)
+			else if (template == null && !optional && eval == null && (known = Known(callee, out place)) != Op.Call)
 			{
 				int given = Arguments(arguments);
 				m_Position = callee.Start;

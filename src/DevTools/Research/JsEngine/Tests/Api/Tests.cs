@@ -142,7 +142,7 @@ static class Tests
 		Check.Same("b.ts|1|9|Undefined|False", e.FileName + "|" + e.Line + "|" + e.Column + "|" + e.Value.Type + "|" + e.IsLimit);
 		Check.That(e.ErrorText.StartsWith("SyntaxError: "), e.ErrorText);
 		Check.Same(5.0, Check.Throws<JsException>(() => engine.Run("throw 5")).Value.AsNumber());
-		e = Check.Throws<JsException>(() => engine.Run("class A { accessor x = 1; }", "w.js"));
+		e = Check.Throws<JsException>(() => engine.Run("for (f() of []) { }", "w.js"));
 		Check.Same("w.js", e.FileName);
 	}
 

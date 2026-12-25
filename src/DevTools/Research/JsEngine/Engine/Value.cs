@@ -166,7 +166,7 @@ namespace JsEngine
 				case Tag.Number: return Number != 0 && !double.IsNaN(Number);
 				case Tag.Boolean: return Payload;
 				case Tag.String: return ((string)Object).Length > 0;
-				case Tag.BigInt: return ((BigInt)Object).Digits.Length > 0;
+				case Tag.BigInt: return !((BigInt)Object).IsZero;
 				case Tag.Rope:
 				case Tag.Symbol: return true;
 				default: return false;

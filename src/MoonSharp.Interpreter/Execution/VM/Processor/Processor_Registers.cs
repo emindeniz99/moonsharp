@@ -458,8 +458,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case DataType.String:
 					return StringEquals((string)l.Object, (string)r.Object) ? 1 : 0;
 				case DataType.Table:
-				case DataType.UserData:
 					return ReferenceEquals(l.Object, r.Object) ? 1 : -1;
+				case DataType.UserData:
+					return ReferenceEquals(l.Object, r.Object) ? 1 : ObjectsEqual(ref l, ref r);
 				default:
 					return LuaValue.RawEquals(ref l, ref r) ? 1 : 0;
 			}
@@ -556,8 +557,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			ValueStack stack = m_ValueStack;
 			int top = stack.Count;
+			ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
+
+			if (table.Type == DataType.UserData && i.OpCode == OpCode.IndexN)
+			{
+				UserData ud = (UserData)table.Object;
+				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+
+				if (descriptor != null)
+				{
+					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
+					LuaValue member;
+
+					if (!descriptor.IndexUserData(m_Script, ud, name, out member))
+						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
+
+					if (m_Script.MemoryLimit != 0)
+						m_Script.ChargeValue(ref member);
+
+					if (member.IsSingle)
+					{
+						stack.Items[register].Set(ref member);
+						return NO_ADDRESS;
+					}
+
+					stack.Push(member);
+					return resume;
+				}
+			}
+
 			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
-			int address = ExecIndex(ref m_RunningChunk.Code[p.Stack[pc - 1]], resume);
+			int address = ExecIndex(ref i, resume);
 
 			if (address != resume || stack.Count != top + 1)
 				return address;
@@ -580,8 +610,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return RegisterIndexField(p, pc, ref o, resume);
 		}
 
+		/// <summary>
+		/// t.name = value for what is no table with that field. NO_ADDRESS when it is done, else where the code goes on.
+		/// </summary>
 		private int RegisterIndexSetField(RegisterProto p, int pc, ref LuaValue table, ref LuaValue value, int resume)
 		{
+			// A member of an object, straight from the registers.
+			if (table.Type == DataType.UserData && value.IsSingle)
+			{
+				UserData ud = (UserData)table.Object;
+				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+				ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
+
+				if (descriptor != null && i.OpCode == OpCode.IndexSetN)
+				{
+					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
+
+					return descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true)
+						? NO_ADDRESS
+						: Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
+				}
+			}
+
 			LuaValue none = default(LuaValue);
 			return RegisterIndexSet(p, pc, ref table, ref none, ref value, resume);
 		}
@@ -895,17 +945,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// The index of ipairs in a Lua 5.5 script, which looks for a missing element with __index.
 					int next = (int)key.Integer + 1;
-					value = table.RawGetValue(next);
 
-					if (value.Type == DataType.Nil)
-						return table.MetaTable != null ? -1 : 0;
+					if (variables < 2 || !table.TryGetArrayValue(next, ref items[first + 1]))
+					{
+						value = table.RawGetValue(next);
+
+						if (value.Type == DataType.Nil)
+							return table.MetaTable != null ? -1 : 0;
+
+						if (variables > 1)
+							items[first + 1].Set(ref value);
+					}
 
 					key.SetInteger(next);
 					items[first].SetInteger(next);
-
-					if (variables > 1)
-						items[first + 1] = value;
-
 					goto rest;
 				}
 
@@ -1694,8 +1747,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
+
+							if (IsNumber(l.Type) && IsNumber(r.Type))
+							{
+								if (!NumberLess(ref l, ref r))
+									pc = ins.C;
+
+								continue;
+							}
 						}
-						goto comparison_of_integers;
+						goto comparison_of_others;
 					case ROp.LtIJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1716,8 +1777,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
+
+							if (IsNumber(l.Type) && IsNumber(r.Type))
+							{
+								if (NumberLess(ref l, ref r))
+									pc = ins.C;
+
+								continue;
+							}
 						}
-						goto comparison_of_integers;
+						goto comparison_of_others;
 					case ROp.LeIJf:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1738,8 +1807,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
+
+							if (IsNumber(l.Type) && IsNumber(r.Type))
+							{
+								if (!NumberLessEq(ref l, ref r))
+									pc = ins.C;
+
+								continue;
+							}
 						}
-						goto comparison_of_integers;
+						goto comparison_of_others;
 					case ROp.LeIJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1760,8 +1837,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
+
+							if (IsNumber(l.Type) && IsNumber(r.Type))
+							{
+								if (NumberLessEq(ref l, ref r))
+									pc = ins.C;
+
+								continue;
+							}
 						}
-						goto comparison_of_integers;
+						goto comparison_of_others;
 					case ROp.EqIJf:
 					case ROp.EqIJt:
 						{
@@ -1851,7 +1936,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.ForPrepI:
 						{
 							int a = bp + ins.A;
-							int runs = ForIntegers(ref items[a], ref items[a + 1], ref items[a + 2]);
+							l = ref items[a];
+							r = ref items[a + 1];
+							v = ref items[a + 2];
+
+							// Nearly every loop. ForIntegers would do the same, 64 machine instructions later.
+							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType && v.Type == LuaValue.IntegerType && v.Integer == 1)
+							{
+								long start = l.Integer, to = r.Integer;
+
+								if (start > to)
+								{
+									pc = ins.C;
+									continue;
+								}
+
+								l.Integer = unchecked(to - start);
+								r.Integer = 1;
+								v.Integer = start;
+								items[bp + ins.B].SetInteger(start);
+								continue;
+							}
+
+							int runs = ForIntegers(ref l, ref r, ref v);
 
 							if (runs < 0)
 							{
@@ -2224,6 +2331,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							SavePc(pc);
 							address = RegisterIndexSetField(p, pc, ref table, ref value, resume);
+							items = m_ValueStack.Items; // as a getter, a setter can call Lua
+
+							if (address == NO_ADDRESS)
+								continue;
 						}
 						goto finish;
 					case ROp.SetTable:
@@ -2604,20 +2715,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 				goto finish;
 
-			comparison_of_integers:
+			comparison_of_others:
 				{
-					// An integer and a float (hp > 0), or no numbers. One place for the four instructions keeps this method small.
+					// One place for the four instructions keeps this method small.
 					int op = ins.Op - ROp.LtIJf;
-					int less = MixedLess(ref l, ref r, op >= 2);
-
-					if (less >= 0)
-					{
-						if (less == (op & 1))
-							pc = ins.C;
-
-						continue;
-					}
-
 					SavePc(pc);
 					m_ValueStack.PushCopies(ref l, ref r);
 					address = op < 2 ? ExecLess(ref m_AnyInstruction, resume) : ExecLessEq(ref m_AnyInstruction, resume);
@@ -2837,28 +2938,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return closure.OwnerScript == m_Script ? closure.Register : null;
 		}
 
-		// The next two are not inlined, and ask for the types themselves: in the loop their variables cost each call 2%, and what
-		// they inline makes .NET stop inlining in the instructions of a call.
-
-		/// <summary>
-		/// Whether l &lt; r, or l &lt;= r, as 1 or 0. -1 when one of them is no number.
-		/// </summary>
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		private static int MixedLess(ref LuaValue l, ref LuaValue r, bool orEqual)
-		{
-			if (!IsNumber(l.Type) || !IsNumber(r.Type))
-				return -1;
-
-			double x = l.Type == LuaValue.IntegerType ? (double)l.Integer : l.Number;
-			double y = r.Type == LuaValue.IntegerType ? (double)r.Integer : r.Number;
-
-			// The float nearest to an integer is never on the other side of a float: only when both come out equal can the
-			// rounding hide which is less. A nan equals nothing, and nothing is less.
-			if (x != y)
-				return x < y ? 1 : 0;
-
-			return (orEqual ? NumberLessEq(ref l, ref r) : NumberLess(ref l, ref r)) ? 1 : 0;
-		}
+		// Not inlined, and asks for the types itself: in the loop its variables cost each call 2%, and what it inlines makes .NET
+		// stop inlining in the instructions of a call.
 
 		/// <summary>
 		/// The operators from ROp.AddI on. False when one of the two is no number, and for an integer division by zero.

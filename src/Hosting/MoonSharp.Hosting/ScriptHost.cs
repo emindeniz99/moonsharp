@@ -26,7 +26,7 @@ namespace MoonSharp.Hosting
 	public sealed class ScriptHost
 	{
 		/// <summary>Version of the JSON contract. Bump it when a value mapping or the envelope changes.</summary>
-		public const int ContractVersion = 1;
+		public static readonly int ContractVersion = 1;
 
 		readonly Script m_Script;
 		readonly LuaJson m_Json;
@@ -47,7 +47,7 @@ namespace MoonSharp.Hosting
 		/// no browser equivalent (opening stdin throws PlatformNotSupportedException on WebAssembly).
 		/// Using one set everywhere keeps a script from working on the server and failing in the browser.
 		/// </summary>
-		public const CoreModules PortableModules = CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods;
+		public static readonly CoreModules PortableModules = CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods;
 
 		/// <summary>A context with the default options.</summary>
 		public ScriptHost()

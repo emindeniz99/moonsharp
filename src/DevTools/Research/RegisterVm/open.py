@@ -12,11 +12,12 @@ local callable = setmetatable({}, {__call = function(self, ...) return "c", ... 
 local mt = {} mt.__index = function(t, k) return id("i" .. tostring(k), k) end mt.__newindex = function(t, k, v) rawset(t, k, v) end
 mt.__add = function(a, b) return id(5, 6) end mt.__concat = function(a, b) return id("cc", 1) end mt.__eq = function() return true end mt.__lt = function() return id(true, 1) end mt.__le = function() return true end
 local obj = setmetatable({m = function(self, ...) return "m", ... end}, mt)
+local ud = UD or {v = 6} -- of yields/: a getter in C# that calls Lua
 local function S(t) local o = {} for i = 1, 12 do o[i] = type(rawget(t, i)) == "table" and "T" or tostring(rawget(t, i)) end return table.concat(o, ",") .. ";" .. tostring(rawget(t, "x")) .. tostring(rawget(t, "y")) .. tostring(rawget(t, "z")) end
 local function iter(n, k) k = (k or 0) + 1 if k <= n then return id(k, "v" .. k) end end
 """
 def atom():
-    return r.choice(["1", "2.5", '"s"', "nil", "true", "false", "a", "b", "u", '"k" .. a', "a + 1", "(...)", "obj.q", "#g", "a == b", "not a", "a < b", "(id(...))", "b and a", "nil or b", "g[1]", "-a", "obj + 1", "obj < obj"])
+    return r.choice(["1", "2.5", '"s"', "nil", "true", "false", "a", "b", "u", '"k" .. a', "a + 1", "(...)", "obj.q", "#g", "a == b", "not a", "a < b", "(id(...))", "b and a", "nil or b", "g[1]", "-a", "obj + 1", "obj < obj", "ud.v", "ud.v"])
 def many(d):
     return r.choice(["...", "...", "id(%s)" % items(d), "id(...)", "none()", "two(%s)" % atom(), "rec(%d, ...)" % r.randint(0, 5), "callable(%s)" % items(d), "obj:m(%s)" % items(d), "table.unpack(g)", "select(2, ...)", "select(%s, 7, 8, 9, 10)" % r.randint(1, 4),
         "pcall(id, %s)" % items(d), "pcall(error, %s)" % atom(), "table.unpack({%s}, 1, %d)" % (items(d), r.randint(0, 7)), '("abc"):byte(1, -1)', "string.find('xay', 'a')", "coroutine.wrap(function(...) return coroutine.yield(...) end)(%s)" % items(d), "g.f(%s)" % items(d)])

@@ -77,7 +77,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					if (c.ClrFunction != null)
 					{
-						info.Function = DynValue.NewCallback(c.ClrFunction);
+						info.Function = DynValue.NewCallback(c.ClrFunction.ForScripts);
 					}
 					else
 					{

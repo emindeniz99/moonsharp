@@ -761,7 +761,7 @@ namespace JsEngine
 
 			var code = new FunctionCode
 			{
-				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
+				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, PlainCount = !rest && m_Arguments < 0 ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, StrictPlaces = m_StrictPlaces?.ToArray(), Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,

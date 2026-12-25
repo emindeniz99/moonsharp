@@ -882,7 +882,7 @@ namespace JsEngine
 				function = f.Code;
 				cells = f.Cells;
 				code = function.Code;
-				caches = function.Caches;
+				caches = function.Caches ?? function.MakeCaches();
 				K = function.K;
 				bp = frame.Base;
 				pc = frame.Pc;
@@ -1974,7 +1974,7 @@ namespace JsEngine
 							function = back.Code;
 							cells = back.Cells;
 							code = function.Code;
-							caches = function.Caches;
+							caches = function.Caches ?? function.MakeCaches();
 							K = function.K;
 							bp = caller.Base;
 							pc = caller.Pc;

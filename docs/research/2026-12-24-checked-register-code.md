@@ -82,6 +82,41 @@ with no dump involved [C]:
 
 Tests: `RegisterVm_AMeasurementKeepsTheVariablesOfAGenericFor`, `RegisterVm_AMeasurementKeepsAValueThatTwoWaysWrite`.
 
+### Everything that the compiler makes
+
+After the merge of the final engine (`feat/register-vm-dumps` at `00c48514`, format `0x171`) the question was asked
+of all compiled code, not of the files alone. `research.patch` has a switch for it: with `MOONSHARP_CHECKALL=<file>`
+every chunk that a `Script` compiles with register code is dumped and sent through the check, and the file takes
+the counts and each refusal with its source. Runs on .NET 8, Linux x64, with `REGISTER_VM=1` [C]:
+
+| What compiled | Chunks | Functions | Refused at the end |
+|---|---:|---:|---:|
+| The unit suite, Lua 5.2 | 100,833 | 129,284 | 0 |
+| The unit suite, Lua 5.5 and Luau's syntax | 121,652 | 174,415 | 0 |
+| The conformance corpus, `--bytecode` | 399 | 1,000 | 0 |
+| 9,700 random programs, each as Lua 5.2 and as Lua 5.5 | 15,809 | about 230,000 | 0 |
+
+2,820 chunks of the unit suite cannot be dumped (upvalues, or a string that no dump holds), and 4,907 loads were
+refused by what the tests themselves set (`BinaryChunks.Refused`, a memory limit, an interrupt handler). The random
+programs come from the generators of the branch `test/fuzz-await-55` (`programs.py`, `deep.py` with all its kinds,
+`kinds.py`, `luau.py`, `luau_pairs.py`, `luau_loops.py`); 3,591 of their 19,400 compilations are the syntax of the
+other language.
+
+On the way to those zeros the runs refused code of the compiler eight times over. Three were one fault of the
+compiler, five were rules or budgets of the check [C]:
+
+| Refused | Whose fault | What it was | Repair |
+|---|---|---|---|
+| `goto continue` past `local x` to a label that ends the block (1 chunk of the unit suite) | Compiler | `x` was still in scope at the label, with whatever its register held: a frame is not cleared, so that can be a value of an earlier call. No script reads it; a debugger that attaches at the label shows it and takes it over into the stack code | The scope of a local that a forward jump passes ends where the jump lands (`EndSkipped`, by the engine's author, in place of three repairs of this branch) |
+| `continue` in a `for` or `while` past a later local of the body (20 of 400 random Luau loops) | Compiler | The same at the end of the iteration | The same |
+| `continue` in a `repeat` past a local that the condition has in scope (1 test of the unit suite, loading its own dump) | Compiler | The same, and here the condition may read the local: Luau refuses the script when it does, so nothing reads it | The same: nothing can name the local from there on |
+| `return f()` and `return ...` with a to-be-closed variable in scope; a return out of a generic `for` in Lua 5.5 | Rule 7 | `CloseFrom` stands between the call and the return, and the loop keeps the values: the calls of `__close` run above them | The values pass through `CloseFrom` |
+| A lambda, `\|x\| x + 1` (2 chunks) | Rule 9 | Its body has no statement, so its first instructions name the first stack instruction of the function | The bound is the start of the function; every instruction that reads its stack instruction asks for its kind anyway |
+| Long chains of `or` and `and` with calls (10 of 9,700 random programs) | Budget | The states ever made were counted, 8 ints for an instruction | What is held at one time is counted, 32 ints for an instruction. Measured over 234,399 functions: at most 11.8 held, and at most a tenth of the work budget used. A function that still goes over a budget is not refused: it runs as stack code, which has been checked (the author's change) |
+
+Test for all of them: `CheckedRegisters_CodeOfTheCompilerKeepsTheRules`, which fails without each repair. The unit
+suite is 2,539 of 2,539, and the same with `REGISTER_VM=1`, where the tests that dump load their own register code.
+
 ## The attack
 
 `attack block` changes one to three things in the block of a seed's dump (`Block.cs`: every operand, the operation,
@@ -108,6 +143,8 @@ With `research.patch`, two more things are seen:
 | `block`, `both`, poisoned | 600,000 | 9: `JoinStr` with no values read the last register of the frame. Rule 8 has "no values" since |
 | `block`, `both`, `format`, `bytes`, poisoned, final rules | 1,100,000 | 0; 915,390 stack instructions compared, none differs |
 | the same four with `HANDOVER=1`, final rules | 650,000 | 0; 17,876,376 stack instructions compared, none differs |
+| `block`, `both`, poisoned, after `CloseFrom` passes the values on | 650,000 (150,000 with `HANDOVER=1`) | 0; 5,345,850 compared, none differs |
+| the same after the merge of the final engine, the lambda bound and the new budget, with `reg.lua` among the seeds | 650,000 (150,000 with `HANDOVER=1`) | 0; 4,844,167 compared, none differs |
 
 Of the dumps of the last two rounds about a third run: a change that breaks no rule is another program, or the same
 one (a scope that ends later, a statement less).

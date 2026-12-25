@@ -9,6 +9,7 @@ namespace JsEngine
 		GetGlobal,  // R(A) = the global with the name of cache C
 		SetGlobal,  // the global with the name of cache B = RK(C)
 		ToKey,      // R(A) as a key, so that a key that is an object is asked once; N = 1: of R(B), which must not be undefined or null
+		GetValue,   // R(A) = the value B that the closure took with it: Values
 		GetUp,      // R(A) = the variable B of the closure, whose name is K[C]
 		SetUp,      // the variable A of the closure, whose name is K[B], = RK(C); N = 1: that declares it
 		GetCell,    // R(A) = the variable in the cell R(B), whose name is K[C]
@@ -68,6 +69,7 @@ namespace JsEngine
 		AsyncFail,  // and the error R(A)
 
 		// What Runtime.Rare does, outside the loop.
+		HandOver,   // return [the C values from R(B) on]: ends the function if the caller only takes the array apart, else the next ones make it
 		SloppyThis, // R(0) = the global object if it is undefined or null
 		Callee,     // R(A) = this function
 		CheckThis,  // an error if super() has not made R(0) yet
@@ -146,8 +148,8 @@ namespace JsEngine
 	// const {a, b} = f(): when f returns a literal, its values go straight to the registers of a and b, and nobody makes the object.
 	sealed class PatternCode
 	{
-		public Name[] Keys;
-		public int[] Registers;
+		public Name[] Keys; // null for const [a, b] = f()
+		public int[] Registers; // -1 for const [, b]
 		public int After; // the instruction after those that take an object apart
 		public ObjectLiteral Last; // the literal that Places is for: where it has each key, or null if it lacks one
 		public int[] Places;
@@ -178,6 +180,7 @@ namespace JsEngine
 		public int Start, End; // in the source
 		public FunctionCode[] Functions;
 		public Capture[] Captures;
+		public Capture[] Values; // Cells: a value of the function around it; Value: one of its registers
 		public ObjectLiteral[] Objects;
 		public PatternCode[] Patterns;
 		public ClassCode[] Classes;

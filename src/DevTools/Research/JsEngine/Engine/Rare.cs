@@ -18,6 +18,9 @@ namespace JsEngine
 
 		Went Outside(ref Instr i, FunctionCode function, int bp, int pc)
 		{
+			if (i.Op == Op.HandOver)
+				return HandOverItems(bp + i.B, i.C) ? Went.To : Went.On;
+
 			if (i.Op > Op.AsyncFail)
 				return Rare(ref i, function, bp) ? Went.On : Went.Wrong;
 

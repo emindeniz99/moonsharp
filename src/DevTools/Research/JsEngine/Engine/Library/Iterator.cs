@@ -212,6 +212,11 @@ namespace JsEngine
 			if (o.Shape != ArrayShape && (o.Shape.Proto != ArrayProto || o.Shape.Find(SymbolIterator) >= 0))
 				return false;
 
+			return ArraysIteratePlainly();
+		}
+
+		bool ArraysIteratePlainly()
+		{
 			if (ArrayProto.Shape != m_PlainArrays || ArrayIteratorProto.Shape != m_PlainIterators)
 			{
 				m_PlainArrays = ArrayProto.Shape;

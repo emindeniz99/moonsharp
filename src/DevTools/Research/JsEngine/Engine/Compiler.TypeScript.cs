@@ -292,6 +292,8 @@ namespace JsEngine
 			for (int k = 0; k < n.Scope.Count; k++)
 				n.Scope.Variables[k].Slot = -1;
 
+			// The functions in it are made before the object has its register: they cannot take it by value.
+			n.Object.NeedsCheck |= n.Object.Captured;
 			inner.Prologue(n.Scope);
 			inner.WriteVariable(n.Object, target, true);
 

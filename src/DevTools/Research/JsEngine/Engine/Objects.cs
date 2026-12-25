@@ -441,6 +441,7 @@ namespace JsEngine
 	{
 		public FunctionCode Code;
 		public Cell[] Cells;
+		public Value[] Values; // of variables that nobody assigns to
 		public JsObject Home; // super.x starts at its prototype
 		LibraryPart m_Library;
 		// What new gives an object: made at the first one, and how many slots the last ones had.
@@ -448,7 +449,7 @@ namespace JsEngine
 		public int InstanceSlots;
 		public bool IsClass;
 
-		public const int Bytes = 96;
+		public const int Bytes = 104;
 
 		// Few fields, since closures are many and each collection walks over them.
 		LibraryPart Library { get { return m_Library ?? (m_Library = new LibraryPart()); } }

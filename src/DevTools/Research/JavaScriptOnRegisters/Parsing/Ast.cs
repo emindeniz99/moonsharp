@@ -127,6 +127,10 @@ namespace JsEngine.Parsing
 		public bool Captured;
 		/// <summary>Something assigns to it after its declaration.</summary>
 		public bool Assigned;
+		/// <summary>How many places in the text assign to it.</summary>
+		public int Writes;
+		/// <summary>For the compiler: only the i++ of its for loop assigns to it, so for a closure of one round it has one value.</summary>
+		public bool PerRound;
 		/// <summary>
 		/// A read may come before the declaration ran (let, const, class, a parameter beside defaults), and must ask.
 		/// False is a promise; see the head of this file.

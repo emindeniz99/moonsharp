@@ -460,7 +460,8 @@ namespace JsEngine
 				throw NotYet("a var in an eval at this place");
 
 			int save = m_Next;
-			Emit(Op.DeclareIn, ReadVariable(dynamic, Temporary()), Cache(name), value < 0 ? 0 : value, value < 0 ? 0 : 1);
+			bool isArguments = value < 0 && name == "arguments" && around.Kind == ScopeKind.Function && HasArguments(); // a var of this name is the object that is there
+			Emit(Op.DeclareIn, ReadVariable(dynamic, Temporary()), Cache(name), isArguments ? ReadArguments(Temporary()) : value < 0 ? 0 : value, isArguments ? 2 : value < 0 ? 0 : 1);
 			m_Next = save;
 		}
 

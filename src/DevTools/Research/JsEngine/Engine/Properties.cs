@@ -393,6 +393,10 @@ namespace JsEngine
 		{
 			JsObject o = ObjectOf(ref Stack[at]);
 
+			// new.target is nothing to the constructor Proxy.
+			if (m_HasProxy && ProxyOf(o) != null)
+				return true;
+
 			Shape shape = target.Instance ?? (target == m_ReadFor ? m_ReadShape : MakeInstance(target, o.Shape.Proto));
 			m_ReadFor = null;
 			return shape != null && (shape.Proto == o.Shape.Proto || SetPrototype(o, shape.Proto));

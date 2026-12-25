@@ -124,6 +124,8 @@ Left out on purpose: `f.caller` and `f.arguments` say what the standard lets eve
 script walk up to the functions of the game that called it, and both need a look at the frames while they run: a frame has neither the arguments that were passed nor a way to it from the function. `arguments` and
 `arguments.callee` are there.
 
+`o.apply(x, arguments)` with an `apply` that is not that of functions gives an `arguments` whose items are not the parameters themselves: else each function that only passes its arguments on would keep them in cells.
+
 A write into a hole does not call a setter that a script put at that place of `Array.prototype` or `Object.prototype`, since the loop would have to look at the hole before each write; a write behind the end does.
 
 Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a

@@ -416,7 +416,8 @@ namespace JsEngine
 					{
 						JsObject o = ObjectOf(ref Stack[a]);
 
-						if (i.N != 0 || o.Shape.Find(function.Names[i.B]) < 0)
+						// 2: only if it is not there
+						if (i.N == 1 || o.Shape.Find(function.Names[i.B]) < 0)
 							Define(o, function.Names[i.B], Flags.All, i.N != 0 ? c : Value.Undefined);
 
 						return true;

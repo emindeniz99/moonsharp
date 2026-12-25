@@ -624,7 +624,10 @@ namespace JsEngine.Parsing
 						s.UsesArguments = true;
 
 						if (s.Kind == ScopeKind.Function)
+						{
+							dynamic |= s.DeclaresByEval;
 							break;
+						}
 					}
 
 					if (s == s.Function)

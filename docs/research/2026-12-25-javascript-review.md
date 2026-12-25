@@ -1,6 +1,6 @@
 # A second reader for the JavaScript engine
 
-Date: 2026-12-25. Branch: `research/javascript-review`, with the core branch `research/javascript-on-registers` merged up to 11eacc31 and the Unity package up to 53b2353a. x64 Linux, 4 cores
+Date: 2026-12-25. Branch: `research/javascript-review`, with the core branch `research/javascript-on-registers` merged up to c4ea085e, the Unity package up to 1593637c, the profiler up to 6e178918 and Temporal up to 0574dc01. x64 Linux, 4 cores
 (Xeon, 2.1 GHz), .NET 10, il2cpp of Unity 6000.0.85f1, Node 22. Marks: [C] ran or read in the code, [S] secondary, [U] not tried.
 
 Several sessions wrote [the engine](../../src/DevTools/Research/JsEngine/README.md) at the same time on one day, and nobody else had read it. The questions here: where does
@@ -8,7 +8,8 @@ a script get a wrong result without an error, what can a hostile script do to th
 will be hard to change later?
 
 **Answer.** The core is sound: 32,000 random programs and later 19,800 more gave what Node gives [C]. The faults were in what is rare, and where the work of two
-sessions met. 40 groups of faults are repaired, each with a test: 28 in the engine, 12 at [the border to C#](#the-border-to-c). Before the repairs a script of one to three lines could end the
+sessions met. 55 groups of faults are repaired, each with a test: 28 in the engine, 12 at [the border to C#](#the-border-to-c), 15 in [the newest parts](#the-newest-parts): hot reload, the profiler,
+the short ways of the main loop and Temporal. Before the repairs a script of one to three lines could end the
 process, run for more than a minute under a limit of 200 ms, or take gigabytes under a limit of 30 MB. After them no program tried here does, on .NET and as IL2CPP code [C].
 
 **Can a script reach what the game did not export?** No way was found [C]. What the exports themselves allow it can use to the full, and `JsGame` exports `GameObject.find` and `destroy` to every script: an engine for mods
@@ -106,6 +107,45 @@ exported and not.
 **For a game with mods** [C]: the limits count what scripts do, not the memory and the time of C# that they call; an enum takes every whole number of its type; a script of `JsGame` can destroy the
 object that runs all scripts. The README has [the list of what is open](../../src/DevTools/Research/JsEngine/Interop/README.md#before-players-scripts-are-allowed).
 
+## The newest parts
+
+Hot reload, the profiler, the short ways of the main loop and the module Temporal, all of the same day and read by nobody but their authors. "Said" means that the engine gives the reason and `JsGame` starts the
+scripts again.
+
+| # | Where | The smallest script or change | It was | Commit |
+|---|---|---|---|---|
+| 40 | `Op.Math` of the core | `Math.floor((Math.floor = () => 7, 1.5))` | 7, and 1 in Node: it asked whether `Math` is the library's after the arguments. The core asks before them now (`Op.MathStart`). The branch of the speed work at c72bc283 still has the fault | bf38bf4b, 44fb21da |
+| 41 | `Properties.cs`, `Descriptors.cs` | `s[4294967294] = 1`, `Object.defineProperty(s, "1000000000", ..)` on an array | a property with a name, and `length` stayed, without an error. Now the RangeError of `s[3000000] = 1` | 67c44821 |
+| 42 | `Reload.cs`, what counts as the same text | a pattern `/a b/` that becomes `/a  b/`, or `/[/*]a/` | taken for the old one | f7a4995e |
+| 43 | `Reload.cs`, classes | two class expressions with one name | they shared their private names: objects lost their own and had those of the other class | f7a4995e |
+| 44 | `Reload.cs`, closures | two functions that share a variable whose first value changes | each got a variable of its own. Now they stay as they are, and it is said | f7a4995e |
+| 45 | `Reload.cs`, `Compiler.Expressions.cs` | the first private method of a class | a TypeError in each object that lived | f7a4995e |
+| 46 | `Reload.cs`, inner functions | two inner functions change places | both kept the old code | f7a4995e |
+| 47 | `Reload.cs`, statics | any save, with `const A = class { static n = 0 }` | `A.n` was set back | f7a4995e |
+| 48 | `Reload.cs`, the top of a file | `const L = LEVELS.map(l => l * 2)`, and another function in it | the old list stayed | f7a4995e |
+| 49 | `Reload.cs`, `JsGame.Reload.cs` | an async loop that waits, a function that the game holds and the file has no more, a class that a function makes, an export that is gone, another parent in `const X = class extends ..` | the old code went on without a word. Now it is said | f7a4995e |
+| 50 | `Debugger.cs` | 1,000 saves with a debugger | each kept the whole old text: 26.6 MB for a file of 4 KB. Now 1.55 MB, and 1.5 without a debugger | f7a4995e |
+| 51 | `Profiler.cs` | a profile that nobody stopped, of an engine that nobody disposed | its thread kept the engine and woke up 1,000 times a second for ever: 20 of 20. Now 0 | 847c622d |
+| 52 | `Profiler.cs` | a function whose samples all took no time | a `.cpuprofile` that nobody can read, in 4 of 12 runs. The profiler's author found it on the same day | 847c622d |
+| 53 | `Profiler.cs` | a jump behind the 32,767th instruction of a function | its place was a negative number, and the time went to other lines: 48 of 48 samples in the test | 847c622d, b2236739 |
+| 54 | `Modules/Temporal/NamedZones.cs` | `Temporal.ZonedDateTime.from("2024-01-01T00:00[A/B" + k + "]")` in a loop, when the host has a zone for each name | 989 MB under a limit of 30. The library counts itself now, and the page on modules says so for the next one | 27fd5a65 |
+
+**A lock for development** (6ee60d58). A second thread that meets the first gets an `InvalidOperationException` that names both, before anything is written, in the editor and in development builds. The test comes in through
+16 entrances, and lets two threads race for 400 ms. In a release build the two methods have no body, so no call is left: `JsEngine.dll` without its debug data had the same SHA-256 before and after [C].
+
+**Hot reload** has a rule that can be tested: after a save the game behaves as after a new start, but for its variables, or it says why not. `reload-fuzz.py` changes a random program, and compares the old objects with new
+ones in an engine that never saw the old text. 28 of the first 1,500 changes broke the rule; after the repairs none of 10,500, of which 11% said why [C]. A save of a file with 2,000 functions takes about 0.1 s.
+
+**The short ways.** What happens when a script replaces the library's function, or changes a prototype, between two calls? About 12,800 random programs that do this, and put it back in the middle, give what
+Node gives [C]. Of 102 by hand 85 do. The other 17: 11 have a place far behind the end of an array and get the RangeError of 41, in two a getter in the argument of `Math.floor(o.x)` replaces `Math.floor` and
+does it for this call too, two see names such as 1500000000 in the order in which they came, and two have another text of a message.
+
+**The profiler.** No code of a script runs inside a look at the stack. The checks, the limits and the hostile scripts give the same with it on, with its thread and without [C].
+
+**Temporal** hooks in as one library with one object for its state, which is the right shape. Tried without a fault: 260,000 damaged files of a zone, of which 40,427 could still be read and calculated with; 300,000 names that nobody
+has; a host that throws, or runs a script when it is asked for a zone; one library in 16 engines on four threads; 11 endless loops with large values under 200 ms, the longest 265 ms [C]. Its results against Node are
+[its author's work](../../src/DevTools/Research/JsEngine/Modules/Temporal/README.md#tests) and were not repeated here [S]: Node 22 has no Temporal.
+
 ## The stack as IL2CPP code
 
 `RuntimeHelpers.TryEnsureSufficientExecutionStack` is `return true` in libil2cpp of 2021.3 and 6000.0 (`icalls/mscorlib/System.Runtime.CompilerServices/RuntimeHelpers.cpp:93`), and Mono's
@@ -131,11 +171,14 @@ Counts of the tree at the end, unless a commit stands there [C].
 
 | What | Result |
 |---|---|
-| The engine's own checks (`check.sh`, `limits.sh`, `Tests/Api`, `debugger.py`, `chains.sh`, `hostile.py`) | all pass, on .NET and, but for `Tests/Api` and `debugger.py`, also as IL2CPP code; `limits.sh` has 302 scripts, `chains.sh` 12 recursions more, 47 tests of the API; new are `review.js` (36 lines) and about 100 of the limits |
-| The border (`Interop/Tests/check.sh`), 18 checks new | 253 of 253 |
-| `Unity/check.sh` with the class libraries of three editors | `PACKAGE_PASS`, 626 of 626 members there |
+| The engine's own checks (`check.sh`, `limits.sh`, `Tests/Api`, `debugger.py`, `chains.sh`, `hostile.py`) | all pass, on .NET and, but for `Tests/Api` and `debugger.py`, also as IL2CPP code; `limits.sh` has 321 scripts, `chains.sh` 12 recursions more, 53 tests of the API; new are `review.js` (36 lines) and about 100 of the limits |
+| The border (`Interop/Tests/check.sh`), 21 checks new | 256 of 256, and in 96 runs with 16 at a time on four cores. Three of the older checks failed there now and then, by their own fault: repaired |
+| `tools/check-devtools.py`, all programs of `src/DevTools` | 34 of 36, and 36 after two repairs of tests: one of those three, and two facts about variables that the parser check still had from before `eval`, red on the core too |
+| `Unity/check.sh` with the class libraries of three editors | `PACKAGE_PASS` and `SAMPLES_PASS`, 668 of 668 members there |
 | Random programs against Node: closures, loops, `try`, generators, destructuring, classes | 32,000, and 19,800 while the last repairs and merges went on, 0 different. 2,400 of them with a table of 16 names and a collection every 400th, which finds a name that is dropped too early |
 | 145 programs by hand against Node, about what the assignment names, and direct `eval` and `with` | the differences left are V8's own (it reads `global` where the language says `flags`), texts of messages, and rows below |
+| Random changes of a program that runs, against a new engine (`reload-fuzz.py`) | 10,500 on .NET and 600 as IL2CPP code: 0 wrong |
+| Temporal (`Modules/Temporal/Tests/check.sh`, without a Node that has Temporal) | `TEMPORAL_PASS`, 108 lines on the side of the host |
 | Patterns: the checks of `JavaScriptRegExp` against Chromium, 186,000 random ones against Node | 0 wrong; one bug of V8 (`/\B/u` inside a pair) |
 | 132,000 scripts with changed words and characters, compiled here and in Node | 0 different |
 | 83,000 texts of TypeScript with changed words, as scripts and as modules | no exception of .NET, no hang |
@@ -157,6 +200,9 @@ At the end the core at b63eeb93 against this branch, with the three repairs of t
 
 Half of the 1.015 is one game, `game_events` with 1.07. Alone, over 8 rounds, it is 1.007 (the same program again 0.993): chance. .NET was measured a commit before 651f0269, which changes only what
 runs when memory is short [C].
+
+After the newest parts and their repairs, the core at c4ea085e against this branch at 6de4378d, .NET 10 without tiers, 5 rounds: the nine games 0.978 (the same program again 0.999), `more.js` 1.012 (1.006) [C]. Not measured
+again as IL2CPP code [U].
 
 ## Cost under IL2CPP
 
@@ -208,8 +254,14 @@ By weight. Three that stood here first are repaired: the names, the limits for c
 
 ## What was not read
 
-The tables of `JavaScriptRegExp`, most of `Parser.cs`, `Parser.TypeScript.cs` and `Numerals.cs` (tested with the changed texts above only), half of `Debugger.cs`, and what came with the last merges: the decorators,
-the big integers for messages, and `Reload` as the Unity package uses it now (read where it compiles, not where it moves objects).
+The tables of `JavaScriptRegExp`, most of `Parser.cs`, `Parser.TypeScript.cs` and `Numerals.cs` (tested with the changed texts above only), half of `Debugger.cs`, what came with the last merges, such as the decorators
+and the big integers for messages, and the arithmetic of `Temporal`, of which only the way into the engine, the zones and the limits were tried.
 
-Not run: a real Unity editor or player with the engine in it, Mono, ARM64, a phone, test262, `tools/quick-check.sh`. The branch changes nothing of the interpreter for Lua; in the shared tools it changes
-`Il2cppInstructions`, whose result for `MoonSharp.Interpreter.dll` is as before: nothing found.
+The newest work on speed (c72bc283, `list[i].pos.x` at once, and 3449fbbb, registers of their own for functions) is not in the branch: it is built on another way to join `Math` than the core's, and that one has
+fault 40. It was tested by itself at 704cddfb: with changes of `Math` inside of its own arguments 60 of 2,000 random programs differ from Node, without them 0 of 6,400, and 40,000 hostile calls pass [C].
+
+Not run: a real Unity editor or player with the engine in it, Mono, ARM64, a phone, test262.
+
+`tools/quick-check.sh` passes but for two checks of the interpreter for Lua, of which the branch changes no file [C]. The official tests of Lua need .NET 8, which this machine has not; with .NET 10
+(`DOTNET_ROLL_FORWARD=Major`) they are as their list says. And `RegisterLoop` calls `RegisterTrap` and `StepsByInstruction`, which `inlining.txt` does not have: that was so before this branch, or comes from this
+machine [U]. In the shared tools the branch changes `Il2cppInstructions`, whose result for `MoonSharp.Interpreter.dll` is as before: nothing found.

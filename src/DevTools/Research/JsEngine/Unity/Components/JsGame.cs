@@ -96,17 +96,21 @@ namespace JsEngine
 			return engine.Import(file.Path);
 		}
 
+		const string NoConstructor = "Remove the constructor and use `this`, which is the component: this.transform";
+
 		// The script's object for a component. file: where the class comes from.
 		internal static JsValue Make(JsBehaviour b, JsValue type, string file)
 		{
 			if (s_Extends.IsNullish)
 				s_Extends = Engine.Run("C => typeof C === 'function' && C.prototype instanceof JsBehaviour", "JsBehaviour");
 
+			bool hasArguments = type.Type == JsType.Function && type.Get("length").AsNumber() > 0;
+
 			if (s_Extends.Call(type).AsBoolean())
-				return Engine.Attach(b, type);
+				return !hasArguments ? Engine.Attach(b, type) : throw new InvalidOperationException((file ?? "the script") + ": a constructor gets no arguments. " + NoConstructor);
 
 			string name = type.Type == JsType.Function ? type.Get("name").ToString() : "", line = "class " + (name == "" || name == "default" ? "MyScript" : name) + " extends JsBehaviour {";
-			throw new InvalidOperationException(file != null ? file + " needs this line: export default " + line : "the script of a component is a class with this line: " + line);
+			throw new InvalidOperationException((file != null ? file + " needs this line: export default " + line : "the script of a component is a class with this line: " + line) + (hasArguments ? " .. } " + NoConstructor : ""));
 		}
 
 		static readonly List<Action<JsBehaviour, JsValue>> s_Messages = new List<Action<JsBehaviour, JsValue>>();
@@ -215,11 +219,11 @@ namespace JsEngine
 		static readonly Dictionary<string, int> s_Errors = new Dictionary<string, int>(); // by their place
 
 		// An error of update() would come 60 times in a second: the first one from a place is shown whole, and then a line for 10, 100, 1000 ..
-		internal static void Report(Exception e, UnityEngine.Object context)
-		{
-			if (s_IsOnTrial && s_Failure == null)
-				s_Failure = e;
+		internal static void Report(Exception e, JsBehaviour context) { Report(e, context, !ReferenceEquals(context, null) && !context.HadUpdate); }
 
+		internal static void Report(Exception e, JsBehaviour context, bool isFirst)
+		{
+			Count(e, context, isFirst);
 			var error = e as JsException;
 			string place = error != null && error.Line > 0 ? error.FileName + ":" + error.Line + ":" + error.Column : e.Message;
 			int count;
@@ -309,7 +313,7 @@ namespace JsEngine
 #if UNITY_EDITOR
 			s_HasHinted = false;
 			s_Files.Clear();
-			s_Failed.Clear();
+			s_Wrong.Clear();
 			s_Why = null;
 #endif
 		}
@@ -329,7 +333,11 @@ namespace JsEngine
 
 				foreach (JsBehaviour b in Behaviours)
 					if (b.Script != null)
-						Import(engine, b.Script);
+						try
+						{
+							Import(engine, b.Script);
+						}
+						catch (JsException) when (b.HasFailedToBegin) { } // as before, and Begin shows it
 			}
 			catch (Exception e)
 			{
@@ -350,6 +358,7 @@ namespace JsEngine
 				b.End();
 
 			Use(engine);
+			s_Failed.Clear();
 
 			if (begins != null)
 				begins();

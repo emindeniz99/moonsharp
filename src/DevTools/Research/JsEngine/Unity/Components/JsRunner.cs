@@ -33,7 +33,7 @@ namespace JsEngine
 			Begin();
 			CallAll(Phase.Update, Time.deltaTime);
 			JsGame.Tick();
-			JsGame.HadUpdate = true;
+			JsGame.Updates++;
 #if UNITY_EDITOR
 			if (Time.realtimeSinceStartup < m_NextLook)
 				return;
@@ -51,7 +51,7 @@ namespace JsEngine
 
 			Begin();
 			CallAll(Phase.Fixed, Time.fixedDeltaTime);
-			JsGame.HadFixedUpdate = true;
+			JsGame.FixedUpdates++;
 		}
 
 		void LateUpdate()
@@ -60,6 +60,7 @@ namespace JsEngine
 				return;
 
 			CallAll(Phase.Late, Time.deltaTime);
+			JsGame.LateUpdates++;
 			JsGame.EndFrame();
 		}
 
@@ -117,7 +118,8 @@ namespace JsEngine
 				}
 				catch (JsException e)
 				{
-					all[k++].Failed(e, m_Frame);
+					JsBehaviour b = all[k++];
+					b.Failed(e, m_Frame, phase == Phase.Update ? !b.HadUpdate : phase == Phase.Fixed ? !b.HadFixedUpdate : !b.HadLateUpdate);
 				}
 			}
 #if UNITY_EDITOR

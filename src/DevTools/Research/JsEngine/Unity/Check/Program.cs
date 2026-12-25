@@ -123,8 +123,8 @@ static class SampleCheck
 		Is("the next start", Lines(), "Sample: hello from new scripts");
 		Scene.Send(update, "GetBroken"); Frames(3);
 		string broken = Lines();
-		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.EndsWith("the game's own start again; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
-		update.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
+		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.Contains("the scripts 1.0.1 are not used, and the game's own start again. Assets/Update/Resources/Greeter.js failed at its start: TypeError") && broken.EndsWith("; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
+		UpdateSample.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
 		Scene.Stop();
 
 		// The importer

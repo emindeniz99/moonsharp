@@ -11,6 +11,7 @@ static class Programs
 		runtime.Define("clock", (r, at, n, to) => { r.Stack[to] = Value.Of(Stopwatch.GetTimestamp() * 1e3 / Stopwatch.Frequency); return true; });
 		runtime.Define("readText", (r, at, n, to) => { r.Stack[to] = Value.Of(File.ReadAllText(r.TextOf(r.Stack[at + 1]))); return true; });
 		runtime.Define("allocated", (r, at, n, to) => { r.Stack[to] = Value.Of((double)Allocated()); return true; });
+		runtime.Define("used", (r, at, n, to) => { GC.Collect(); GC.Collect(); r.Stack[to] = Value.Of((double)GC.GetTotalMemory(true)); return true; });
 		string[] files = File.ReadAllLines(list);
 		long began = Stopwatch.GetTimestamp();
 

@@ -1,4 +1,5 @@
 // QuickJS-ng for the programs: quickjs LIST. The same output as Programs.cs of our host and Jint.cs.
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,7 @@ static char *read_file(const char *path, size_t *length)
 static JSValue js_print(JSContext *c, JSValueConst self, int n, JSValueConst *a) { const char *s = JS_ToCString(c, a[0]); if (!s) return JS_EXCEPTION; puts(s); JS_FreeCString(c, s); return JS_UNDEFINED; }
 static JSValue js_clock(JSContext *c, JSValueConst self, int n, JSValueConst *a) { return JS_NewFloat64(c, now()); }
 static JSValue js_allocated(JSContext *c, JSValueConst self, int n, JSValueConst *a) { return JS_NewFloat64(c, 0); } // it counts references
+static JSValue js_used(JSContext *c, JSValueConst self, int n, JSValueConst *a) { JS_RunGC(JS_GetRuntime(c)); struct mallinfo2 m = mallinfo2(); return JS_NewFloat64(c, m.uordblks + m.hblkhd); }
 static JSValue js_read(JSContext *c, JSValueConst self, int n, JSValueConst *a)
 {
     size_t length; const char *path = JS_ToCString(c, a[0]); char *text = read_file(path, &length);
@@ -41,6 +43,7 @@ int main(int argc, char **argv)
     JS_SetPropertyStr(c, global, "print", JS_NewCFunction(c, js_print, "print", 1));
     JS_SetPropertyStr(c, global, "clock", JS_NewCFunction(c, js_clock, "clock", 0));
     JS_SetPropertyStr(c, global, "allocated", JS_NewCFunction(c, js_allocated, "allocated", 0));
+    JS_SetPropertyStr(c, global, "used", JS_NewCFunction(c, js_used, "used", 0));
     JS_SetPropertyStr(c, global, "readText", JS_NewCFunction(c, js_read, "readText", 1));
     size_t length; double began = now(); char *list = read_file(argv[1], &length), *next = list, *path; int ret;
 

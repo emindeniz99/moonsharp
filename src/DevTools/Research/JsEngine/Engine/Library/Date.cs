@@ -159,7 +159,7 @@ namespace JsEngine
 
 		internal static double Now() { return Math.Floor((DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds); }
 
-		bool ThisDate(int at, out DateData o)
+		internal bool ThisDate(int at, out DateData o)
 		{
 			return ThisData(at, "this method of Date", out o);
 		}

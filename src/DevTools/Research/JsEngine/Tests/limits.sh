@@ -259,6 +259,10 @@ stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'
+# Names that nobody has any more are not memory either, and those that an object has stay.
+stops "200000" 9000 10000000 'let n = 0; for (let t = 0; t < 200000; t++) { const o = {}; o["name" + t] = 1; n += o["name" + t]; } n;'
+stops "20000" 9000 9000000 'const all = {}; for (let t = 0; t < 20000; t++) all["k" + t] = t; for (let t = 0; t < 100000; t++) ({})["x" + t] = 1; let n = 0; for (let t = 0; t < 20000; t++) n += all["k" + t] === t; n;'
+stops "$M" 9000 10000000 'const all = {}; for (let t = 0; ; t++) all["k" + t] = t;'
 # The collector tells a registry what is gone.
 printf '%s' 'let n = 0; const r = new FinalizationRegistry(x => n += x); function f() { for (let i = 0; i < 1000; i++) r.register({ i }, 1); } f();
 let p = Promise.resolve(); for (let i = 0; i < 300; i++) p = p.then(() => { let a = []; for (let k = 0; k < 20000; k++) a.push({ k }); }); () => n > 900 && n <= 1000;' > "$file"

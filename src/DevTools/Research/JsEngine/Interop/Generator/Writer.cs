@@ -173,6 +173,10 @@ namespace JsEngine.Generator
 				}
 
 			Line("var i = new JsInvoke(f, " + count + ");");
+			Line(WithThreads);
+			Line("try");
+			Line("{");
+			Line("#endif");
 
 			for (int n = 0; n < count; n++)
 			{
@@ -190,9 +194,16 @@ namespace JsEngine.Generator
 			else
 				Finish(result);
 
+			// An argument that cannot be given, or a list of the game that throws while it is read: the next thread may come in all the same.
+			Line(WithThreads);
+			Line("}");
+			Line("catch { i.LetGo(); throw; }");
+			Line("#endif");
 			Line("});");
 			Line("}");
 		}
+
+		const string WithThreads = "#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS"; // Engine.Threads.cs
 
 		static ITypeSymbol Inner(ITypeSymbol t) { return t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? ((INamedTypeSymbol)t).TypeArguments[0] : t; }
 

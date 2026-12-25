@@ -23,6 +23,9 @@ namespace JsEngine
 		JsValue m_Module, m_Class, m_Instance; // m_Class: of the instance, or for one that is still to come
 		Action m_Enable, m_Disable, m_Destroy;
 		internal Action StartOnce;
+#if ENABLE_PROFILER
+		internal Unity.Profiling.ProfilerMarker Marker;
+#endif
 		internal Action<float> UpdateEach, FixedEach, LateEach;
 		internal Action<bool> Paused;
 		internal JsMessages Messages;
@@ -140,6 +143,10 @@ namespace JsEngine
 				IsWaiting = false;
 				m_Instance = JsGame.Make(this, type, script != null ? script.Path : null);
 				m_Class = type;
+#if ENABLE_PROFILER
+				string className = type.Get("name").ToString();
+				Marker = new Unity.Profiling.ProfilerMarker(Unity.Profiling.ProfilerCategory.Scripts, className != "default" && className.Length > 0 || script == null ? className : script.name);
+#endif
 				StartOnce = m_Instance.To<Action>("start");
 				Bind();
 			}

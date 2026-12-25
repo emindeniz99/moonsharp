@@ -140,6 +140,21 @@ static bool IsSigned(byte[] data, byte[] signature)
   An old set stays signed: compare `Version` if nobody shall be able to bring one back.
 - The stores have rules for code that comes later. Read them for your game.
 
+## Which script takes the time?
+
+- **Unity's Profiler** shows each script's `update` by the name of its class, in the editor and in development builds.
+- **Which function, and which line:** a profile over some seconds, from C#:
+
+```csharp
+JsProfile profile = JsGame.Engine.StartProfiling();
+// some hundred frames later
+profile.Stop();
+Debug.Log(profile.ToString(10));
+File.WriteAllText("game.cpuprofile", profile.ToCpuProfile(Directory.GetCurrentDirectory())); // open it in VS Code: a click on a function opens its file
+```
+
+When a script file changes, the scripts get a new engine, and the profile ends.
+
 ## From C#
 
 ```csharp

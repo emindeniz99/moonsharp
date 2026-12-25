@@ -16,8 +16,21 @@ namespace JsEngine
 		/// </summary>
 		public JsValue Export(object o)
 		{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			Hold();
+
+			try
+			{
+#endif
 			Runtime r = Used;
 			return o == null ? JsValue.Null : new JsValue(this, Value.Of(Registry.ObjectOf(o)));
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			}
+			finally
+			{
+				LetGo();
+			}
+#endif
 		}
 
 		/// <summary>
@@ -53,6 +66,10 @@ namespace JsEngine
 		}
 
 		internal void Leave(int before) { m_Thread = before; }
+
+		// Around all that changes something: Engine.Threads.cs, for the editor and development builds. Without it the calls are left out.
+		partial void Hold();
+		partial void LetGo();
 	}
 
 	public readonly partial struct JsValue

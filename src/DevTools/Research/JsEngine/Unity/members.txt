@@ -22,6 +22,7 @@ System.ArgumentNullException::Void .ctor(String)
 System.ArgumentOutOfRangeException
 System.ArgumentOutOfRangeException::Void .ctor(String)
 System.Array
+System.Array::Object Clone()
 System.Array::Void CopyTo(System.Array, Int32)
 System.Array::static !!0 Find`1(!!0[], System.Predicate`1<!!0>)
 System.Array::static !!0[] Empty`1()
@@ -269,6 +270,7 @@ System.Func`3::!2 Invoke(!0, !1)
 System.Func`3::Void .ctor(Object, IntPtr)
 System.GC
 System.GC::static Int32 CollectionCount(Int32)
+System.GC::static Void Collect()
 System.Globalization.CharUnicodeInfo
 System.Globalization.CharUnicodeInfo::static System.Globalization.UnicodeCategory GetUnicodeCategory(String, Int32)
 System.Globalization.CultureInfo
@@ -317,6 +319,7 @@ System.Int32
 System.Int32::Int32 CompareTo(Int32)
 System.Int32::String ToString()
 System.Int32::String ToString(String)
+System.Int32::String ToString(String, System.IFormatProvider)
 System.Int32::String ToString(System.IFormatProvider)
 System.Int32::static Boolean TryParse(String, System.Globalization.NumberStyles, System.IFormatProvider, Int32&)
 System.Int32::static Int32 Parse(String)
@@ -324,6 +327,7 @@ System.Int32::static Int32 Parse(String, System.Globalization.NumberStyles, Syst
 System.Int64
 System.Int64::Int32 CompareTo(Int64)
 System.Int64::String ToString()
+System.Int64::String ToString(System.IFormatProvider)
 System.InvalidCastException
 System.InvalidCastException::Void .ctor(String)
 System.InvalidOperationException
@@ -366,6 +370,7 @@ System.Math::static Double Truncate(Double)
 System.Math::static Int32 Abs(Int32)
 System.Math::static Int32 Max(Int32, Int32)
 System.Math::static Int32 Min(Int32, Int32)
+System.Math::static Int32 Sign(Int64)
 System.Math::static Int64 Abs(Int64)
 System.Math::static Int64 Max(Int64, Int64)
 System.Math::static Int64 Min(Int64, Int64)
@@ -375,6 +380,7 @@ System.MemoryExtensions
 System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String)
 System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String, Int32)
 System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String, Int32, Int32)
+System.MemoryExtensions::static System.Span`1<!!0> AsSpan`1(!!0[], Int32, Int32)
 System.MulticastDelegate
 System.Net.EndPoint
 System.Net.IPAddress
@@ -581,6 +587,11 @@ System.Text.StringBuilder::System.Text.StringBuilder Append(Char[], Int32, Int32
 System.Text.StringBuilder::System.Text.StringBuilder Append(Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String, Int32, Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Append(System.Text.StringBuilder)
+System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object)
+System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object, Object)
+System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object, Object, Object)
+System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object[])
 System.Text.StringBuilder::System.Text.StringBuilder Insert(Int32, String, Int32)
 System.Text.StringBuilder::Void .ctor()
 System.Text.StringBuilder::Void .ctor(Int32)
@@ -589,6 +600,8 @@ System.Text.StringBuilder::Void .ctor(String, Int32, Int32, Int32)
 System.Text.StringBuilder::Void set_Length(Int32)
 System.ThreadStaticAttribute
 System.ThreadStaticAttribute::Void .ctor()
+System.Threading.Interlocked
+System.Threading.Interlocked::static Int32 CompareExchange(Int32&, Int32, Int32)
 System.Threading.Monitor
 System.Threading.Monitor::static Boolean Wait(Object)
 System.Threading.Monitor::static Boolean Wait(Object, Int32)
@@ -601,11 +614,18 @@ System.Threading.Thread::Void .ctor(System.Threading.ThreadStart)
 System.Threading.Thread::Void Start()
 System.Threading.Thread::Void set_IsBackground(Boolean)
 System.Threading.Thread::Void set_Name(String)
+System.Threading.Thread::Void set_Priority(System.Threading.ThreadPriority)
 System.Threading.Thread::static Void Sleep(Int32)
+System.Threading.Thread::static Void SpinWait(Int32)
+System.Threading.ThreadPriority
 System.Threading.ThreadStart
 System.Threading.ThreadStart::Void .ctor(Object, IntPtr)
 System.Threading.Volatile
+System.Threading.Volatile::static Int32 Read(Int32&)
+System.Threading.Volatile::static Int64 Read(Int64&)
 System.Threading.Volatile::static UInt64 Read(UInt64&)
+System.Threading.Volatile::static Void Write(Int32&, Int32)
+System.Threading.Volatile::static Void Write(Int64&, Int64)
 System.Threading.Volatile::static Void Write(UInt64&, UInt64)
 System.TimeSpan
 System.TimeSpan::Double get_TotalMilliseconds()
@@ -630,6 +650,11 @@ System.UInt64::Int32 CompareTo(UInt64)
 System.UInt64::String ToString()
 System.UInt64::String ToString(System.IFormatProvider)
 System.ValueType
+System.WeakReference
+System.WeakReference::Boolean get_IsAlive()
+System.WeakReference::Object get_Target()
+System.WeakReference::Void .ctor(Object)
+System.WeakReference::Void set_Target(Object)
 System.WeakReference`1
 System.WeakReference`1::Boolean TryGetTarget(!0&)
 System.WeakReference`1::Void .ctor(!0)

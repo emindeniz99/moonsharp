@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace JsEngine
 {
@@ -126,6 +127,9 @@ namespace JsEngine
 			if (!r.LengthOf(at, out length) || !r.Reserve(2, out c) || length > 0 && !r.GetAt(at, 0, c))
 				return false;
 
+			if (length > 0 && r.IsSparse(at))
+				return r.MoveSparse(at, 0, 1, 0) && r.PutLength(at, length - 1) && r.Return(to, r.Stack[c]);
+
 			for (double k = 1; k < length; k++)
 				if (!r.MoveAt(at, k, k - 1, c + 1))
 					return false;
@@ -144,7 +148,12 @@ namespace JsEngine
 			if (n > 0 && length + n > MaxLength)
 				return r.FailType("Invalid array length");
 
-			for (double k = length; k > 0 && n > 0; k--)
+			bool isSparse = n > 0 && r.IsSparse(at);
+
+			if (isSparse && !r.MoveSparse(at, 0, 0, n))
+				return false;
+
+			for (double k = length; k > 0 && n > 0 && !isSparse; k--)
 				if (!r.MoveAt(at, k - 1, k - 1 + n, c))
 					return false;
 
@@ -162,6 +171,22 @@ namespace JsEngine
 
 			if (!r.LengthOf(at, out length) || !r.Reserve(3, out c))
 				return false;
+
+			if (r.IsSparse(at))
+			{
+				var places = new List<double>();
+				JsArray items;
+
+				if (!r.TakeItems(at, places, out items))
+					return false;
+
+				var other = new double[places.Count];
+
+				for (int k = 0; k < other.Length; k++)
+					other[k] = length - 1 - places[k];
+
+				return r.PlaceItems(at, places, items, other) && r.Return(to, r.Stack[at]);
+			}
 
 			for (double low = 0; low < Math.Floor(length / 2); low++)
 			{
@@ -237,7 +262,12 @@ namespace JsEngine
 			if (!r.OpenSpecies(at, count, c + 1) || !r.LikePart(at, from, count, gone, c + 2) || !r.FillSpecies(c + 1, gone, true, c + 1))
 				return false;
 
-			if (added < count)
+			if (added != count && r.IsSparse(at))
+			{
+				if (!r.MoveSparse(at, from, count, added))
+					return false;
+			}
+			else if (added < count)
 			{
 				for (double k = from; k < length - count; k++)
 					if (!r.MoveAt(at, k + count, k + added, c + 2))
@@ -265,15 +295,15 @@ namespace JsEngine
 			int start = to.Length;
 			Value length = Value.Of(start + count);
 
-			for (double k = 0; k < count; k++)
+			for (double k = NextPlace(at, from) - from; k < count; k = NextPlace(at, from + k + 1) - from)
 			{
 				bool there;
 
-				if (!HasAt(at, from + k, c, out there) || there && (!GetAt(at, from + k, c) || !SetItem(to, (int)Math.Min(start + k, int.MaxValue), ref Stack[c])))
+				if (!HasAt(at, from + k, c, out there) || there && (!GetAt(at, from + k, c) || !PutItem(to, start + k, ref Stack[c])))
 					return false;
 			}
 
-			return to.Length == start + count || SetLength(to, ref length);
+			return to.Size == start + count || SetLength(to, ref length);
 		}
 
 		static bool LikeSort(Runtime r, int at, int n, int to)
@@ -289,10 +319,21 @@ namespace JsEngine
 			r.Stack[c].Set(ref r.Stack[at]);
 			r.Stack[c + 1] = r.Argument(at, n, 0);
 
-			if (!r.Snapshot(c, true) || !r.Sort(c, 1))
+			List<double> places = r.IsSparse(at) ? new List<double>() : null;
+			JsArray items = null;
+
+			if (places != null ? !r.TakeItems(at, places, out items) || !r.Return(c, items) : !r.Snapshot(c, true))
+				return false;
+
+			if (!r.Sort(c, 1))
 				return false;
 
 			var sorted = (JsArray)r.Stack[c].Object;
+
+			if (places != null)
+				for (int k = 0; k < places.Count; k++)
+					if (places[k] >= sorted.Length && !r.DeleteAt(at, places[k], c + 2))
+						return false;
 
 			for (int k = 0; k < sorted.Length; k++)
 				if (!r.Work(2) || !(sorted.Items[k].IsHole ? r.DeleteAt(at, k, c + 2) : r.PutAt(at, k, sorted.Items[k])))
@@ -352,6 +393,14 @@ namespace JsEngine
 
 			for (; back ? k >= 0 : k < length; k += back ? -1 : 1)
 			{
+				if (length > MostGap && !(includes && Argument(at, n, 0).IsUndefined))
+				{
+					k = NextPlace(at, k, back);
+
+					if (back ? k < 0 : k >= length)
+						break;
+				}
+
 				bool there = includes;
 
 				if (!includes && !HasAt(at, k, c, out there) || there && (!GetAt(at, k, c) || !Work(1)))

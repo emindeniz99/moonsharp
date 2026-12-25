@@ -66,6 +66,10 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   hands `arguments` out, other than with `apply`, `call` or `...`, pays for it with parameters in cells. `arguments.js` has 20 lines.
 - **Private methods** stay in the prototype; an object gets one hidden property, the brand, whose value is that prototype. A class with private names that is made a second time gets a copy of its code with new
   names, so the first one, which is all that most programs have, pays nothing (`private.js`).
+- **Arrays with holes that nobody has room for** (`SparseItems.cs`, `sparse.js`). A write more than 2^20 places behind the last one, or a length more than 2^22 larger, makes an array sparse: `Items` keeps the
+  places at the start, the rest is by place in `FarItems`, and a place from 1e9 on is a name that also counts for the length. The loop does not know it: such an array has `Odd`, so a write goes to `SetElement`, a read
+  outside of `Items` to `ReadElement`, and `for-of` to `StepIterator`. `forEach`, `slice`, `concat`, `splice`, `sort`, `reverse`, `indexOf` and the like go from item to item (`NextPlace`). When `Items` reaches the
+  length, it is a plain array again. What needs a dense copy (`with`, `toSorted`, `toReversed`, `toSpliced`, a list for C#) says `Invalid array length` from 2^26 holes on.
 - **Direct `eval` and `with`** (`Compiler.Eval.cs`, `eval.js`). A call of `eval` by its name keeps the parser's scopes; the text is parsed with them around it and compiled like an arrow function there, so names,
   `this`, `super` and `#x` are what they are at the call. Variables that such a text can see are in cells. A name that a `with` or a `var` of such a text can take first asks a hidden object. Code without the
   two has no instruction more. An `eval` costs a parse each time and one of the 200 levels of C# calls.
@@ -115,7 +119,7 @@ Of the draft of December 2026 all functions are there that work without a second
 test262, with the runner of `research/javascript-conformance`: its [own.md](../JavaScriptConformance/own.md) has the numbers.
 
 Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
-cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
+cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object.
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
   items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says

@@ -182,6 +182,15 @@ namespace JsEngine
 				if (!plain && (!r.ThisObject(at) || !r.LengthOf(at, out length)) || n > 0 && !r.Stack[at + 1].IsUndefined && (separator = r.ToText(ref r.Stack[at + 1])) == null)
 					return false;
 
+				if (!plain && !r.RoomForText((long)Math.Min((length - 1) * separator.Length, long.MaxValue / 4)))
+					return false;
+
+				if (separator == "" && r.IsSparse(at))
+				{
+					JsArray items;
+					return r.TakeItems(at, new List<double>(), out items) && r.JoinItems((JsObject)self, items, "", out text) && r.Return(to, text);
+				}
+
 				return (plain || r.m_Joining.IndexOf(self as JsObject) >= 0 || r.Snapshot(at, false, false, false, length)) && r.JoinItems(self as JsObject ?? (JsObject)r.Stack[at].Object, r.Stack[at].Object as JsArray, separator, out text) && r.Return(to, text);
 			});
 			Method(ArrayProto, "toString", 0, (r, at, n, to) => r.ArrayText(at, to));
@@ -337,11 +346,13 @@ namespace JsEngine
 					continue;
 
 				// What was deleted leaves holes.
-				for (int k = 0; k < elements.Length; k++)
-					if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null)
+				for (int k = 0; k < elements.Near; k++)
+					if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null && !elements.Odd.IsPlain)
 						return true;
 
-				if (elements.Data != null)
+				var far = elements.Data as FarItems;
+
+				if (far != null && (far.Count > 0 || elements.Odd != null && !elements.Odd.IsPlain))
 					return true;
 			}
 
@@ -356,7 +367,7 @@ namespace JsEngine
 
 			if (v.IsArray || v.IsText)
 			{
-				length = v.IsArray ? ((JsArray)v.Object).Length : Rope.LengthOf(v.Object);
+				length = v.IsArray ? ((JsArray)v.Object).Size : Rope.LengthOf(v.Object);
 				return true;
 			}
 
@@ -528,7 +539,12 @@ namespace JsEngine
 			if (!(length >= 0) || length != Math.Floor(length) || length > uint.MaxValue)
 				return Fail("RangeError", "Invalid array length");
 
-			return Holes(length, out o) && Return(to, o);
+			if (length <= MostEmpty)
+				return Holes(length, out o) && Return(to, o);
+
+			o = MakeArray(new Value[0], 0);
+			Value size = Value.Of(length);
+			return Room(JsArray.Bytes) && SetLength(o, ref size) && Return(to, o);
 		}
 
 		// Array.from: what for-of takes, or else what is like an array.
@@ -598,10 +614,12 @@ namespace JsEngine
 			if (walk <= Walk.Filter && walk != Walk.ForEach && !OpenSpecies(at, walk == Walk.Map ? length : 0, made))
 				return false;
 
-			if (walk == Walk.Map ? Stack[made].IsUndefined && !Holes(length, out result) : !Room(walk == Walk.FlatMap || walk == Walk.Filter ? JsArray.Bytes : 0))
+			bool isLong = length > MostEmpty;
+
+			if (walk == Walk.Map && !isLong ? Stack[made].IsUndefined && !Holes(length, out result) : !Room(walk == Walk.FlatMap || walk == Walk.Filter ? JsArray.Bytes : 0))
 				return false;
 
-			if (walk == Walk.FlatMap || walk == Walk.Filter)
+			if (walk == Walk.FlatMap || walk == Walk.Filter || walk == Walk.Map && isLong && Stack[made].IsUndefined)
 				result = MakeArray(new Value[0], 0);
 
 			// The result, the item, and the registers of the call.
@@ -615,8 +633,19 @@ namespace JsEngine
 			int call = c + 2;
 			JsArray plain = Stack[at].IsArray ? (JsArray)Stack[at].Object : null;
 
+			if (walk == Walk.Map && isLong && result != null)
+			{
+				Value size = Value.Of(length);
+
+				if (!SetLength(result, ref size))
+					return false;
+			}
+
 			for (double i = 0; i < length; i++)
 			{
+				if (isLong && !looksAtHoles && (i = NextPlace(at, i)) >= length)
+					break;
+
 				double k = back ? length - 1 - i : i;
 				bool there;
 
@@ -649,14 +678,14 @@ namespace JsEngine
 					case Walk.ForEach:
 						break;
 					case Walk.Map:
-						if (result != null)
+						if (result != null && !isLong)
 							result.Items[(int)k].Set(ref Stack[call]);
-						else if (!PutResult(made, null, k, call))
+						else if (result != null ? !PutItem(result, k, ref Stack[call]) : !PutResult(made, null, k, call))
 							return false;
 
 						break;
 					case Walk.FlatMap:
-						if (Stack[call].IsArray ? !Flatten((JsArray)Stack[call].Object, 0, result, 0) : !SetItem(result, result.Length, ref Stack[call]))
+						if (Stack[call].IsArray ? ((JsArray)Stack[call].Object).Data != null && !Snapshot(call, false) || !Flatten((JsArray)Stack[call].Object, 0, result, 0) : !SetItem(result, result.Length, ref Stack[call]))
 							return false;
 
 						break;
@@ -707,6 +736,12 @@ namespace JsEngine
 
 			for (double i = 0; i < length; i++)
 			{
+				if (length > MostGap)
+					i = back ? length - 1 - NextPlace(at, length - 1 - i, true) : NextPlace(at, i);
+
+				if (i >= length)
+					break;
+
 				double k = back ? length - 1 - i : i;
 				bool there;
 
@@ -864,7 +899,7 @@ namespace JsEngine
 
 				if (!spreads)
 				{
-					if (!r.SetItem(result, result.Length, ref item))
+					if (!r.PutItem(result, result.Size, ref item))
 						return false;
 
 					continue;
@@ -879,13 +914,13 @@ namespace JsEngine
 					if (!r.LengthOf(c + 1, out length))
 						return false;
 
-					if (length + result.Length > MaxLength)
+					if (length + result.Size > MaxLength)
 						return r.FailType("Invalid array length");
 
 					// One after the other: such a list can say that it has more items than anybody can hold.
-					double start = result.Length;
+					double start = result.Size;
 
-					for (double i = 0; i < length; i++)
+					for (double i = r.NextPlace(c + 1, 0); i < length; i = r.NextPlace(c + 1, i + 1))
 					{
 						bool there;
 
@@ -897,16 +932,13 @@ namespace JsEngine
 
 						Value one = r.Stack[c + 3];
 
-						if (start + i >= MostHoles)
-							return r.Fail("RangeError", "Invalid array length");
-
-						if (!r.SetItem(result, (int)(start + i), ref one))
+						if (!r.PutItem(result, start + i, ref one))
 							return false;
 					}
 
 					Value end = Value.Of(start + length);
 
-					if (result.Length < start + length && !r.SetLength(result, ref end))
+					if (result.Size < start + length && !r.SetLength(result, ref end))
 						return false;
 
 					continue;
@@ -922,6 +954,18 @@ namespace JsEngine
 		// All items of an array and its holes at the end of another one.
 		bool Append(JsArray to, JsArray from)
 		{
+			if (to.Data != null)
+			{
+				double start = to.Size;
+				Value end = Value.Of(start + from.Length);
+
+				for (int k = 0; k < from.Length; k++)
+					if (!Work(1) || !from.Items[k].IsHole && !PutItem(to, start + k, ref from.Items[k]))
+						return false;
+
+				return SetLength(to, ref end);
+			}
+
 			int length = to.Length + from.Length;
 
 			if (length < 0 || length > to.Items.Length)

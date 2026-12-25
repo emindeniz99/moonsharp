@@ -851,7 +851,7 @@ namespace JsEngine
 				}
 
 				if (o.Kind == ObjectKind.Array)
-					all.Add(new DebugVariable { Name = "length", Value = Value.Of((double)((JsArray)o).Length) });
+					all.Add(new DebugVariable { Name = "length", Value = Value.Of(((JsArray)o).Size) });
 
 				for (int k = 0; k < o.Shape.Count && all.Count < MostShown; k++)
 				{

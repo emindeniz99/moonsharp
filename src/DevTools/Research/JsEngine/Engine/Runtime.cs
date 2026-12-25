@@ -846,7 +846,7 @@ namespace JsEngine
 
 							if (v.IsArray)
 							{
-								stack[bp + i.A].SetNumber(((JsArray)v.Object).Length);
+								stack[bp + i.A].SetNumber((uint)((JsArray)v.Object).Length);
 								continue;
 							}
 
@@ -1917,7 +1917,7 @@ namespace JsEngine
 						{
 							ref Value at = ref stack[bp + i.A + 1];
 
-							if (!at.IsNumber)
+							if (!at.IsNumber || ((JsArray)stack[bp + i.A].Object).Data != null)
 							{
 								m_Pc = pc;
 								Value last = stack[bp + i.B];

@@ -511,21 +511,23 @@ namespace JsEngine
 			if (m_HasProxy && ProxyOf(o) != null)
 				return EnumerableKeys(o, items, seen);
 
-			for (int k = 0; elements != null && k < elements.Length; k++)
+			var far = elements != null ? elements.Data as FarItems : null;
+
+			for (int k = 0; elements != null && far == null && k < elements.Near; k++)
 			{
-				if ((k & 1023) == 0 && !Room(48 * Math.Min(1024, elements.Length - k)))
+				if ((k & 1023) == 0 && !Room(48 * Math.Min(1024, elements.Near - k)))
 					return false;
 
 				if ((!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null) && (elements.Odd == null || (elements.Odd.FlagsOf(k) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(k))))
 					items.Add(Value.Of(NumberText(k)));
 			}
 
-			var far = elements != null ? elements.Data as Dictionary<int, Cell> : null;
-
 			if (far != null)
 			{
-				var places = new List<int>(far.Keys);
-				places.Sort();
+				var places = new List<int>();
+
+				if (!PlacesOf(o, places))
+					return false;
 
 				foreach (int place in places)
 					if ((elements.Odd == null || (elements.Odd.FlagsOf(place) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(place))))
@@ -641,7 +643,7 @@ namespace JsEngine
 
 			Charge(100 + 16 * items.Count);
 			Value from = Stack[at];
-			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes, Length = from.IsArray ? ((JsArray)from.Object).Length : 0 } });
+			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes, Length = from.IsArray ? ((JsArray)from.Object).Size : 0 } });
 			Stack[at + 1] = Value.Of(m_StepLibrary);
 			return true;
 		}
@@ -653,7 +655,8 @@ namespace JsEngine
 		{
 			public Value From;
 			public Rows<Value> Keys;
-			public int Deletes, Length; // of an array: it can become shorter in other ways
+			public int Deletes;
+			public double Length; // of an array: it can become shorter in other ways
 			int m_Next;
 
 			public override int Step(Runtime r, int to)
@@ -670,10 +673,10 @@ namespace JsEngine
 						var o = (JsArray)From.Object;
 						at = r.Stack[to].IsText ? IndexOf(Rope.TextOf(r.Stack[to].Object)) : -1;
 
-						if (at >= 0 && at < o.Length && o.Items[at].IsHole)
+						if (at >= 0 && at < o.Near && o.Items[at].IsHole)
 							at = -2;
 
-						if (at != -2 && Deletes == r.m_Deletes && o.Length >= Length)
+						if (at != -2 && Deletes == r.m_Deletes && o.Size >= Length)
 							return 1;
 					}
 					else if (Deletes == r.m_Deletes || !From.HasProperties)

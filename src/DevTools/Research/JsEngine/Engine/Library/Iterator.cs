@@ -35,7 +35,7 @@ namespace JsEngine
 				if (view != null)
 					length = view.Length;
 				else if (array != null)
-					length = array.Length;
+					length = array.Size;
 				else if (!r.Get(ref Of, r.NameLength, to) || !r.ToNumber(ref r.Stack[to], out length))
 					return -1;
 
@@ -314,7 +314,7 @@ namespace JsEngine
 				var o = (JsArray)Stack[at].Object;
 				int k = (int)Stack[at + 1].Number;
 
-				if (k >= o.Length)
+				if (k >= o.Size)
 				{
 					Stack[to].SetEmpty(Tag.Undefined);
 					return 0;
@@ -322,7 +322,7 @@ namespace JsEngine
 
 				Stack[at + 1].SetNumber(k + 1);
 
-				if (o.Items[k].IsHole)
+				if (k >= o.Near || o.Items[k].IsHole)
 					return ReadHole(at, k, to) ? 1 : -1;
 
 				Stack[to].Set(ref o.Items[k]);

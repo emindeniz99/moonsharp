@@ -73,7 +73,7 @@ namespace JsEngine
 					break;
 				case JsArray o:
 					m_Bytes += JsArray.Bytes;
-					Add(o.Items, o.Length);
+					Add(o.Items, o.Near);
 					Add(o.Odd);
 					AddFields(o);
 					break;
@@ -87,10 +87,10 @@ namespace JsEngine
 					m_Bytes += Shape.Bytes + (shape.IsOwn ? 80 * shape.Count : 0);
 					shape.Visit(this);
 					break;
-				case Dictionary<int, Cell> far:
-					m_Bytes += 40L * far.Count;
+				case FarItems far:
+					m_Bytes += 60L * far.Count;
 
-					foreach (Cell cell in far.Values)
+					foreach (Cell cell in far.Cells)
 						Add(cell);
 
 					break;

@@ -115,6 +115,9 @@ namespace JsEngine.Parsing
 
 		void Unexpected()
 		{
+			if (Failed)
+				return; // the lexer said it already, and its token can have no end
+
 			if (L.Kind == T.EOF)
 				Fail("Unexpected end of input");
 			else

@@ -243,6 +243,13 @@ namespace JsEngine.Parsing
 
 		public void Next()
 		{
+			// Also when the parser looked ahead, met the error there, and came back: what is wrong would be read again and again.
+			if (Error != null)
+			{
+				Fail(Error, ErrorAt);
+				return;
+			}
+
 			LastEnd = End;
 			NewlineBefore = false;
 			Escaped = false;

@@ -48,5 +48,11 @@
 	t("properties of characters", () => ["7", "0", "g", "sc=5", "gc=g", "=", "|"].map(p => { try { return new RegExp("\\p{" + p + "}", "u").source; } catch (e) { return e.name; } }));
 	t("classes in any order", () => [[..."zmaäßſKk日一丁七".matchAll(/[丁一zßa-cK]/g)].join(""), [..."zmaäßſKk日一丁七".matchAll(/[丁一zßa-cK]/gi)].join(""), [..."zmaäßſKk日一丁七".matchAll(/[丁一zßa-cK]/giv)].join(""),
 		[..."zmaäßſKk日一丁七".matchAll(/[^丁一zßa-c\p{Lu}]/giu)].join(""), [..."b-a_c".matchAll(/[c\w-a]/g)].join("")]);
+
+	// A number with a letter behind it, where the parser looked ahead.
+	t("typos", () => ["let 1s = ''", "let 11s; a = 1", "async function f() { await 3s(); }", "async 5x) => 1", "({ set 4x) { } })", "for (let 3x of a) { }", "let 1_; 5", "`${3x}`"].map(s => { try { return typeof new Function(s); } catch (e) { return e.name; } }));
+	t("private names in classes in classes", () => ["class A { #x; #x }", "class A { get #x() { } static set #x(v) { } }", "class A { get #x() { } set #x(v) { } }", "class A { #x; m() { class B { #x } this.#x } #x }", "class A { #x; m() { class B { #x } this.#x } #y; n() { this.#y } }",
+		"class A { #x; m() { class B { #y; n() { this.#x; this.#z } } } }", "class A { m() { class B { n() { this.#x } } } #x }"].map(s => { try { return typeof new Function(s); } catch (e) { return e.name; } }));
+	t("a stack whose promises cannot be awaited", () => { if (typeof AsyncDisposableStack === "undefined") return true; const bad = Promise.resolve(); Object.defineProperty(bad, "constructor", { get() { throw 1; } }); const s = new AsyncDisposableStack(); for (let k = 0; k < 50000; k++) s.defer(() => bad); s.disposeAsync().catch(() => { }); return s.disposed; });
 	return out.join("\n");
 })()

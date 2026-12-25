@@ -376,6 +376,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Every error made the name of each function on the stack that has none of its own, also when pcall caught it.
+		[Test]
+		public void FirstError_TheNameOfAFunctionWithoutOneIsMadeOnce()
+		{
+			var s = new Script();
+			s.Options.RegisterVm = true;
+			DynValue f = s.DoString("return function() error('x') end");
+			string[] names = new string[2];
+
+			for (int i = 0; i < 2; i++)
+				names[i] = Assert.Throws<ScriptRuntimeException>(() => s.Call(f)).CallStack.Select(c => c.Name).Single(n => n != null && n.StartsWith("<"));
+
+			StringAssert.StartsWith("<chunk_", names[0]);
+			Assert.AreSame(names[0], names[1]);
+		}
+
 		[Test]
 		public void FirstError_ExceptionsOfEndlessRecursionsAreSmall()
 		{

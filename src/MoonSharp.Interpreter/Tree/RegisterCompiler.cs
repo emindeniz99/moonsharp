@@ -15,14 +15,14 @@ namespace MoonSharp.Interpreter.Tree
 	internal sealed class RegisterCandidate
 	{
 		public Statement Body;
+		public SymbolRef VarArgTable; // Lua 5.5: t of function f(...t)
 		public int Parameters;
 		public int VarArgs = -1; // the local that holds '...'
-		public bool IsChunk;
-		public int Env = -1, EnvAddress; // Script.LoadFunction with an environment: the local _ENV, which the function reads from its first upvalue
-		public SymbolRef VarArgTable; // Lua 5.5: t of function f(...t)
-		public int VarArgTableAddress; // of the instruction that makes it
-		public bool Closes; // Lua 5.5: a local with <close>
+		public int VarArgTableAddress; // of the instruction that makes VarArgTable
 		public int Address; // of its Meta
+		public int Env = -1, EnvAddress; // Script.LoadFunction with an environment: the local _ENV, which the function reads from its first upvalue
+		public bool IsChunk;
+		public bool Closes; // Lua 5.5: a local with <close>
 	}
 
 	/// <summary>

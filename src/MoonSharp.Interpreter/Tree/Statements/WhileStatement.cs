@@ -30,8 +30,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_End = CheckBlockEnd(lcontext, TokenType.End, "while", whileTk.FromLine).GetSourceRef();
 			m_StackFrame = lcontext.Scope.PopBlock();
 
-			lcontext.Source.Refs.Add(m_Start);
-			lcontext.Source.Refs.Add(m_End);
+			lcontext.Refs.Add(m_Start);
+			lcontext.Refs.Add(m_End);
 		}
 
 

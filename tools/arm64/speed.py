@@ -61,6 +61,9 @@ def build(work, commits, layouts, runtimes):
     """{(runtime, program): {side: [command of each layout]}}"""
     built = {(runtime, program): {side: [] for side in SIDES} for runtime in runtimes for program in PROGRAMS}
 
+    # The first dotnet of a machine sets up NuGet. On macOS two at once failed: "NuGet-Migrations ... EINVAL".
+    run('dotnet', 'nuget', 'locals', 'temp', '--list')
+
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         libraries = dict(zip(commits, pool.map(lambda c: build_libraries(work, *c), commits.items())))
 

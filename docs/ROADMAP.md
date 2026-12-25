@@ -182,7 +182,9 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   entries for each site were measured and dropped ([note](research/2026-12-22-constants-and-method-caches.md)).
 - **Lua 5.5 against 5.2**: `string.format("%02d:%02d")` takes 1.14 of the instructions; `string.rep`, `table.unpack`, `assert` and
   `table.remove` 1.06 to 1.07.
-- **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)).
+- **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)). More than half
+  of a load is memory. The two fields of `CodeInstruction` that only fused stack code uses are 4% of the garbage and about 1 KB of what a script holds for
+  each KB of source ([load time](research/2026-12-25-load-time.md#left)).
 - **Fusion of the stack code** gets no more work (upvalue operands, `repeat ... until`), because only functions without register code run
   it.
 - **Collections**: positions as numbers take a quarter off the scripts' part of a collection, but the debugger must keep breakpoints by
@@ -225,7 +227,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   of `ci.yml` would be one line, and a download from lua.org in each run.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
-  `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
+  `QueueOverGrowingIntegerKeysStaysSmall` failed twice as NativeAOT code on ARM64 macOS (2.4 MB); since then it asks the collector for its
+  live bytes, because `GC.GetTotalMemory` counts too much there. Whether that was all, the next run there shows. Dead code in the
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.

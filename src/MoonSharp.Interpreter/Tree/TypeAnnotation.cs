@@ -214,10 +214,10 @@ namespace MoonSharp.Interpreter.Tree
 			if (name.Text == "typeof" && Skip(lcontext, TokenType.Brk_Open_Round))
 			{
 				// The expression never runs, so its functions have no lines to stop at.
-				int refs = lcontext.Source.Refs.Count;
+				int refs = lcontext.Refs.Count;
 				int calls = lcontext.CallCount;
 				Expression.Expr(lcontext);
-				lcontext.Source.Refs.RemoveRange(refs, lcontext.Source.Refs.Count - refs);
+				lcontext.Refs.RemoveRange(refs, lcontext.Refs.Count - refs);
 				lcontext.CallCount = calls;
 				CheckMatch(lcontext, open, TokenType.Brk_Close_Round, ")");
 				return;

@@ -14,4 +14,4 @@ index ecc283c0..ece87483 100644
 +				CloseUpvalues(bp);
  			}
  
- 			m_ValueStack.Items[bp + register].SetObject(DataType.Function,
+ 			Closure closure = new Closure(m_RunningChunk, function.Address, symbols, upvalues) { Register = function.Code };

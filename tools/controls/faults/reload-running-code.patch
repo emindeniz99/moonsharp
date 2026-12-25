@@ -1,0 +1,15 @@
+Fault: reload: a coroutine that waits goes on in the new code of its function, at the old place
+Test: unit ScriptReloadTests.ACoroutineEndsWithItsOldBodyAndCallsTheNewOnes
+
+diff --git a/src/MoonSharp.Interpreter/Execution/Reload/HotFile.cs b/src/MoonSharp.Interpreter/Execution/Reload/HotFile.cs
+index 64cb62ab0..39a9e7f70 100644
+--- a/src/MoonSharp.Interpreter/Execution/Reload/HotFile.cs
++++ b/src/MoonSharp.Interpreter/Execution/Reload/HotFile.cs
+@@ -232,7 +232,6 @@ namespace MoonSharp.Interpreter.Execution.Reload
+ 							run.Cells[source.Cells[k]] = Upvalue.CreateClosed(LuaValue.Nil);
+ 				}
+ 
+-				Script.HotFiles.KeepRunning(this);
+ 				source.Main.Old = before.Main;
+ 				undo.Save(before);
+ 

@@ -10,7 +10,6 @@ BasicModule.cs StringToNumberInBase: for (; i < s.Length; i++) | one pass over a
 BasicModule.cs TryParseLuaNumber: for (; LexerUtils.CharIsDigit(c); c = ++i < n ? s[i] : '\0') | one pass over a numeral, which is an argument or an operand that the VM has counted by its length
 BasicModule.cs TryParseLuaNumber: for (; i < n; c = ++i < n ? s[i] : '\0') | one pass over a numeral, which is an argument or an operand that the VM has counted by its length
 BasicModule.cs TryParseLuaNumber: while (IsLuaSpace(c)) | one pass over a numeral, which is an argument or an operand that the VM has counted by its length
-BasicModule.cs error: for (int i = 1; i <= frame && i < stacktrace.Length; i++) | one pass over the frames, which error has just reported
 BinaryEncoding.cs GetBytes: for (int i = 0; i < charCount; i++) | files only: a script that has io is trusted (docs/safe-scripts.md)
 BinaryEncoding.cs GetChars: for (int i = 0; i < byteCount; i++) | files only: a script that has io is trusted (docs/safe-scripts.md)
 CoroutineModule.cs ResumeResults: for (int i = 0; i < ret.Tuple.Length; i++) | values that the VM has counted as arguments or results

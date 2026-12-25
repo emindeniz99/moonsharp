@@ -2,8 +2,8 @@ using System;
 
 namespace JsEngine
 {
-	// What a Temporal object is. The place in the arrays of prototypes too.
-	enum Kind { Time, Count }
+	// What a Temporal object is. The place in the arrays of names and shapes too. Those up to Zoned have a calendar.
+	enum Kind { Date, DateTime, YearMonth, MonthDay, Zoned, Time, Instant, Duration }
 
 	// From the largest to the smallest. Auto and Unset are what an option can be besides.
 	enum Unit { Year, Month, Week, Day, Hour, Minute, Second, Milli, Micro, Nano, Auto, Unset }
@@ -15,9 +15,13 @@ namespace JsEngine
 	sealed class Moment : IHeld
 	{
 		public readonly Kind Kind;
+		public IsoDate Date; // of a year and month or a month and day the whole day that stands for it
 		public long Time; // nanoseconds since midnight
+		public Wide Epoch; // nanoseconds since 1970 in UTC, of an instant and with a zone
+		public Zone Zone; // Date and Time are the local ones there
+		public long Offset; // of the zone then, in nanoseconds
 
-		public const int Bytes = 32;
+		public const int Bytes = 80;
 
 		public Moment(Kind kind) { Kind = kind; }
 
@@ -28,9 +32,9 @@ namespace JsEngine
 	sealed partial class TemporalLibrary
 	{
 		readonly Runtime R;
-		readonly Shape[] m_Shapes = new Shape[(int)Kind.Count];
+		readonly Shape[] m_Shapes = new Shape[(int)Kind.Duration + 1];
 
-		static readonly string[] s_Kinds = { "PlainTime" };
+		static readonly string[] s_Kinds = { "PlainDate", "PlainDateTime", "PlainYearMonth", "PlainMonthDay", "ZonedDateTime", "PlainTime", "Instant", "Duration" };
 
 		public TemporalLibrary(Runtime runtime) { R = runtime; }
 
@@ -39,7 +43,15 @@ namespace JsEngine
 			JsObject temporal = R.NewProto();
 			R.Define(R.Global, R.NameOf("Temporal", true), Flags.Writable | Flags.Configurable, Value.Of(temporal));
 			R.Define(temporal, R.SymbolToStringTag, Flags.Configurable, Value.Of("Temporal"));
+			SetupDate(temporal);
+			SetupDateTime(temporal);
+			SetupYearMonth(temporal);
+			SetupMonthDay(temporal);
+			SetupZoned(temporal);
 			SetupTime(temporal);
+			SetupInstant(temporal);
+			SetupDuration(temporal);
+			SetupNow(temporal);
 		}
 
 		// ---- classes ----

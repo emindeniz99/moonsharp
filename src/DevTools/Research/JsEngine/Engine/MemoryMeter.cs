@@ -35,6 +35,8 @@ namespace JsEngine
 					Add(values[k].Object);
 		}
 
+		public void Add(long bytes) { m_Bytes += bytes; }
+
 		void AddFields(JsObject o)
 		{
 			if (o.Slots.Length > 0)
@@ -98,6 +100,10 @@ namespace JsEngine
 					m_Bytes += 32;
 					Add(pair.Getter);
 					Add(pair.Setter);
+					break;
+				case Pattern pattern:
+					m_Bytes += pattern.Bytes;
+					Add(pattern.Groups);
 					break;
 				case Rope rope:
 					m_Bytes += 40;

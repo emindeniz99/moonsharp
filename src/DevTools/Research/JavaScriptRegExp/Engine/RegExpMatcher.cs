@@ -4,6 +4,16 @@ namespace JavaScriptRegExp
 {
 	public enum RegExpResult { NoMatch = 0, Match = 1, OutOfSteps = 2, OutOfMemory = 3 }
 
+	/// <summary>What an engine around the matcher decides while it runs. No script may run in there.</summary>
+	public interface IRegExpHost
+	{
+		/// <summary>The steps are used up: true with more of them, or false to stop.</summary>
+		bool Continue(ref long steps);
+
+		/// <summary>Whether so many bytes more may be taken for the stack.</summary>
+		bool Allow(long bytes);
+	}
+
 	/// <summary>
 	/// Runs programs by backtracking, on a stack of its own that it keeps: a match allocates nothing once the stack is large
 	/// enough. One for each engine or thread.
@@ -17,6 +27,12 @@ namespace JavaScriptRegExp
 
 		/// <summary>How much work is left: about one for each way that was tried or eight characters. A match takes from it.</summary>
 		public long Steps = long.MaxValue;
+
+		/// <summary>Asked when the steps are used up and before the stack grows; null: neither.</summary>
+		public IRegExpHost Host;
+
+		/// <summary>What the matcher holds, in bytes.</summary>
+		public long Bytes { get { return 4L * (m_Stack.Length + m_Registers.Length); } }
 
 		/// <summary>The largest stack, in entries of 12 bytes.</summary>
 		public int MaxEntries = 4000000;
@@ -211,11 +227,13 @@ namespace JavaScriptRegExp
 		bool Grow()
 		{
 			long larger = Math.Min((long)m_Stack.Length * 2, (long)MaxEntries * 3);
-			if (larger <= m_Stack.Length)
+			if (larger <= m_Stack.Length || (Host != null && !Host.Allow(4 * (larger - m_Stack.Length))))
 				return false;
 			Array.Resize(ref m_Stack, (int)larger);
 			return true;
 		}
+
+		bool More(ref long steps) { return Host != null && Host.Continue(ref steps); }
 
 		/// <summary>Gives back a stack that one hostile text made large.</summary>
 		public void Shrink()
@@ -362,7 +380,7 @@ namespace JavaScriptRegExp
 					}
 
 					case Op.Jump:
-						if (--steps < 0)
+						if (--steps < 0 && !More(ref steps))
 							goto NoSteps;
 						pc = code[pc + 1];
 						continue;
@@ -716,7 +734,7 @@ namespace JavaScriptRegExp
 				}
 
 				// This way failed: back to the last other one.
-				if (--steps < 0)
+				if (--steps < 0 && !More(ref steps))
 					goto NoSteps;
 				while (true)
 				{

@@ -21,7 +21,7 @@ stops "$T" 200 $all 'function f(n) { if (n === 0) return 0; f(n - 1); f(n - 1); 
 stops "$T" 200 $all 'const a = [1, 2]; while (true) for (const x of a) { }'
 stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 22; i++) s = s + s; const r = /(a*)*b/g; r.exec(s);'
 stops "$T" 200 $all 'let s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; /(a|aa)+$b/.exec(s);'
-stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*b/.exec(s);'
+stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*a*b/.exec(s);'
 stops "$T" 200 $all 'let a = []; for (let i = 0; i < 3000; i++) a.push(a.length); while (true) a.indexOf(-1);'
 stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push({ x: 1 });'

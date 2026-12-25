@@ -6,6 +6,12 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
+		static Pattern PatternOf(RegExpLiteral e)
+		{
+			try { return new Pattern(e.Pattern, e.Flags); }
+			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw new JsError("SyntaxError: " + error.Message); }
+		}
+
 		// ---- conditions ----
 
 		// Jumps when the truth of e is `when`.
@@ -347,7 +353,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.RegExpLiteral:
-					Emit(Op.RegExp, to, Constant(Value.Of(Tag.Literal, new RegExpProgram(((RegExpLiteral)e).Pattern, ((RegExpLiteral)e).Flags))), 0);
+					Emit(Op.RegExp, to, Constant(Value.Of(Tag.Literal, PatternOf((RegExpLiteral)e))), 0);
 					break;
 				case NodeKind.MetaProperty:
 					if (((MetaProperty)e).Property != "target" || m_Kind == FunctionKind.Arrow)

@@ -1352,7 +1352,7 @@ namespace JsEngine
 						}
 						continue;
 					case Op.RegExp:
-						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((RegExpProgram)K[i.B].Object));
+						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((Pattern)K[i.B].Object));
 						continue;
 					case Op.ForOfPrep:
 						if (!ToList(bp + i.A))

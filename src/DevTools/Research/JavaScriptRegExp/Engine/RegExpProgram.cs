@@ -18,6 +18,7 @@ namespace JavaScriptRegExp
 		internal readonly int Registers, StartSet, StartChar, SecondChar;
 		internal readonly bool Anchored, SkipsRun, Unicode;
 
+		public string Source { get; private set; }
 		public RegExpFlags Flags { get; private set; }
 
 		/// <summary>With group 0, the whole match.</summary>
@@ -29,6 +30,7 @@ namespace JavaScriptRegExp
 
 		public RegExpProgram(string pattern, string flags)
 		{
+			Source = pattern;
 			Flags = Parser.ParseFlags(flags);
 			Parser parser = new Parser(pattern, Flags);
 			Node node = parser.Parse();

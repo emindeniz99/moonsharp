@@ -31,7 +31,9 @@ JsPackage.Download("temporal", download => StartCoroutine(Get(url, bytes =>
 })))
 ```
 
-**Hash and signature** are those of `JsScripts` in the Unity package: `new JsScripts("1", files).ToBytes(sign)` on your machine, `JsScripts.Read(bytes, IsSigned)` in the game, before the engine sees anything. There is no second mechanism
+**To keep what was downloaded, with versions, checks and a way back, take [parts](parts.md):** `JsParts` is an installer over a list on your server. `Download` above is the hook below it, for a game that does all that itself.
+
+**Hash and signature** are those of `JsScripts`: `new JsScripts("1", files).ToBytes(sign)` on your machine, `JsScripts.Read(bytes, IsSigned)` in the game, before the engine sees anything. There is no second mechanism
 here.
 
 ## What a package gets
@@ -49,13 +51,25 @@ After the compiler, `Originals.PutInto` goes over the code of the package. A glo
 looks in copies of the library's objects, made when the engine starts, and remembers the copy as the holder, so the main loop finds it there the next time by what it does for every method. The loop has no line more. The three hooks in the
 engine are in `#if JSENGINE_PACKAGE`: a game without the tick has nothing of them.
 
+## How the installer is made
+
+- **A list, signed as a whole**, names each part by its hash (`JsPartList.cs`). So a part needs no signature of its own, two lists cannot be mixed, and a file on the server never changes. The list is an envelope of `JsScripts`, which has hash and signature.
+- **What counts on the device is one small file, written in two places in turn** (`PartsState.cs`): the signed list, which parts of it are there, the same for the list before, and the names of all files that can be on the disk. One that is
+  cut off while it is written leaves the other. A new list counts with that one write, after all its parts are there and were read back.
+- **Files that nobody needs are deleted only at a start,** when no engine can still read them. The state names a file before it is written, so none is forgotten.
+- **An engine keeps the versions that it began with** (`PartsOfEngine.cs`). A part that needs another version of one that runs here is an error that says so, and never a mix.
+- **Compiled scripts are not kept yet.** When the engine has a cache of them, its place is `PartsOfEngine.Load`, and the key is `JsPart.File`, which is the hash of the text, with the version of the bytecode.
+
+`Tests/Parts.cs` cuts, changes and lengthens each file at every byte on its way, breaks the disk at every byte that is written, with and without an exception, and does anything at any time against a model: after each step what is
+installed is whole and of one list, the next try succeeds, and no file is left over.
+
 ## Which one: C# or JavaScript?
 
 Temporal both ways: our [C# module](../Temporal/README.md) and `temporal-polyfill` 1.0.9 (MIT) as a package. Times are those of an IL2CPP program (Unity 6000.0.85f1, x64, `-O3`); a phone takes longer, not measured.
 
 | | C# module | package |
 |---|---:|---:|
-| in the app | 105 to 116 KB more to download | 22 to 35 KB, and the text: 57 KB, 20 with gzip |
+| in the app | 105 to 116 KB more to download | 34 KB, or 59 at Minimal, where the installer is in it, and the text: 57 KB, 20 with gzip |
 | can come later, or be repaired without the store | no | yes |
 | first use | 0.03 ms, 1.1 in a program that has run nothing yet | 8 ms, 18 in a program that has run nothing yet |
 | test262, 9,242 runs | 9,242 | 9,180 |
@@ -81,8 +95,8 @@ A game that ships a library has to show its licence: both here want their notice
 
 ```sh
 Tests/npm.sh OUT                                # downloads the libraries by version and hash and makes one text of each: OUT/temporal.js, OUT/intl.js. None is in this repository
-Tests/check.sh OUT                              # the side of the host, and both libraries before and after a script has replaced the functions of the library: 10 seconds
-../Temporal/Tests/faults.py Package             # 10 planted faults, all noticed: a minute
+Tests/check.sh OUT                              # the side of the host, parts, and both libraries before and after a script has replaced the functions of the library: 15 seconds
+../Temporal/Tests/faults.py Package             # 29 planted faults, all noticed: two and a half minutes
 TEXT=OUT/temporal.js ../Temporal/Tests/test262.sh RUNNER
 dotnet Tests/bin/Release/net10.0/package-tests.dll bench OUT/temporal.js    # the times above
 ```

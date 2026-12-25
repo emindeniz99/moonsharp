@@ -238,7 +238,11 @@ namespace UnityEngine
 		}
 	}
 
-	public class MonoBehaviour : Behaviour { }
+	public class MonoBehaviour : Behaviour
+	{
+		// To its end at once.
+		public void StartCoroutine(System.Collections.IEnumerator steps) { while (steps.MoveNext()) { } }
+	}
 
 	public class Collider : Component { public bool enabled { get; set; } public bool isTrigger { get; set; } }
 	public class Collider2D : Behaviour { public bool isTrigger { get; set; } }
@@ -348,6 +352,15 @@ namespace UnityEngine
 	}
 
 	public class SerializeField : Attribute { }
+
+	public static class PlayerPrefs
+	{
+		static readonly Dictionary<string, object> s_All = new Dictionary<string, object>();
+		public static string GetString(string key, string missing) { return s_All.TryGetValue(key, out object v) ? (string)v : missing; }
+		public static int GetInt(string key, int missing) { return s_All.TryGetValue(key, out object v) ? (int)v : missing; }
+		public static void SetString(string key, string value) { s_All[key] = value; }
+		public static void SetInt(string key, int value) { s_All[key] = value; }
+	}
 	public class ContextMenu : Attribute { public ContextMenu(string itemName) { } }
 	public class TooltipAttribute : Attribute { public TooltipAttribute(string text) { } }
 	public class AddComponentMenu : Attribute { public AddComponentMenu(string name) { } }
@@ -592,4 +605,31 @@ namespace UnityEditor.AssetImporters
 
 	[AttributeUsage(AttributeTargets.Class)]
 	public class ScriptedImporterAttribute : Attribute { public ScriptedImporterAttribute(int version, string[] exts, string[] overrideExts) { } }
+}
+
+namespace UnityEngine.Networking
+{
+	public sealed class UnityWebRequest : IDisposable
+	{
+		public enum Result { InProgress, Success, ConnectionError }
+		public sealed class DownloadHandler { public byte[] data; }
+
+		public static Func<string, byte[]> Server; // null: no network
+		string m_Address;
+		public int timeout;
+		public Result result;
+		public DownloadHandler downloadHandler;
+
+		public static UnityWebRequest Get(string address) { return new UnityWebRequest { m_Address = address }; }
+
+		public object SendWebRequest()
+		{
+			byte[] data = Server != null ? Server(m_Address) : null;
+			result = data != null ? Result.Success : Result.ConnectionError;
+			downloadHandler = new DownloadHandler { data = data };
+			return null;
+		}
+
+		public void Dispose() { }
+	}
 }

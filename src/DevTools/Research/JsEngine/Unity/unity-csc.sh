@@ -32,5 +32,7 @@ for kind in editor player; do
     [ "$name" = Zones ] || { mkdir -p "$o/$name/unity"; csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbol" "${r[@]}" "-r:$o/$name/JsEngine.dll" "-r:$o/$name/JsEngine.$name.dll"; }
   done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
+  # The sample Parts is empty without its tick.
+  p="$o/Package"; csc "$p/unity/Assembly-CSharp.dll" "$package/Samples~" "-define:$d;JSENGINE_PACKAGE" "${r[@]}" "-r:$p/JsEngine.dll" "-r:$p/JsEngine.Package.dll" "-r:$p/unity/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"
 done

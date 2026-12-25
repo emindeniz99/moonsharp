@@ -177,7 +177,7 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 *Project Settings > JavaScript Engine* has a tick for each part of JavaScript that most games do not need, with what it adds to a download. With the tick all scripts of the game have it. Without it nothing of
 it is compiled, and a script that uses it gets an error that says where the tick is. A tick is a scripting define symbol for all platforms, `JSENGINE_TEMPORAL` for example. An engine of your own gets such a part
-with `Libraries = { JsTemporal.Library }`. `Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown, and time zones with names.
+with `Libraries = { JsTemporal.Library }`. `Documentation~/parts.md` is about a small game that downloads levels, libraries and new scripts after it was opened, with the sample *Parts*. `Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown, and time zones with names.
 
 ## On a phone
 

@@ -22,7 +22,7 @@ namespace JsEngine.Editor
 		internal static readonly Module[] All =
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 116, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
-			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", KB = 35, Globals = new string[0], Text = "libraries of npm as a part of the engine, which your C# adds: JsPackage.Global(name, () => text)" },
+			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", KB = 34, Globals = new string[0], Text = "libraries of npm as a part of the engine, and with 58 KB more, parts of the game that come after it was opened. Your C# adds them: JsPackage, JsParts" },
 		};
 
 #if UNITY_EDITOR // the tests compile this for a player too

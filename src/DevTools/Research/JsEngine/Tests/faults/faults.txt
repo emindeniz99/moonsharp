@@ -1001,10 +1001,10 @@ test unity
 + Tell(error);
 
 == update-trial: the trial ends with the first update, before fixedUpdate
-file Unity/Components/JsGame.Start.cs
+file Unity/Components/JsBehaviour.cs
 test unity
-- if (!HadUpdate || !HadFixedUpdate && Time.timeScale > 0 || Behaviours.Exists(b => b.IsWaiting))
-+ if (!HadUpdate || Behaviours.Exists(b => b.IsWaiting))
+- internal bool IsStillToRun(bool hasTime) { return IsWaiting || !HadUpdate || !HadLateUpdate || hasTime && !HadFixedUpdate; }
++ internal bool IsStillToRun(bool hasTime) { return IsWaiting || !HadUpdate || !HadLateUpdate; }
 
 == update-twice: of two calls of Start in a frame the first one never answers
 file Unity/Components/JsGame.Start.cs

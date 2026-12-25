@@ -85,7 +85,7 @@ namespace JsEngine
 		{
 			public HelperKind Kind;
 			public Value Source;
-			public new Value Next;
+			public new Value Next; // of the source
 			public JsFunction Function;
 			public double Left; // of take and drop; how many a chunk or a window has
 			public bool TakesPart; // of windows: one that has less than that, if there is no other
@@ -265,7 +265,8 @@ namespace JsEngine
 		// Iterator.from makes one for an iterator that does not inherit from Iterator.prototype.
 		sealed class WrappedIterator : IHeld
 		{
-			public Value Source, Next;
+			public Value Source;
+			public Value Next; // of the source
 
 			public void Visit(MemoryMeter meter)
 			{

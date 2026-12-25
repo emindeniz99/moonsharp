@@ -190,7 +190,7 @@ namespace JsEngine
 
 		internal static bool HasDecorators(ClassNode c)
 		{
-			if (c.Decorators != null && c.Decorators.Length > 0)
+			if ((c.Decorators?.Length ?? 0) > 0)
 				return true;
 
 			foreach (Node n in c.Body)

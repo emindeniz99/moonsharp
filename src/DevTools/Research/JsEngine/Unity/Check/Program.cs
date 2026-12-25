@@ -50,7 +50,9 @@ static class SampleCheck
 		Is("an error with its place", error, "JsException: TypeError: Cannot read properties of null (reading 'x') (" + spinner + ":13:57) |  at Spinner.update () (at " + spinner + ":13)");
 		Change(spinner, code);
 		Frames(3); Lines();
+		Is("Unity's Profiler", string.Join(" ", Unity.Profiling.ProfilerMarker.Seen.Distinct()) + " " + Unity.Profiling.ProfilerMarker.Open.Count, "Spinner 0");
 #else
+		Is("a player that is finished has no markers", Unity.Profiling.ProfilerMarker.Seen.Count.ToString(), "0");
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif
 		Recompile();

@@ -22,6 +22,9 @@ namespace JsEngine
 		JsValue m_Module, m_Class, m_Instance; // m_Class: from Create, in place of a file
 		Action m_Enable, m_Disable, m_Destroy;
 		internal Action StartOnce;
+#if ENABLE_PROFILER
+		internal Unity.Profiling.ProfilerMarker Marker;
+#endif
 		internal Action<float> UpdateEach, FixedEach, LateEach;
 		[NonSerialized] internal bool IsWaiting; // for the end of the file, which has an await at its top
 		[NonSerialized] internal bool IsOn, IsGone; // enabled, and destroyed: JsRunner does not ask Unity for each object in each frame
@@ -135,6 +138,10 @@ namespace JsEngine
 				if (type.Type != JsType.Function)
 					throw new InvalidOperationException((script != null ? script.Path : "the script") + " has no `export default class`");
 
+#if ENABLE_PROFILER
+				string className = type.Get("name").ToString();
+				Marker = new Unity.Profiling.ProfilerMarker(Unity.Profiling.ProfilerCategory.Scripts, className != "default" && className.Length > 0 || script == null ? className : script.name);
+#endif
 				m_Instance = JsGame.Make(this, type);
 				StartOnce = m_Instance.To<Action>("start");
 				UpdateEach = m_Instance.To<Action<float>>("update");

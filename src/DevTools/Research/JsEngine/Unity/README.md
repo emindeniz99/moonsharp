@@ -74,6 +74,21 @@ own classes in every script, and underline what is wrong. The file is written an
 - `.js` files are taken only below `Assets`, and not in folders named `Plugins` or `WebGLTemplates`: those are for a browser.
 - Another package that imports `.ts` files, such as PuerTS: Unity then takes neither. The scripting define symbol `JSENGINE_NO_IMPORTER` makes this package step back.
 
+## Which script takes the time?
+
+- **Unity's Profiler** shows each script's `update` by the name of its class, in the editor and in development builds.
+- **Which function, and which line:** a profile over some seconds, from C#:
+
+```csharp
+JsProfile profile = JsGame.Engine.StartProfiling();
+// some hundred frames later
+profile.Stop();
+Debug.Log(profile.ToString(10));
+File.WriteAllText("game.cpuprofile", profile.ToCpuProfile(Directory.GetCurrentDirectory())); // open it in VS Code: a click on a function opens its file
+```
+
+When a script file changes, the scripts get a new engine, and the profile ends.
+
 ## From C#
 
 ```csharp

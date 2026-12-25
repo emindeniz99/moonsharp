@@ -190,7 +190,3 @@ getinfo	currentline in a table	OK	2	1 1
 getinfo	pcall of getinfo	OK	4	true nil "" "main"
 getinfo	pcall of getinfo level 2	OK	3	true "C" -1
 getinfo	activelines	OK	1	"nil"
-
-# The iterator of a generic for keeps "near 'for..in'".
-varnames	call iterator nil	ERR	"attempt to call a nil value near 'for..in'"
-varnames	call iterator local	ERR	"attempt to call a nil value near 'for..in'"

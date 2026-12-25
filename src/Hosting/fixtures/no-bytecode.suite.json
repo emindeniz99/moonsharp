@@ -3,8 +3,8 @@
   "description": "A context without allowBytecode, the default: a dump as text is refused before anything reads it, with the error of load's mode argument. Every case is a dump: the bytecode run of the corpus compiles what is source, and this context would refuse it.",
   "context": {"lua": ["5.2", "5.5"], "allowBytecode": false},
   "cases": [
-    {"name": "validate refuses a dump as text", "op": "validate", "chunk": "v.luac", "source": "MoonSharp_dump_b64::HU1PT04jDRp/VgEB", "expectError": {"kind": "syntax", "messageContains": "attempt to load a binary chunk (mode is 't')"}},
-    {"name": "run refuses a dump as text", "op": "run", "chunk": "r.luac", "source": "MoonSharp_dump_b64::HU1PT04jDRp/VgEB", "expectError": {"kind": "syntax", "messageContains": "attempt to load a binary chunk (mode is 't')"}},
-    {"name": "load refuses a dump as text", "op": "load", "chunk": "m", "source": "MoonSharp_dump_b64::HU1PT04jDRp/VgEB", "expectError": {"kind": "syntax", "messageContains": "attempt to load a binary chunk (mode is 't')"}}
+    {"name": "validate refuses a dump as text", "op": "validate", "chunk": "v.luac", "source": "MoonSharp_dump_b64::HU1PT04jDRp/cAEB", "expectError": {"kind": "syntax", "messageContains": "attempt to load a binary chunk (mode is 't')"}},
+    {"name": "run refuses a dump as text", "op": "run", "chunk": "r.luac", "source": "MoonSharp_dump_b64::HU1PT04jDRp/cAEB", "expectError": {"kind": "syntax", "messageContains": "attempt to load a binary chunk (mode is 't')"}},
+    {"name": "load refuses a dump as text", "op": "load", "chunk": "m", "source": "MoonSharp_dump_b64::HU1PT04jDRp/cAEB", "expectError": {"kind": "syntax", "messageContains": "attempt to load a binary chunk (mode is 't')"}}
   ]
 }

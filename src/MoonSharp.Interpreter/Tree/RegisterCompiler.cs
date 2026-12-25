@@ -53,6 +53,7 @@ namespace MoonSharp.Interpreter.Tree
 		readonly GrowingArray<RInstr> m_Code = new GrowingArray<RInstr>();
 		readonly List<int> m_Stack = new List<int>();
 		readonly List<int> m_Sources = new List<int>();
+		readonly List<RFunction> m_Functions = new List<RFunction>();
 		readonly GrowingArray<LuaValue> m_K = new GrowingArray<LuaValue>();
 		// The constants by their hash: for each bucket the index of one, plus 1, and for each constant the index of the next.
 		// Three dictionaries, for numbers, integers and strings, were 34 KB of code in an IL2CPP player.
@@ -132,6 +133,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Code.Clear();
 			m_Stack.Clear();
 			m_Sources.Clear();
+			m_Functions.Clear();
 			m_K.Clear();
 			m_Keys.Clear();
 			m_Statements.Clear();
@@ -191,10 +193,10 @@ namespace MoonSharp.Interpreter.Tree
 			Mark(m_Address); // a debugger stops at 'end'
 			Emit(ROp.Ret0, 0, 0, 0);
 
-			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Keys.Count > short.MaxValue)
+			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Keys.Count > short.MaxValue || m_Functions.Count > short.MaxValue)
 				throw new Unsupported("too long");
 
-			return new RegisterProto()
+			RegisterProto p = new RegisterProto()
 			{
 				Code = m_Code.ToArray(),
 				Stack = m_Stack.ToArray(),
@@ -202,6 +204,7 @@ namespace MoonSharp.Interpreter.Tree
 				K = m_K.ToArray(),
 				Caches = new FieldCache[m_Keys.Count],
 				Keys = m_Keys.ToArray(),
+				Functions = m_Functions.Count == 0 ? null : m_Functions.ToArray(),
 				Statements = m_Statements.ToArray(),
 				Scopes = m_Scopes.ToArray(),
 				Names = m_Names.ToArray(),
@@ -212,6 +215,9 @@ namespace MoonSharp.Interpreter.Tree
 				VarArgs = c.VarArgs,
 				IsChunk = c.IsChunk,
 			};
+
+			m_Bc.NameAndPlace(p, c.Address);
+			return p;
 		}
 
 		// ---- emission ----
@@ -362,7 +368,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		// ---- expressions, by kind ----
 
-		static Expression Unwrap(Expression e)
+		internal static Expression Unwrap(Expression e)
 		{
 			while (e is AdjustmentExpression)
 				e = ((AdjustmentExpression)e).expression;
@@ -379,12 +385,12 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// Whether the last expression of a list gives all its values.
 		/// </summary>
-		static bool IsMulti(Expression e)
+		internal static bool IsMulti(Expression e)
 		{
 			return e is FunctionCallExpression || IsVarArgs(e);
 		}
 
-		static SymbolRef LocalOf(Expression e)
+		internal static SymbolRef LocalOf(Expression e)
 		{
 			SymbolRefExpression s = Unwrap(e) as SymbolRefExpression;
 			return s != null && !s.IsVarArgs && s.m_Ref != null && s.m_Ref.i_Type == SymbolRefType.Local ? s.m_Ref : null;
@@ -393,7 +399,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// Whether no script code can run when the expression is evaluated.
 		/// </summary>
-		static bool IsQuiet(Expression e)
+		internal static bool IsQuiet(Expression e)
 		{
 			e = Unwrap(e);
 			SymbolRefExpression s = e as SymbolRefExpression;
@@ -440,13 +446,21 @@ namespace MoonSharp.Interpreter.Tree
 			return e.m_Name ?? ConstantKey(e).String;
 		}
 
+		// What a Closure instruction makes: the entry of the inner function and the upvalues it takes, from the Closure
+		// instruction of the stack code at the address.
+		int Function(int address)
+		{
+			m_Functions.Add(new RFunction() { Address = m_Bc.Code[address].NumVal, Upvalues = m_Bc.SymbolLists[m_Bc.Code[address].Ref] });
+			return m_Functions.Count - 1;
+		}
+
 		int Cache(string name)
 		{
 			m_Keys.Add(name);
 			return m_Keys.Count - 1;
 		}
 
-		static bool IsFieldName(IndexExpression e)
+		internal static bool IsFieldName(IndexExpression e)
 		{
 			return e.m_Name != null || (ConstantKey(e) != null && ConstantKey(e).Type == DataType.String);
 		}
@@ -660,6 +674,13 @@ namespace MoonSharp.Interpreter.Tree
 				}
 
 				IndexExpression e = (IndexExpression)targets[0];
+
+				if (e.ComesBefore(values, m_Lua55))
+				{
+					TargetFirst(e, values);
+					return;
+				}
+
 				SymbolRef value = LocalOf(values[0]);
 				int single = value != null && value.i_Captured && !(IsQuiet(e.m_BaseExp) && (IsFieldName(e) || IsQuiet(e.m_IndexExp)))
 					? Expr(values[0], Temporary()) : Operand(values[0]);
@@ -672,6 +693,12 @@ namespace MoonSharp.Interpreter.Tree
 			// t.x = a, b: the values, then the target.
 			if (targets.Length == 1 && targets[0] is IndexExpression)
 			{
+				if (((IndexExpression)targets[0]).ComesBefore(values, m_Lua55))
+				{
+					TargetFirst((IndexExpression)targets[0], values);
+					return;
+				}
+
 				int source = Expr(values[0], Temporary());
 
 				for (int k = 1; k < values.Length; k++)
@@ -735,6 +762,31 @@ namespace MoonSharp.Interpreter.Tree
 				else
 					Store(((SymbolRefExpression)targets[k]).m_Ref, from + k, ((SymbolRefExpression)targets[k]).Address);
 			}
+		}
+
+		/// <summary>
+		/// One target whose table or key the values can change (<see cref="IndexExpression.ComesBefore"/>).
+		/// </summary>
+		void TargetFirst(IndexExpression e, Expression[] values)
+		{
+			bool tableLate = e.IsTableLate(m_Lua55), keyLate = e.IsKeyLate;
+			int table = tableLate ? 0 : Expr(e.m_BaseExp, -1);
+			int key = keyLate ? 0 : Expr(e.m_IndexExp, -1);
+			int value = values.Length == 1 ? Operand(values[0]) : Expr(values[0], Temporary());
+
+			for (int k = 1; k < values.Length; k++)
+				Discard(values[k]);
+
+			if (tableLate)
+				table = Expr(e.m_BaseExp, -1);
+
+			if (keyLate && !IsFieldName(e))
+				key = Operand(e.m_IndexExp);
+
+			if (IsFieldName(e))
+				Emit(e.Address, ROp.SetField, table, Cache(FieldName(e)), value);
+			else
+				Emit(e.Address, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, value);
 		}
 
 		void CompoundAssignment(AssignmentStatement s, string name)
@@ -871,12 +923,12 @@ namespace MoonSharp.Interpreter.Tree
 				// The function can capture its own variable, which has a value already for the closure to share.
 				Emit(ROp.LoadNil, s.m_FuncSymbol.i_Index, 0, 0);
 				Declare(s.m_FuncSymbol.i_Index);
-				Emit(s.m_FuncDef.Address, ROp.Closure, s.m_FuncSymbol.i_Index, 0, 0);
+				Emit(s.m_FuncDef.Address, ROp.Closure, s.m_FuncSymbol.i_Index, Function(s.m_FuncDef.Address), 0);
 				return;
 			}
 
 			int f = Temporary();
-			Emit(s.m_FuncDef.Address, ROp.Closure, f, 0, 0);
+			Emit(s.m_FuncDef.Address, ROp.Closure, f, Function(s.m_FuncDef.Address), 0);
 
 			if (s.m_MethodName == null)
 			{
@@ -1483,7 +1535,7 @@ namespace MoonSharp.Interpreter.Tree
 			else if (e is FunctionDefinitionExpression)
 			{
 				r = to >= 0 ? to : Temporary();
-				Emit(e.Address, ROp.Closure, r, 0, 0);
+				Emit(e.Address, ROp.Closure, r, Function(e.Address), 0);
 			}
 			else if (e is IfExpression)
 			{
@@ -1875,8 +1927,17 @@ namespace MoonSharp.Interpreter.Tree
 			Expression[] values = e.m_PositionalValues;
 			int[] keys = new int[named], fields = new int[named];
 			int positional = 0;
-			int from = Temporary(values.Length);
 			int count = values.Length;
+
+			// The values lie side by side, and so do the keys and values of the fields: the fewer get their registers now, the others
+			// as they come. The check of a dump looks at each register without a value at every jump (DumpCheck_Registers.cs).
+			bool fieldsFirst = 2 * named <= values.Length;
+
+			if (Math.Min(2 * named, values.Length) > 100)
+				throw new Unsupported("long constructor as written");
+
+			int reserved = Temporary(fieldsFirst ? 2 * named : values.Length);
+			int from = fieldsFirst ? m_Next : reserved;
 
 			// All the values of a last call come after the registers of the others.
 			for (int k = 0; k <= named; k++)
@@ -1892,13 +1953,13 @@ namespace MoonSharp.Interpreter.Tree
 						break;
 					}
 
-					Expr(values[positional], from + positional);
+					Expr(values[positional], fieldsFirst ? Temporary() : from + positional);
 				}
 
 				if (k < named)
 				{
-					keys[k] = Expr(e.m_Fields[k].Key, Temporary());
-					fields[k] = Expr(e.m_Fields[k].Value, Temporary());
+					keys[k] = Expr(e.m_Fields[k].Key, fieldsFirst ? reserved + 2 * k : Temporary());
+					fields[k] = Expr(e.m_Fields[k].Value, fieldsFirst ? reserved + 2 * k + 1 : Temporary());
 				}
 			}
 

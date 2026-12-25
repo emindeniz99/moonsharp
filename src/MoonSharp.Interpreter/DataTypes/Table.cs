@@ -1248,7 +1248,7 @@ namespace MoonSharp.Interpreter
 		// There the table hashes strings itself, with Marvin's mixing and its own seed.
 		static readonly bool s_OwnStringHash = typeof(object).Assembly.GetName().Name != "System.Private.CoreLib";
 
-		static int HashString(string s)
+		internal static int HashString(string s)
 		{
 			if (!s_OwnStringHash)
 				return (((int)DataType.String) << 27) ^ s.GetHashCode();

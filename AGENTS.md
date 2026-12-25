@@ -82,6 +82,8 @@ the standing ones.
   or `SetNumber`, not with an assignment; into a local variable an assignment is free.
   For any other field see `WriteBarrier`. `src/DevTools/Research/VmLoops/barriers.sh`
   counts them and fails when a call or a game has more than before.
+- **No `volatile` field and no `Volatile` in code that runs in every call.** il2cpp makes a full memory barrier of each read and write, about 20 ns on x64; .NET
+  and Mono on x64 do not, and instruction counts do not show it. One flag that a call from C# asked was a fifth of its time.
 - **Code in `RegisterLoop` can end the inlining of another instruction.** .NET stops when a method has inlined enough, and then a call per
   instruction can appear somewhere else: `pcall` took 9% longer after one change to `<`, and nothing after another. `src/DevTools/Research/VmLoops/inlining.py` (in `quick-check.sh`) shows it
   and says what to do. Put what is rare into a method of its own.

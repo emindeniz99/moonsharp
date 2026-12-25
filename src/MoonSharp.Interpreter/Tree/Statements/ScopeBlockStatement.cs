@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			m_Block = new CompositeStatement(lcontext);
 
-			m_End = CheckBlockEnd(lcontext, TokenType.End, "do", opener.FromLine).GetSourceRef();
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "do", opener.FromLine).GetSourceRef().SetNoBreakPoint(); // as that of an 'if'
 
 			m_StackFrame = lcontext.Scope.PopBlock();
 			lcontext.Source.Refs.Add(m_Do);

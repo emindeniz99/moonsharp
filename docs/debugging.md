@@ -38,8 +38,7 @@ server.Dispose(); // when the host ends; a stopped script goes on
   client that waits for a breakpoint or an error. A breakpoint is a mark in the code of its function: that function
   takes four to six times as long while it has one, the others do not. During a step, and from a pause to its stop,
   the debugger is asked where each statement starts: a step over a long call takes about three times as long as the
-  call alone. The functions that run at that moment go on as they were
-  ([what still runs as stack code](register-code.md#what-still-runs-as-stack-code)).
+  call alone. The functions that run at that moment go on as they were.
 - The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship;
   [in Unity](#in-unity) it is out by itself.
 
@@ -169,8 +168,7 @@ until then a script that sends it something, such as a log message, waits.
   `while` and `for ... in` again in each round, at an `elseif` and at the `end` of a function. It does not stop in
   the rest of a line after a call in it has returned, so a step out of a function, or over the last line of one, stops
   at the next line of the caller. `repeat`, `else` and the `end` of an `if` or of a `do` block are no places to stop
-  either. A breakpoint on such a line is hit; its function runs slower while it has one, and a step in it stops at
-  those places too.
+  either: a breakpoint on such a line moves to the next line where a statement starts, as one on an empty line does.
 - A breakpoint with a condition computes the condition each time its line begins, which takes about a microsecond:
   a short loop with one takes 40 to 60 times as long.
 - Source maps are not supported.

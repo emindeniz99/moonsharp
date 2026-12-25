@@ -192,7 +192,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
   breakpoint slows only the function that it is in, and a step over a long call takes 3 times as long as the call
   alone, not 10. A step stops where a statement starts: no longer in the rest of a line after a call, at `repeat`, at
-  `else` or at the `end` of an `if` ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
+  `else` or at the `end` of an `if`, and a breakpoint on such a line moves to the next statement ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
   for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - An IL2CPP game is about 0.6 MB smaller to download (2 MB of machine code): the library no longer brings
   `System.Linq.Expressions` into it, nor a copy of `List` and `Dictionary` for each of its own structs

@@ -17,6 +17,7 @@ V8 without its compiler 0.48; downloads +1.27 to +1.38 MB, +1.26 MB, +4.89 MB, +
 | Okojo, `akeit0/okojo` | `f4173296ba41df36a15cdd0d90e01ecead66b120` (2026-11-19) | MIT | `src/Okojo.JavaScript` and its four required projects, `docs/`, `TEST262_PROGRESS.md`, `git log` |
 | Jint, `sebastienros/jint` | `7e3b7912fb5e4e7d24b149b5b17b0540d711d356` (2026-12-24) | BSD-2-Clause | the `Jint` project, `Jint.Tests.Test262`, `CREDITS.txt` |
 | test262, `tc39/test262` | `3bdf15a6e251c469fea90cc613486b84272785a7` (2026-12-20) | BSD-3-Clause | counted with [2026-12-25-test262-count.py](2026-12-25-test262-count.py) |
+| TypeScript, `microsoft/TypeScript` | `89f33179f4362995cc4a9d523e49493f52127b31` (2026-12-23) | Apache-2.0 | its test cases counted by folder (`tsc/testdata`); no file read |
 | This repository | `fc746b07` (`batch/2026-12-25-g`) | | `src/MoonSharp.Interpreter`, the notes named below |
 
 File and line numbers of the three engines are of those commits. No code of them is in this repository. Where the design below
@@ -31,14 +32,18 @@ takes a part of one, the part and its licence are named in "Parts of others".
 2. **A new engine beside the Lua engine, not one engine for two languages.** The patterns that we proved carry over (value struct,
    struct instructions with registers, caches that check and never go stale, errors without exceptions, limits, the dump check, the
    binding generator). The loop, the compiler and the object model do not.
-3. **Two measurements decide before work starts,** both running in other sessions today: what Okojo does as IL2CPP code, and how far
+3. **One engine runs `.js` and `.ts` files, from the first day** (the owner's wish of 2026-12-25). The parser skips types as it
+   reads them and compiles the five things of TypeScript that are code; there is no second pass, no JavaScript text in between and
+   so no source map. The engine never checks a type: the editor does, with `.d.ts` files made from the C# types that a game binds
+   ("[TypeScript from the first day](#typescript-from-the-first-day)").
+4. **Two measurements decide before work starts,** both running in other sessions today: what Okojo does as IL2CPP code, and how far
    JavaScript gets on our register engine. This note says what result of each would change the advice
    ("[What would change this advice](#what-would-change-this-advice)").
-4. **What it will not be.** Not the fastest JavaScript on a phone: V8 without its compiler is at 0.48 and with it at 0.06 [S]. It can be
+5. **What it will not be.** Not the fastest JavaScript on a phone: V8 without its compiler is at 0.48 and with it at 0.06 [S]. It can be
    the fastest that is managed code, the only one where a fault is an exception and a script has limits, and one build for iOS,
    Android, consoles and the browser. And not 1 MB: the library of JavaScript is three times that of Lua. Expect +1.8 to +2.8 MB of
    download for 95% of the tests in scope, +1.2 to +1.5 MB with the library groups that a game names ("[Size](#size)").
-5. **When to stop:** the first milestone has a number. If the nine games are not at 2.0 times our Lua or better as IL2CPP code, the
+6. **When to stop:** the first milestone has a number. If the nine games are not at 2.0 times our Lua or better as IL2CPP code, the
    engine is no better than QuickJS in PuerTS, which exists.
 
 ## The four ways
@@ -192,6 +197,11 @@ library of `netstandard2.1`, and it would still have to be safe. That lifts part
 - **JavaScript on our register engine reaches the nine games within a week**. Then part 8 below is wrong in its
   favour: more of the Lua engine carries than this note expects, and C starts from there.
 - **Neither.** Then C as written.
+
+The first number of the second came while this note was written, reported by that study and not yet in a note of its own [S]:
+the games in JavaScript on our register engine take 0.87 of our Lua's time on .NET 10 by the median, 0.83 under NativeAOT; as
+IL2CPP code it is being measured. If the phone agrees, the second point holds, part 8's reservation becomes the plan, and the
+speed expected under "Speed" was too careful.
 
 ## The design
 
@@ -386,11 +396,113 @@ arena [C].
 - **Okojo's parser is the candidate to start from** (MIT): it is the right kind. Its unchecked accesses were counted for the whole core, not for the
   parser alone. It needs its C# brought down and its recursion limit kept. Decide by reading it for a day at milestone 1; if it does
   not come down cleanly, write ours beside QuickJS-ng's.
-- **TypeScript's types stripped, as an option of the parser:** only what can be erased without making code (annotations,
-  interfaces, type aliases, generic arguments, `as`, `satisfies`, `!`), which is what Node strips. No `enum`, no namespaces, no
-  parameter properties, no decorators. About 2,000 lines [U]; it cannot be had from Acornima.
+- **TypeScript is read by the same parser**, see the next part. It is the second reason for a parser of ours: Acornima reads no
+  TypeScript, and Okojo's reads none either [C].
 - **Loading speed** matters less than for Lua because shipped scripts load as checked bytecode (part 7); for scripts that arrive
   at run time aim at Acornima's speed, measured at milestone 2.
+
+### 5a. TypeScript from the first day
+
+The owner's wish: one engine that runs `.js` and `.ts` files directly. What that means in each place.
+
+**One parser, the language by the file's ending.** A `.ts` file is read with TypeScript's grammar, a `.js` file with JavaScript's;
+the two differ in a handful of places where the same text means two things (`a < b > (c)`, `<T>(x) => x`, `x as any` where `as` is
+a name). There is no stripping pass and no JavaScript text in between: types produce no node of the tree and no instruction.
+
+**Types skipped while parsing.** For each place where a type can stand, the parser has a function that reads it and returns
+nothing: after `:` in a parameter, variable, field or result; `<…>` after a name of a function, class or call; `as` and
+`satisfies` with what follows; `!` after an expression; `interface`, `type` and `declare` statements whole; overloads (a function
+or method without a body); `abstract`, `readonly`, `public`, `private`, `protected`, `override` and `?` on members; `implements`;
+`import type` and `export type`; `this` as a first parameter. Three places need the parser to read ahead and come back, as
+TypeScript's own parser does: an arrow function with a result type `(a, b): T => …`, type arguments of a call `f<T>(x)` against two
+comparisons, and a generic arrow `<T>(x) => x`. Reading ahead is over tokens, bounded by the closing bracket, and builds nothing.
+
+**Each file alone, and imports as written.** The engine has no types, so it compiles a file without knowing any other: the rules
+of TypeScript's `isolatedModules` and `verbatimModuleSyntax`. An import is dropped only when it says `import type`; an import of a
+name that is only a type and does not say so is an error at load, with that advice. This is the one rule that a script author
+must know, and `tsc` reports it in the editor with those two options on.
+
+**What is code, compiled straight to instructions.** No text is produced, so each has its instructions made from the tree, and
+each mirrors what `tsc` writes, so that the two can be compared (see the tests):
+
+| TypeScript | Compiled as | Notes |
+|---|---|---|
+| `enum E { A, B = 4, C }` | an object with the names and, for numbers, the reverse entries; constant members folded | `const enum` is compiled as `enum`: without other files nothing can be inlined, which is `tsc`'s rule for a file alone. A use inside the same file is folded to the constant. |
+| `namespace N { export … }` | a function called at once on an object that later blocks of the same name share | Only a namespace with code in it; one with types alone leaves nothing. |
+| Parameter properties, `constructor(private x: number)` | an assignment per property at the start of the constructor, after `super()` in a derived class | |
+| Decorators | the decorators of the language (stage 3, in test262 as `decorators`, 31 files) | They are JavaScript, so `.js` files get them too. The older kind (`experimentalDecorators`, with `emitDecoratorMetadata`) needs types at run time and stays out; a game framework that depends on it is named under "Open" below. |
+| `import x = require("m")`, `import A = N.B`, `export =` | the first as a default import through the host's loader, the second as a constant, the third as the default export | The first and third exist for CommonJS; they are in because old code has them, and they cost a page of the compiler. |
+| Class fields | as the language defines them | TypeScript's older meaning (`useDefineForClassFields: false`) is not offered. |
+
+JSX is out (210 of TypeScript's cases); it needs a library to mean anything.
+
+**Line numbers without a source map.** The instructions are made from the `.ts` text itself, so the position of every instruction
+is a line and column of the file that the author wrote, in errors, in stack traces and in the debugger. Code that the compiler
+makes up (the object of an enum, the assignments of parameter properties) carries the position of the declaration that asked for
+it. A source map is needed only by tools that turn TypeScript into JavaScript text; there is none here.
+
+**The engine checks no type.** `let n: number = "x"` runs. Checking is the editor's and the build's work: `tsc --noEmit` with the
+project's settings. The engine gives that check what it needs:
+
+- **`.d.ts` files made from the C# types that a game binds.** The same description of types and members that the binding
+  generator and the LuaCATS generator read ([docs/luacats.md](../luacats.md)) gets a third writer. A member that the policy hides
+  from scripts is absent from the declarations, so the editor refuses what the engine would refuse. A trial of declarations
+  exists on the unmerged branch `feat/typescript-definitions` ([ROADMAP.md](../ROADMAP.md)) [S]; it was made for TypeScript by way
+  of Lua and is where this writer starts.
+- **A declaration of the engine's own library** (`lib.engine.d.ts`), written from the same tables that make the built-ins, one per
+  library group. The editor then knows that `Intl` and `Temporal` are not there, and that `RegExp` is there only if the game
+  named its group.
+- **A `tsconfig.json` in the package's sample** with `noEmit`, `isolatedModules`, `verbatimModuleSyntax`, `target: esnext` and
+  that library.
+
+**Which of TypeScript's own tests judge it.** TypeScript's repository has 5,948 cases under `tests/cases/conformance` and 7,361
+under `tests/cases/compiler`, and for them 13,767 baselines of the JavaScript that `tsc` writes and 7,750 of the errors that it
+reports [C]. Most of the cases are about the checker and judge nothing here. What judges this engine:
+
+1. **Every case parses or is refused as `tsc` says.** A case whose error baseline has no syntax error (codes `TS1…`) must load; a
+   case with one must be refused at the same line. This is the whole grammar, 13,309 cases, and needs nothing but the parser.
+2. **The `.ts` case and `tsc`'s JavaScript for it compile to the same instructions.** For every case that loads, compile the case
+   and compile its `.js` baseline with the same engine, and compare the two codes without their positions. For erasable syntax
+   they must be equal; for enums, namespaces, parameter properties and `import =` they are equal if our compiler mirrors `tsc`'s
+   output, which is why the table above says "mirrors". Cases written for other settings of `tsc` (an older `target`, a module
+   format) are left out by their header line. This test needs no checker and no expected output of ours, and it fails on any
+   place where skipping a type changed the code.
+3. **The folders about code run and give `tsc`'s result:** `conformance/enums` (14 cases), `conformance/internalModules` (77),
+   `conformance/classes/constructorDeclarations/constructorParameters` (12), `conformance/esDecorators` (111), and the 25
+   `transpile` cases, which are `tsc` compiling a file alone. `conformance/decorators` (88, the older kind) are expected
+   refusals.
+4. **The nine games in TypeScript**, with types on every parameter and field: same results and the same instructions as their
+   JavaScript.
+
+TypeScript's cases are Apache-2.0 and are fetched by commit in CI, as test262 is; none is copied here. The count of cases that
+pass is reported beside test262's, with its own known-failures file.
+
+**Cost.** Parser: about 3,000 lines more than JavaScript alone [U], most of it the type grammar that is read and dropped (it has
+conditional types, mapped types and template literal types, and all must be skipped correctly). Compiler: about 800 lines for
+the five things that are code [U]. Loading: a `.ts` file costs the tokens of its types and nothing else. Size: about 25 to 35 KB
+of DLL [U]. What it removes: a build step, a second file per script, and the source map.
+
+**Types as hints for speed.** Static Hermes compiles a sound subset of typed JavaScript ahead of time and trusts its types,
+because its compiler refuses a program that could break them (from its public description; not read for this note) [U]. That road is closed here twice: scripts arrive at run time, and
+TypeScript's types are not sound (`as`, `any`, arrays, a `.d.ts` that lies), so a type can only be a hint that is checked when the
+code runs, and a failed check must change nothing but the speed. What a checked hint could buy is small by our own count: of
+the arithmetic of the nine games 14.9% had two operands of a certain kind, and those tests were at most 0.13% of the machine
+instructions ([2026-12-24-known-numbers.md](2026-12-24-known-numbers.md)) [S]. Types would raise the first number, not the
+second: a test of a tag is cheap beside the dispatch of an instruction. Where a hint could matter is the layout of data and not
+arithmetic: a class whose fields are all `number` kept as `double[]`, an array declared `number[]` kept as `double[]` (a third of
+the memory and nothing for the collector to visit), each with a check at every write that falls back to the general form. So:
+do nothing with types now, and leave three doors open, none of which costs anything today.
+
+1. The parser's functions that skip a type can return a small description (`number`, `string`, `boolean`, an array of one of
+   them, a class name) for parameters, fields and array literals, behind a switch that is off.
+2. An array's elements and an object's slots are reached through the object, never by a cast in the loop, so a second form of
+   storage is a new case and not a new instruction set.
+3. The dump check already knows registers that must hold numbers (our numeric `for`); an instruction that assumes a kind can be
+   checked at load the same way.
+
+**Open, for the owner.** Whether the older decorators are needed: one widely used game framework declares its components with
+them. They can be compiled without types (the metadata is what needs them), at about 600 lines [U]; this note leaves them out
+until a script asks.
 
 ### 6. The library
 
@@ -523,6 +635,7 @@ group from milestone 1 with `tools/size`.
 | Compiler passes, library semantics | QuickJS-ng | MIT | Read as the text to follow. Any function translated line by line carries its notice. |
 | Syntax oracle | Acornima | BSD-3-Clause | Tests only; not shipped. |
 | Tests | test262 | BSD-3-Clause | Fetched by commit and hash in CI, not copied into the repository. |
+| Tests | TypeScript's cases and baselines | Apache-2.0 | Fetched by commit and hash in CI, not copied. |
 | Algorithms of built-ins | Jint `Native/` | BSD-2-Clause | Read; a function taken over carries its notice. |
 
 `THIRD_PARTY_NOTICES` gets an entry with the first line taken, in the same commit.
@@ -534,12 +647,12 @@ Each has a test that says it is reached. Weeks are of one careful worker; severa
 | | What | The test |
 |---|---|---|
 | 0 | The value and three loops by hand (add, field read with a cache, call), no parser | As IL2CPP code for ARM64 the three take no more machine instructions than the same in our Lua, and the 16-byte value's test passes on 32-bit ARM. The two sibling results are in. **Decide here.** |
-| 1 | The plain language: functions, closures, objects with shapes, arrays, `try`, group 1 of the library as far as the games use it | `games.js` gives the right results; the nine games as IL2CPP code on x64 at **2.0 times our Lua or better**; DLL at most 450 KB. If not: stop. |
-| 2 | The parser whole; limits; the test262 runner in CI with a known-failures file that fails on a new, changed or fixed result | Our tree equals Acornima's for every syntax test; 90% of `language/` without classes, generators, `async` and modules; the hostile scripts of our Lua suite, translated, end no process. |
-| 3 | Classes, generators, `async`, promises with the job queue, destructuring whole, groups 2 and 3, bindings from the generator | 80% of the 41,935 tests in scope; a game loop sample with `await`; a C# method from script within 1.2 of Lua's time. |
+| 1 | The plain language: functions, closures, objects with shapes, arrays, `try`, group 1 of the library as far as the games use it. **The parser reads `.ts` from this milestone on**: types skipped, parameter properties and enums compiled | `games.js` gives the right results, and the same games as `.ts` with types on every parameter and field give the same instructions; the nine games as IL2CPP code on x64 at **2.0 times our Lua or better**; DLL at most 450 KB. If not: stop. |
+| 2 | The parser whole for both languages, namespaces and `import =`; limits; the test262 runner and the runner of TypeScript's cases in CI, each with a known-failures file that fails on a new, changed or fixed result | Our tree equals Acornima's for every syntax test; every case of TypeScript loads or is refused as `tsc` says, and a case and `tsc`'s JavaScript for it compile to the same instructions (tests 1 and 2 of part 5a); an error in a `.ts` file names its own line and column; 90% of `language/` without classes, generators, `async` and modules; the hostile scripts of our Lua suite, translated, end no process. |
+| 3 | Classes, generators, `async`, promises with the job queue, destructuring whole, decorators, groups 2 and 3, bindings from the generator with their `.d.ts` and the library's declaration | 80% of the 41,935 tests in scope; the folders of TypeScript about code give `tsc`'s results (test 3); `tsc --noEmit` accepts the sample game against the generated declarations and refuses a hidden member; a game loop sample with `await`; a C# method from script within 1.2 of Lua's time. |
 | 4 | Bytecode with its check, modules, the debugger, groups 4 and 5 | A million changed dumps, none outside the rules, with planted faults that the tool finds; a DAP session steps through a generator; 95% in scope. |
 | 5 | The phone and the hosts | The nine games on the Moto G Play at **1.5 or better**; the download for groups 1 and 2 at most +1.5 MB; the suite green in Unity 2021.3, 2022.3 and 6, in the browser build and under NativeAOT; a million frames of the soak without growth. |
-| 6 | Group 6, `with` if asked for, TypeScript's types stripped | 98% in scope; the TypeScript compiler's own erasable-syntax cases. |
+| 6 | Group 6, `with` if asked for | 98% in scope. |
 
 ## What would make this note advise against the whole thing
 
@@ -555,7 +668,9 @@ Each has a test that says it is reached. Weeks are of one careful worker; severa
 
 ## Not done
 
-Nothing was built or timed for this note. Okojo's and Jint's sizes are lines, not bytes. The counts of test262 are of files, not
+Nothing was built or timed for this note. No file of TypeScript's repository was read: its cases were counted by folder, and what
+is said of its grammar and of `tsc`'s output is from knowledge of the language, to be confirmed by the tests of part 5a.
+Okojo's and Jint's sizes are lines, not bytes. The counts of test262 are of files, not
 of runs (a file runs in strict and sloppy mode unless it says otherwise). Acornima was not read; what is said of it is from
 Jint's use of it. The estimates of weeks have no measurement behind them but the history of the register engine in this
 repository.

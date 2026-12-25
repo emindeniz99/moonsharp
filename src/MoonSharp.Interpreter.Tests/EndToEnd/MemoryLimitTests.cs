@@ -1133,6 +1133,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A list of numbers takes 8 bytes a value until something else is stored in it. table.insert and table.remove moved the
+		// values and then made that store: refused, the list had one value twice and had lost another.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_ARefusedInsertOrRemoveLeavesTheListAsItWas(bool lua55)
+		{
+			foreach (string call in new[] { "table.remove, t, 1", "table.remove, t, 25000", "table.insert, t, 1, 'x'", "table.insert, t, 25000, {}", "table.insert, t, 1, 0.5", "table.move, t, 2, 50001, 1",
+				"table.remove, setmetatable(t, {}), 1", "table.insert, setmetatable(t, {}), 1, 'x'" })
+			{
+				if (!lua55 && (call.EndsWith("0.5") || call.StartsWith("table.move")))
+					continue; // 5.2 has one kind of number and no table.move
+
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end return function() return (pcall(" + call + ")) end");
+				DynValue wrong = s.DoString("return function() if #t ~= 50000 then return #t end for i = 1, 50000 do if t[i] ~= i then return i end end return 0 end");
+				s.MemoryLimit = s.MeasureMemory() + 600000;
+				Assert.IsFalse(s.Call(run).Boolean, call);
+				Assert.AreEqual(0, s.Call(wrong).Number, call);
+			}
+		}
+
 		// The value stack doubles, and the new array was counted when it was there: a script held twice its limit. The handler of
 		// xpcall sees the stacks as they are at the error.
 		[TestCase(false, false)]

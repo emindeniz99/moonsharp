@@ -216,7 +216,7 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 
 ### Tables
 
-- A list of numbers, 8 bytes a value, becomes an ordinary table when its last value is removed (`t[#t] = nil`, `table.remove(t)`), so a
+- A list of numbers, 8 bytes a value, becomes an ordinary table when a value is removed from it (`t[#t] = nil`, `table.remove(t)`), so a
   stack of numbers does not stay small. `next` must still take the key that was removed last.
 - The array part never shrinks: an array of a million elements that is emptied keeps 28 MB until the script takes a new table. Shrinking
   where Lua does was tried, and a table with one named field then grew and shrank in every cycle.

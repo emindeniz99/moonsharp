@@ -365,7 +365,7 @@ namespace JsEngine
 			{
 				string text, name;
 				bool isTypeScript;
-				LoadBytecode(source.Bytes, source.Name, new Module(), out text, out isTypeScript, out name);
+				source.Loader(this, source.Bytes, source.Name, new Module(), out text, out isTypeScript, out name);
 				source = new ModuleSource { Name = source.Name, Text = text, IsTypeScript = isTypeScript };
 			}
 

@@ -363,7 +363,8 @@ namespace JsEngine
 							return Return(a, failed);
 						}
 
-						return Import(specifier, type, (string)c.Object, a);
+						// A file can be loaded under another name than the one that it was compiled with.
+						return Import(specifier, type, function.From == null ? (string)c.Object : function.From.Importer, a);
 					}
 				case Op.Using:
 					{

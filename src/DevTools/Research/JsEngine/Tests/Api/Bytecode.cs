@@ -108,7 +108,7 @@ static partial class Tests
 	{
 		var texts = new Dictionary<string, string>
 		{
-			["main.js"] = "import def, { add as plus, count } from './lib.js'; import * as all from './lib.js'; import data from './data.json' with { type: 'json' }; export * from './more.js'; export { plus };\n"
+			["main.js"] = "export const own = 'build/main.js'; import def, { add as plus, count } from './lib.js'; import * as all from './lib.js'; import data from './data.json' with { type: 'json' }; export * from './more.js'; export { plus };\n"
 				+ "export const result = [plus(1, 2), def.name, count, Object.keys(all).join(' '), data.x, import.meta.url]; export const later = import('./late.js').then(m => m.default); export default class Main { #a = 7; get a() { return this.#a; } }",
 			["lib.js"] = "export function add(a, b) { count++; return a + b; } export let count = 0; export default class Lib { }",
 			["more.js"] = "export const more = await Promise.resolve('waited');",
@@ -137,6 +137,7 @@ static partial class Tests
 			Check.That(main.TryGetResult(out main), "it waits");
 			Check.Same("3,Lib,1,add count default,9,game/main.js", main.Get("result").Invoke("join").AsString());
 			Check.Same("waited", main.Get("more").AsString());
+			Check.Same("build/main.js", main.Get("own").AsString()); // a text that is the name by chance stays as it is
 			Check.That(main.Get("later").TryGetResult(out given), "it waits");
 			Check.Same("game/late.js late", given.AsString());
 			Check.Same(7.0, engine.Run("M => new M().a").Call(main.Get("default")).AsNumber());

@@ -7,12 +7,12 @@ namespace JsEngine
 	//
 	// Nothing in the file is believed. An index that is too large is an exception of .NET, which the border to C# makes a JsException of (Engine.Outside). Looked at here is what no such exception
 	// would show: how large something becomes, and that code goes back only where the limits count it.
-	sealed class BytecodeFile : IHeld
+	sealed class BytecodeFile : CodeFile
 	{
 		readonly Runtime m_Runtime;
 		readonly byte[] m_Bytes;
 		readonly int m_Kind, m_FileAt, m_LinesAt, m_SourceText;
-		readonly int[] m_Texts; // where each begins, twice, + 1 when its characters have two bytes
+		readonly int[] m_Texts; // where each begins, and where the last one ends
 		readonly int[] m_Starts, m_Inner; // of each function: its record, and the first of the functions in it, which end where those of the next one begin
 		readonly Name[] m_Names; // of the texts that somebody asked for
 		readonly Name[] m_Privates;
@@ -70,8 +70,8 @@ namespace JsEngine
 			for (int k = 0; k < m_Texts.Length; k++)
 			{
 				int length = m_Texts[k];
-				m_Texts[k] = m_At << 1 | length & 1;
-				m_At += length >> 1 << (length & 1);
+				m_Texts[k] = m_At;
+				m_At += length;
 
 				if (m_At < 0 || m_At > bytes.Length)
 					throw Damaged();
@@ -92,10 +92,13 @@ namespace JsEngine
 					end = next;
 				}
 
+				// Each function stands after the one that has it, so no function has itself.
+				if (k >= next || deep > Bytecode.MostDeep)
+					throw Damaged();
+
 				next += Number();
 
-				// Each function stands after the one that has it, so no function has itself.
-				if (next <= k || next > m_Starts.Length || deep > Bytecode.MostDeep)
+				if (next < 0 || next > m_Starts.Length)
 					throw Damaged();
 			}
 
@@ -180,20 +183,23 @@ namespace JsEngine
 
 		string Characters(int text)
 		{
-			int from = m_Texts[text] >> 1, isWide = m_Texts[text] & 1, length = (m_Texts[text + 1] >> 1) - from >> isWide;
+			int at = m_Texts[text], end = m_Texts[text + 1], length = 0;
 
-			if (length > m_Characters.Length)
-				m_Characters = new char[Math.Max(length, 2 * m_Characters.Length)];
+			if (end - at > m_Characters.Length)
+				m_Characters = new char[Math.Max(end - at, 2 * m_Characters.Length)];
 
 			char[] to = m_Characters;
 			byte[] bytes = m_Bytes;
 
-			if (isWide == 0)
-				for (int k = 0; k < length; k++)
-					to[k] = (char)bytes[from + k];
-			else
-				for (int k = 0; k < length; k++)
-					to[k] = (char)(bytes[from + 2 * k] | bytes[from + 2 * k + 1] << 8);
+			while (at < end)
+			{
+				int c = bytes[at++];
+
+				if (c >= 128)
+					c = c < 224 ? (c & 31) << 6 | bytes[at++] & 63 : (c & 15) << 12 | (bytes[at++] & 63) << 6 | bytes[at++] & 63;
+
+				to[length++] = (char)c;
+			}
 
 			m_Runtime.Charge(24 + 2 * length);
 			return new string(to, 0, length);
@@ -226,7 +232,9 @@ namespace JsEngine
 			return all;
 		}
 
-		public string Source
+		public override string Importer { get { return IsModule ? Name : ""; } }
+
+		public override string Source
 		{
 			get
 			{
@@ -240,8 +248,7 @@ namespace JsEngine
 			}
 		}
 
-		// From 1; 0 when the file does not say it.
-		public void LineOf(int position, out int line, out int column)
+		public override void LineOf(int position, out int line, out int column)
 		{
 			line = column = 0;
 
@@ -287,7 +294,7 @@ namespace JsEngine
 			return starts;
 		}
 
-		public void Visit(MemoryMeter meter)
+		public override void Visit(MemoryMeter meter)
 		{
 			meter.Count(200 + m_Bytes.Length + 4 * m_Texts.Length + 8 * m_Names.Length + 8 * m_Starts.Length + 2 * m_Characters.Length);
 			meter.Add(m_Source);
@@ -460,7 +467,7 @@ namespace JsEngine
 		}
 
 		// The rest of the function. asks: false when it is over a limit. Else the next check of the limits finds that.
-		public bool Read(FunctionCode code, bool asks)
+		public override bool Read(FunctionCode code, bool asks)
 		{
 			m_At = code.BodyAt;
 			int count = Number(), constants = Number(), names = Number(), objects = Number(), patterns = Number(), classes = Number(), handlers = Number();
@@ -696,7 +703,6 @@ namespace JsEngine
 				case Bytecode.GlobalObject: v = Value.Of(m_Runtime.Global); return 1;
 				case Bytecode.Decorator: v = Value.Of(m_Runtime.Decorator); return 1;
 				case Bytecode.PrivateName: v.SetObject(Tag.Symbol, m_Privates[Number()]); return 1;
-				case Bytecode.FileName: v.SetObject(Tag.String, m_Runtime.NameOf(Name, true).Text); return 1;
 				case Bytecode.Double:
 					{
 						double d = BitConverter.ToDouble(m_Bytes, m_At);
@@ -769,7 +775,7 @@ namespace JsEngine
 		}
 
 		// The places of the instructions, which nobody wants until there is an error.
-		public byte[] PlacesOf(FunctionCode code)
+		public override byte[] PlacesOf(FunctionCode code)
 		{
 			if (Parts == JsBytecode.Code || code.IsUnread)
 				return Array.Empty<byte>();

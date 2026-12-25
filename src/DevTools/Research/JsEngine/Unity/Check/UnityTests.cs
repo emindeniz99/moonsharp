@@ -359,6 +359,17 @@ static class UnityTests
 		}
 
 		Equal("each byte changed, and each end", passed, 0);
+
+		// with bytecode: alone, beside a text, and of another version
+		Func<string, string, byte[]> compiled = (path, code) => { using (var engine = new Engine()) { var stream = new MemoryStream(); engine.CompileModule(code, path).Save(stream); return stream.ToArray(); } };
+		byte[] ours = compiled("Assets/b.ts", "export const by: number = 21;"), other = (byte[])ours.Clone(); other[4]++;
+		read = JsScripts.Read(new JsScripts("21", new[] { new JsSource("Assets/b.ts", ours) }).ToBytes(data => key.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)), isSigned);
+		Equal("bytecode in a set", read.Files.Count + " " + read.Bytecode.Count + " " + Convert.ToBase64String(read.Bytecode["Assets/b.ts"].Bytecode), "0 1 " + Convert.ToBase64String(ours));
+		bytes = read.ToBytes(); bytes[3] = (byte)'1'; Equal("a set that says that it has none", Thrown(() => JsScripts.Read(bytes)), "InvalidDataException: the scripts are damaged: there is something behind them");
+		Scene.Play(); JsGame.Start(read, done); new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Equal("a script as bytecode", told(), "good | own 21"); Scene.Stop(); Lines();
+		Scene.Play(); JsGame.Start(new JsScripts("22", new[] { new JsSource("Assets/b.ts", other), new JsSource("Assets/b.ts", "export const by = 22;") }), done);
+		new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Equal("the text when the version is another one", told(), "good | own 22"); Scene.Stop(); Lines();
+		Equal("another version without the text", Thrown(() => JsGame.Start(new JsScripts("23", new[] { new JsSource("Assets/b.ts", other) }), done)).StartsWith("JsException: Error: Assets/b.ts is bytecode of version"), true); Lines(); told();
 	}
 
 	// Made for this test, and used nowhere else.

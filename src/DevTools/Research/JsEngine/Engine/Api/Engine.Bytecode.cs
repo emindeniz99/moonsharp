@@ -38,8 +38,10 @@ namespace JsEngine
 			if (bytes == null)
 				throw new ArgumentNullException(nameof(bytes));
 
-			return Compile(null, bytes, null, null);
+			return Compile(null, bytes, null, null, BytecodeLoader);
 		}
+
+		internal static BytecodeLoader BytecodeLoader { get { return (Runtime r, byte[] bytes, string name, Module into, out string text, out bool isTypeScript, out string fileName) => r.LoadBytecode(bytes, name, into, out text, out isTypeScript, out fileName); } }
 
 		/// <summary>Whether these bytes are from <see cref="CompiledScript.Save"/> of a version whose files this one reads. If not, give the engine the text. Damage is found only by <see cref="Load"/>.</summary>
 		public static bool CanLoad(byte[] bytes) { return bytes != null && BytecodeFile.VersionOf(bytes) == Bytecode.Version; }

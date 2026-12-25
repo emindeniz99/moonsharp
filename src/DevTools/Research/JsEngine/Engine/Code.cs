@@ -224,7 +224,7 @@ namespace JsEngine
 		public int CopiedBytes; // of a copy with other private names
 
 		// Of a file with compiled code, else null. Until its first call only what a closure needs is there.
-		public BytecodeFile From;
+		public CodeFile From;
 		public int Index, BodyAt, PlacesAt;
 		public bool IsUnread;
 		public object Record; // of a script: its ScriptRecord

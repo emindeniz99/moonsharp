@@ -1,0 +1,48 @@
+diff --git a/src/DevTools/Research/JavaScriptConformance/Bench/Bench.csproj b/src/DevTools/Research/JavaScriptConformance/Bench/Bench.csproj
+index 491a330d..e6845638 100644
+--- a/src/DevTools/Research/JavaScriptConformance/Bench/Bench.csproj
++++ b/src/DevTools/Research/JavaScriptConformance/Bench/Bench.csproj
+@@ -27,6 +27,7 @@
+     <Compile Include="$(Engine)/../../JavaScriptOnRegisters/Parsing/*.cs" LinkBase="Parsing" />
+     <Compile Include="$(Engine)/../Debugger/*.cs" LinkBase="Debugger" Condition="Exists('$(Engine)/../Debugger')" />
+     <Compile Include="$(Engine)/../Interop/Runtime/*.cs" LinkBase="Interop" Condition="Exists('$(Engine)/../Interop/Runtime')" />
++    <Compile Include="$(Engine)/../Host/ThroughBytecode.cs" Condition="Exists('$(Engine)/../Host/ThroughBytecode.cs')" />
+     <!-- Its regular expressions, once Engine.csproj takes them from there. -->
+     <Compile Include="$(Engine)/../../JavaScriptRegExp/Engine/*.cs" LinkBase="RegExp" Condition="Exists('$(Engine)/../../JavaScriptRegExp/Engine')" />
+   </ItemGroup>
+diff --git a/src/DevTools/Research/JavaScriptConformance/Bench/OwnEngine.cs b/src/DevTools/Research/JavaScriptConformance/Bench/OwnEngine.cs
+index 0262ccba..bc9d82ee 100644
+--- a/src/DevTools/Research/JavaScriptConformance/Bench/OwnEngine.cs
++++ b/src/DevTools/Research/JavaScriptConformance/Bench/OwnEngine.cs
+@@ -55,7 +55,7 @@ sealed class OwnEngine : IEngine
+ 			{
+ 				string path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(referrer.Length > 0 ? referrer : "/" + test.Path), specifier));
+ 				string text = path == m_Main ? m_MainText : files.ReadText(path.TrimStart('/'));
+-				return text == null ? null : new ModuleSource { Name = path, Text = text };
++				return ThroughBytecode.Module(text == null ? null : new ModuleSource { Name = path, Text = text });
+ 			};
+ 			Library.Buffers.Install(m_Runtime);
+ 			Library.BigInts.Install(m_Runtime);
+@@ -137,6 +137,13 @@ sealed class OwnEngine : IEngine
+ 			string text = (source.StartsWith(STRICT) ? STRICT : "") + m_Harness + source;
+ 			JsFunction script = null;
+ 
++			// JS_BYTECODE: from a file with compiled code. What has a mistake in it goes the way of the text.
++			if (ThroughBytecode.IsOn && ThroughBytecode.Compile(text, false, "test.js", false) != null)
++			{
++				Catch(Phase.Runtime, () => ThroughBytecode.Evaluate(m_Runtime, text, false, "test.js"));
++				return;
++			}
++
+ 			// What the compiler refuses, such as a wrong regular expression, is found before anything runs. A name that is taken belongs to the start of the script.
+ 			try
+ 			{
+@@ -182,7 +189,7 @@ sealed class OwnEngine : IEngine
+ 			Evaluate(m_Harness + names);
+ 		}
+ 
+-		void Evaluate(string source) => Catch(Phase.Runtime, () => m_Runtime.Evaluate(source));
++		void Evaluate(string source) => Catch(Phase.Runtime, () => ThroughBytecode.Evaluate(m_Runtime, source));
+ 
+ 		static void Catch(Phase phase, Action action)
+ 		{

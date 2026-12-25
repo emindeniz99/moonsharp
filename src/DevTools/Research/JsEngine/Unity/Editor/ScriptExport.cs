@@ -27,6 +27,33 @@ namespace JsEngine.Editor
 			return scripts;
 		}
 
+		/// <summary>
+		/// The same as bytecode, which starts faster and does not show the text: <see cref="JsBytecode"/> says what stays in it. withText: the text too, for a game whose engine is of another version; without
+		/// it such a game stays with the scripts that it has.
+		/// </summary>
+		public static JsScripts Compiled(string version, JsBytecode parts = JsBytecode.Places, bool withText = true)
+		{
+			JsScripts all = All(version);
+			var files = new List<JsSource>();
+			var options = new EngineOptions();
+
+			foreach (JsLibrary library in JsGame.Options.Libraries)
+				options.Libraries.Add(library);
+
+			using (var engine = new Engine(options))
+				foreach (KeyValuePair<string, string> file in all.Files)
+				{
+					var stream = new MemoryStream();
+					engine.CompileModule(file.Value, file.Key).Save(stream, parts);
+					files.Add(new JsSource(file.Key, stream.ToArray()));
+
+					if (withText)
+						files.Add(new JsSource(file.Key, file.Value));
+				}
+
+			return new JsScripts(version, files);
+		}
+
 		[MenuItem("Assets/Write Scripts for Players", false, 81)]
 		static void Write()
 		{

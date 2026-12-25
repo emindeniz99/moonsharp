@@ -27,8 +27,8 @@ namespace JsEngine
 			if (top.Debug != null || top.Living != null)
 				throw new InvalidOperationException("The code of an engine with a debugger or HotReload cannot be saved: compile it in one without");
 
-			if (top.From != null && top.From.Parts < parts)
-				throw new InvalidOperationException("The script came from a file that has less in it: " + top.From.Parts);
+			if (top.From != null && ((BytecodeFile)top.From).Parts < parts)
+				throw new InvalidOperationException("The script came from a file that has less in it: " + ((BytecodeFile)top.From).Parts);
 
 			BytecodeFile.ReadAll(top);
 			return new BytecodeWriter(runtime, top, module != null, parts).Write(top, module);
@@ -143,17 +143,21 @@ namespace JsEngine
 			Fixed(0, 12);
 			Number(texts.Count);
 
-			foreach (Entry e in texts)
-				Number(e.Text.Length << 1 | (IsWide(e.Text) ? 1 : 0));
+			Rows<byte> all = m_Bytes, characters = m_Bytes = new Rows<byte>();
 
 			foreach (Entry e in texts)
 			{
-				int bytes = IsWide(e.Text) ? 2 : 1;
-
-				foreach (char c in e.Text)
-					Fixed(c, bytes);
+				int before = characters.Count;
+				Characters(e.Text);
+				e.Number = characters.Count - before;
 			}
 
+			m_Bytes = all;
+
+			foreach (Entry e in texts)
+				Number(e.Number);
+
+			Append(characters);
 			Append(body);
 			byte[] file = m_Bytes.ToArray();
 			BitConverter.GetBytes(file.Length).CopyTo(file, 8);
@@ -161,13 +165,23 @@ namespace JsEngine
 			return file;
 		}
 
-		static bool IsWide(string s)
+		// As UTF-8, but each half of a pair is a character of its own, since a text of a script can have one alone.
+		void Characters(string s)
 		{
 			foreach (char c in s)
-				if (c > 255)
-					return true;
-
-			return false;
+				if (c < 0x80)
+					m_Bytes.Add((byte)c);
+				else if (c < 0x800)
+				{
+					m_Bytes.Add((byte)(0xC0 | c >> 6));
+					m_Bytes.Add((byte)(0x80 | c & 63));
+				}
+				else
+				{
+					m_Bytes.Add((byte)(0xE0 | c >> 12));
+					m_Bytes.Add((byte)(0x80 | c >> 6 & 63));
+					m_Bytes.Add((byte)(0x80 | c & 63));
+				}
 		}
 
 		static bool HasBigIntegers(List<FunctionCode> functions)
@@ -230,7 +244,7 @@ namespace JsEngine
 
 		void Lines(FunctionCode top)
 		{
-			int[] starts = top.From != null ? top.From.LineStarts() : null;
+			int[] starts = top.From != null ? ((BytecodeFile)top.From).LineStarts() : null;
 
 			if (starts == null)
 				starts = Places.Lines(top.Source);
@@ -327,10 +341,7 @@ namespace JsEngine
 			Number(f.Handlers.Length);
 
 			for (int k = 0; k < f.K.Length; k++)
-				if (m_IsModule && IsFileName(f, k))
-					Number(Bytecode.FileName);
-				else
-					Constant(ref f.K[k]);
+				Constant(ref f.K[k]);
 
 			foreach (Name name in f.Names)
 				AnyName(name);
@@ -397,38 +408,12 @@ namespace JsEngine
 				Number(c.Index << 2 | (int)c.From);
 		}
 
-		// The name of the module in import(), which is another one when somebody loads the file under another name. The same text can be a constant of the script besides: then it is a text.
-		static bool IsFileName(FunctionCode f, int constant)
-		{
-			bool found = false;
-
-			if (!f.K[constant].IsText)
-				return false;
-
-			foreach (Instr i in f.Code)
-			{
-				int form = Bytecode.Forms[(int)i.Op];
-
-				if (i.Op == Op.Import && i.C == ~constant)
-					found = true;
-				else if (form != Bytecode.Refused && (IsConstant(form & 31, i.A, constant) || IsConstant(form >> 5 & 31, i.B, constant) || IsConstant(form >> 10 & 31, i.C, constant)))
-					return false;
-			}
-
-			return found;
-		}
-
-		static bool IsConstant(int kind, int operand, int constant)
-		{
-			return kind == Bytecode.RegisterOrConstant ? operand == ~constant : (kind == Bytecode.SomeConstant || kind == Bytecode.SomeConstant + 1) && operand == constant;
-		}
-
 		void Instruction(Instr i, int pc, ref int cache)
 		{
 			int form = Bytecode.Forms[(int)i.Op], most = form >> 15;
 
 			if (form == Bytecode.Refused || most != Bytecode.AnyN && (uint)i.N > (uint)most)
-				throw new InvalidOperationException("Bytecode.Table does not know " + i.Op + " with N " + i.N);
+				throw new InvalidOperationException("Bytecode.Table does not know " + i.Op + " with N " + (int)i.N);
 
 			m_Bytes.Add((byte)i.Op);
 			Operand(form & 31, i.A, pc, i.Op, ref cache);
@@ -496,8 +481,9 @@ namespace JsEngine
 						string digits;
 						m_Runtime.BigInts.ToText((BigInt)v.Object, 16, out digits);
 						Number(Bytecode.BigInteger);
-						Number(digits[0] == '-' ? 1 : 0);
-						Text("0x" + digits.TrimStart('-'));
+						bool isNegative = digits[0] == '-';
+						Number(isNegative ? 1 : 0);
+						Text("0x" + (isNegative ? digits.Substring(1) : digits));
 					}
 					break;
 				case Tag.Array: // the only one that the compiler makes

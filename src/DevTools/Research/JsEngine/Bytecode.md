@@ -36,7 +36,7 @@ Little endian; `n` is a number in 7 bits a byte, `s` one with a sign.
 
 ```text
 "JSBC", version (2 bytes), kind: script or module (1), parts (1), length (4), hash of all that follows (8)
-texts        count, the length of each, then the characters: one byte for each if all are below 256, else two
+texts        count, the length of each, then the characters: as UTF-8, but each half of a surrogate pair for itself, so that a text can have one alone
 functions    for each: the length of its record, how many functions it has. They stand in the order of a breadth-first walk, so the functions of one stand together and nothing has to say where
 file         its name; for a script what it declares and the cells that it wants, by name; for a module its imports, exports, stars and cells
 records      a head: name, kind, flags, registers, parameters, what it captures, where it stands in the source. And a body: constants, names, literals, patterns, classes, handlers, instructions, places
@@ -46,7 +46,7 @@ lines        where each line begins, without the source; or the source
 - An instruction is a byte and only the operands that it has: 3 to 4 bytes in place of 8. One table says which kind each operand is (register, constant, name, jump ..); the writer, the reader and the checks all use it.
 - A name is a text of the table; the text becomes the engine's `Name` once for a file. Private names have a table of their own, since each is an object and not a text.
 - A regular expression is its text and flags and is compiled when its function is read. The engine needs that compiler for `new RegExp` anyway.
-- Constants that belong to an engine (the global object, the helper of decorators, the object of a template, the name of the file) are kinds of their own.
+- Constants that belong to an engine (the global object, the helper of decorators, the object of a template) are kinds of their own.
 - The same script gives the same bytes, on any machine.
 
 **Functions are read at their first call.** `Load` reads the tables and the function of the file; when that makes a closure, the head of the inner function is read, and its body in `Prepare`, where a call that is not plain goes anyway. So

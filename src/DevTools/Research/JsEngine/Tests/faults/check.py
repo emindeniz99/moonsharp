@@ -7,7 +7,7 @@
 
 Run check.sh and limits.sh before: they judge the unbroken program. A fault is noticed when a test that check.sh, chains.sh or limits.sh runs gives something
 else than the unbroken program, ends otherwise or takes too long. The test that the fault names comes first, and the others only when that one does not notice. It
-can be a suite of its own, for code that no script reaches: api (Tests/Api), border (Interop/Tests), debugger (debugger.py) or unity (the package on stubs of
+can be a suite of its own, for code that no script reaches: api (Tests/Api), border (Interop/Tests), bytecode (bytecode.sh), debugger (debugger.py) or unity (the package on stubs of
 Unity); then the other suites follow and not the scripts. Ends with 1 when a fault is not noticed, is no longer in the sources or
 does not compile. test262 (own.sh of the branch research/javascript-conformance) is not asked.
 """
@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 TESTS, ROOT = HERE.parent, HERE.parents[2]
 REPOSITORY = ROOT.parents[2]
 SOURCES = [f"src/DevTools/Research/{part}" for part in ("JsEngine", "JavaScriptOnRegisters/Parsing", "JavaScriptRegExp/Engine")] + ["src/TestRunners/ApiCheck/Surface.cs", "src/MoonSharp.Interpreter/Interop/EngineMemberNames.cs"]
-SUITES = ("api", "border", "debugger", "unity")
+SUITES = ("api", "border", "bytecode", "debugger", "unity")
 UTF8 = {**os.environ, "DOTNET_TieredPGO": "0", "DOTNET_gcConcurrent": "0", "DOTNET_GCHeapHardLimit": "0x80000000", "TZ": "UTC", "JS_ZONE": "0 Coordinated Universal Time"}
 REPEATS = 5  # as check.sh: seeds of each kind
 
@@ -77,6 +77,11 @@ def run_suite(tree, name, fault=None):
     engine, package = tree / "JsEngine", tree / "package"
     if name == "debugger":
         return None, run([sys.executable, engine / "Tests/debugger.py", "dotnet", tree / "out/app.dll"], 90)[1] == 0
+    if name == "bytecode":
+        text, end = run([engine / "Tests/bytecode.sh", "dotnet", tree / "out/app.dll"], 240, env={**UTF8, "SEEDS": "1", "JOBS": "2", "FIRST": "1"})
+        if end != 0 and not fault:
+            print(text.decode(errors="replace")[-2000:], "ended with", end)
+        return None, end == 0
     if name == "unity":
         # The package has its own copy of the sources.
         copies = {"Unity/Components/": "Components/", "Engine/": "Runtime/Engine/", "Interop/Runtime/": "Runtime/Interop/", "Debugger/": "Runtime/Debugger/"}
@@ -169,7 +174,7 @@ def main():
             before = path.read_bytes()
             try:
                 own = fault["test"] in SUITES
-                wrong = plant(tree, fault) or (None if own and fault["test"] != "debugger" else build(tree))
+                wrong = plant(tree, fault) or (None if own and fault["test"] not in ("debugger", "bytecode") else build(tree))
                 if wrong:
                     return fault, None, wrong
                 out, seen = tree / "out", []
@@ -182,7 +187,7 @@ def main():
                     steps.sort(key=lambda s: (s if isinstance(s, str) else s[0][0]) != fault["test"])
                 for step in steps:
                     if step in SUITES:
-                        if step == "debugger" and fault["test"] != step:
+                        if step in ("debugger", "bytecode") and fault["test"] not in ("debugger", "bytecode"):
                             wrong = build(tree)
                         wrong, same = (wrong, False) if wrong else run_suite(tree, step, fault)
                         if wrong:

@@ -19,7 +19,7 @@ namespace JsEngine
 
 		// The kinds of a constant.
 		public const int Undefined = 0, Null = 1, True = 2, False = 3, Hole = 4, Whole = 5, Double = 6, Text = 7, BigInteger = 8, Expression = 9, Literal = 10, GlobalObject = 11, Decorator = 12, Member = 13, Template = 14,
-			PrivateName = 15, FileName = 16, Ones = 17;
+			PrivateName = 15, Ones = 16;
 
 		// The bits of a function.
 		public const int HasRest = 1, RestOnStack = 2, Strict = 4, Async = 8, Generator = 16, PlainArguments = 32;
@@ -85,6 +85,20 @@ namespace JsEngine
 		public string[] Names, Cells;
 		public VariableKind[] Kinds;
 	}
+
+	// The file that a function came from. The core knows only this class: BytecodeFile is not in a program that never loads one.
+	abstract class CodeFile : IHeld
+	{
+		public abstract bool Read(FunctionCode code, bool asks);
+		public abstract string Source { get; } // null without it
+		public abstract string Importer { get; } // the name that import() gives the loader
+		public abstract void LineOf(int position, out int line, out int column); // 0 when the file does not say it
+		public abstract byte[] PlacesOf(FunctionCode code);
+		public abstract void Visit(MemoryMeter meter);
+	}
+
+	// The script or the module (into) of a file: Runtime.LoadBytecode. It comes with the bytes, for the same reason.
+	delegate JsFunction BytecodeLoader(Runtime runtime, byte[] bytes, string name, Module into, out string text, out bool isTypeScript, out string fileName);
 
 	// The file is wrong. No script and no function of the library catches it.
 	sealed class DamagedException : Exception

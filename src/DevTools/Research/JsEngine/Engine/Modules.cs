@@ -88,7 +88,8 @@ namespace JsEngine
 	{
 		public string Name; // one name for one module: a path. import.meta.url, and what is given back as the referrer
 		public string Text;
-		public byte[] Bytes; // compiled code in place of the text
+		public byte[] Bytes; // compiled code in place of the text, and what reads it
+		public BytecodeLoader Loader;
 		public bool IsTypeScript;
 	}
 
@@ -301,7 +302,7 @@ namespace JsEngine
 			string text = source.Text, name;
 			bool isTypeScript = source.IsTypeScript;
 
-			if (text == null && LoadBytecode(source.Bytes, source.Name, m, out text, out isTypeScript, out name) == null && (text == null || !MayCompile(text)))
+			if (text == null && source.Loader(this, source.Bytes, source.Name, m, out text, out isTypeScript, out name) == null && (text == null || !MayCompile(text)))
 				return false;
 
 			try

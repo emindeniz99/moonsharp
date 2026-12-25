@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using JsEngine;
 
 // The code of ../../API.md. Each ```csharp block there has to stand in this file, but for its indentation; the program compares them and runs these.
@@ -183,6 +184,27 @@ static class Samples
 		Check.Same(2.0, runs);
 	}
 
+	public static void AsBytecode()
+	{
+		string path = Path.GetTempFileName(), code = "export const hp: number = 5;";
+
+		// In the build, or on your server
+		using (var build = new Engine())
+		using (var file = File.Create(path))
+			build.CompileModule(code, "enemy.ts").Save(file);
+
+		// In the game: the text only if the file is from another version of the engine
+		byte[] bytes = File.ReadAllBytes(path);
+		using var engine = new Engine(new EngineOptions
+		{
+			ModuleLoader = (specifier, importer) => Engine.CanLoad(bytes) ? new JsSource(specifier, bytes) : new JsSource(specifier, code),
+		});
+		JsValue enemy = engine.Import("enemy.ts");
+
+		File.Delete(path);
+		Check.Same(5.0, enemy.Get("hp").AsNumber());
+	}
+
 	public static void Classes()
 	{
 		using var engine = new Engine();
@@ -233,7 +255,7 @@ static class Samples
 
 	public static void RunAll()
 	{
-		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, Classes, Profile })
+		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, AsBytecode, Classes, Profile })
 		{
 			s_Log.Clear();
 			Check.Run("sample " + sample.Method.Name, sample);

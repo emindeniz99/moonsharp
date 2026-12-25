@@ -46,6 +46,12 @@
 > object literals: {0:'h',1:'i',5:4,a:7,key1:2,s t:3,m:function m() { [native code] },b:6}
 < fields: [{5:2,a:1,b:2,c:undefined,f:() => this.a,x y:1},2,2,5,6]
 > fields: [{5:2,a:1,b:2,c:undefined,f:function f() { [native code] },x y:1},2,2,5,6]
+== library-array.js
+< join inherited: ["0x => xprotox => x2x => xobjx => x4",[0,hole,2,hole,4],"0,2,4"]
+> join inherited: ["0function () { [native code] }protofunction () { [native code] }2function () { [native code] }objfunction () { [native code] }4",[0,hole,2,hole,4],"0,2,4"]
+== library-function.js
+< toString: ["m ( ) { }","get  x ( ) { return 1; }","async  * g ( ) { }","[\"a\" + \"b\"] ( ) { }","function  ( )  { }","( )  => 1","#p ( ) { }","class  { /* a */ }","async  /* b */ x /* c */ ( ) { /* d */ }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]
+> toString: ["function m() { [native code] }","function get x() { [native code] }","function g() { [native code] }","function ab() { [native code] }","function f() { [native code] }","function h() { [native code] }","function #p() { [native code] }","function () { [native code] }","function x() { [native code] }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]
 == mistakes.js
 < 1 TypeError: u is not a function 11:24
 < 2 TypeError: n is not a function 11:35
@@ -179,9 +185,3 @@
 == stack.js
 < TypeError: x.foo is not a function
 > TypeError: (intermediate value).foo is not a function
-== library-array.js
-< join inherited: ["0x => xprotox => x2x => xobjx => x4",[0,hole,2,hole,4],"0,2,4"]
-> join inherited: ["0function () { [native code] }protofunction () { [native code] }2function () { [native code] }objfunction () { [native code] }4",[0,hole,2,hole,4],"0,2,4"]
-== library-function.js
-< toString: ["m ( ) { }","get  x ( ) { return 1; }","async  * g ( ) { }","[\"a\" + \"b\"] ( ) { }","function  ( )  { }","( )  => 1","#p ( ) { }","class  { /* a */ }","async  /* b */ x /* c */ ( ) { /* d */ }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]
-> toString: ["function m() { [native code] }","function get x() { [native code] }","function g() { [native code] }","function ab() { [native code] }","function f() { [native code] }","function h() { [native code] }","function #p() { [native code] }","function () { [native code] }","function x() { [native code] }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]

@@ -77,6 +77,7 @@ namespace JsEngine
 		{
 			Name = name ?? throw new ArgumentNullException(nameof(name));
 			Bytecode = bytecode ?? throw new ArgumentNullException(nameof(bytecode));
+			Loader = Engine.BytecodeLoader;
 		}
 
 		/// <summary>The name of the module.</summary>
@@ -87,5 +88,7 @@ namespace JsEngine
 
 		/// <summary>The module as bytecode, or null.</summary>
 		public byte[] Bytecode { get; }
+
+		internal readonly BytecodeLoader Loader;
 	}
 }

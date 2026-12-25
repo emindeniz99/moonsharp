@@ -207,6 +207,32 @@ double runs = script.Run().AsNumber();
 `Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Larger
 parts are [modules](Modules/README.md), assemblies of their own: `Libraries = { JsTemporal.Library }`.
 
+## Scripts as bytecode
+
+A script can be compiled before the game runs: the phone reads the result without a parser and a compiler, and only the functions that are called.
+
+```csharp
+// In the build, or on your server
+using (var build = new Engine())
+using (var file = File.Create(path))
+	build.CompileModule(code, "enemy.ts").Save(file);
+
+// In the game: the text only if the file is from another version of the engine
+byte[] bytes = File.ReadAllBytes(path);
+using var engine = new Engine(new EngineOptions
+{
+	ModuleLoader = (specifier, importer) => Engine.CanLoad(bytes) ? new JsSource(specifier, bytes) : new JsSource(specifier, code),
+});
+JsValue enemy = engine.Import("enemy.ts");
+```
+
+`Compile(..).Save(stream)` and `engine.Load(bytes)` are the same for a script. [Bytecode.md](Bytecode.md) has the format, what it costs, and what is checked.
+
+- **What to keep:** `JsBytecode.Places`, the default, has the line and column of errors. `Source` keeps the text too, for messages that name everything, a debugger, `Reload` and `eval`. `Code` has neither.
+- **A file belongs to one version of the engine.** `CanLoad` says whether it fits. Ship the text beside it, or compile for each version that players have. `JsScripts` in Unity takes both and chooses.
+- **It is as little to be trusted as a text.** A damaged or hostile file gives a `JsException` and never more, but what it runs is what somebody wrote. Sign what comes from a server.
+- Keep the array as it is while the engine lives: functions are read from it when they are first called.
+
 ## Which function takes the time?
 
 ```csharp
@@ -264,7 +290,7 @@ Each can come later without a change to what is here; none can go once it is in.
 | `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that; `Attach` if the object is there |
 | `Task` and `Awaitable` for promises | `TryGetResult` in a coroutine |
 | `Delete`, `Has`, symbols as keys | `engine.Global.Get("Reflect").Invoke("deleteProperty", o, "name")` |
-| Sharing compiled scripts between engines | the code has names of its engine in it |
+| Sharing compiled scripts between engines | the code has names of its engine in it; the bytes of a saved one serve all |
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
 

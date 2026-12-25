@@ -53,6 +53,8 @@ System.AttributeTargets
 System.AttributeUsageAttribute
 System.AttributeUsageAttribute::Void .ctor(System.AttributeTargets)
 System.BitConverter
+System.BitConverter::static Byte[] GetBytes(Int32)
+System.BitConverter::static Byte[] GetBytes(UInt64)
 System.BitConverter::static Double Int64BitsToDouble(Int64)
 System.BitConverter::static Double ToDouble(Byte[], Int32)
 System.BitConverter::static Int32 SingleToInt32Bits(Single)
@@ -60,6 +62,7 @@ System.BitConverter::static Int32 ToInt32(Byte[], Int32)
 System.BitConverter::static Int64 DoubleToInt64Bits(Double)
 System.BitConverter::static Single Int32BitsToSingle(Int32)
 System.BitConverter::static Single ToSingle(Byte[], Int32)
+System.BitConverter::static UInt64 ToUInt64(Byte[], Int32)
 System.Boolean
 System.Buffer
 System.Buffer::static Void BlockCopy(System.Array, Int32, System.Array, Int32, Int32)
@@ -149,7 +152,6 @@ System.Collections.Generic.IEqualityComparer`1::Boolean Equals(!0, !0)
 System.Collections.Generic.IEqualityComparer`1::Int32 GetHashCode(!0)
 System.Collections.Generic.IList`1
 System.Collections.Generic.IReadOnlyDictionary`2
-System.Collections.Generic.IReadOnlyDictionary`2::Boolean TryGetValue(!0, !1&)
 System.Collections.Generic.KeyValuePair`2
 System.Collections.Generic.KeyValuePair`2::!0 get_Key()
 System.Collections.Generic.KeyValuePair`2::!1 get_Value()
@@ -194,8 +196,15 @@ System.Collections.Generic.SortedDictionary`2
 System.Collections.Generic.SortedDictionary`2+Enumerator
 System.Collections.Generic.SortedDictionary`2+Enumerator::Boolean MoveNext()
 System.Collections.Generic.SortedDictionary`2+Enumerator::System.Collections.Generic.KeyValuePair`2<!0, !1> get_Current()
+System.Collections.Generic.SortedDictionary`2+KeyCollection
+System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator
+System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator::!0 get_Current()
+System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator::Boolean MoveNext()
+System.Collections.Generic.SortedDictionary`2+KeyCollection::System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.SortedDictionary`2::Boolean TryGetValue(!0, !1&)
 System.Collections.Generic.SortedDictionary`2::Int32 get_Count()
 System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+KeyCollection<!0, !1> get_Keys()
 System.Collections.Generic.SortedDictionary`2::Void .ctor(System.Collections.Generic.IComparer`1<!0>)
 System.Collections.Generic.SortedDictionary`2::Void set_Item(!0, !1)
 System.Collections.Generic.Stack`1
@@ -285,6 +294,7 @@ System.IO.BinaryReader
 System.IO.BinaryReader::Byte[] ReadBytes(Int32)
 System.IO.BinaryReader::Int32 ReadInt32()
 System.IO.BinaryReader::String ReadString()
+System.IO.BinaryReader::System.IO.Stream get_BaseStream()
 System.IO.BinaryReader::Void .ctor(System.IO.Stream)
 System.IO.BinaryWriter
 System.IO.BinaryWriter::Void .ctor(System.IO.Stream)
@@ -311,6 +321,7 @@ System.IO.Path::static String GetFileNameWithoutExtension(String)
 System.IO.SearchOption
 System.IO.Stream
 System.IO.Stream::Int32 Read(Byte[], Int32, Int32)
+System.IO.Stream::Int64 get_Position()
 System.IO.Stream::Void Dispose()
 System.IO.Stream::Void Flush()
 System.IO.Stream::Void Write(Byte[], Int32, Int32)
@@ -420,6 +431,7 @@ System.ObsoleteAttribute
 System.ObsoleteAttribute::Void .ctor(String, Boolean)
 System.OperationCanceledException
 System.OperationCanceledException::Void .ctor(String)
+System.OutOfMemoryException
 System.OverflowException
 System.OverflowException::Void .ctor(String)
 System.ParamArrayAttribute
@@ -487,6 +499,9 @@ System.Runtime.CompilerServices.RuntimeHelpers
 System.Runtime.CompilerServices.RuntimeHelpers::static Boolean TryEnsureSufficientExecutionStack()
 System.Runtime.CompilerServices.RuntimeHelpers::static Int32 GetHashCode(Object)
 System.Runtime.CompilerServices.RuntimeHelpers::static Void InitializeArray(System.Array, System.RuntimeFieldHandle)
+System.Runtime.ExceptionServices.ExceptionDispatchInfo
+System.Runtime.ExceptionServices.ExceptionDispatchInfo::Void Throw()
+System.Runtime.ExceptionServices.ExceptionDispatchInfo::static System.Runtime.ExceptionServices.ExceptionDispatchInfo Capture(System.Exception)
 System.Runtime.InteropServices.InAttribute
 System.Runtime.Versioning.TargetFrameworkAttribute
 System.Runtime.Versioning.TargetFrameworkAttribute::Void .ctor(String)

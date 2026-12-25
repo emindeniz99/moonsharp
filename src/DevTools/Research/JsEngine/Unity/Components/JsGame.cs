@@ -182,9 +182,10 @@ namespace JsEngine
 			foreach (string path in ModulePaths.For(specifier, importer))
 			{
 				string code;
+				JsSource source = Scripts != null ? Scripts.Find(path) : null;
 
-				if (Scripts != null && Scripts.Files.TryGetValue(path, out code))
-					return new JsSource(path, code);
+				if (source != null)
+					return source;
 
 #if UNITY_EDITOR
 				if (ReadFile(path, out code))

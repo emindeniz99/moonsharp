@@ -89,8 +89,20 @@ static class App
 		if (args[0] == "damage") // COUNT SEED FILE...
 			return Damage.Run(int.Parse(args[1]), int.Parse(args[2]), args.AsSpan(3).ToArray());
 
+		if (args[0] == "hostile")
+			return Hostile.Run();
+
 		if (args[0] == "hidden") // ROUNDS SEED
 			return Damage.Hidden(int.Parse(args[1]), int.Parse(args[2]));
+
+		if (args[0] == "save") // FILE OUT: as JS_BYTECODE says
+		{
+			File.WriteAllBytes(args[2], ThroughBytecode.Compile(File.ReadAllText(args[1]), args[1].EndsWith("ts"), Path.GetFileName(args[1]), args[1].EndsWith(".mjs") || args[1].EndsWith(".mts")));
+			return 0;
+		}
+
+		if (args[0] == "loads") // FILE BYTECODE ROUNDS: what a script costs until it is ready and until its top has run, from its text and from a file, each time in a new engine
+			return ThroughBytecode.Times(args[1], args[2], int.Parse(args[3]));
 
 		if (args[0] == "instructions") // what Tests/bytecode.sh compares with bytecode-version.txt
 		{

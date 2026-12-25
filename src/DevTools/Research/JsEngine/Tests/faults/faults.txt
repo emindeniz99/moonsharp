@@ -1207,3 +1207,202 @@ file Engine/Library/Math.cs
 test known-math.js
 - case 14: d = (float)x; break;
 + case 14: d = x; break;
+
+# ---- files with compiled code: bytecode.sh with `hostile`, `hidden` and `damage` ----
+
+== bytecode-hash: damage is not found when a file is loaded
+file Engine/BytecodeFile.cs
+test api
+- if (BitConverter.ToInt32(bytes, 8) != bytes.Length || BitConverter.ToUInt64(bytes, 12) != Bytecode.HashOf(bytes))
++ if (BitConverter.ToInt32(bytes, 8) != bytes.Length)
+
+== bytecode-version: a file of another version is read
+file Engine/BytecodeFile.cs
+test api
+- if (version != Bytecode.Version)
++ if (version > Bytecode.Version + 1)
+
+== bytecode-version-same: an instruction more and the same number
+file Engine/Bytecode.cs
+test bytecode
+- "rr-- rK-- r-n- -nk- rr-1 rv-- rux- uxk1 rrx- rxk1 r--1 r--- r--- rrn2 rrn2 rnk1 rrk- rkk- rrk- rr-- rrr- rkr- rrn- " + // Move .. Self
++ "rr-- rK-- r-n- -nk- rr-2 rv-- rux- uxk1 rrx- rxk1 r--1 r--- r--- rrn2 rrn2 rnk1 rrk- rkk- rrk- rr-- rrr- rkr- rrn- " + // Move .. Self
+
+== bytecode-operand: no operand is compared with its limits
+file Engine/BytecodeFile.cs
+test bytecode
+- return (uint)(n - m_Lowest[kind]) < (uint)m_Sizes[kind] ? n : throw Damaged();
++ return n;
+
+== bytecode-forward: the short ways of Math can lead back
+file Engine/BytecodeFile.cs
+test bytecode
+- if (n <= 0 && kind == Bytecode.Forward)
++ if (n < -100000 && kind == Bytecode.Forward)
+
+== bytecode-handler: a handler can begin inside of what it is for
+file Engine/BytecodeFile.cs
+test bytecode
+- if (h.Target < 0 || h.Target > count || h.Register >= code.FrameSize)
++ if (h.Register >= code.FrameSize)
+
+== bytecode-pattern: taking an object apart can lead back
+file Engine/BytecodeFile.cs
+test bytecode
+- if (code.Patterns[i.B].After <= pc)
+- throw Damaged();
++ if (code.Patterns[i.B].After < 0)
++ throw Damaged();
+
+== bytecode-arrays: a function can make any number of large arrays before the next look at the limits
+file Engine/BytecodeFile.cs
+test bytecode
+- if (made > 4 * count + 64)
++ if (made < 0)
+
+== bytecode-refused: an instruction of the debugger is taken from a file
+file Engine/BytecodeFile.cs
+test bytecode
+- if (form < 0)
+- throw Damaged();
++ if (form < 0)
++ form = 0;
+
+== bytecode-n: N is not compared with the largest
+file Engine/BytecodeFile.cs
+test bytecode
+- if (most != Bytecode.AnyN && (uint)i.N > (uint)most)
+- throw Damaged();
++ if (most == 0)
++ throw Damaged();
+
+== bytecode-counts: a file can say that it has more than it has
+file Engine/BytecodeFile.cs
+test bytecode
+- || (long)count + constants + names + objects + patterns + classes + handlers > m_Bytes.Length - m_At)
++ || count < 0)
+
+== bytecode-frame: the head of a function can have parameters beyond its registers
+file Engine/BytecodeFile.cs
+test bytecode
+- if (registers > short.MaxValue + 1 || parameters + (code.HasRest ? 1 : 0) >= registers || code.Arguments >= registers || code.Generator >= registers || code.Generator < 0 && (code.IsAsync || code.IsGenerator))
++ if (registers > short.MaxValue + 1 || code.Arguments >= registers || code.Generator >= registers || code.Generator < 0 && (code.IsAsync || code.IsGenerator))
+
+== bytecode-generator: a generator without a register for its state
+file Engine/BytecodeFile.cs
+test bytecode
+- if (registers > short.MaxValue + 1 || parameters + (code.HasRest ? 1 : 0) >= registers || code.Arguments >= registers || code.Generator >= registers || code.Generator < 0 && (code.IsAsync || code.IsGenerator))
++ if (registers > short.MaxValue + 1 || parameters + (code.HasRest ? 1 : 0) >= registers || code.Arguments >= registers || code.Generator >= registers)
+
+== bytecode-captures: a closure takes a register that is not there
+file Engine/BytecodeFile.cs
+test bytecode
+- if (outer == null || n >> 2 >= (all[k].From == CaptureFrom.Cells ? captured : outer.FrameSize))
++ if (outer == null)
+
+== bytecode-tree: a function can have itself
+file Engine/BytecodeFile.cs
+test bytecode
+- if (k >= next || deep > Bytecode.MostDeep)
++ if (deep > Bytecode.MostDeep)
+
+== bytecode-deep: functions in functions without an end
+file Engine/BytecodeFile.cs
+test bytecode
+- if (k >= next || deep > Bytecode.MostDeep)
++ if (k >= next)
+
+== bytecode-literal-deep: a literal in a literal without an end
+file Engine/BytecodeFile.cs
+test bytecode
+- if (deep > Bytecode.MostDeep)
+- throw Damaged();
++ if (deep < 0)
++ throw Damaged();
+
+== bytecode-number-tag: the bits of a number can be a tag
+file Engine/BytecodeFile.cs
+test bytecode
+- v.SetNumber(double.IsNaN(d) ? double.NaN : d); // the bits of another one can be a tag
++ v.SetNumber(d); // the bits of another one can be a tag
+
+== bytecode-hole: ToNumber of what no script has never ends
+file Engine/Convert.cs
+test bytecode
+- case Tag.Hole: // only damaged bytecode has it in a register; below it would never end
++
+
+== bytecode-net: an exception of .NET leaves the engine
+file Engine/Api/Engine.cs
+test bytecode
+- if (m_Runtime == null || !m_Runtime.HasBytecode)
++ if (m_Runtime == null || m_Runtime.HasBytecode)
+
+== bytecode-host: what the console of the host throws is called damage
+file Engine/Api/Engine.cs
+test api
+- r.InHost = true;
+- console(level, text);
++ console(level, text);
+
+== bytecode-room: reading a function asks no limit
+file Engine/BytecodeFile.cs
+test api
+- if (asks && !m_Runtime.Room(bytes))
+- return false;
++
+
+== bytecode-unread: a class that is made again has functions that nobody has read
+file Engine/Code.cs
+test bytecode
+- if (IsUnread)
+- From.Read(this, false);
++
+
+== bytecode-brand: private methods lose their brand
+file Engine/BytecodeWriter.cs
+test bytecode
+- Number(name.Brand == null ? 0 : m_Privates.IndexOf(name.Brand) + 1);
++ Number(0);
+
+== bytecode-file-name: import() in a file keeps the name of the build
+file Engine/Rare.cs
+test api
+- return Import(specifier, type, function.From == null ? (string)c.Object : function.From.Importer, a);
++ return Import(specifier, type, (string)c.Object, a);
+
+== bytecode-wide: a text with letters beyond 2047
+file Engine/BytecodeWriter.cs
+test bytecode
+- else if (c < 0x800)
++ else if (c < 0x8000)
+
+== bytecode-zero: -0 becomes 0
+file Engine/BytecodeWriter.cs
+test bytecode
+- else if (d == (int)d && !(d == 0 && 1 / d < 0) && Math.Abs(d) < 1 << 30)
++ else if (d == (int)d && Math.Abs(d) < 1 << 30)
+
+== bytecode-lines: \r\n counts as two lines
+file Engine/Errors.cs
+test bytecode
+- return c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r' && !(k + 1 < source.Length && source[k + 1] == '\n');
++ return c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r';
+
+== bytecode-constant: a const of a script can be written to by a later one
+file Engine/BytecodeFile.cs
+test api
+- Variable = new Variable { Name = record.Names[k], Kind = kind, Captured = true, IsExternal = true, NeedsCheck = true }, IsConstant = kind == VariableKind.Const,
++ Variable = new Variable { Name = record.Names[k], Kind = VariableKind.Let, Captured = true, IsExternal = true, NeedsCheck = true },
+
+== bytecode-scripts-end: a set of scripts that hides its bytecode is taken
+file Unity/Components/JsScripts.cs
+test unity
+- if (r.BaseStream.Position != content.Length)
++ if (r.BaseStream.Position < 0)
+
+== bytecode-scripts-version: bytecode of another version is taken although the text is there
+file Unity/Components/JsScripts.cs
+test unity
+- return m_Bytecode.TryGetValue(path, out source) && (text == null || Engine.CanLoad(source.Bytecode)) ? source : text != null ? new JsSource(path, text) : null;
++ return m_Bytecode.TryGetValue(path, out source) ? source : text != null ? new JsSource(path, text) : null;

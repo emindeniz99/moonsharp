@@ -44,7 +44,7 @@ namespace JsEngine
 					r.InHost = true;
 					JsSource source = loader(specifier, referrer);
 					r.InHost = false;
-					return source == null ? null : new ModuleSource { Name = source.Name, Text = source.Code, Bytes = source.Bytecode, IsTypeScript = IsTypeScript(source.Name) };
+					return source == null ? null : new ModuleSource { Name = source.Name, Text = source.Code, Bytes = source.Bytecode, Loader = source.Loader, IsTypeScript = IsTypeScript(source.Name) };
 				};
 			}
 
@@ -96,7 +96,7 @@ namespace JsEngine
 		}
 
 		// Of the text or of bytes; module: into this one, which is only to be saved.
-		CompiledScript Compile(string code, byte[] bytes, string fileName, Module module)
+		CompiledScript Compile(string code, byte[] bytes, string fileName, Module module, BytecodeLoader loader = null)
 		{
 			Hold();
 			Runtime r = Used;
@@ -122,7 +122,7 @@ namespace JsEngine
 				else
 				{
 					bool isTypeScript;
-					JsFunction loaded = r.LoadBytecode(bytes, null, null, out code, out isTypeScript, out fileName);
+					JsFunction loaded = loader(r, bytes, null, null, out code, out isTypeScript, out fileName);
 
 					if (code != null && r.MayCompile(code))
 						loaded = Compiler.CompileScript(r, code, isTypeScript, false, fileName);

@@ -5636,14 +5636,17 @@ With `ScriptOptions.UseLuaErrorLocations`, an error of a call names the line whe
 named the line where the expression starts, as Lua 5.2 does and as a Lua 5.2 script still gets it:
 
 ```lua
-local r = t      -- line 2
-  :first()
-  :second()      -- line 4: "attempt to call a nil value (method 'second')"
+local t = { first = function(self) return self end }
+local ok, message = pcall(function()
+  return t
+    :first()
+    :second()    -- line 5: "attempt to call a nil value (method 'second')"; it was line 3
+end)
 ```
 
 | | Before, and a Lua 5.2 script | A Lua 5.5 script |
 |---|---|---|
-| The chain above, `second` is nil | `c:2:` | `c:4:` |
+| The chain above, `second` is nil | `c:3:` | `c:5:` |
 | `f` on line 1, `(` on line 2, `f` is nil | `c:1:` | `c:2:` |
 | `error("x", 2)` in a function called that way | the line of `f` | the line of `(` |
 

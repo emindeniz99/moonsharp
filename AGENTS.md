@@ -82,6 +82,9 @@ the standing ones.
   or `SetNumber`, not with an assignment; into a local variable an assignment is free.
   For any other field see `WriteBarrier`. `src/DevTools/Research/VmLoops/barriers.sh`
   counts them and fails when a call or a game has more than before.
+- **Code in `RegisterLoop` can end the inlining of another instruction.** .NET stops when a method has inlined enough, and then a call per
+  instruction can appear somewhere else: `pcall` took 9% longer after one change to `<`, and nothing after another. `src/DevTools/Research/VmLoops/inlining.py` (in `quick-check.sh`) shows it
+  and says what to do. Put what is rare into a method of its own.
 - **No static fields in a type whose small methods run in every instruction.** il2cpp
   asks in each method of such a type whether the class is initialized. Four of them in
   `LuaValue` were 9% of the instructions of a script.
@@ -323,7 +326,8 @@ dotnet run -c Release --project src/TestRunners/GeneratorCheck
 ```
 
 **Public API** (changes to a public or protected member of the interpreter, `MoonSharp.Hosting` or a debugger). It fails when the members are not
-those in `src/TestRunners/ApiCheck/Lists`. Look at each line that it prints: does a host need it, and does its name fit? Then write the lists
+those in `src/TestRunners/ApiCheck/Lists` and the type is one of `Lists/promised.txt`, which stay for a major version; a change of any
+other type is only printed. A new public type that hosts use goes into `promised.txt`. Look at each line that it prints: does a host need it, and does its name fit? Then write the lists
 anew with `-- update`, in the same commit. `-- compare` shows what is new, changed and gone since MoonSharp 2.0.0:
 
 ```sh

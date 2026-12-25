@@ -1,0 +1,19 @@
+Fault: an earlier local of a name comes back when a global hides the later one
+Test: unit Lua55SyntaxTests.Lua55_GlobalDeclarations
+
+diff --git a/src/MoonSharp.Interpreter/Execution/Scopes/BuildTimeScopeBlock.cs b/src/MoonSharp.Interpreter/Execution/Scopes/BuildTimeScopeBlock.cs
+--- a/src/MoonSharp.Interpreter/Execution/Scopes/BuildTimeScopeBlock.cs
++++ b/src/MoonSharp.Interpreter/Execution/Scopes/BuildTimeScopeBlock.cs
+@@ -183,12 +183,10 @@ namespace MoonSharp.Interpreter.Execution.Scopes
+ 			SymbolRef l = SymbolRef.Local(name, -1);
+ 
+ 			// It also hides a local of its name in the block.
+ 			int hidden = m_LocalCount != 0 ? IndexOf(name) : -1;
+ 
+-			if (hidden >= 0)
+-				m_Locals[hidden].Name = null;
+ 
+ 			if (m_Locals == null)
+ 				m_Locals = new Local[4];
+ 			else if (m_LocalCount == m_Locals.Length)
+ 				Array.Resize(ref m_Locals, m_LocalCount * 2);

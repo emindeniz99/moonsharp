@@ -358,7 +358,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void MemoryLimit_TheLinesOfASourceAreCountedWhenTheyAreMade()
 		{
 			Script s = Limited();
-			s.LoadString(new System.Text.StringBuilder().Insert(0, "-- 10 chars\n", 1000).ToString(), null, "lines");
+			DynValue function = s.LoadString(new System.Text.StringBuilder().Insert(0, "-- 10 chars\n", 1000).ToString(), null, "lines");
+			s.Globals["held"] = function;
 			long before = s.MeasureMemory();
 			string[] lines = s.GetSourceCode(s.SourceCodeCount - 1).Lines;
 
@@ -370,7 +371,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// 5 million lines in 10 MB of text are 240 MB as strings: over any limit that the text fits in
 			s = Limited(64 * MB);
-			s.LoadString(new System.Text.StringBuilder().Insert(0, " \n", 5000000).ToString(), null, "lines");
+			s.Globals["held"] = s.LoadString(new System.Text.StringBuilder().Insert(0, " \n", 5000000).ToString(), null, "lines");
 			Debugging.SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
 			ScriptRuntimeException e = Assert.Throws<ScriptRuntimeException>(() => GC.KeepAlive(source.Lines));
 			StringAssert.EndsWith("not enough memory", e.Message);
@@ -447,9 +448,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void MemoryLimit_CompiledCode()
 		{
-			// a Script keeps every chunk it compiles (and none that it could not: MemoryLimit_ALoadThatFailsKeepsNothing)
+			// a chunk counts while something holds one of its functions
+			AssertStopped("held = {} for i = 1, 1e6 do held[i] = load('return ' .. i) end");
+			AssertStopped("local d = string.dump(function() local t = {} t.a = 1 t.b = 2 t.c = 3 return t end) held = {} for i = 1, 1e6 do held[i] = load(d) end");
+
+			// Not after that. 3,000 times this chunk are 20 MB.
+			Script s = Limited();
+			Assert.AreEqual(3000, s.DoString("local n = 0 for i = 1, 3000 do local f = load('local x = 1 ' .. ('x = x + 1 '):rep(20) .. 'return x') if f() == 21 then n = n + 1 end end return n").Number);
+			Assert.Less(s.MeasureMemory(), Limit / 2);
+
+			// The Script keeps the name of every chunk. That counts too, so a script that loads forever still ends.
 			AssertStopped("for i = 1, 1e6 do load('return ' .. i) end", false);
-			AssertStopped("local d = string.dump(function() local t = {} t.a = 1 t.b = 2 t.c = 3 return t end) for i = 1, 1e6 do load(d) end", false);
 			AssertStopped("local s = ('x'):rep(1000) load(function() return s end)");
 		}
 
@@ -461,10 +470,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return \"' .. i .. " + text + " .. '\"') end");
 			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load(" + text + " .. i .. ' = 1') end");
 			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return a.' .. " + text + " .. i) end");
-			// the text and the constant of the chunk that is dumped, and the constant of the dump
-			AssertAbout(600000, "local s = " + text + " local d = string.dump(load('return \"' .. s .. '\"')) s = nil held = load(d)");
-			// the script holds the constant itself
-			AssertAbout(400000, "held = load('return \"' .. " + text + " .. '\"')()");
+			// the constant of the dump; the chunk that was dumped is gone, with its text and its constant
+			AssertAbout(200000, "local s = " + text + " local d = string.dump(load('return \"' .. s .. '\"')) s = nil held = load(d)");
+			// the script holds the constant itself, once with its chunk and once without
+			AssertAbout(400000, "chunk = load('return \"' .. " + text + " .. '\"') held = chunk()");
+			AssertAbout(200000, "held = load('return \"' .. " + text + " .. '\"')()");
 		}
 
 		public class Texts
@@ -843,7 +853,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = new Script(CoreModules.Preset_Complete);
 			s.Options.RegisterVm = false; // the stack code alone
 			long before = s.MeasureMemory();
-			s.LoadString(text.ToString());
+			s.Globals["held"] = s.LoadString(text.ToString());
 			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.1 * expected, statement + ": " + measured + " bytes, expected about " + expected);
 		}
@@ -863,8 +873,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = setmetatable({}, { " + big + " })");
 			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
-			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 7 KB for the rest
-			AssertAbout(2 * 1024 * 24 + 7000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
+			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 8 KB for the rest, 1 KB more with register code
+			AssertAbout(2 * 1024 * 24 + 8500, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
 			AssertAbout(MegaString, "held = coroutine.create(function(...) coroutine.yield() return ... end) coroutine.resume(held, " + big + ", 1)");
 		}
 
@@ -1019,6 +1029,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			int n = 0;
 			s.Globals["give"] = (Func<string>)(() => { string text = new string('y', 100000); given[n++] = new WeakReference(text); return text; });
 			s.DoString("for i = 1, 4 do local s = give() end for i = 1, 100 do local a, b, c, d = i, i, i, i end");
+		}
+
+		// The value stack doubles, and the new array was counted when it was there: a script held twice its limit. The handler of
+		// xpcall sees the stacks as they are at the error.
+		[TestCase(false, false)]
+		[TestCase(false, true)]
+		[TestCase(true, false)]
+		[TestCase(true, true)]
+		public void MemoryLimit_AStackIsCountedBeforeItGrows(bool lua55, bool registers)
+		{
+			foreach (string function in new[] {
+				"function(n) local a, b, c, d, e, f2, g, h = n, n, n, n, n, n, n, n return f(n + 1) + a end",
+				"function(n, ...) local a, b, c, d, e = n, n, n, n, n return f(n + 1, n, n, ...) + a end",
+				"setmetatable({}, { __call = function(self, n) local a, b, c, d, e = n, n, n, n, n return f(n + 1) + a end })",
+				"function(n) return f(n + 1, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n) + 1 end",
+				"function(n, ...) return n + f(n + 1, select('#', ...), ...) end",
+				"function(n) return math.max(n, table.unpack({ n, n, n, n, n, n, n, n, f(n + 1) })) end" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = registers;
+				int refused = 0;
+				long limit = 0;
+				s.Globals["handler"] = DynValue.NewCallback((c, a) =>
+				{
+					if (a[0].String.Contains("not enough memory"))
+					{
+						refused++;
+						Assert.LessOrEqual(s.MeasureMemory(), limit * 1.1, function);
+					}
+
+					return a[0];
+				});
+				DynValue run = s.DoString("local f f = " + function + " return function() xpcall(f, handler, 1) coroutine.wrap(function() xpcall(f, handler, 1) end)() end");
+
+				for (int k = 0; k < 24; k++)
+				{
+					long held = s.MeasureMemory();
+					s.MemoryLimit = limit = held + (long)(100000 * Math.Pow(1.15, k));
+					s.Call(run);
+					s.MemoryLimit = 0;
+				}
+
+				Assert.AreEqual(48, refused, function);
+			}
 		}
 	}
 }

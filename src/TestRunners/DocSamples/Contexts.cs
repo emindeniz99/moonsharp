@@ -42,6 +42,7 @@ namespace DocSamples
 
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
+			["features.md csharp 2"] = new Context { Output = "Runtime\nmain.lua 2:1-22\nfield pet\nmain chunk 2\n" },
 			["README.md csharp 2"] = new Context { Output = "Ann\t6\n1\n" },
 			["README.md lua 1"] = new Context { Before = "player = { Gold = 0 } ", Unchecked = true, Output = "gold: 5" },
 			["README.md csharp 1"] = new Context
@@ -271,8 +272,9 @@ namespace DocSamples
 				Before = "string code = \"while true do end\"; void Log(string text) { Console.WriteLine(text); }",
 				Output = "out of time",
 			},
-			["lua-differences.md lua 1"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
-			["lua-differences.md lua 2"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
+			["lua-differences.md lua 1"] = new Context { Only = "5.5" },
+			["lua-differences.md lua 2"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
+			["lua-differences.md lua 3"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
 			["int64.md csharp 1"] = new Context
 			{
 				Only = "5.5",

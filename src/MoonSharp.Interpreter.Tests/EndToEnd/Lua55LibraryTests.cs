@@ -79,7 +79,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"Hi H ",
 				@"return string.char(72.5)",
 				@"error: bad argument #1 to 'char' (number has no integer representation)",
-				@"return string.char(256)",
+				@"return string.char(65536)", // Lua: 256 already. Here a char is a UTF-16 unit.
 				@"error: bad argument #1 to 'char' (value out of range)",
 				@"return string.char(-1)",
 				@"error: bad argument #1 to 'char' (value out of range)",

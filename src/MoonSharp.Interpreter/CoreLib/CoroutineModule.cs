@@ -96,6 +96,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			public override bool IsCompleted { get { return m_Awaited.IsCompleted; } }
 			public override void OnCompleted(System.Action continuation) { m_Awaited.OnCompleted(continuation); }
 
+			internal override Coroutine Coroutine { get { return m_Coroutine; } }
+
 			// GetResult would run the coroutine on. It ends with the one that resumed it.
 			internal override ScriptAwaitable Abandon()
 			{

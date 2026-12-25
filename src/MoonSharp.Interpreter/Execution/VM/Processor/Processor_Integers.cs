@@ -44,6 +44,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return;
 			}
 
+			if (returned.Tuple.Length >= 64)
+				LibraryWork(returned.Tuple.Length >> 2);
+
 			if (!EnterItems(returned.Tuple))
 				return;
 
@@ -125,7 +128,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private LuaValue FusedConstant(int flags, int at)
 		{
 			if ((flags & InstructionFusion.NoInteger) != 0)
-				return m_RootChunk.Constants[at];
+				return m_RunningChunk.Constants[at];
 
 			return (flags & InstructionFusion.OtherConst) != 0 ? LuaValue.FromInteger(at) : LuaValue.FromNumber(at);
 		}
@@ -140,7 +143,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return (flags & InstructionFusion.OtherConst) != 0;
 			}
 
-			ref LuaValue constant = ref m_RootChunk.Constants[at];
+			ref LuaValue constant = ref m_RunningChunk.Constants[at];
 			value = constant.Integer;
 			return constant.Type == LuaValue.IntegerType;
 		}
@@ -539,11 +542,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int ExecForPrep(ref CodeInstruction i, int instructionPtr)
 		{
+			return ForPrep(m_ValueStack.Count - 3, instructionPtr, i.NumVal);
+		}
+
+		/// <summary>
+		/// <see cref="ExecForPrep"/> for the three values from <paramref name="at"/> on: returns <paramref name="runs"/>, or
+		/// <paramref name="skips"/> when the loop does not run.
+		/// </summary>
+		private int ForPrep(int at, int runs, int skips)
+		{
 			LuaValue[] items = m_ValueStack.Items;
-			int top = m_ValueStack.Count;
-			LuaValue init = items[top - 3].ToScalar();
-			LuaValue limit = items[top - 2].ToScalar();
-			LuaValue step = items[top - 1].ToScalar();
+
+			LuaValue init = items[at].ToScalar();
+			LuaValue limit = items[at + 1].ToScalar();
+			LuaValue step = items[at + 2].ToScalar();
 			bool run;
 
 			if (init.Type == LuaValue.IntegerType && step.Type == LuaValue.IntegerType)
@@ -561,14 +573,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				run = !ForLimit(start, ref limit, by, out to);
 
 				if (run)
-				{
-					ulong count = by > 0 ? unchecked((ulong)to - (ulong)start) : unchecked((ulong)start - (ulong)to);
-
-					if (by != 1)
-						count /= by > 0 ? (ulong)by : unchecked((ulong)(-(by + 1)) + 1UL);
-
-					limit.SetInteger(unchecked((long)count));
-				}
+					limit.SetInteger(unchecked((long)ForCount(start, to, by)));
 			}
 			else
 			{
@@ -593,10 +598,40 @@ namespace MoonSharp.Interpreter.Execution.VM
 				init.SetNumber(start);
 			}
 
-			items[top - 3].Set(limit);
-			items[top - 2].Set(step);
-			items[top - 1].Set(init);
-			return run ? instructionPtr : i.NumVal;
+			items[at].Set(limit);
+			items[at + 1].Set(step);
+			items[at + 2].Set(init);
+			return run ? runs : skips;
+		}
+
+		/// <summary>
+		/// <see cref="ForPrep"/> for three integers: whether the loop runs, as 1 or 0. -1 with nothing changed for anything else.
+		/// A method of its own, because .NET and Mono clear the three values of the other one at each entry.
+		/// </summary>
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		private static int ForIntegers(ref LuaValue init, ref LuaValue limit, ref LuaValue step)
+		{
+			if (init.Type != LuaValue.IntegerType || limit.Type != LuaValue.IntegerType || step.Type != LuaValue.IntegerType || step.Integer == 0)
+				return -1;
+
+			long start = init.Integer, to = limit.Integer, by = step.Integer;
+
+			if (by > 0 ? start > to : start < to)
+				return 0;
+
+			init.Integer = unchecked((long)ForCount(start, to, by));
+			limit.Integer = by;
+			step.Integer = start;
+			return 1;
+		}
+
+		// How often a loop that runs goes on after its first iteration.
+		static ulong ForCount(long start, long to, long by)
+		{
+			ulong count = by > 0 ? unchecked((ulong)to - (ulong)start) : unchecked((ulong)start - (ulong)to);
+
+			// -by of the smallest integer does not fit.
+			return by == 1 ? count : count / (by > 0 ? (ulong)by : unchecked((ulong)(-(by + 1)) + 1UL));
 		}
 
 		/// <summary>
@@ -765,7 +800,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (i < 1 || i > s.Length)
 							return false;
 
-						return FastResult(argc, LuaValue.FromInteger(StringModule.Unicode2Ascii(s[i - 1])));
+						return FastResult(argc, LuaValue.FromInteger(s[i - 1]));
 					}
 				default:
 					return false;

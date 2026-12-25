@@ -25,7 +25,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
-		ByteCode m_RootChunk;
+		// The chunk of the function that runs. Without a frame it means nothing and is that of the last one (ForgetLastChunk):
+		// to clear it after every call from C# costs a write barrier under Unity's incremental collector, and so does the
+		// next call that sets it again.
+		ByteCode m_RunningChunk;
 
 		ValueStack m_ValueStack;
 		CallStack m_ExecutionStack;
@@ -36,8 +39,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Processor m_Parent = null;
 		CoroutineState m_State;
 		bool m_CanYield = true;
-		// the capacity of the value stack that the memory limit has counted
-		int m_ChargedStack = INITIAL_VALUE_STACK_SIZE;
 		int m_SavedInstructionPtr = -1;
 		// Where next or a loop with pairs was last, in whichever table (Table.Next): the loop goes on there.
 		internal int NextPosition;
@@ -47,14 +48,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Upvalue m_OpenUpvalues;
 
 
-		public Processor(Script script, Table globalContext, ByteCode byteCode)
+		public Processor(Script script, Table globalContext)
 		{
-			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
+			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, script);
 			m_CoroutinesStack = new List<Processor>();
 
 			m_Debug = new DebugContext();
-			m_RootChunk = byteCode;
 			m_GlobalTable = globalContext;
 			m_Script = script;
 			m_Lua55 = script.Lua55;
@@ -72,10 +72,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private Processor(Processor parentProcessor)
 		{
-			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit);
+			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
 			m_Debug = parentProcessor.m_Debug;
-			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
 			m_Lua55 = parentProcessor.m_Lua55;
@@ -90,7 +89,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ExecutionStack = recycleProcessor.m_ExecutionStack;
 
 			m_Debug = parentProcessor.m_Debug;
-			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
 			m_Lua55 = parentProcessor.m_Lua55;
@@ -129,6 +127,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				bool canYield = m_CanYield;
 				m_CanYield = false;
 				bool completed = false;
+				ByteCode running = m_RunningChunk;
 
 				try
 				{
@@ -153,6 +152,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 
 					m_CanYield = canYield;
+
+					if (executionStackBase > 0 && m_RunningChunk != running)
+						m_RunningChunk = running;
 
 					if (stopwatch != null)
 						stopwatch.Dispose();
@@ -267,7 +269,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_ValueStack.Shrink(INITIAL_VALUE_STACK_SIZE);
 			m_ExecutionStack.Shrink(INITIAL_EXECUTION_STACK_SIZE);
-			m_ChargedStack = m_ValueStack.Items.Length;
 
 			// They grow with the depth of the calls too.
 			if (m_CallContexts != null && m_CallContexts.Length > INITIAL_VALUE_STACK_SIZE)
@@ -553,12 +554,33 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Adds this processor's stacks to <paramref name="meter"/>, and on the main one those of the running coroutines.
 		/// </summary>
+		/// <summary>
+		/// Lets go of the chunk that ran last when nothing runs: before a load and a measurement, so that no more than one
+		/// chunk stays without a function.
+		/// </summary>
+		internal void ForgetLastChunk()
+		{
+			if (m_ExecutionStack.Count == 0)
+				m_RunningChunk = null;
+		}
+
 		internal void Measure(MemoryMeter meter)
 		{
 			ForgetDeadRegisters();
 			meter.Add(m_ValueStack);
 			m_ExecutionStack.Measure(meter);
 			MeasureCallObjects(meter);
+
+			if (m_Kept.Frames != null)
+				m_Kept.Frames.Measure(meter);
+
+			if (m_AwaitRequest != null)
+				meter.Add(Awaited.Coroutine);
+
+			meter.Add(m_DeathError);
+
+			for (int i = 0; i < m_PendingCloseCount; i++)
+				meter.Add(ref m_PendingCloses[i].Value);
 
 			if (m_YieldValues != null)
 				meter.Bytes += (long)MemoryMeter.ValueBytes * m_YieldValues.Length; // empty between two yields
@@ -570,7 +592,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			return GetCurrentSourceRef(m_SavedInstructionPtr);
+			return m_State == CoroutineState.Dead ? m_Kept.Location : ReturnPoint(StackAddress(m_SavedInstructionPtr)).Source;
 		}
 	}
 }

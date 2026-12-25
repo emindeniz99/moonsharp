@@ -203,7 +203,8 @@ script.Run();
 double runs = script.Run().AsNumber();
 ```
 
-`Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Today only the typed arrays can be left out that way.
+`Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Larger
+parts are [modules](Modules/README.md), assemblies of their own: `Libraries = { JsTemporal.Library }`.
 
 ## Threads
 

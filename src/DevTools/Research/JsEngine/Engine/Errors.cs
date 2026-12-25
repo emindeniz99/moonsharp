@@ -636,7 +636,7 @@ namespace JsEngine
 			}
 		}
 
-		static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
+		internal static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
 
 		// An object by its class: #<Object>, or [object Date] if it has a toString of its own.
 		string ClassOf(JsObject o)

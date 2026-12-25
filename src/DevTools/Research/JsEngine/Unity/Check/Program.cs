@@ -152,6 +152,21 @@ static class SampleCheck
 			Is(line, types.Contains("\n" + line), true);
 #endif
 
+		// The page with the modules in the project's settings: a tick is a scripting define symbol for every platform.
+		PlayerSettings.Defines["Android"] = new[] { "MINE" };
+		SettingsProvider page = JsEngine.Editor.JsModules.Page();
+		page.guiHandler("");
+		string temporal = EditorGUILayout.Shown.Find(l => l.StartsWith("[ ] Temporal"));
+		Is("a module is off", temporal != null, true);
+		EditorGUILayout.Click = temporal.Substring(4);
+		page.guiHandler("");
+		Is("a module is on", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))),
+			"Android:MINE,JSENGINE_TEMPORAL Server:JSENGINE_TEMPORAL Standalone:JSENGINE_TEMPORAL WebGL:JSENGINE_TEMPORAL iPhone:JSENGINE_TEMPORAL");
+		page.guiHandler("");
+		Is("and off again", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))), "Android:MINE Server: Standalone: WebGL: iPhone:");
+		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
+			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
+
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
 		return s_Bad;

@@ -104,7 +104,7 @@ const log = (x: any, _: any) => x;
 class A {
 	hit(@log x: number): void { }
 }
-=== TypeError: A decorator must return a function or undefined (a.ts:5:3)
+=== TypeError: A decorator must return a function or undefined: those of `experimentalDecorators`, which get a target and a key, are not supported (a.ts:5:3)
 interface Shape { x: number }
 const bad = (value: unknown, context: ClassFieldDecoratorContext): any => 5;
 class A {

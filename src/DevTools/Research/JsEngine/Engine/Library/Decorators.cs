@@ -256,7 +256,7 @@ namespace JsEngine
 				}
 
 				if (!result.IsFunction)
-					return FailType("A decorator must return a function or undefined");
+					return FailType("A decorator must return a function or undefined: those of `experimentalDecorators`, which get a target and a key, are not supported");
 
 				var f = (JsFunction)result.Object;
 

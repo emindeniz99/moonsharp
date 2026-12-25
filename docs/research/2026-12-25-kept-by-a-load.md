@@ -1,5 +1,14 @@
 # What a loaded script keeps
 
+**Done since, on `perf/kept-by-a-load`:** the shared empty array (5) and the text as bytes (the second way of 3). Bytes for each KB of
+source: 22,713 to 21,452 on .NET, 30,067 to 28,587 as IL2CPP code, both measured on the heap [C]. The tables below are from before.
+
+A load pays for it. Loading the 45 files and keeping them, IL2CPP x64, 16 runs in turns, two series: 1.009 and 1.007 of the time [C]. A
+text of 5 KB that is loaded again and again and dropped: 1.04 of the time with 1.008 of the instructions outside the collector, four link
+orders, two series [C]; so most of that is the collector, which gets one more array of whole pages. One line: 0.98 and 1.00. Instructions for each KB: Mono 1.009,
+.NET 1.001 to 1.002. Two things were too slow before: `Encoding.ASCII`, which takes a character at a time on Mono (a load 1.027), and one pass
+to see whether all are ASCII before the pass that copies (1.014).
+
 Measured on 2026-12-25 on `batch/2026-12-25-e` (464abe64), x86-64 Linux: .NET 10.0, and IL2CPP code of Unity 6000.0 with its
 incremental collector. Sources: the 45 files of `src/DevTools/Research/Parser/sources.txt` that load as Lua 5.5, 232 KB, most of them
 tests. Read the code at the same commit. Marks as in the [README](README.md). No engine code was changed.

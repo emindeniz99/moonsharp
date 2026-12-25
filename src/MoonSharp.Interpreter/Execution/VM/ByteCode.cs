@@ -200,8 +200,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 			Reserve(ref Code, Count + 1);
-			CopyOut(ref Code, Count + 1, ref s_SpareCode);
-			CopyOut(ref m_SourceOf, Count, ref s_SpareSources);
+			CopyOut(ref Code, Count + 1, Count + 1, ref s_SpareCode);
+			CopyOut(ref m_SourceOf, Count, Count, ref s_SpareSources);
 			Trim(ref Constants, m_ConstantCount);
 			Trim(ref Fields, m_FieldCount);
 			Trim(ref Symbols, m_SymbolCount);
@@ -263,6 +263,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				Reserve(ref Code, Count + count + 1);
 				Reserve(ref m_SourceOf, Count + count);
+			}
+		}
+
+		/// <summary>
+		/// Makes room for the <paramref name="count"/> instructions of a dump, exactly, so that <see cref="Seal"/> copies nothing.
+		/// </summary>
+		internal void ReserveAll(int count)
+		{
+			if ((long)MemoryMeter.InstructionBytes * count <= Script.MemoryLeft)
+			{
+				CopyOut(ref Code, Count + count + 1, Count, ref s_SpareCode);
+				CopyOut(ref m_SourceOf, Count + count, Count, ref s_SpareSources);
 			}
 		}
 
@@ -448,15 +460,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
 		}
 
-		static void CopyOut<T>(ref T[] items, int count, ref T[] spare)
+		// Gives items the length count. The array before it, with used items, becomes the spare one.
+		static void CopyOut<T>(ref T[] items, int count, int used, ref T[] spare)
 		{
+			if (items.Length == count)
+				return;
+
 			T[] filled = items;
 			items = new T[count];
-			Array.Copy(filled, items, count);
+			Array.Copy(filled, items, used);
 
 			if (filled.Length <= MaxSpare)
 			{
-				Array.Clear(filled, 0, count);
+				Array.Clear(filled, 0, used);
 				Interlocked.Exchange(ref spare, filled);
 			}
 		}

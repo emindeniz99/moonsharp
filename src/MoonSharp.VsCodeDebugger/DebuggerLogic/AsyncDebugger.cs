@@ -260,7 +260,25 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 
 		bool IDebugger.IsPauseRequested()
 		{
+			if (m_Session.IsWorking)
+				GiveWay();
+
 			return m_PauseRequested;
+		}
+
+		/// <summary>
+		/// Waits for the thread that works on a request, 20 ms at most. With IL2CPP a thread that needs memory and finds the
+		/// lock of the collector taken sleeps up to 17 ms, and each collection wakes it while the lock is still taken: a script
+		/// that allocates without a pause kept a request waiting for seconds.
+		/// </summary>
+		void GiveWay()
+		{
+			// The thread can wait for this lock, as while a condition or an expression of the client runs.
+			if (Monitor.IsEntered(Sync))
+				return;
+
+			for (int i = 0; i < 20 && m_Session.IsWorking; i++)
+				Thread.Sleep(1);
 		}
 
 		bool IsBreakpointHit(SourceRef sourceRef)

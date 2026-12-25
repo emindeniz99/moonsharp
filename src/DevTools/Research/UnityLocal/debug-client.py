@@ -2,6 +2,7 @@
 """Attaches to a program built from il2cpp/DebuggedGame.cs, as an editor does, and stops, steps and pauses in its script.
 
     debug-client.py PROGRAM [arguments...]     starts PROGRAM with a file for its port; exit code 1 when a check fails
+    debug-client.py PROGRAM leave              the program ends without disposing its server, and the client stays connected
 """
 import json, os, socket, subprocess, sys, tempfile, time
 
@@ -17,7 +18,7 @@ def check(name, seen, expected):
 
 class Client:
     def __init__(self, port):
-        self.socket = socket.create_connection(('127.0.0.1', port), timeout=20)
+        self.socket = socket.create_connection(('127.0.0.1', port), timeout=60)
         self.stream, self.seq, self.events = self.socket.makefile('rb'), 0, []
 
     def read(self):
@@ -123,11 +124,29 @@ def debug(c):
     c.go('next')
     check('step in the loop', (c.stop(), c.where().split(':')[0]), ('step', 'busy'))
     c.set('free', 'true')
+    c.set('wanted', '"allocate"')
+    c.go('continue')
+    # The collector of IL2CPP can keep a thread that needs memory waiting as long as a script allocates without a pause.
+    time.sleep(0.5)
+    slowest, end = 0, time.time() + 15
+    while time.time() < end:
+        start = time.time()
+        c.breakpoints({'line': 27, 'condition': 'n < 0'})
+        slowest = max(slowest, time.time() - start)
+        time.sleep(0.01)
+    check('an answer within a second while a script allocates', slowest < 1 or round(slowest, 1), True)
+    c.breakpoints()
+    c.go('pause')
+    check('pause while it allocates', (c.stop(), c.where().split(':')[0]), ('pause', 'allocate'))
+    c.set('enough', 'true')
     c.set('wanted', '"fail"')
     c.go('continue')
-    check('an error stops where it happens', (c.stop(), c.where()), ('exception', 'error:25 fail:25'))
+    check('an error stops where it happens', (c.stop(), c.where()), ('exception', 'error:33 fail:33'))
     c.set('over', 'true')
-    c.request('disconnect')
+    if 'leave' not in sys.argv:
+        c.request('disconnect')
+    else:
+        c.go('continue')  # and the client stays
 
 
 def main():
@@ -142,7 +161,7 @@ def main():
                     break
                 time.sleep(0.05)
             debug(Client(int(open(port).read())))
-            check('the program ends by itself after the disconnect', program.wait(timeout=20), 0)
+            check('the program ends by itself', program.wait(timeout=20), 0)
         except Exception as e:
             check('no problem on the way', '%s: %s' % (type(e).__name__, e), '')
             program.kill()

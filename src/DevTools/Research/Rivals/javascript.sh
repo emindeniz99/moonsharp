@@ -129,7 +129,7 @@ high() { # columns as DLLs with the games' host, at stripping level High
       jint) MAIN="$here/src/Jint.cs" foreign high-jint "" jint-dll ;;
       js16) MAIN="$engine/Host/App.cs" foreign high-js16 "" js16-dll "$engine"/Engine/*.cs ;;
       js24) MAIN="$engine/Host/App.cs" foreign high-js24 "" js24-dll -define:JS_VALUE24 "$engine"/Engine/*.cs ;;
-      jsinline) MAIN="$engine/Host/App.cs" foreign high-jsinline "" jsinline-dll -define:JS_INLINE "$engine"/Engine/*.cs ;;
+      jsnoinline) MAIN="$engine/Host/App.cs" foreign high-jsnoinline "" jsnoinline-dll -define:JS_NO_INLINE "$engine"/Engine/*.cs ;;
       *) echo "high does not know $name"; return 1 ;;
     esac > "high-$name.log" 2>&1 || { tail -5 "high-$name.log"; return 1; }
     strip -o "high-$name.bin" "bin/high-$name/app-0"

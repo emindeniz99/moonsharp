@@ -192,6 +192,19 @@ code. The program without the library is 1,940,081 bytes. [C] No script sees a d
 - `Il2cppInstructions` fails when one of these calls comes back into the interpreter.
 - The library had grown by 45,198 bytes between 6dfd86d1 and 91789895, by other work of the day.
 
+**What batch 30 added.** From 3f8e8c10 to 6238c3fb the program grew by 42,977 bytes compressed here, and by 46,057 on Android [S].
+Nothing of .NET came in by accident: 56,848 of the 68,052 bytes of machine code are the library's own. Without a part, at 6238c3fb:
+
+| Without | saves |
+|---|---:|
+| the check of a dump before it runs (`DumpCheck`, 36 KB of machine code) | 28,914 |
+| reading and writing register code in dumps | 23,772 |
+| all of the bytecode: both, `string.dump`, `Script.Dump`, loading | 53,614 |
+
+The rest is small and spread over the engine, the parser and the readers. The linker cannot
+take the check out by itself, because `load` and `Script.LoadString` look for a dump in any text. A game that never loads bytecode
+would need a define for the package, which makes the loader refuse a dump; it would save the last row. Not built: the check stays.
+
 What is left of this kind is small. In IL, of .NET: `decimal` 4 KB, for C# members of that type; streams and readers 6 KB, for `io`
 and dumps; `Convert` 2 KB. The checks of a dump before it runs (`DumpCheck`) are 36 KB of machine code, and safety. An array of a
 struct costs 2.3 KB of machine code for each struct, 72 KB for 31 of them: fewer structs would make scripts slower.

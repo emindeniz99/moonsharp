@@ -60,6 +60,7 @@ Processor:RegisterSetTable 1
 Processor:RegisterSpread 1
 Processor:RegisterStart 2
 Processor:RegisterToNumber 1
+Processor:RegisterTrap 1
 Processor:RegisterVarArg 2
 Processor:RegisterVarArgTable 1
 Processor:RegisterWork 3

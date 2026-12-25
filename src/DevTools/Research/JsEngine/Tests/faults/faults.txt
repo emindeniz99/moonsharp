@@ -636,12 +636,6 @@ test syntax.js
 - Fail("Invalid optional chain from new expression");
 + { }
 
-== unpack-named-result: const s = f(); const { a } = s; and s is gone
-file Engine/Compiler.cs
-test pairs.js
-- Assign(one.Id, from, true, default(Reference), one.Init.Kind == NodeKind.CallExpression); // const s = f(); const { a } = s: s stays
-+ Assign(one.Id, from, true, default(Reference), true);
-
 == unpack-named-pair: for (const p of map) { const [k, v] = p; .. } and p is gone
 file Engine/Runtime.cs
 test pairs.js
@@ -1434,3 +1428,15 @@ file Engine/SparseItems.cs
 test limits.sh
 - work += far.Count + (o.Size > 1e9 ? o.Shape.Count : 0);
 + 
+
+== core-kept-result: let i = f(), { x } = i leaves nothing in i but x
+file Engine/Compiler.cs
+test kept-results.js
+- Assign(one.Id, from, true, default(Reference), from < save);
++ Assign(one.Id, from, true);
+
+== core-kept-pair: for (const e of map) { const [k, v] = e; .. e .. } has no e
+file Engine/Runtime.cs
+test kept-results.js
+- if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
++ if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)

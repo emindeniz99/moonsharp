@@ -1,0 +1,7 @@
+// games.js with NiL.JS 2.6.1725, on .NET 10 and as an IL2CPP program. The commands are those of ../Rivals/src/Jint.cs.
+using System; using System.Diagnostics; using System.IO; using NiL.JS.Core; using NiL.JS.BaseLibrary;
+static class App { static int Main(string[] a) { if (a.Length == 0) return 0; System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture; bool check = a[0] == "check"; int reps = check ? 1 : int.Parse(a[2]); double scale = check ? 0.05 : double.Parse(a[3]);
+ var c = new Context(); c.DefineVariable("G").Assign(c.Eval(File.ReadAllText(a[1])));
+ foreach (var n in c.Eval("Object.keys(G).join(',')").ToString().Split(',')) { var f = c.Eval("G." + n) as Function ?? c.Eval("G." + n).Value as Function; double steps = System.Math.Max(1, System.Math.Floor(Convert.ToDouble(c.Eval("G." + n + ".steps").Value) * scale)); var arg = new Arguments { (int)steps };
+  try { var r = f.Call(arg); if (check) { Console.WriteLine(n + "\t" + (r.Defined ? Convert.ToDouble(r.Value).ToString("G10") : "nil")); continue; }
+  var t = new double[reps]; for (int i = 0; i < reps; i++) { long s = Stopwatch.GetTimestamp(); f.Call(arg); t[i] = (Stopwatch.GetTimestamp() - s) * 1e9 / Stopwatch.Frequency / steps; } System.Array.Sort(t); Console.WriteLine($"{n}\t{t[0]:F1}\t{t[reps / 2]:F1}"); } catch (Exception e) { Console.WriteLine(n + "\tERROR " + e.GetType().Name + " " + e.Message.Replace('\n', ' ')); } } return 0; } }

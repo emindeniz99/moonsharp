@@ -70,8 +70,9 @@ own classes in every script, and underline what is wrong. The file is written an
 - **A `Vector3` is a copy**, as in C#: change it and give it back, `const p = t.position; p.x += 1; t.position = p;`. `{x: 1, y: 2, z: 3}` does as well.
   Such a `p` is a new object of 112 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
   when a script makes such objects in every frame.
-- **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
-- **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
+- **`import { x } from "./other"`** finds `.ts`, `.tsx`, `.js` and `.jsx` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
+- **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl` and `fetch` are not.
+- **JSX and packages of npm** have a tick each: [below](#jsx-and-packages-of-npm).
 - **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` too.
 - **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.
 
@@ -188,9 +189,33 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 Nothing of a part without its tick is compiled. A script that uses it gets an error that names the tick, in the editor too: `Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine,
 tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error comes when the file is imported. `console.log` shows objects in the editor and in development builds whatever the tick says.
 
-Below that is what a new project does not have: **Temporal**, and the debugger in release builds. **Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A
+Below that is what a new project does not have: **Temporal**, [**JSX** and **packages of npm**](#jsx-and-packages-of-npm), and the debugger in release builds. **Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A
 build script can set them too: `JSENGINE_NO_PROXY`, `JSENGINE_TEMPORAL` and so on. What has no tick stays: nearly every script needs it, or it is a few KB that nobody should have to think about. An engine of your
 own gets Temporal with `Libraries = { JsTemporal.Library }`.
+
+## JSX and packages of npm
+
+Two of the ticks below *More for the game*: *JSX* and *Packages of npm*.
+
+**Packages.** Run `npm install immer` in the folder of the project, beside `Assets`, never in it: Unity would take its files for scripts of the game. Then `import { produce } from "immer"` works in every script.
+
+- In the editor a script gets the files from the folder `node_modules`. A name that is not there is an error in the Console when you save.
+- **Each build** writes the files that your scripts reach, and only those, into the asset `Assets/Resources/JsPackages.asset`. *Assets > Write Packages of Scripts* does it at once.
+- **For a team:** commit `package.json`, `package-lock.json` and the asset, and leave `node_modules` out. Who has not run `npm install`, a build machine for example, plays and builds with the asset.
+- After `npm install` of another version press Play again; it is not taken while the game runs.
+- *Assets > Write Scripts for Players* puts the packages in too, so new scripts can come with new ones.
+- What is made for a browser or for Node.js needs what only these have, and fails with an error that says so. Look into the licence of each package: most want their text to be in your credits.
+
+**JSX** is for files whose name ends in `.tsx` or `.jsx`. Elements call `jsx` of `"react/jsx-runtime"`. For another library the file begins with a comment, which VS Code reads too:
+
+```tsx
+/** @jsxImportSource preact */
+import { render } from "preact";
+```
+
+Neither React nor Preact knows how to draw in Unity: they need a renderer, which makes your UI from the elements. Two small ones are in the repository, `Modules/Packages/Tests/Screen/app`, of 33 and 50 lines.
+
+`Modules/Jsx` and `Modules/Packages` in the repository have a page each with the details. For your own files beside a script, `import levels from "./levels.json"` works with the tick *Packages of npm*.
 
 ## On a phone
 

@@ -4,7 +4,9 @@
   "references": [
     "JsEngine",
     "JsEngine.Temporal",
-    "JsEngine.SourceMaps"
+    "JsEngine.SourceMaps",
+    "JsEngine.Jsx",
+    "JsEngine.Packages"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

@@ -29,11 +29,9 @@ namespace JsEngine
 			if (stream == null)
 				throw new ArgumentNullException(nameof(stream));
 
-			byte[] bytes = ToBytes(parts);
+			byte[] bytes = m_Engine.Write(m_Function, m_Module, parts);
 			stream.Write(bytes, 0, bytes.Length);
 		}
-
-		internal byte[] ToBytes(JsBytecode parts) { return m_Engine.Write(m_Function, m_Module, parts); }
 	}
 
 	/// <summary>A function of C# that scripts call: <see cref="Engine.NewFunction"/>.</summary>

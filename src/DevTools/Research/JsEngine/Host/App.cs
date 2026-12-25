@@ -63,6 +63,14 @@ static class App
 			AppDomain.CurrentDomain.ProcessExit += (s, e) => Console.Error.WriteLine(stops + " stops");
 	}
 
+	// JS_JSX: where the elements of .jsx and .tsx files come from, "preact", or the function that they call, "=h =Fragment". Else it is react/jsx-runtime.
+	public static void InstallJsx(Runtime runtime, string form)
+	{
+		ThroughBytecode.Jsx = form;
+		string[] names = form.Split(' ');
+		(form[0] == '=' ? JsJsx.Classic(names[0].Substring(1), names[1].Substring(1)) : JsJsx.From(form)).Install(runtime);
+	}
+
 	static double Since(ref long from)
 	{
 		long now = Stopwatch.GetTimestamp();
@@ -133,6 +141,7 @@ static class App
 		ThroughBytecode.Use(runtime);
 		Library.Buffers.Install(runtime);
 		Library.BigInts.Install(runtime);
+		InstallJsx(runtime, Environment.GetEnvironmentVariable("JS_JSX") ?? "react");
 		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");
 
 		if (debug != null)
@@ -183,6 +192,12 @@ static class App
 		if (args[0] == "typecheck")
 			return JsEngine.TypeCheck.Trial.Run(args);
 
+		if (args[0] == "packages")
+			return Packages.Run(runtime, args);
+
+		if (args[0] == "resolve")
+			return Packages.Resolve(args[1]);
+
 		if (args[0] == "tsc")
 			return CheckTypes.Run(runtime, args);
 
@@ -227,10 +242,10 @@ static class App
 				runtime.ModuleLoader = (specifier, referrer) =>
 				{
 					string path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(referrer.Length > 0 ? referrer : args[1])), specifier));
-					return ThroughBytecode.Module(File.Exists(path) ? new ModuleSource { Name = path, Text = File.ReadAllText(path), IsTypeScript = path.EndsWith("ts") } : null);
+					return ThroughBytecode.Module(File.Exists(path) ? new ModuleSource { Name = path, Text = File.ReadAllText(path), IsTypeScript = JsEngine.Engine.IsTypeScript(path) } : null);
 				};
 
-				if (args[1].EndsWith(".mjs") || args[1].EndsWith(".mts"))
+				if (args[1].EndsWith(".mjs") || args[1].EndsWith(".mts") || args[1].EndsWith("sx"))
 				{
 					JsObject module = runtime.ImportModule(Path.GetFullPath(args[1]));
 					runtime.RunJobs();
@@ -242,7 +257,7 @@ static class App
 					return 0;
 				}
 
-				Value result = ThroughBytecode.Evaluate(runtime, File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1]));
+				Value result = ThroughBytecode.Evaluate(runtime, File.ReadAllText(args[1]), JsEngine.Engine.IsTypeScript(args[1]), Path.GetFileName(args[1]));
 				runtime.RunJobs();
 				Console.WriteLine(runtime.TextOf(result.IsFunction ? runtime.CallFunction((JsFunction)result.Object, Value.Undefined) : result));
 				return 0;
@@ -276,7 +291,7 @@ static class App
 
 		if (args[0] == "error") // what C# gets for the error of a script
 		{
-			try { ThroughBytecode.Evaluate(runtime, File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1])); }
+			try { ThroughBytecode.Evaluate(runtime, File.ReadAllText(args[1]), JsEngine.Engine.IsTypeScript(args[1]), Path.GetFileName(args[1])); }
 			catch (JsError e)
 			{
 				// Without the lines of the engine; .NET and IL2CPP indent them differently.
@@ -349,7 +364,7 @@ static class App
 		if (args[0] == "places") // how many instructions a file has, and the bytes for their places
 		{
 			int instructions = 0, bytes = 0;
-			Count(Compiler.CompileScript(runtime, File.ReadAllText(args[1]), args[1].EndsWith(".ts"), true).Code, ref instructions, ref bytes);
+			Count(Compiler.CompileScript(runtime, File.ReadAllText(args[1]), JsEngine.Engine.IsTypeScript(args[1]), true).Code, ref instructions, ref bytes);
 			Console.WriteLine(instructions + " instructions, " + bytes + " bytes for their places");
 			return 0;
 		}

@@ -106,7 +106,8 @@ namespace JsEngine
 		public static int Shortest = 1000; // characters: a shorter text is compiled in the time that it takes to open a file
 
 		// The code of a text, as Runtime.CodeOf gives it, or null: compile it. wanted: then what to Keep when that has gone well, or null.
-		public abstract JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, out object wanted);
+		// form: what else the code depends on, such as the settings of JSX, or null.
+		public abstract JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, string[] parameters, string form, out object wanted);
 		public abstract void Keep(object wanted);
 		public abstract void Begin(); // to write, now that the scripts have started
 	}

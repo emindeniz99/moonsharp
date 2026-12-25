@@ -209,11 +209,14 @@ System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator
 System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator::!0 get_Current()
 System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator::Boolean MoveNext()
 System.Collections.Generic.SortedDictionary`2+KeyCollection::System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.SortedDictionary`2::!1 get_Item(!0)
+System.Collections.Generic.SortedDictionary`2::Boolean ContainsKey(!0)
 System.Collections.Generic.SortedDictionary`2::Boolean TryGetValue(!0, !1&)
 System.Collections.Generic.SortedDictionary`2::Int32 get_Count()
 System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+Enumerator<!0, !1> GetEnumerator()
 System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+KeyCollection<!0, !1> get_Keys()
 System.Collections.Generic.SortedDictionary`2::Void .ctor(System.Collections.Generic.IComparer`1<!0>)
+System.Collections.Generic.SortedDictionary`2::Void Add(!0, !1)
 System.Collections.Generic.SortedDictionary`2::Void set_Item(!0, !1)
 System.Collections.Generic.Stack`1
 System.Collections.Generic.Stack`1::!0 Pop()
@@ -223,6 +226,7 @@ System.Collections.Generic.Stack`1::Void Push(!0)
 System.Collections.IEnumerable
 System.Collections.IEnumerator
 System.Collections.IEnumerator::Boolean MoveNext()
+System.Collections.IEnumerator::Object get_Current()
 System.Comparison`1
 System.Comparison`1::Void .ctor(Object, IntPtr)
 System.Convert
@@ -367,7 +371,6 @@ System.InvalidOperationException
 System.InvalidOperationException::Void .ctor(String)
 System.InvalidTimeZoneException
 System.Linq.Enumerable
-System.Linq.Enumerable::static !!0 Single`1(System.Collections.Generic.IEnumerable`1<!!0>)
 System.Linq.Enumerable::static !!0[] ToArray`1(System.Collections.Generic.IEnumerable`1<!!0>)
 System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!0> OfType`1(System.Collections.IEnumerable)
 System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!0> Where`1(System.Collections.Generic.IEnumerable`1<!!0>, System.Func`2<!!0, Boolean>)
@@ -441,8 +444,10 @@ System.Net.Sockets.TcpListener::Void Stop()
 System.NotSupportedException
 System.NotSupportedException::Void .ctor(String)
 System.Nullable`1
+System.Nullable`1::!0 GetValueOrDefault()
 System.Nullable`1::!0 get_Value()
 System.Nullable`1::Boolean get_HasValue()
+System.Nullable`1::Void .ctor(!0)
 System.Object
 System.Object::Int32 GetHashCode()
 System.Object::Object MemberwiseClone()
@@ -588,6 +593,7 @@ System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
 System.String::String Trim()
 System.String::String TrimEnd(Char)
+System.String::String TrimStart(Char)
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
 System.String::Void .ctor(Char, Int32)
@@ -623,6 +629,21 @@ System.Text.Encoding::String GetString(Byte[], Int32, Int32)
 System.Text.Encoding::static System.Text.Encoding get_ASCII()
 System.Text.Encoding::static System.Text.Encoding get_UTF8()
 System.Text.NormalizationForm
+System.Text.RegularExpressions.Capture
+System.Text.RegularExpressions.Capture::String get_Value()
+System.Text.RegularExpressions.Group
+System.Text.RegularExpressions.Group::Boolean get_Success()
+System.Text.RegularExpressions.GroupCollection
+System.Text.RegularExpressions.GroupCollection::System.Text.RegularExpressions.Group get_Item(Int32)
+System.Text.RegularExpressions.Match
+System.Text.RegularExpressions.Match::System.Text.RegularExpressions.GroupCollection get_Groups()
+System.Text.RegularExpressions.MatchCollection
+System.Text.RegularExpressions.MatchCollection::System.Collections.IEnumerator GetEnumerator()
+System.Text.RegularExpressions.Regex
+System.Text.RegularExpressions.Regex::System.Text.RegularExpressions.Match Match(String, Int32)
+System.Text.RegularExpressions.Regex::System.Text.RegularExpressions.MatchCollection Matches(String)
+System.Text.RegularExpressions.Regex::Void .ctor(String, System.Text.RegularExpressions.RegexOptions)
+System.Text.RegularExpressions.RegexOptions
 System.Text.StringBuilder
 System.Text.StringBuilder::Char get_Chars(Int32)
 System.Text.StringBuilder::Int32 get_Capacity()

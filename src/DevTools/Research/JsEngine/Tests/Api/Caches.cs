@@ -58,6 +58,39 @@ static partial class Tests
 		Check.That(wrong.StartsWith("SyntaxError") && wrong.EndsWith(" 0+0"), wrong); // as a script it is another file, and wrong
 	}
 
+	// The settings of JSX change the code, and a package of npm gets a function around its text.
+	static void CacheOfJsxAndPackages()
+	{
+		var kept = new Kept();
+
+		string Do(JsLibrary jsx, string name, string text)
+		{
+			JsCache cache = kept.Cache();
+			var packages = new JsPackages(path => path == "node_modules/hat/index.js", path => s_Filler + "exports.size = 7; exports.file = __filename; exports.later = () => import('./missing.js');");
+			using var engine = new Engine(new EngineOptions { Cache = cache, Libraries = { jsx, packages.Library }, ModuleLoader = (s, i) => s == name ? new JsSource(name, s_Filler + text) : null });
+			string said;
+
+			try { said = engine.Import(name).Get("default").ToString(); }
+			catch (JsException e) { said = e.ErrorText; }
+
+			cache.Write();
+			Check.That(cache.LastError == null, cache.LastError + "");
+			return said + " " + cache.Loaded + "+" + cache.Compiled;
+		}
+
+		const string code = "const h = (...a) => 'h ' + a.length, k = (...a) => 'k ' + a.length; export default <b x={1}>2</b>";
+
+		for (int start = 0; start < 2; start++)
+			foreach (string name in new[] { "h", "k" })
+				Check.Same(name + " 3 " + (start == 0 ? "0+1" : "1+0"), Do(JsJsx.Classic(name, "f"), "a.tsx", code));
+
+		Check.Same(2, kept.Files.Count);
+		const string user = "import { size, file, later } from 'hat'; let e = ''; try { await later(); } catch (x) { e = x.message; } export default [size, file, e].join()";
+		string first = Do(JsJsx.Library, "b.js", user);
+		Check.That(first.StartsWith("7,node_modules/hat/index.js,") && first.Contains("missing.js") && first.EndsWith(" 0+2"), first);
+		Check.Same(first.Replace(" 0+2", " 2+0"), Do(JsJsx.Library, "b.js", user));
+	}
+
 	static void CacheThatIsDamaged()
 	{
 		var kept = new Kept();

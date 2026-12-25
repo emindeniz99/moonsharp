@@ -12,9 +12,9 @@ for json in "$package"/package.json "$package"/*/*.asmdef; do python3 -m json.to
 for sample in "$package"/Samples~/*/; do grep -q "Samples~/$(basename "$sample")\"" "$package/package.json" || { echo "package.json does not name $sample"; bad=1; }; done
 build() { dotnet build "$here/Check/$1.csproj" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" "-p:Package=$package" "-p:Work=$work" -o "$work/$2" "${@:3}"; }
 symbols="$(grep -oh 'JSENGINE_[A-Z_]*' "$package"/Modules/*/*.asmdef | paste -sd ' ' | sed 's/ /%3B/g')"
-for player in false true; do
-  mkdir "$work/project-$player"
-  build Check "play-$player" -p:Player=$player "-p:Symbols=$symbols" && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" || bad=1
+for kind in "editor false false" "ticks false true" "player true true"; do # the editor without a tick and with all, and a player
+  read -r name player ticks <<< "$kind"; mkdir "$work/project-$name"
+  build Check "play-$name" -p:Player=$player -p:Ticks=$ticks "-p:Symbols=$symbols" && dotnet "$work/play-$name/JsEngine.Editor.dll" "$package" "$work/project-$name" || { echo "$name: failed"; bad=1; }
 done
 # The page's Small, with all samples, and the game without any part that has a tick.
 parts() { sed -n "s/.*Part(\"[^\"]*\", \"\([A-Z_]*\)\", \($1\),.*/JSENGINE_NO_\1/p" "$package/Editor/JsModules.cs" | paste -sd ' ' | sed 's/ /%3B/g'; }

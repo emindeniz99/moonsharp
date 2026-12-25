@@ -3,7 +3,9 @@
   "rootNamespace": "JsEngine.Editor",
   "references": [
     "JsEngine",
-    "JsEngine.Unity"
+    "JsEngine.Unity",
+    "JsEngine.Jsx",
+    "JsEngine.Packages"
   ],
   "includePlatforms": [
     "Editor"

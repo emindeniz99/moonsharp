@@ -75,6 +75,8 @@ namespace JsEngine
 		{
 			public string Key, Text;
 			public bool IsTypeScript, IsModule, HasBigIntegers;
+			public string[] Parameters;
+			public Runtime Jsx; // has its settings, else null
 		}
 
 		// With hashes that a file has inside, damage is found; that it is the file of this text says the text, which it has too.
@@ -112,9 +114,9 @@ namespace JsEngine
 				return hash;
 			}
 
-			public override JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, out object wanted)
+			public override JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, string[] parameters, string form, out object wanted)
 			{
-				string key = Prefix + Hash(text, into != null ? 1UL : 0).ToString("x16") + (into != null ? "-m" : "-s") + (isTypeScript ? "t" : "");
+				string key = Prefix + Hash(text, form != null ? Hash(form, 1) : 0).ToString("x16") + (into != null ? "-m" : parameters != null ? "-c" : "-s") + (isTypeScript ? "t" : "");
 				byte[] bytes = null;
 				wanted = null;
 
@@ -125,12 +127,12 @@ namespace JsEngine
 				if (bytes != null && bytes.Length == 0)
 					return null;
 
-				JsFunction f = bytes != null ? r.LoadKept(bytes, text, isTypeScript, name, into) : null;
+				JsFunction f = bytes != null ? r.LoadKept(bytes, text, isTypeScript, name, into, parameters != null) : null;
 
 				if (f != null)
 					Interlocked.Increment(ref Loaded);
 				else
-					wanted = new Script { Key = key, Text = text, IsTypeScript = isTypeScript, IsModule = into != null, HasBigIntegers = r.BigInts != null };
+					wanted = new Script { Key = key, Text = text, IsTypeScript = isTypeScript, IsModule = into != null, HasBigIntegers = r.BigInts != null, Parameters = parameters, Jsx = form != null && parameters == null ? r : null };
 
 				return f;
 			}
@@ -194,10 +196,20 @@ namespace JsEngine
 				if (script.HasBigIntegers)
 					Library.BigInts.Install(r);
 
-				string name = script.IsTypeScript ? "a.ts" : "a.js"; // the reader gives it that of its start
+				if (script.Jsx != null)
+					r.TakeJsx(script.Jsx);
+
+				string name = (script.IsTypeScript ? "a.ts" : "a.js") + (script.Jsx != null ? "x" : ""); // the reader gives it that of its start
+				Module module = script.IsModule ? new Module { Name = name } : null;
+				JsFunction f = null;
+
+				if (script.IsModule)
+					Compiler.CompileModule(r, module, script.Text, script.IsTypeScript);
+				else
+					f = Compiler.CompileScript(r, script.Text, script.IsTypeScript, false, name, null, script.Parameters);
+
 				using var engine = new Engine(r);
-				CompiledScript code = script.IsModule ? engine.CompileModule(script.Text, name) : engine.Compile(script.Text, name);
-				byte[] bytes = code.ToBytes(JsBytecode.Source);
+				byte[] bytes = engine.Write(f, module, JsBytecode.Source);
 				return BytecodeFile.IsTextOnly(bytes) ? Array.Empty<byte>() : bytes;
 			}
 		}

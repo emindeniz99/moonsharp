@@ -197,10 +197,23 @@ namespace JsEngine
 			return true;
 		}
 
+		internal static bool IsOfPackage(string path) { return path.StartsWith("node_modules/", StringComparison.Ordinal); }
+
+		// For who only reads files.
+		internal static Runtime NewReader()
+		{
+			var r = new Runtime();
+#if JSENGINE_JSX
+			JsJsx.Library.Install(r);
+#endif
+			return r;
+		}
+
 		/// <summary>Reads all files without running them. The first mistake in the syntax is a <see cref="JsException"/>.</summary>
 		internal void Check()
 		{
-			var r = new Runtime { Cache = JsGame.Options.HotReload ? null : JsGame.Options.Cache?.Code }; // what it has was read before
+			Runtime r = NewReader();
+			r.Cache = JsGame.Options.HotReload ? null : JsGame.Options.Cache?.Code; // what it has was read before
 			Library.BigInts.Install(r); // a file that needs it and a game without it is found when it is imported
 
 			foreach (string path in m_Bytecode.Keys)
@@ -215,7 +228,8 @@ namespace JsEngine
 
 			foreach (KeyValuePair<string, string> file in m_Files)
 			{
-				if (file.Key.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase) || Find(file.Key).Bytecode != null)
+				// A file of a package can be one of CommonJS.
+				if (file.Key.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase) || file.Key.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || IsOfPackage(file.Key) || Find(file.Key).Bytecode != null)
 					continue;
 
 				try

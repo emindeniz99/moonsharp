@@ -1553,6 +1553,18 @@ test api
 - return false;
 +
 
+== cache-form: code for another setting of JSX is taken
+file Engine/Api/JsCache.cs
+test api
+- string key = Prefix + Hash(text, form != null ? Hash(form, 1) : 0).ToString("x16") + (into != null ? "-m" : parameters != null ? "-c" : "-s") + (isTypeScript ? "t" : "");
++ string key = Prefix + Hash(text, 0).ToString("x16") + (into != null ? "-m" : parameters != null ? "-c" : "-s") + (isTypeScript ? "t" : "");
+
+== cache-package: import() in a kept package of npm does not know whose it is
+file Engine/Api/Engine.Bytecode.cs
+test api
+- file.IsPackage = isPackage;
++
+
 == cache-build: a file of another build is taken
 file Engine/Api/JsCache.cs
 test api
@@ -1592,8 +1604,8 @@ test api
 == cache-parts: a kept script has not all that its text has
 file Engine/Api/JsCache.cs
 test bytecode
-- byte[] bytes = code.ToBytes(JsBytecode.Source);
-+ byte[] bytes = code.ToBytes(JsBytecode.Places);
+- byte[] bytes = engine.Write(f, module, JsBytecode.Source);
++ byte[] bytes = engine.Write(f, module, JsBytecode.Places);
 
 == profile-lines: a profile of a file without lines
 file Engine/Profiler.cs

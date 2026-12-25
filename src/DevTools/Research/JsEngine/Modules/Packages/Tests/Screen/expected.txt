@@ -1,0 +1,311 @@
+  row 0
+  row 1
+  row 2
+  effect: 1
+--- start: 54 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "1"
+        " · "
+        "odd"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark
+        "+1"
+      small
+        "1"
+        " renders"
+    label
+      "3"
+      " left"
+    row
+      "sword"
+    row
+      "shield"
+    row
+      "bow"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    button data-theme=dark
+      "light"
+
+  cleanup: 1
+  effect: 2
+--- button +1: 3 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "2"
+        " · "
+        "even"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark
+        "+1"
+      small
+        "2"
+        " renders"
+    label
+      "3"
+      " left"
+    row
+      "sword"
+    row
+      "shield"
+    row
+      "bow"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    button data-theme=dark
+      "light"
+
+  cleanup: 2
+  effect: 4
+--- button +2: 5 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "4"
+        " · "
+        "even"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark
+        "+1"
+      i
+        "more than two"
+      small
+        "3"
+        " renders"
+    label
+      "3"
+      " left"
+    row
+      "sword"
+    row
+      "shield"
+    row
+      "bow"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    button data-theme=dark
+      "light"
+
+  cleanup: 4
+  effect: 5
+--- button +1: 4 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "5"
+        " · "
+        "odd"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark disabled=true
+        "+1"
+      i
+        "more than two"
+      small
+        "4"
+        " renders"
+    label
+      "3"
+      " left"
+    row
+      "sword"
+    row
+      "shield"
+    row
+      "bow"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    button data-theme=dark
+      "light"
+
+  row 1
+--- row shield: 2 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "5"
+        " · "
+        "odd"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark disabled=true
+        "+1"
+      i
+        "more than two"
+      small
+        "4"
+        " renders"
+    label
+      "2"
+      " left"
+    row
+      "sword"
+    row done=true
+      "shield"
+    row
+      "bow"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    button data-theme=dark
+      "light"
+
+--- button turn: 2 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "5"
+        " · "
+        "odd"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark disabled=true
+        "+1"
+      i
+        "more than two"
+      small
+        "4"
+        " renders"
+    label
+      "2"
+      " left"
+    row
+      "bow"
+    row done=true
+      "shield"
+    row
+      "sword"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    button data-theme=dark
+      "light"
+
+--- button drop: 1 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "5"
+        " · "
+        "odd"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark disabled=true
+        "+1"
+      i
+        "more than two"
+      small
+        "4"
+        " renders"
+    label
+      "2"
+      " left"
+    row
+      "bow"
+    row
+      "sword"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    button data-theme=dark
+      "light"
+
+--- button light: 0 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "5"
+        " · "
+        "odd"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark disabled=true
+        "+1"
+      i
+        "more than two"
+      small
+        "4"
+        " renders"
+    label
+      "2"
+      " left"
+    row
+      "bow"
+    row
+      "sword"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    button data-theme=dark
+      "light"
+
+--- later: 6 changes
+screen
+  root
+    panel title=Counter
+      label
+        "Count: "
+        "5"
+        " · "
+        "odd"
+      button data-theme=dark
+        "+2"
+      button data-theme=dark disabled=true
+        "+1"
+      i
+        "more than two"
+      small
+        "4"
+        " renders"
+    label
+      "2"
+      " left"
+    row
+      "bow"
+    row
+      "sword"
+    button data-theme=dark
+      "turn"
+    button data-theme=dark
+      "drop"
+    error
+      "boom"
+
+  cleanup: 5
+--- end: 7 changes
+screen
+  root

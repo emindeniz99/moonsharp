@@ -49,6 +49,10 @@ namespace JsEngine.Editor
 				Error = "ReferenceError: Temporal is not defined" },
 			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", Globals = new string[0], Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from",
 				Error = "no error, but the places are those in the bundle" },
+			new Module { Name = "JSX", Symbol = "JSENGINE_JSX", Globals = new string[0], Text = "elements such as <Button color=\"red\" /> in .tsx and .jsx files, for React, Preact and the like",
+				Error = "SyntaxError: Unexpected token '<'. JSX is not in this game" },
+			new Module { Name = "Packages of npm", Symbol = "JSENGINE_PACKAGES", Globals = new[] { "require", "process" }, Text = "import from the folder node_modules beside Assets, and require",
+				Error = "there is no file for import \"immer\"" },
 		};
 
 		// A part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.

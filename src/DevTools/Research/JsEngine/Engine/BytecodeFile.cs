@@ -238,7 +238,8 @@ namespace JsEngine
 			return all;
 		}
 
-		public override string Importer { get { return IsModule ? Name : ""; } }
+		public bool IsPackage; // a module of CommonJS
+		public override string Importer { get { return IsModule || IsPackage ? Name : ""; } }
 
 		public override string Source
 		{

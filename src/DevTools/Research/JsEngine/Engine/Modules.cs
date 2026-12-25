@@ -16,7 +16,7 @@ namespace JsEngine
 
 	enum ModuleState : byte { New, Linked, Running, Done, Failed }
 
-	sealed class Module
+	sealed partial class Module
 	{
 		public string Name;
 		public FunctionCode Code;
@@ -86,7 +86,7 @@ namespace JsEngine
 	}
 
 	// What a host gives for a specifier.
-	sealed class ModuleSource
+	sealed partial class ModuleSource
 	{
 		public string Name; // one name for one module: a path. import.meta.url, and what is given back as the referrer
 		public string Text;
@@ -130,6 +130,7 @@ namespace JsEngine
 				meter.Add(m.Namespace);
 				meter.Add(m.Promise);
 				meter.Add(m.Error.Object);
+				VisitBody(m, meter);
 
 				foreach (Cell cell in m.Own.Values)
 					meter.Add(cell);
@@ -188,10 +189,10 @@ namespace JsEngine
 				{
 					JsObject now = NewPromise();
 					FulfillPromise(now, Value.Undefined);
-					React((PromiseData)now.Data, new Reaction { OnFulfilled = GoOn(order, 0, m, promise) });
+					React((PromiseData)now.Data, new Reaction { OnFulfilled = GoOn(order, 0, m, promise, referrer) });
 				}
 				else
-					ok = RunModules(order, 0, m, promise);
+					ok = RunModules(order, 0, m, promise, referrer);
 			}
 
 			if (!ok)
@@ -287,6 +288,12 @@ namespace JsEngine
 			if (source == null)
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));
 
+			if (MistakeOf(source) != null)
+				return Fail("Error", MistakeOf(source));
+
+			if (TakeBody(source, type, added, ref m))
+				return true;
+
 			string key = type == null ? source.Name : source.Name + " as " + type;
 
 			m_Modules = m_Modules ?? new Dictionary<string, Module>();
@@ -373,18 +380,11 @@ namespace JsEngine
 			bool ok = true;
 
 			foreach (Module one in all)
-			{
-				Cell cell;
+				ok = ok && IsThere(one);
 
-				foreach (ModuleImport c in one.Checks)
-					ok = ok && CellOf(one, c, out cell);
-
-				foreach (ModuleImport c in one.Exports.Values)
-					ok = ok && (c.From < 0 || CellOf(one, c, out cell));
-			}
-
+			// What a module of another kind exports is known when it has run, so who imports from it begins after that.
 			foreach (Module one in all)
-				ok = ok && Start(one);
+				ok = ok && (one.HasBody || one.IsUnsure || Start(one));
 
 			if (!ok)
 				foreach (Module one in all)
@@ -395,6 +395,36 @@ namespace JsEngine
 				}
 
 			return ok;
+		}
+
+		bool IsThere(Module m)
+		{
+			Cell cell;
+			bool isUnsure = false;
+
+			foreach (ModuleImport c in m.Checks)
+			{
+				if (!CellOf(m, c, out cell))
+					return false;
+
+				isUnsure |= cell == s_Later;
+			}
+
+			foreach (ModuleImport c in m.Exports.Values)
+				if (c.From >= 0)
+				{
+					if (!CellOf(m, c, out cell))
+						return false;
+
+					isUnsure |= cell == s_Later;
+				}
+
+			// A namespace has names from there too, and what the JSX reader imports is in no list.
+			foreach (Module one in m.Imported)
+				isUnsure = isUnsure || IsUnknown(one);
+
+			m.IsUnsure = isUnsure;
+			return true;
 		}
 
 		// The variables of all new ones, before any name is looked for: in a cycle one can need a module that comes later.
@@ -428,10 +458,25 @@ namespace JsEngine
 			return ok;
 		}
 
+		bool RunText(Module m, int to)
+		{
+			bool done;
+
+			if (m.Start == null && !Start(m))
+				return false;
+
+			Generator start = m.Start;
+			m.Start = null;
+			return Resume(start, ResumeMode.Next, Value.Undefined, to, out done);
+		}
+
 		// The cells of its function, after everything is linked: a cycle can need the variables of a module that comes later.
 		bool MakeFunction(Module m)
 		{
 			var cells = new Cell[m.Cells.Length];
+
+			if (m.IsUnsure && !IsThere(m))
+				return false;
 
 			for (int k = 0; k < cells.Length; k++)
 			{
@@ -450,6 +495,14 @@ namespace JsEngine
 				}
 				else if (!CellOf(m, c, out cells[k]))
 					return false;
+
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
+				// Reload gives these cells to functions that live, before a new import of CommonJS has run. When it has, this is called again.
+				if (cells[k] == s_Later)
+					cells[k] = new Cell { Value = s_Later.Value };
+				else if (m.Function != null && m.Function.Code == m.Code && m.Function.Cells[k] != cells[k])
+					m.Function.Cells[k].Value = cells[k].Value;
+#endif
 			}
 
 			Charge(JsFunction.Bytes + 40 * cells.Length);
@@ -464,14 +517,20 @@ namespace JsEngine
 
 			Module from = m.Imported[c.From];
 
+			if (c.Name == null && IsUnknown(from))
+			{
+				cell = s_Later;
+				return true;
+			}
+
 			if (c.Name == null)
 			{
-				cell = ((NamespaceCells)NamespaceOf(from).Data).Own;
+				cell = ((NamespaceCells)NamespaceOf(from, m.Name).Data).Own;
 				return true;
 			}
 
 			bool twice = false;
-			cell = Resolve(from, c.Name, new HashSet<string>(), ref twice);
+			cell = Resolve(from, c.Name, new HashSet<string>(), ref twice, m.Name);
 
 			if (cell != null)
 				return true;
@@ -481,13 +540,16 @@ namespace JsEngine
 			return FailRefused(Compiler.Refused(error, m.Name));
 		}
 
-		// The variable that a module exports as this, wherever it is from.
-		Cell Resolve(Module m, string name, HashSet<string> seen, ref bool twice)
+		// The variable that a module exports as this, wherever it is from. importer: the name of the module that asks.
+		Cell Resolve(Module m, string name, HashSet<string> seen, ref bool twice, string importer)
 		{
 			ModuleImport e;
 
 			if (!seen.Add(m.Name + "\n" + name))
 				return null;
+
+			if (m.HasBody)
+				return ExportOfBody(m, name, importer);
 
 			if (m.Exports.TryGetValue(name, out e))
 			{
@@ -495,19 +557,26 @@ namespace JsEngine
 					return m.Own[e.Own];
 
 				if (e.Name == null)
-					return ((NamespaceCells)NamespaceOf(m.Imported[e.From]).Data).Own;
+					return ((NamespaceCells)NamespaceOf(m.Imported[e.From], m.Name).Data).Own;
 
-				return Resolve(m.Imported[e.From], e.Name, seen, ref twice);
+				return Resolve(m.Imported[e.From], e.Name, seen, ref twice, m.Name);
 			}
 
 			if (name == "default")
 				return null;
 
 			Cell found = null;
+			bool isLater = false;
 
 			foreach (int star in m.Stars)
 			{
-				Cell one = Resolve(m.Imported[star], name, seen, ref twice);
+				Cell one = Resolve(m.Imported[star], name, seen, ref twice, m.Name);
+
+				if (one == s_Later)
+				{
+					isLater = true;
+					continue;
+				}
 
 				if (one != null && found != null && one != found)
 				{
@@ -518,13 +587,16 @@ namespace JsEngine
 				found = found ?? one;
 			}
 
-			return twice ? null : found;
+			return twice ? null : found ?? (isLater ? s_Later : null);
 		}
 
 		void NamesOf(Module m, HashSet<string> names, HashSet<Module> seen, bool withDefault)
 		{
 			if (!seen.Add(m))
 				return;
+
+			if (m.HasBody)
+				AddNamesOfBody(m, names, withDefault);
 
 			foreach (string name in m.Exports.Keys)
 				if (withDefault || name != "default")
@@ -535,14 +607,21 @@ namespace JsEngine
 		}
 
 		// An object with a getter for each export, since the variables behind them change.
-		JsObject NamespaceOf(Module m)
+		JsObject NamespaceOf(Module m, string importer = "")
 		{
-			if (m.Namespace != null)
-				return m.Namespace;
+			bool isOfNode = IsOfNode(m, importer);
+
+			if ((isOfNode ? m.NodeNamespace : m.Namespace) != null)
+				return isOfNode ? m.NodeNamespace : m.Namespace;
 
 			var o = new PlainObject(NewRoot(null));
 			var data = new NamespaceCells { Own = new Cell { Value = Value.Of(o) } };
-			m.Namespace = o;
+
+			if (isOfNode)
+				m.NodeNamespace = o;
+			else
+				m.Namespace = o;
+
 			o.Data = data;
 			var all = new HashSet<string>();
 			NamesOf(m, all, new HashSet<Module>(), true);
@@ -554,7 +633,7 @@ namespace JsEngine
 			{
 				string text = name;
 				bool twice = false;
-				Cell cell = Resolve(m, text, new HashSet<string>(), ref twice);
+				Cell cell = Resolve(m, text, new HashSet<string>(), ref twice, importer);
 
 				if (cell == null)
 					continue; // two modules have it
@@ -594,7 +673,7 @@ namespace JsEngine
 		}
 
 		// The function that runs the modules from k on, after one that is done.
-		static JsFunction GoOn(List<Module> order, int k, Module m, JsObject promise, Module one = null)
+		static JsFunction GoOn(List<Module> order, int k, Module m, JsObject promise, string importer, Module one = null)
 		{
 			return new JsFunction
 			{
@@ -603,7 +682,7 @@ namespace JsEngine
 					if (one != null)
 						one.Finish();
 
-					if (!r.RunModules(order, k, m, promise))
+					if (!r.RunModules(order, k, m, promise, importer))
 					{
 						if (r.m_Stopped)
 							return false;
@@ -617,7 +696,7 @@ namespace JsEngine
 		}
 
 		// Runs the modules from k on, one after the other; one with an await at its top holds up those after it. Then promise gets the namespace of m.
-		bool RunModules(List<Module> order, int k, Module m, JsObject promise)
+		bool RunModules(List<Module> order, int k, Module m, JsObject promise, string importer)
 		{
 			for (; k < order.Count; k++)
 			{
@@ -637,11 +716,19 @@ namespace JsEngine
 					if (!Hold(1, out to, out before))
 						return false;
 
-					Generator start = one.Start;
-					bool ok = start != null || Start(one), done;
-					start = start ?? one.Start;
-					one.Start = null;
-					ok = ok && Resume(start, ResumeMode.Next, Value.Undefined, to, out done);
+					bool ok = false, isBack = false;
+
+					try
+					{
+						ok = one.HasBody ? RunBody(one) : RunText(one, to);
+						isBack = true;
+					}
+					finally
+					{
+						if (!isBack)
+							one.State = ModuleState.Linked; // an exception of the host, such as of its loader in an import() or a require(): the next import runs it again
+					}
+
 					Value result = Stack[to];
 					m_NativeTop = before;
 
@@ -651,7 +738,7 @@ namespace JsEngine
 						return false;
 					}
 
-					if (one.Code.IsAsync)
+					if (one.Code != null && one.Code.IsAsync)
 						one.Promise = (JsObject)result.Object;
 					else
 						one.Finish();
@@ -663,7 +750,7 @@ namespace JsEngine
 				int next = k + 1;
 				React((PromiseData)one.Promise.Data, new Reaction
 				{
-					OnFulfilled = GoOn(order, next, m, promise, one),
+					OnFulfilled = GoOn(order, next, m, promise, importer, one),
 					OnRejected = new JsFunction
 					{
 						Name = "", Data = promise, Native = (r, at, n, to) =>
@@ -677,7 +764,7 @@ namespace JsEngine
 				return true;
 			}
 
-			FulfillPromise(promise, Value.Of(NamespaceOf(m)));
+			FulfillPromise(promise, Value.Of(NamespaceOf(m, importer)));
 			return true;
 		}
 	}

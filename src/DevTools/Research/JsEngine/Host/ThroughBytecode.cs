@@ -15,6 +15,7 @@ static class ThroughBytecode
 	static readonly Dictionary<string, byte[]> s_Files = new Dictionary<string, byte[]>();
 	static readonly JsCache s_Cache = s_Parts != "cache" ? null : new JsCache("the tests", name => s_Files.TryGetValue(name, out byte[] bytes) ? bytes : null, (name, bytes) => s_Files[name] = bytes);
 
+	public static JsCache Cache { get { return s_Cache; } }
 	public static bool IsOn { get { return !string.IsNullOrEmpty(s_Parts) && s_Cache == null; } }
 
 	public static void Use(Runtime runtime)
@@ -42,11 +43,14 @@ static class ThroughBytecode
 
 	static JsBytecode Parts { get { return s_Parts == "code" ? JsBytecode.Code : s_Parts == "places" ? JsBytecode.Places : JsBytecode.Source; } }
 
+	public static string Jsx = "react"; // as App.InstallJsx got it last
+
 	static Runtime NewRuntime()
 	{
 		var r = new Runtime();
 		Library.Buffers.Install(r);
 		Library.BigInts.Install(r);
+		App.InstallJsx(r, Jsx);
 		return r;
 	}
 
@@ -55,7 +59,7 @@ static class ThroughBytecode
 	// Null: a mistake in the syntax, which the text itself is to say.
 	public static byte[] Compile(string text, bool typeScript, string name, bool isModule)
 	{
-		string key = name + (isModule ? " module\n" : "\n") + text;
+		string key = Jsx + "\n" + name + (isModule ? " module\n" : "\n") + text;
 		byte[] bytes;
 
 		if (!s_Known.TryGetValue(key, out bytes) && s_Known.Count < 200)

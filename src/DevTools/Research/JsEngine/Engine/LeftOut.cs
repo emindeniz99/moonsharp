@@ -7,7 +7,7 @@ namespace JsEngine
 	{
 		// The names of the ticks on that page.
 		public const string Proxy = "Proxy", Eval = "eval and with", Decorators = "Decorators", WeakRef = "WeakRef and using", TypedArrays = "Typed arrays", BigIntegers = "Big integers",
-			RegExp = "Regular expressions", UnicodePatterns = "\\p{..} in regular expressions", TypeScript = "TypeScript";
+			RegExp = "Regular expressions", UnicodePatterns = "\\p{..} in regular expressions", TypeScript = "TypeScript", Jsx = "JSX";
 
 		// For an error about a name that a script knows from other engines: the tick, or null.
 		static string PartOf(string name)

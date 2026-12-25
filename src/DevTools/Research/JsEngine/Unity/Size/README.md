@@ -21,6 +21,8 @@ Unity's own C++). The program is a component with one script (`game` in `Program
 Emptied methods still stand there and throw, so to leave the source out saves more, and `\p{L}` shows a trap: its cost is a table of Unicode, which Minimal keeps with its class when all methods are empty. The
 tool said 6 KB for Minimal until the table went too.
 
+**The parser and the compiler** together are 157 KB of download at Minimal and 192 at High, for a game that has nothing but [compiled files](../../Bytecode.md#measured), and what reads those files is 21 and 11 (Unity 6000.0.85f1). Neither is a tick: they are the parts `compiler` and `bytecode` of parts.txt.
+
 ## What a finished game does not have
 
 The debugger, the profiler and `Engine.Reload` are for the editor and for development builds. The same game at 1593637c2, before and after they left (the profiler was not there yet):

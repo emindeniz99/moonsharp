@@ -30,6 +30,8 @@ new JsSource(name, bytes)               for ModuleLoader: a module as bytecode. 
 again, or give the engine the text". There is no attempt to read old versions. The game falls back like this: `Engine.CanLoad(bytes) ? new JsSource(name, bytes) : new JsSource(name, text)`. `JsScripts` keeps text, bytecode or both for a
 file, under one hash and one signature, and does that by itself. A test compares the instructions with the number, so nobody can change them and forget it.
 
+**A part that the game has left out** (`Engine/LeftOut.cs`): a file from an engine that has it is refused where it uses it, "a class with decorators is not in this game: Project Settings > JavaScript Engine".
+
 ## The format
 
 Little endian; `n` is a number in 7 bits a byte, `s` one with a sign.
@@ -79,11 +81,11 @@ print other messages, which are in `Tests/bytecode-places.txt`: the name of what
 **100,000 damaged files** of 14 scripts, their hash made right again, under 100 ms and 16 MB, then saved, and with a profile (.NET, 2026-12-25): 32% are found when they are loaded, 37% while they run and 1% by `Save`, 17% give a value and 9% an error of the script, 4% meet the limit
 for memory and 0.2% that for time. None ends in another way or takes longer than 161 ms. 20,000 on IL2CPP gave the same. Earlier runs found five faults, among them one endless recursion of the library, which would have ended the game.
 
-**test262**, 82,908 runs: with the text in the file one test more fails than from a text, a module that imports itself as text, and without the text two runs more, of a test that has the text of a function as a key.
+**test262**, 82,908 runs, each result compared with the one from a text: with the text in the file one test more fails, a module that imports itself as text, and without the text two runs more, of a test that has the text of a function as a key.
 
 ## Measured
 
-2026-12-25. `games.js` and `village.ts` are the size of a small game's scripts. Of the libraries `ink.js` and `mathjs.js` are minified.
+2026-12-25, the times and files at fc6ed9cf, the game at 12267a7c. `games.js` and `village.ts` are the size of a small game's scripts. Of the libraries `ink.js` and `mathjs.js` are minified.
 
 **The start.** In a new engine until the top of the file has run, the first time in a process, as a player does it: ms as IL2CPP code for x64 (`-O3`, Xeon at 2.3 GHz, the median of 15), and millions of instructions as IL2CPP code for ARM64 (`-Os`, as for Android, under qemu).
 
@@ -101,7 +103,7 @@ for memory and 0.2% that for time. None ends in another way or takes longer than
 
 - `Load` alone takes 0.2 to 0.5 ms the first time and 0.004 to 0.33 later: it looks at each byte once for the hash and reads the tables. The rest is the functions that run.
 - To read all functions, as if each was called, takes 6 ms for the largest file, where the compiler takes 50 (`app loads`, the best of 40).
-- **What the checks cost:** the hash is most of `Load`, 4.4 instructions for a byte, about 0.25 ms for the largest file. The comparisons of the operands are 5% of the instructions that reading a function takes. The net for exceptions is one `try` for each call from C#, and the main loop has nothing new.
+- **What the checks cost:** the hash is most of `Load`, 4.4 instructions for a byte, about 0.25 ms for the largest file. The comparisons of the operands are 5% of the instructions that reading a function takes. The net for exceptions is one `try` for each call from C#, and the main loop has nothing new: `app check games.js` executes 18.1 million instructions of the engine with and without all this (IL2CPP, x64, callgrind).
 
 **The files,** bytes, and with `gzip -9`:
 
@@ -120,19 +122,18 @@ for memory and 0.2% that for time. None ends in another way or takes longer than
 **A download gets larger, not smaller,** unless the text has long comments and nobody minifies it: against a minified text a file takes 1.8 times as much with `Code` and 2.4 to 2.5 times with `Places`. The instructions are most of it, 4 bytes each, and a text says the same with fewer. With the
 operations of a function first and their operands behind, together or each kind for itself, `gzip` gives 1% less to 6% more, so they stay together.
 
-**The game.** What a game grows by, ARM64 code of IL2CPP (`-Os`), KB of 1,024 bytes: `Unity/Size/size.sh`, against the same program without the engine. "Files only" is an estimate: the methods of the parser, the compiler and `Reload` are empty (`WITHOUT=compiler`, [PartSize](../PartSize/README.md)).
+**The game.** What a game grows by in a release build, ARM64 code of IL2CPP (`-Os`), KB of 1,000 bytes: `Unity/Size/size.sh`, a component with one script against the same game without the package. "Files only" is an estimate: the methods of the parser, the compiler and `Reload` are empty (`WITHOUT=compiler`,
+[PartSize](../PartSize/README.md)). To leave the source out saves a little more.
 
-| | code | download (zip) |
-|---|---:|---:|
-| the engine, texts only, stripping High | 1,493 | 962 |
-| with `Load` besides | 1,514 | 974 |
-| **files only** | **1,151** | **749** |
-| the package with components, as it is: texts and files | 1,764 | 1,137 |
-| without files | 1,750 | 1,127 |
-| **files only** | **1,406** | **913** |
-| the engine, texts only, stripping Minimal | 1,750 | 1,148 |
-| files only | 1,424 | 966 |
+| | code, High | download | code, Minimal | download |
+|---|---:|---:|---:|---:|
+| the package without `Load` | 1,551 | 1,003 | 1,661 | 1,095 |
+| the package as it is, texts and files | 1,566 | 1,014 | 1,697 | 1,116 |
+| **files only** | **1,262** | **822** | **1,421** | **959** |
+| so the parser and the compiler are | 303 | **192** | 276 | **157** |
 
-So a game without the parser and the compiler would be **225 KB smaller to download and 364 KB of code**, a quarter of the engine. From that comes off what its scripts grow by as files. A megabyte of minified scripts takes all of it with `Code`,
-and half a megabyte with `Places`. The option is not built. **What such a game loses:** `eval`, `new Function`, scripts as text, so also the way out for a file of another version, hot reload and the debugger, which compile, TypeScript at run time, and `Array.fromAsync`, a script inside the library that
+**A game with files only would be 192 KB smaller to download,** a fifth of what the package adds, or 157 with stripping Minimal. From that comes off what its scripts grow by as files: `Code` takes all of it at about 850 KB of minified scripts, `Places` at 450. The ten parts that a game can leave out today
+are 260 KB together at High ([sizes](Unity/Size/README.md)); TypeScript, decorators and `eval` among them, 49 KB, are in the 192 too. `Load` itself costs a game 11 KB of download at High and 21 at Minimal, also one that never uses it, since `JsScripts` reads both.
+
+The option is not built. **What such a game loses:** `eval`, `new Function`, scripts as text, so also the way out for a file of another version, hot reload and the debugger, which compile, TypeScript at run time, and `Array.fromAsync`, a script inside the library that
 would have to become a file itself.

@@ -33,6 +33,7 @@ namespace JsEngine.Generated
 		{
 			Engine = engine;
 			Runtime = runtime;
+			Results = new ResultClass { Registry = this, Runtime = runtime };
 		}
 
 		public static JsRegistry Of(Engine engine) { return engine.Registry; }
@@ -73,6 +74,24 @@ namespace JsEngine.Generated
 		}
 
 		public JsStruct StructOf(Type type) { return m_Structs[type]; }
+
+		internal void SetObject(ref Value to, object value)
+		{
+			if (value == null)
+				to.SetEmpty(Tag.Null);
+			else
+				to.SetObject(Tag.Object, ObjectOf(value));
+		}
+
+		// Stands for the class of a member where a function of a script gave the value.
+		internal readonly JsClass Results;
+
+		sealed class ResultClass : JsClass
+		{
+			public ResultClass() : base("", null) { }
+			public override void AddMembers(JsMembers m) { }
+			public override bool Invoke(int member, ref JsCall c) { return false; }
+		}
 
 		// Null for a type without generated code.
 		internal Delegate DelegateOf(JsFunction f, Type type)

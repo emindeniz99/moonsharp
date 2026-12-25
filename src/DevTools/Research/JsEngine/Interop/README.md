@@ -51,6 +51,17 @@ The script has a `Vector3` as an object whose fields are the script's own number
 `e.position.x = 1` changes a copy. A struct as a result is a new object. Where that is too much garbage, one more argument takes the result:
 `e.move(by, out)` writes into `out` and returns it. Only structs whose fields are public numbers can be exported.
 
+## A list is a copy too
+
+`T[]`, `List<T>` and the interfaces that both have (`IList<T>`, `IEnumerable<T>` ..) are arrays of the script, with elements of any kind that is exported, lists too. C# gets a
+new list for an array of a script; one wrong element is a `TypeError` that names its place.
+
+- What a method gives belongs to the script. What a property gives is frozen: `bag.items.push(x)` would change a copy, so it is a `TypeError` and not a change that gets
+  lost. `bag.items = [...bag.items, x]` works if the property has a setter; else give the class a method for it.
+- Each read of the property copies: before a loop put it into a variable.
+
+`null` is `null` for `int?`, `Vector3?` and the others, for a list, a text and an object. `undefined` counts as an argument that is missing.
+
 ## What MoonSharp taught
 
 - **Kept:** `AddTo` is called by the game and no module initializer does it; types of others are named at the assembly; the first Roslyn (3.8) that
@@ -63,23 +74,25 @@ The script has a `Vector3` as an object whose fields are the script's own number
 ## Measured
 
 `Bench/Bench.cs` holds both engines in one program with the same class, as IL2CPP code (Unity 6000.0.85f1, x64). Best of six processes with 25 rounds of
-20,000, in ns with the loop, 2026-12-25, core 0ae50fe9, on a shared machine. The quotients of the six processes differ by up to 0.08. The last three columns are with the incremental collector, which
+20,000, in ns with the loop, 2026-12-25, core 0ae50fe9, on a shared machine. The quotients of the six processes differ by up to 0.23. The last three columns are with the incremental collector, which
 Unity has on by default. Bytes are the same in both.
 
 | | MoonSharp | here | times | bytes, MoonSharp | bytes, here | MoonSharp, incremental | here | times |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `call_method`, `u.add(i, 2)` | 105.1 | 36.8 | 0.35 | 0 | 0 | 113.6 | 47.3 | 0.42 |
-| `read_property` | 33.5 | 28.4 | 0.85 | 0 | 0 | 38.3 | 39.4 | 1.03 |
-| `write_property` | 29.5 | 33.4 | 1.13 | 0 | 0 | 52.9 | 42.3 | 0.80 |
-| `call_string` | 92.3 | 34.0 | 0.37 | 0 | 0 | 124.4 | 57.1 | 0.46 |
-| `call_struct`, a new object for the result | 247.0 | 150.1 | 0.61 | 96 | 128 | 342.6 | 212.2 | 0.62 |
-| `call_struct_into`, against the row above | 223.1 | 66.8 | 0.30 | 96 | 0 | 341.7 | 98.5 | 0.29 |
-| `read_struct_field` | 34.4 | 10.2 | 0.30 | 0 | 0 | 40.1 | 10.0 | 0.25 |
-| `csharp_calls_numbers` | 190.7 | 70.2 | 0.37 | 0 | 0 | 229.7 | 81.7 | 0.36 |
-| `csharp_calls_object` | 263.5 | 79.1 | 0.30 | 64 | 0 | 368.6 | 95.2 | 0.26 |
-| the same, class not partial | 261.6 | 155.2 | 0.59 | 64 | 0 | 363.2 | 189.7 | 0.52 |
-| `csharp_calls_string` | 167.6 | 64.4 | 0.38 | 0 | 0 | 232.2 | 95.8 | 0.41 |
-| an empty loop | 4.0 | 5.2 | 1.30 | 0 | 0 | 4.2 | 5.6 | 1.33 |
+| `call_method`, `u.add(i, 2)` | 103.8 | 38.6 | 0.37 | 0 | 0 | 117.4 | 48.3 | 0.41 |
+| `read_property` | 33.9 | 28.5 | 0.84 | 0 | 0 | 39.1 | 39.9 | 1.02 |
+| `write_property` | 29.5 | 33.0 | 1.12 | 0 | 0 | 50.8 | 41.7 | 0.82 |
+| `call_string` | 92.2 | 33.6 | 0.36 | 0 | 0 | 124.9 | 58.2 | 0.47 |
+| `call_struct`, a new object for the result | 251.3 | 156.4 | 0.62 | 96 | 128 | 326.5 | 223.4 | 0.68 |
+| `call_struct_into`, against the row above | 224.5 | 69.6 | 0.31 | 96 | 0 | 349.9 | 104.1 | 0.30 |
+| `read_list`, a property with 10 numbers | 2134.4 | 218.9 | 0.10 | 1670 | 296 | 3114.2 | 335.3 | 0.11 |
+| `pass_list`, 10 numbers to an `int[]` | 5723.8 | 149.9 | 0.03 | 1479 | 80 | 7333.5 | 263.0 | 0.04 |
+| `read_struct_field` | 34.0 | 10.4 | 0.31 | 0 | 0 | 39.2 | 10.2 | 0.26 |
+| `csharp_calls_numbers` | 193.2 | 71.8 | 0.37 | 0 | 0 | 233.7 | 84.1 | 0.36 |
+| `csharp_calls_object` | 258.3 | 86.2 | 0.33 | 64 | 0 | 380.4 | 98.8 | 0.26 |
+| the same, class not partial | 258.9 | 157.1 | 0.61 | 64 | 0 | 386.4 | 193.9 | 0.50 |
+| `csharp_calls_string` | 168.2 | 67.7 | 0.40 | 0 | 0 | 237.2 | 98.8 | 0.42 |
+| an empty loop | 4.0 | 5.3 | 1.32 | 0 | 0 | 4.2 | 5.5 | 1.31 |
 
 - `call_struct_into` stands beside MoonSharp's `call_struct`: MoonSharp has no such form.
 - A property needed the engine to remember where a getter was found (`IsRemembered`); before that a write took 1.72 times MoonSharp's.
@@ -95,7 +108,7 @@ DEFINES=UNITY_6000_0_OR_NEWER ARCH=x64 Bench/bench.sh UNITY_DATA_DIR OUT   # INC
 
 ## Left out
 
-`ref`, `out`, `params`, generic methods and types, indexers, lists and arrays, `Nullable`, `char`, `decimal`, `Task`, delegates as results, structs with other fields than
+`ref`, `out`, `params`, generic methods and types, indexers, `Dictionary`, arrays with two dimensions, lists of functions, `char`, `decimal`, `Task`, delegates as results, structs with other fields than
 numbers, a check that generator and engine have the same version. Each is a warning for a member of the game and one line of information for a type of another assembly.
 
 ## Test

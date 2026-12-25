@@ -64,24 +64,12 @@ namespace JsEngine.Generated
 		public void Set(int k, double value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(double.IsNaN(value) ? double.NaN : value); }
 		public void Set(int k, bool value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetBoolean(value); }
 
-		public void Set(int k, string value)
-		{
-			if (value == null)
-				m_Handle.Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null);
-			else
-			{
-				m_Handle.Runtime.Charge(24 + 2 * value.Length);
-				m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.String, value);
-			}
-		}
-
-		public void SetObject(int k, object value)
-		{
-			if (value == null)
-				m_Handle.Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null);
-			else
-				m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, m_Handle.Registry.ObjectOf(value));
-		}
+		public void Set(int k, string value) { m_Handle.Runtime.SetText(ref m_Handle.Runtime.Stack[m_At + 1 + k], value); }
+		public void SetObject(int k, object value) { m_Handle.Registry.SetObject(ref m_Handle.Runtime.Stack[m_At + 1 + k], value); }
+		public void SetLong(int k, long value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(JsCall.Exactly(value)); }
+		public void SetLong(int k, ulong value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(JsCall.Exactly(value)); }
+		public void SetNull(int k) { m_Handle.Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null); }
+		public JsItems SetItems(int k, int capacity) { return new JsItems(m_Handle.Registry, capacity, false, ref m_Handle.Runtime.Stack[m_At + 1 + k]); }
 
 		public JsFields SetStruct(int k, JsStruct s)
 		{
@@ -114,15 +102,33 @@ namespace JsEngine.Generated
 				throw Failed();
 		}
 
-		JsException Failed()
+		// The error of the runtime, for C#.
+		public JsException Failed()
 		{
 			Runtime r = m_Handle.Runtime;
 			JsException e = r.ExceptionFor(m_Handle.Registry.Engine, r.Error, r.IsStopped);
-			r.Close(ref m_Entry);
+			End();
 			return e;
 		}
 
 		public void End() { m_Handle.Runtime.Close(ref m_Entry); }
+
+		// null or undefined: then it is the end of the call too.
+		public bool EndsWithNothing()
+		{
+			if (!m_Handle.Runtime.Stack[m_At].IsNullish)
+				return false;
+
+			End();
+			return true;
+		}
+
+		// The result as argument 0, for the readers of lists. After them comes End, or the error is Failed.
+		public JsCall Result()
+		{
+			m_Handle.Runtime.CloseItems(m_At + 1);
+			return new JsCall(m_Handle.Registry.Results, 0, m_At - 1, 1, 0);
+		}
 
 		public double EndAsNumber()
 		{

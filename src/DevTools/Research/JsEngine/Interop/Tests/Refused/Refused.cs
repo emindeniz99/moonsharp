@@ -9,7 +9,10 @@ public class Refused
 	public void Out(out int a) { a = 0; }
 	public void Params(params int[] a) { }
 	public void Generic<T>(T a) { }
-	public List<int> List() { return null; }
+	public List<System.Action> List() { return null; }
+	public int[,] Table() { return null; }
+	public Dictionary<string, int> Map() { return null; }
+	public List<Other> Others() { return null; }
 	public Task Task() { return null; }
 	public Other Other;
 	public int this[int k] { get { return k; } }

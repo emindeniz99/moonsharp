@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace JsEngine.Generator
 {
-	enum Kind { None, Number, Whole, Long, Boolean, Text, Enum, Struct, Class, Delegate }
+	enum Kind { None, Number, Whole, Long, Boolean, Text, Enum, Struct, Class, Delegate, List, Nullable }
 
 	// Which types a script can have, and how the generated code writes them.
 	sealed class Types
@@ -13,6 +13,7 @@ namespace JsEngine.Generator
 		public readonly List<INamedTypeSymbol> Exported = new List<INamedTypeSymbol>();
 		public readonly List<INamedTypeSymbol> Structs = new List<INamedTypeSymbol>(); // that generated code reads or writes
 		public readonly List<INamedTypeSymbol> Delegates = new List<INamedTypeSymbol>();
+		public readonly List<ITypeSymbol> Lists = new List<ITypeSymbol>(); // arrays too
 
 		static readonly SymbolDisplayFormat s_Full = SymbolDisplayFormat.FullyQualifiedFormat;
 
@@ -78,6 +79,23 @@ namespace JsEngine.Generator
 			}
 
 			var named = t as INamedTypeSymbol;
+			ITypeSymbol element = ElementOf(t);
+
+			if (element != null || t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+			{
+				Kind kind = KindOf(element ?? named.TypeArguments[0], out reason);
+
+				if (kind == Kind.Delegate)
+				{
+					reason = "a list of functions is not there yet";
+					kind = Kind.None;
+				}
+
+				if (kind != Kind.None && element != null && !Lists.Contains(t, SymbolEqualityComparer.Default))
+					Lists.Add(t);
+
+				return kind == Kind.None ? Kind.None : element != null ? Kind.List : Kind.Nullable;
+			}
 
 			if (named != null && t.TypeKind == TypeKind.Enum)
 				return Kind.Enum;
@@ -102,6 +120,30 @@ namespace JsEngine.Generator
 			reason = t.ToDisplayString() + " is not exported to scripts";
 			return Kind.None;
 		}
+
+		// T of T[], List<T> and the interfaces that both have; null for other types.
+		public static ITypeSymbol ElementOf(ITypeSymbol t)
+		{
+			if (t is IArrayTypeSymbol array)
+				return array.Rank == 1 ? array.ElementType : null;
+
+			if (!(t is INamedTypeSymbol named) || named.TypeArguments.Length != 1)
+				return null;
+
+			switch (t.OriginalDefinition.SpecialType)
+			{
+				case SpecialType.System_Collections_Generic_IEnumerable_T:
+				case SpecialType.System_Collections_Generic_ICollection_T:
+				case SpecialType.System_Collections_Generic_IList_T:
+				case SpecialType.System_Collections_Generic_IReadOnlyList_T:
+				case SpecialType.System_Collections_Generic_IReadOnlyCollection_T:
+					return named.TypeArguments[0];
+				default:
+					return IsList(t) ? named.TypeArguments[0] : null;
+			}
+		}
+
+		public static bool IsList(ITypeSymbol t) { return t.Name == "List" && t.ContainingNamespace != null && t.ContainingNamespace.ToDisplayString() == "System.Collections.Generic"; }
 
 		static void Remember(List<INamedTypeSymbol> list, INamedTypeSymbol t)
 		{

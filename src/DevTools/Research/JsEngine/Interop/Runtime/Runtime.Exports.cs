@@ -91,6 +91,45 @@ namespace JsEngine
 			return o;
 		}
 
+		internal JsArray NewItems(int capacity)
+		{
+			Charge(JsArray.Bytes + 16 * capacity);
+			return MakeArray(capacity == 0 ? Array.Empty<Value>() : new Value[capacity], 0);
+		}
+
+		// What Object.freeze does. Nothing can change the flags of a frozen array, so all of them share one object for that.
+		internal void Freeze(JsArray o)
+		{
+			m_HasOdd = true;
+			o.IsClosed = true;
+			o.Odd = m_Frozen;
+		}
+
+		readonly OddItems m_Frozen = new OddItems { Rest = Flags.Enumerable, LengthIsFixed = true };
+
+		internal void SetText(ref Value to, string value)
+		{
+			if (value == null)
+				to.SetEmpty(Tag.Null);
+			else
+			{
+				Charge(24 + 2 * value.Length);
+				to.SetObject(Tag.String, value);
+			}
+		}
+
+		// Two registers for the array that generated code reads and for the element that it is at.
+		internal bool OpenItems(JsArray o, out int at)
+		{
+			if (!Reserve(2, out at))
+				return false;
+
+			Stack[at].SetObject(Tag.Array, o);
+			return true;
+		}
+
+		internal void CloseItems(int at) { m_NativeTop = at; }
+
 		internal JsFunction MakeNative(string name, Native f)
 		{
 			Charge(JsFunction.Bytes + 64);

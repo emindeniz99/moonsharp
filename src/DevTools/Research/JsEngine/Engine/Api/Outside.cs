@@ -61,6 +61,8 @@ namespace JsEngine
 
 		public void Close(ref Entry entry)
 		{
+			m_NativeTop = entry.Top;
+
 			if (!entry.IsOutermost)
 				return;
 

@@ -1,6 +1,7 @@
 // The border between C# and scripts: MoonSharp and this engine in one program, with the same class, as IL2CPP code (bench.sh). The rows are those
 // of WhichOne/Bench.cs. Output: name, ns and bytes of MoonSharp, ns and bytes of JavaScript, the quotient of the times.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using JsEngine;
@@ -21,6 +22,8 @@ public partial class Unit
 	public int Hp { get; set; }
 	public int Add(int a, int b) { return a + b; }
 	public string Say(string text) { return text; }
+	public List<int> Numbers { get; } = new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+	public int Sum(int[] all) { int sum = 0; foreach (int n in all) sum += n; return sum; }
 	public Vec Move(Vec by) { return new Vec(by.x + 1, by.y, by.z); }
 }
 
@@ -51,6 +54,8 @@ static class Game
 		function write_property(n) local u = u for i = 1, n do u.Hp = i end end
 		function call_string(n) local u = u for i = 1, n do u:Say('hello world') end end
 		function call_struct(n) local u, v = u, v for i = 1, n do u:Move(v) end end
+		function read_list(n) local u, s = u for i = 1, n do s = u.Numbers end end
+		function pass_list(n) local u, l = u, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10} for i = 1, n do u:Sum(l) end end
 		function read_struct_field(n) local v, s = v for i = 1, n do s = v.x end end";
 
 	const string JavaScript = @"
@@ -64,6 +69,8 @@ static class Game
 		call_string = function(n) { const t = u; for (let i = 1; i <= n; i++) t.say('hello world'); };
 		call_struct = function(n) { const t = u, v = new Vec(1, 2, 3); for (let i = 1; i <= n; i++) t.move(v); };
 		call_struct_into = function(n) { const t = u, v = new Vec(1, 2, 3), o = new Vec(); for (let i = 1; i <= n; i++) t.move(v, o); };
+		read_list = function(n) { const t = u; let s; for (let i = 1; i <= n; i++) s = t.numbers; };
+		pass_list = function(n) { const t = u, l = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]; for (let i = 1; i <= n; i++) t.sum(l); };
 		read_struct_field = function(n) { const v = new Vec(1, 2, 3); let s; for (let i = 1; i <= n; i++) s = v.x; };";
 
 	static void Main()
@@ -83,7 +90,7 @@ static class Game
 		Func<string, LoopFunction> ofLua = name => lua.Globals.Get(name).Function.ToDelegate<LoopFunction>();
 		Func<string, LoopFunction> ofJs = name => js.Global.Get(name).To<LoopFunction>();
 
-		foreach (string name in new[] { "empty_loop", "call_method", "read_property", "write_property", "call_string", "call_struct", "read_struct_field" })
+		foreach (string name in new[] { "empty_loop", "call_method", "read_property", "write_property", "call_string", "call_struct", "read_struct_field", "read_list", "pass_list" })
 			Row(name, ofLua(name), ofJs(name));
 
 		Row("call_struct_into", ofLua("call_struct"), ofJs("call_struct_into"));

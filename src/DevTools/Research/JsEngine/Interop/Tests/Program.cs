@@ -138,6 +138,34 @@ static class Program
 		Error("e.position = {x: 1}", "TypeError: y of a Vector3 has to be a number");
 		Error("v.x = 'a'; v.magnitude", "TypeError: x of a Vector3 has to be a number");
 
+		// lists
+		s_Engine.Global.Set("bag", s_Engine.Export(new Bag()));
+		Js("[bag.numbers.length, bag.numbers[1], bag.names.join(), bag.names[1] === null, bag.moods.join(), JSON.stringify(bag.grid), bag.path[0].z, bag.nothing].join()", "3,2,a,,true,5,0,[[1,2],[]],3,");
+		Js("bag.numbers = [4, 5]; bag.numbers = [...bag.numbers, 6]; bag.numbers.reduce((a, b) => a + b)", "15"); Js("bag.nothing = []; bag.nothing.length", "0"); Js("bag.nothing = null; bag.nothing", "null");
+		Error("bag.numbers.push(1)", "TypeError: Cannot add property 3, object is not extensible"); Error("bag.grid[0].push(1)", "TypeError: Cannot add property 2, object is not extensible");
+		Js("const mine = bag.fresh(3); mine.push(9); mine.join()", "0,1,2,9"); Js("bag.fresh(0).length", "0"); Js("bag.words('a b c').join('-')", "a-b-c");
+		Js("bag.sum([1, 2, 3])", "6"); Js("bag.sum([])", "0"); Js("bag.countOf([e, n, null])", "102"); Js("bag.holes().join('|')", "1.5|"); Js("bag.longs(false).join()", "1,2");
+		Js("bag.grid = [[1], [2, 3], null]; JSON.stringify(bag.grid)", "[[1],[2,3],null]"); Js("bag.length([new Vector3(3, 4, 0), {x: 1, y: 0, z: 0}])", "6");
+		Js("const w = new Vector3(3, 0, 0); bag.path = [w]; w.x = 9; bag.path[0] !== w && bag.path[0].x", "3");
+		Js("const fz = bag.numbers; fz[0] = 77; fz.length = 0; [Object.isFrozen(fz), Object.isFrozen(bag.fresh(1)), fz[0], fz.length, delete fz[0], Object.defineProperty(fz, 0, {value: 4}) === fz, [...fz].concat(1).length, fz.map(x => x).push(1)].join()", "true,false,4,3,false,true,4,4");
+		Js("[bag.kind([1]), bag.kind(1), bag.kind(null, 1)].join()", "ints,int,int?,int");
+		Js("bag.total(l => { l.push(100); return l; })", "115"); Js("bag.numbers.length", "3");
+		Error("bag.sum([1, 'x'])", "TypeError: Bag.sum wants a whole number of 32 bits as element 1 of argument 1, not a text");
+		Error("bag.sum([1, , 2])", "TypeError: Bag.sum wants a whole number of 32 bits as element 1 of argument 1, not undefined");
+		Error("bag.grid = [[1], [2, 1.5]]", "TypeError: Bag.grid wants a whole number of 32 bits as element 1 of argument 1, not 1.5");
+		Error("bag.sum({length: 1})", "TypeError: Bag.sum wants an array as argument 1, not an object"); Error("bag.sum()", "TypeError: Bag.sum wants an array as argument 1, not nothing");
+		Error("bag.countOf([u])", "TypeError: Bag.countOf wants a Enemy as element 0 of argument 1, not a Unit"); Error("bag.length([{x: 1}])", "TypeError: y of a Vector3 has to be a number");
+		Error("bag.longs(true)", "Error: 9223372036854775807 is more than a number of JavaScript holds");
+		Error("bag.total(l => 5)", "TypeError: C# wants an array as the result, not 5"); Error("bag.total(l => ['a'])", "TypeError: C# wants a whole number of 32 bits as element 0 of the result, not a text");
+		Error("bag.sum(Object.defineProperty([1, 2], 0, { get() { return 5; } }))", "TypeError: Bag.sum wants a whole number of 32 bits as element 0 of argument 1, not undefined");
+		Js("bag.sum(Array.from({length: 5000}, (_, k) => k))", "12497500");
+
+		// Nullable
+		Js("[bag.maybe, bag.maybe = 3, bag.maybe, bag.maybe = null, bag.maybe].map(String).join()", "null,3,3,null,null");
+		Js("bag.maybeMood = Mood.Angry; const place = bag.maybePlace; bag.maybePlace = {x: 1, y: 2, z: 3}; [bag.maybeMood, place, bag.maybePlace.y].map(String).join()", "5,null,2");
+		Js("[bag.or(), bag.or(1), bag.or(null, 2), bag.or(undefined, 3)].join()", "41,2,42,43"); Js("[bag.ask(x => x, null), bag.ask(x => x + 1, 1), bag.ask(x => {}, 1)].join()", "null,2,null");
+		Error("bag.maybe = 'a'", "TypeError: Bag.maybe wants a whole number of 32 bits as argument 1, not a text"); Error("bag.ask(x => 'a', 1)", "TypeError: the function  did not return a whole number from -2147483648 to 2147483647 but a");
+
 		// wrong use is a TypeError
 		Error("e.add(1)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 2, not nothing");
 		Error("e.add('1', 2)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 1, not a text");
@@ -159,7 +187,7 @@ static class Program
 		Error("e.big(true)", "RangeError: Enemy.big gave 9223372036854775807, which a number cannot hold");
 		Error("class X extends Enemy { constructor() { super('x'); } } let q = new X(); if (q.name !== 'x') throw new Error(q.name)", "no error");
 		Js("class Boss extends Enemy { #rage = 2; constructor() { super('b'); this.level = 3; } get power() { return this.level * this.#rage + this.add(1, 1); } } b = new Boss(); [b.power, b instanceof Boss, b.name, b === (e.target = b, e.target)].join()", "8,true,b,true");
-		Error("e[0] = 1", "TypeError: elements of an object of this kind are not there yet"); Error("(() => { 'use strict'; e.hpp = 1; })()", "TypeError: Cannot add property hpp, object is not extensible");
+		Js("e[0] = 1; e[0]", "undefined"); Error("(() => { 'use strict'; e[0] = 1; })()", "TypeError: Cannot add property 0, object is not extensible"); Error("(() => { 'use strict'; e.hpp = 1; })()", "TypeError: Cannot add property hpp, object is not extensible");
 
 		// exceptions of C#
 		Error("e.throw('message of C#')", "Error: message of C#"); Error("e.broken", "Error: broken getter");
@@ -260,6 +288,11 @@ static class Program
 		error = Catch(() => s_Engine.Run("const wrong: number = 1;\n\n(ts as any).add('1', 2);", "wrong.ts"));
 		Equal("place in TypeScript", error.FileName + ":" + error.Line, "wrong.ts:3");
 
+		var paths = s_Engine.Run("(path, count) => count === null ? path : path.slice(0, count).concat({x: 7, y: 8, z: 9})").To<Paths>();
+		Vector3[] some = { new Vector3(1, 2, 3), new Vector3(4, 5, 6) };
+		Equal("lists through a delegate", paths(some, null).Length + "," + paths(some, 1)[1].z + "," + (paths(null, null) == null), "2,9,True");
+		Equal("after a wrong list", Thrown(() => s_Engine.Run("() => [1]").To<Paths>()(some, 1)).Split(" (")[0] + add(1, 1), "TypeError: C# wants a Vector3, or an object with x, y, z as element 0 of the result, not 12");
+
 		// two scripts with one object
 		Engine second = Make();
 		second.Global.Set("e", second.Export(enemy));
@@ -276,6 +309,7 @@ static class Program
 		var vecs = s_Engine.Run("vecs").To<Runner>(); var vecsTo = s_Engine.Run("vecsTo").To<Runner>();
 		Allocates("10 method calls", () => calls(10), 0); Allocates("10 properties written and read", () => props(10), 0);
 		Allocates("C# calls with numbers", () => add(1, 2), 0); Allocates("C# calls with an object", () => hp(enemy), 0);
+		Allocates("a frozen list of 3 numbers", s_Engine.Run("() => { bag.numbers }").To<Action>(), 220); Allocates("a list of 3 numbers", s_Engine.Run("() => { bag.fresh(3) }").To<Action>(), 220);
 		Allocates("10 structs, a new object for each", () => vecs(10), 1600); Allocates("10 structs into one", () => vecsTo(10), 0);
 
 		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");

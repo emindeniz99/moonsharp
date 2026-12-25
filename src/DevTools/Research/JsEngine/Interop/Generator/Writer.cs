@@ -90,6 +90,11 @@ namespace JsEngine.Generator
 			for (int k = 0; k < m_Types.Delegates.Count; k++)
 				WriteDelegate(k);
 
+			m_Structs = "s";
+
+			for (int k = 0; k < m_Types.Lists.Count; k++)
+				WriteList(k);
+
 			Line("}");
 			Line("}");
 			WritePartials(exported);
@@ -97,6 +102,7 @@ namespace JsEngine.Generator
 		}
 
 		int StructNumber(ITypeSymbol t) { return m_Types.Structs.FindIndex(s => SymbolEqualityComparer.Default.Equals(s, t)); }
+		int ListNumber(ITypeSymbol t) { return m_Types.Lists.FindIndex(s => SymbolEqualityComparer.Default.Equals(s, t)); }
 		int DelegateNumber(ITypeSymbol t) { return m_Types.Delegates.FindIndex(s => SymbolEqualityComparer.Default.Equals(s, t)); }
 
 		void WriteStruct(int k)
@@ -133,7 +139,8 @@ namespace JsEngine.Generator
 			INamedTypeSymbol d = m_Types.Delegates[k];
 			IMethodSymbol invoke = d.DelegateInvokeMethod;
 			int count = invoke.Parameters.Length;
-			var structs = invoke.Parameters.Select(p => p.Type).Concat(new[] { invoke.ReturnType }).Select(StructNumber).Where(s => s >= 0).Distinct();
+			var structs = invoke.Parameters.Select(p => p.Type).Concat(new[] { invoke.ReturnType }).Select(t => StructNumber(Inner(t))).Where(s => s >= 0).Distinct();
+			m_Structs = "s";
 			Line();
 			Line("internal static readonly global::System.Func<JsFunctionHandle, global::System.Delegate> D" + k + " = Make" + k + ";");
 			Line();
@@ -150,15 +157,7 @@ namespace JsEngine.Generator
 			for (int n = 0; n < count; n++)
 			{
 				ITypeSymbol t = invoke.Parameters[n].Type;
-				Kind kind = m_Types.KindOf(t, out _);
-
-				if (kind == Kind.Struct)
-				{
-					Line("var f" + n + " = i.SetStruct(" + n + ", s" + StructNumber(t) + ");");
-					Line("Write" + StructNumber(t) + "(ref f" + n + ", ref a" + n + ");");
-				}
-				else
-					Line("i.Set" + (kind == Kind.Class ? "Object" : "") + "(" + n + ", " + (kind == Kind.Boolean || kind == Kind.Text || kind == Kind.Class ? "" : "(double)") + "a" + n + ");");
+				Store(t, "a" + n, "i.Set", n + ", ", "_a" + n);
 			}
 
 			Line("i.Run();");
@@ -167,27 +166,157 @@ namespace JsEngine.Generator
 			if (result.SpecialType == SpecialType.System_Void)
 				Line("i.End();");
 			else
-			{
-				switch (m_Types.KindOf(result, out _))
-				{
-					case Kind.Number: Line("return (" + Types.Full(result) + ")i.EndAsNumber();"); break;
-					case Kind.Boolean: Line("return i.EndAsBoolean();"); break;
-					case Kind.Text: Line("return i.EndAsString();"); break;
-					case Kind.Struct:
-						Line("var r = i.EndAsStruct(s" + StructNumber(result) + ");");
-						Line(Types.Full(result) + " v;");
-						Line("return Read" + StructNumber(result) + "(ref r, out v) ? v : throw i.Wrong(" + Types.Quote("a " + Types.NameOf(result)) + ");");
-						break;
-					case Kind.Class:
-						Line("object o = i.EndAsObject();");
-						Line("return o == null || o is " + Types.Full(result) + " ? (" + Types.Full(result) + ")o : throw i.Wrong(" + Types.Quote("a " + Types.NameOf(result)) + ");");
-						break;
-					default: Line("return (" + Types.Full(result) + ")i.EndAsWhole(" + Types.Range(result) + ");"); break;
-				}
-			}
+				Finish(result);
 
 			Line("});");
 			Line("}");
+		}
+
+		static ITypeSymbol Inner(ITypeSymbol t) { return t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? ((INamedTypeSymbol)t).TypeArguments[0] : t; }
+
+		// The result of a function of a script.
+		void Finish(ITypeSymbol result)
+		{
+			string full = Types.Full(result), wrong = " : throw i.Wrong(" + Types.Quote("a " + Types.NameOf(result)) + ");";
+
+			switch (m_Types.KindOf(result, out _))
+			{
+				case Kind.Nullable:
+					Line("if (i.EndsWithNothing()) return null;");
+					Finish(Inner(result));
+					break;
+				case Kind.List:
+					Line("JsCall r = i.Result();");
+					Line(full + " v;");
+					Line("if (!ReadL" + ListNumber(result) + "(ref r, 0, out v)) throw i.Failed();");
+					Line("i.End();");
+					Line("return v;");
+					break;
+				case Kind.Number: Line("return (" + full + ")i.EndAsNumber();"); break;
+				case Kind.Boolean: Line("return i.EndAsBoolean();"); break;
+				case Kind.Text: Line("return i.EndAsString();"); break;
+				case Kind.Struct:
+					Line("var r = i.EndAsStruct(s" + StructNumber(result) + ");");
+					Line(full + " v;");
+					Line("return Read" + StructNumber(result) + "(ref r, out v) ? v" + wrong);
+					break;
+				case Kind.Class:
+					Line("object o = i.EndAsObject();");
+					Line("return o == null || o is " + full + " ? (" + full + ")o" + wrong);
+					break;
+				default: Line("return (" + full + ")i.EndAsWhole(" + Types.Range(result) + ");"); break;
+			}
+		}
+
+		// ---- lists ----
+
+		void WriteList(int k)
+		{
+			ITypeSymbol t = m_Types.Lists[k], element = Types.ElementOf(t);
+			string full = Types.Full(t), inner = Types.Full(element);
+			int s = StructNumber(Inner(element));
+			bool isArray = t is IArrayTypeSymbol, hasIndex = isArray || Types.IsList(t) || t.Name == "IList" || t.Name == "IReadOnlyList";
+			Line();
+			Line("internal static bool ReadL" + k + "(ref JsCall c, int k, out " + full + " v)");
+			Line("{");
+			Line("v = null;");
+			Line("JsCall i;");
+			Line("int n;");
+			Line("if (!c.Items(k, out i, out n)) return false;");
+			Line("if (n < 0) return true;");
+
+			if (s >= 0)
+				Line("JsStruct s" + s + " = c.StructOf(typeof(" + Types.Full(m_Types.Structs[s]) + "));");
+
+			if (isArray)
+			{
+				// new int[n][] for an array of int[]
+				string ranks = "";
+
+				for (element = ((IArrayTypeSymbol)t).ElementType; element is IArrayTypeSymbol a; element = a.ElementType)
+					ranks += "[" + new string(',', a.Rank - 1) + "]";
+
+				Line("var l = new " + Types.Full(element) + "[n]" + ranks + ";");
+				element = Types.ElementOf(t);
+			}
+			else
+				Line("var l = new global::System.Collections.Generic.List<" + inner + ">(n);");
+
+			Line("for (int j = 0; j < n; j++)");
+			Line("{");
+			Line("i.Next(j);");
+			Line(inner + " a;");
+			Load(element, "i", "0", "a");
+			Line(isArray ? "l[j] = a;" : "l.Add(a);");
+			Line("}");
+			Line("i.EndItems();");
+			Line("v = l;");
+			Line("return true;");
+			Line("}");
+			Line();
+			Line("internal static int Count" + k + "(" + full + " v) { return v == null ? 0 : " + (isArray ? "v.Length" : t.Name == "IEnumerable" ? "0" : "v.Count") + "; }");
+			Line();
+			Line("internal static void WriteL" + k + "(JsItems to, " + full + " v)");
+			Line("{");
+
+			if (s >= 0)
+				Line("JsStruct s" + s + " = to.StructOf(typeof(" + Types.Full(m_Types.Structs[s]) + "));");
+
+			if (hasIndex)
+			{
+				Line("for (int j = 0; j < v." + (isArray ? "Length" : "Count") + "; j++)");
+				Line("{");
+				Line("var a = v[j];");
+			}
+			else
+			{
+				Line("foreach (var one in v)");
+				Line("{");
+				Line("var a = one;"); // a struct is written from a variable
+			}
+
+			Store(element, "a", "to.Add", "", "_a");
+			Line("}");
+			Line("to.End();");
+			Line("}");
+		}
+
+		string m_Structs; // what the name of the variable with a JsStruct begins with
+
+		// Puts the value of the variable `value` where head + "..(" + place + value + ")" does. own: for names of variables that nobody else has.
+		void Store(ITypeSymbol t, string value, string head, string place, string own)
+		{
+			string first = place.TrimEnd(' ', ',');
+
+			switch (m_Types.KindOf(t, out _))
+			{
+				case Kind.Number:
+				case Kind.Whole: Line(head + "(" + place + "(double)" + value + ");"); break;
+				case Kind.Long:
+				case Kind.Enum: Line(head + "Long(" + place + "(" + (Types.IsUnsigned64(t) ? "ulong" : "long") + ")" + value + ");"); break;
+				case Kind.Class: Line(head + "Object(" + place + value + ");"); break;
+				case Kind.Struct:
+					Line("JsFields f" + own + " = " + head + "Struct(" + place + m_Structs + StructNumber(t) + ");");
+					Line("JsExports.Write" + StructNumber(t) + "(ref f" + own + ", ref " + value + ");");
+					break;
+				case Kind.Nullable:
+				case Kind.List:
+					Line("if (" + value + " == null) " + head + "Null(" + first + ");");
+					Line("else");
+					Line("{");
+
+					if (Types.ElementOf(t) != null)
+						Line("JsExports.WriteL" + ListNumber(t) + "(" + head + "Items(" + place + "JsExports.Count" + ListNumber(t) + "(" + value + ")), " + value + ");");
+					else
+					{
+						Line("var v" + own + " = " + value + ".Value;");
+						Store(Inner(t), "v" + own, head, place, own + "v");
+					}
+
+					Line("}");
+					break;
+				default: Line(head + "(" + place + value + ");"); break;
+			}
 		}
 
 		// The script's object lies in the C# object, if its class is partial.
@@ -266,6 +395,7 @@ namespace JsEngine.Generator
 		{
 			m_Class = t;
 			m_ClassName = Types.Full(t);
+			m_Structs = "m_S";
 			m_Setup.Clear();
 			m_Cases.Clear();
 			m_Names = new HashSet<string>();
@@ -546,6 +676,8 @@ namespace JsEngine.Generator
 				case Kind.Text: return "c.IsText(" + k + ")";
 				case Kind.Delegate: return "c.IsFunction(" + k + ")";
 				case Kind.Struct: return "c.IsStruct(" + k + ", m_S" + StructNumber(t) + ")";
+				case Kind.List: return "c.IsArray(" + k + ")";
+				case Kind.Nullable: return "(c.IsNull(" + k + ") || " + Test(m_Types.KindOf(Inner(t), out _), Inner(t), k) + ")";
 				case Kind.Class: return "(c.IsNull(" + k + ") || c.Peek(" + k + ") is " + Types.Full(t) + ")";
 				default: return "c.IsWhole(" + k + ", " + Types.Range(t) + ")";
 			}
@@ -650,7 +782,7 @@ namespace JsEngine.Generator
 		// a{k} = argument k.
 		void Read(ITypeSymbol t, int k, string missing)
 		{
-			string full = Types.Full(t), a = "a" + k, end = ")) return false;";
+			string full = Types.Full(t), a = "a" + k;
 			Line(full + " " + a + ";");
 
 			if (missing != null)
@@ -659,40 +791,56 @@ namespace JsEngine.Generator
 				Line("{");
 			}
 
+			Load(t, "c", k.ToString(), a);
+
+			if (missing != null)
+				Line("}");
+		}
+
+		// Fills the variable a with argument k of the call `from`, or returns false.
+		void Load(ITypeSymbol t, string from, string k, string a)
+		{
+			string full = Types.Full(t), end = ")) return false;";
 			Kind kind = m_Types.KindOf(t, out _);
 
 			switch (kind)
 			{
-				case Kind.Boolean: Line("if (!c.Boolean(" + k + ", out " + a + end); break;
-				case Kind.Text: Line("if (!c.Text(" + k + ", out " + a + end); break;
+				case Kind.Boolean: Line("if (!" + from + ".Boolean(" + k + ", out " + a + end); break;
+				case Kind.Text: Line("if (!" + from + ".Text(" + k + ", out " + a + end); break;
+				case Kind.List: Line("if (!JsExports.ReadL" + ListNumber(t) + "(ref " + from + ", " + k + ", out " + a + end); break;
+				case Kind.Nullable:
+					Line("if (" + from + ".IsNull(" + k + ")) " + a + " = null; else");
+					Line("{");
+					Line(Types.Full(Inner(t)) + " v_" + a + ";");
+					Load(Inner(t), from, k, "v_" + a);
+					Line(a + " = v_" + a + ";");
+					Line("}");
+					break;
 				case Kind.Struct:
-					Line("JsFields f" + k + ";");
-					Line("if (!c.Struct(" + k + ", m_S" + StructNumber(t) + ", out f" + k + ") || !JsExports.Read" + StructNumber(t) + "(ref f" + k + ", out " + a + end);
+					Line("JsFields f_" + a + ";");
+					Line("if (!" + from + ".Struct(" + k + ", " + m_Structs + StructNumber(t) + ", out f_" + a + ") || !JsExports.Read" + StructNumber(t) + "(ref f_" + a + ", out " + a + end);
 					break;
 				case Kind.Class:
-					Line(a + " = c.Peek(" + k + ") as " + full + ";");
-					Line("if ((object)" + a + " == null && !c.IsNull(" + k + ")) return c.Wrong(" + k + ", " + Types.Quote("a " + Types.NameOf(t)) + ");");
+					Line(a + " = " + from + ".Peek(" + k + ") as " + full + ";");
+					Line("if ((object)" + a + " == null && !" + from + ".IsNull(" + k + ")) return " + from + ".Wrong(" + k + ", " + Types.Quote("a " + Types.NameOf(t)) + ");");
 					break;
 				case Kind.Delegate:
-					Line("global::System.Delegate d" + k + ";");
-					Line("if (!c.Delegate(" + k + ", JsExports.D" + DelegateNumber(t) + ", out d" + k + end);
-					Line(a + " = (" + full + ")d" + k + ";");
+					Line("global::System.Delegate d_" + a + ";");
+					Line("if (!" + from + ".Delegate(" + k + ", JsExports.D" + DelegateNumber(t) + ", out d_" + a + end);
+					Line(a + " = (" + full + ")d_" + a + ";");
 					break;
 				default:
 					if (t.SpecialType == SpecialType.System_Int32)
 					{
-						Line("if (!c.Whole(" + k + ", out " + a + end);
+						Line("if (!" + from + ".Whole(" + k + ", out " + a + end);
 						break;
 					}
 
-					Line("double n" + k + ";");
-					Line("if (!c." + (kind == Kind.Number ? "Number(" + k : "Whole(" + k + ", " + Types.Range(t)) + ", out n" + k + end);
-					Line(a + " = (" + full + ")n" + k + ";");
+					Line("double n_" + a + ";");
+					Line("if (!" + from + "." + (kind == Kind.Number ? "Number(" + k : "Whole(" + k + ", " + Types.Range(t)) + ", out n_" + a + end);
+					Line(a + " = (" + full + ")n_" + a + ";");
 					break;
 			}
-
-			if (missing != null)
-				Line("}");
 		}
 
 		void Return(ITypeSymbol t, string value, ISymbol m, bool changes, int into)
@@ -707,20 +855,39 @@ namespace JsEngine.Generator
 
 			Line("var r = " + value + ";");
 			WriteBack(m, changes);
+			Give(t, "r", !(m is IMethodSymbol), into);
+		}
 
+		// c gives the variable to the script. isFrozen: a list that belongs to C#.
+		void Give(ITypeSymbol t, string r, bool isFrozen, int into)
+		{
 			switch (m_Types.KindOf(t, out _))
 			{
-				case Kind.Number:
-				case Kind.Whole: Line("return c.Return((double)r);"); break;
-				case Kind.Long:
-				case Kind.Enum: Line("return c.ReturnLong((" + (Types.IsUnsigned64(t) ? "ulong" : "long") + ")r);"); break;
-				case Kind.Class: Line("return c.ReturnObject(r);"); break;
-				case Kind.Struct:
-					Line("JsFields to = c.ReturnStruct(m_S" + StructNumber(t) + ", " + into + ");");
-					Line("JsExports.Write" + StructNumber(t) + "(ref to, ref r);");
+				case Kind.Nullable:
+				case Kind.List:
+					Line("if (" + r + " == null) return c.ReturnNull();");
+
+					if (Types.ElementOf(t) == null)
+					{
+						Line("var v = " + r + ".Value;");
+						Give(Inner(t), "v", isFrozen, into);
+						break;
+					}
+
+					Line("JsExports.WriteL" + ListNumber(t) + "(c.ReturnItems(JsExports.Count" + ListNumber(t) + "(" + r + "), " + (isFrozen ? "true" : "false") + "), " + r + ");");
 					Line("return true;");
 					break;
-				default: Line("return c.Return(r);"); break;
+				case Kind.Number:
+				case Kind.Whole: Line("return c.Return((double)" + r + ");"); break;
+				case Kind.Long:
+				case Kind.Enum: Line("return c.ReturnLong((" + (Types.IsUnsigned64(t) ? "ulong" : "long") + ")" + r + ");"); break;
+				case Kind.Class: Line("return c.ReturnObject(" + r + ");"); break;
+				case Kind.Struct:
+					Line("JsFields to = c.ReturnStruct(m_S" + StructNumber(t) + ", " + into + ");");
+					Line("JsExports.Write" + StructNumber(t) + "(ref to, ref " + r + ");");
+					Line("return true;");
+					break;
+				default: Line("return c.Return(" + r + ");"); break;
 			}
 		}
 	}

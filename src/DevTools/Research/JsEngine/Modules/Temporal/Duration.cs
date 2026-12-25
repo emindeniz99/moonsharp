@@ -3,9 +3,9 @@ using System;
 namespace JsEngine
 {
 	// The object behind a Temporal.Duration: ten whole numbers, all of one sign, from the years on. It never changes.
-	sealed class DurationData : IHeld
+	sealed class DurationData : IHeld, ITemporalDuration
 	{
-		public readonly double[] Parts;
+		public double[] Parts { get; }
 
 		public const int Bytes = 24 + 24 + 80;
 

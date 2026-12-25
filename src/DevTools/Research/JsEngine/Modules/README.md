@@ -8,7 +8,7 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 
 | Module | Line | Symbol in Unity | |
 |---|---|---|---|
-| [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
+| [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times: [how a game uses it](Temporal/guide.md) |
 | [Intl](Intl/README.md) | `JsIntl.For("tr-TR", files)` | `JSENGINE_INTL` | numbers, prices, dates and plurals in each language |
 | [Package](Package/README.md) | `JsPackage.Global(name, () => text)` | `JSENGINE_PACKAGE` | libraries in JavaScript, such as those of npm, as a part of the engine: in the game or downloaded |
 
@@ -18,7 +18,7 @@ and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.
 
 ## What it costs
 
-ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there.
+ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there. The rows below are of the core at 0ba9b52c.
 
 **Without a module** a finished game is the same as before the modules came, against the core at 61ba9ca6 and in a game with `UnityEngine`: 9,605,360 bytes of machine code, 18,164,512 of the stripped file and
 2,997,112 of metadata at Minimal, 8,449,168, 16,177,264 and 2,481,036 at High. The download is 27 and 22 bytes larger, since the metadata says of some methods that they are internal and not private.
@@ -27,8 +27,10 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 
 | | machine code, High | download | machine code, Minimal | download |
 |---|---:|---:|---:|---:|
-| `Temporal`, all of it, with the big integers and zones from `TimeZoneInfo` | 155,668 | 109,248 | 136,640 | 95,487 |
+| `Temporal`, all of it, with the big integers and five calendars | 160,284 | 116,054 | 148,176 | 105,317 |
+| its reader of `zones.txt` ([Zones](Zones/README.md)) more; the file from 2000 on is 9 KB with deflate | 6,816 | 3,588 | in it | in it |
 | `Intl`, all of it but zones, collation and segments, with English; each other language is a file of 6 to 13 KB | 195,160 | 150,430 | 194,132 | 163,743 |
+| `Package`, without the text of a library, with the big integers | 59,676 | 35,126 | 41,356 | 22,455 |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 

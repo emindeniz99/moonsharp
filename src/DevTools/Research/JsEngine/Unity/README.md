@@ -188,6 +188,8 @@ JsGame.Options.Libraries.Add(JsIntl.For("tr-TR", turkish.text)); // 1.234.567,89
 `Intl` knows English by itself, and that is all the tick gives. The other languages are files in `Modules/Intl/Languages`: `turkish` above is `tr.txt` in a field of the type `TextAsset`. Unity puts only files into the game that
 something refers to.
 
+`Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown.
+
 ## On a phone
 
 **Android:** a new project builds with Mono for 32 bits. Choose in *Project Settings > Player > Android > Other Settings* the *Scripting Backend* **IL2CPP**, and under *Target Architectures* **ARM64**. Nothing else

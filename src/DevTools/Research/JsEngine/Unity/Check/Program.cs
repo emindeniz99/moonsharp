@@ -178,7 +178,8 @@ static class SampleCheck
 		Is("and off again", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))), "Android:MINE Server: Standalone: WebGL: iPhone:");
 		Is("the tick for the debugger", EditorGUILayout.Shown.Exists(l => l.StartsWith("[ ] Debugger and profiler in release builds too")), true);
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
-			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
+			// Zones is compiled with any of the modules that use it.
+			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), File.ReadAllText(module).Contains("||") ? 0 : 1);
 
 		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All)
 			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).Contains("\"JsEngine." + m.Name + "\""), true);

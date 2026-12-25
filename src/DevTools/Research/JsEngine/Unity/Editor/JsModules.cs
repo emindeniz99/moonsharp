@@ -21,9 +21,9 @@ namespace JsEngine.Editor
 		// A line for each folder in Modules of the package. The sizes are those of Modules/README.md in the repository.
 		internal static readonly Module[] All =
 		{
-			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 109, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
+			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 116, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
 			new Module { Name = "Intl", Symbol = "JSENGINE_INTL", KB = 150, Globals = new[] { "Intl" }, Text = "numbers, prices, dates and plurals in the player's language; English alone until the game adds files" },
-			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", KB = 22, Globals = new string[0], Text = "libraries of npm as a part of the engine, by Libraries.Add(JsPackage.Global(name, () => text))" },
+			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", KB = 35, Globals = new string[0], Text = "libraries of npm as a part of the engine, by Libraries.Add(JsPackage.Global(name, () => text))" },
 		};
 
 #if UNITY_EDITOR // the tests compile this for a player too

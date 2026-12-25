@@ -1875,8 +1875,17 @@ namespace MoonSharp.Interpreter.Tree
 			Expression[] values = e.m_PositionalValues;
 			int[] keys = new int[named], fields = new int[named];
 			int positional = 0;
-			int from = Temporary(values.Length);
 			int count = values.Length;
+
+			// The values lie side by side, and so do the keys and values of the fields: the fewer get their registers now, the others
+			// as they come. The check of a dump looks at each register without a value at every jump (DumpCheck_Registers.cs).
+			bool fieldsFirst = 2 * named <= values.Length;
+
+			if (Math.Min(2 * named, values.Length) > 100)
+				throw new Unsupported("long constructor as written");
+
+			int reserved = Temporary(fieldsFirst ? 2 * named : values.Length);
+			int from = fieldsFirst ? m_Next : reserved;
 
 			// All the values of a last call come after the registers of the others.
 			for (int k = 0; k <= named; k++)
@@ -1892,13 +1901,13 @@ namespace MoonSharp.Interpreter.Tree
 						break;
 					}
 
-					Expr(values[positional], from + positional);
+					Expr(values[positional], fieldsFirst ? Temporary() : from + positional);
 				}
 
 				if (k < named)
 				{
-					keys[k] = Expr(e.m_Fields[k].Key, Temporary());
-					fields[k] = Expr(e.m_Fields[k].Value, Temporary());
+					keys[k] = Expr(e.m_Fields[k].Key, fieldsFirst ? reserved + 2 * k : Temporary());
+					fields[k] = Expr(e.m_Fields[k].Value, fieldsFirst ? reserved + 2 * k + 1 : Temporary());
 				}
 			}
 

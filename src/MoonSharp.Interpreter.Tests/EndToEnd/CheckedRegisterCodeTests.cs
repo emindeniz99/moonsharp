@@ -295,42 +295,40 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// of its <paramref name="function"/>-th function (0 is the chunk): "loaded", or the message of the refusal.
 		/// Unchanged, the dump loads.
 		/// </summary>
-		// The check has a budget for a function, by its length. Code of the compiler that goes over it is refused with these
-		// words; it does not run unchecked, and it does not run as other code than the dump holds without a word. The
-		// function here is the one kind that is known to do it (3 of 10,500 random programs): a constructor of 4,000 values
-		// that are all in the frame at once, with conditions, a call and a named entry among them. The source loads.
+		// The check has a budget for a function, by its length, and refuses what goes over it. Constructors that are evaluated as
+		// written did, from 136 values with conditions on: they had registers for all their values from the start, and each
+		// one without a value costs at every jump. Those of the fewer ones, values or fields, are all that wait now.
 		[Test]
-		public void CheckedRegisters_AFunctionTooCostlyToCheckIsRefused()
+		public void CheckedRegisters_ALongConstructorEvaluatedAsWrittenLoads()
 		{
-			const string condition = "(if nil then 0 elseif 1 < 2 then 5 else 'no')";
-			var source = new System.Text.StringBuilder("local t = {");
+			const string condition = "((a and 1 or 2) + (b and 3 or 4))";
 
-			for (int k = 0; k < 4098; k++)
+			foreach (int values in new[] { 2, 60, 136, 3000 })
+			foreach (int namedEach in new[] { 1, 2, 3, 50, 1000 })
 			{
-				source.Append(k == 2834 ? "((if not nil then nil else error('no')) :: any)"
-					: k == 4095 ? "k2 = " + condition
-					: k % 500 == 52 ? "-(if false then {} else 5)"
-					: k % 100 == 0 ? condition
-					: "7").Append(", ");
+				var source = new System.Text.StringBuilder("local a, b = 1 local calls = 0 local function f() calls = calls + 1 return calls end local t = {");
+
+				for (int k = 0; k < values; k++)
+				{
+					source.Append(k % 7 == 0 ? "f()" : condition).Append(", ");
+
+					if (k % namedEach == 0)
+						source.Append("k").Append(k).Append(" = f(), ");
+				}
+
+				source.Append("} return #t .. ' ' .. t[1] .. ' ' .. t.k0 .. ' ' .. t[2] .. ' ' .. calls");
+
+				Script script = RegisterScript(LuaVersion.Lua52, false);
+				DynValue function = script.LoadString(source.ToString());
+				int calls = (values + 6) / 7 + (values + namedEach - 1) / namedEach;
+				string expected = values + " 1 2 5 " + calls;
+				Assert.AreEqual(expected, script.Call(function).String);
+
+				MemoryStream dump = new MemoryStream();
+				script.Dump(function, dump);
+				dump.Position = 0;
+				Assert.AreEqual(expected, script.Call(script.LoadStream(dump)).String);
 			}
-
-			source.Append("} return #t");
-
-			Script script = RegisterScript(LuaVersion.Lua52, true);
-			DynValue function = script.LoadString(source.ToString());
-			Assert.AreEqual(4097.0, script.Call(function).Number);
-
-			MemoryStream dump = new MemoryStream();
-			script.Dump(function, dump);
-			dump.Position = 0;
-
-			var refused = Assert.Throws<SyntaxErrorException>(() => script.LoadStream(dump));
-			StringAssert.Contains("register code: too costly to check", refused.Message);
-
-			// The same Script without register code takes the dump: its stack code is checked alone.
-			script.Options.RegisterVm = false;
-			dump.Position = 0;
-			Assert.AreEqual(4097.0, script.Call(script.LoadStream(dump)).Number);
 		}
 
 		static string Changed(string source, Action<RFunction> change, LuaVersion version = LuaVersion.Lua52, int function = 0, bool luau = false, Action<RegisterBlock> whole = null)

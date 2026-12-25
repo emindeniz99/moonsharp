@@ -2622,6 +2622,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 					? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, m_ValueStack.Count - argsCount, argsCount, thisCall)
 					: callback.InvokeFromProcessor(ctx, args, thisCall);
 
+				// One plain result, which nearly every library function gives. ClrCallReturned does the same for it, and the rest.
+				if (ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && IsOneResult(CallResult.Type)
+					&& handlers == null && m_ValueStack.Count == top && m_Script.MemoryLimit == 0)
+				{
+					if (CallResult.Type == DataType.String)
+						StringWork(ref CallResult);
+
+					m_ValueStack.RemoveLast(argsCount + 1);
+					m_ValueStack.PushCopy(ref CallResult);
+					CallResult.SetNil();
+					m_ExecutionStack.RemoveLast();
+					return instructionPtr;
+				}
+
 				return ClrCallReturned(callback, ctx, ret, top, argsCount, instructionPtr, call, handlers);
 			}
 			else if (fn.Type == DataType.Function)

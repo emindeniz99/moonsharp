@@ -32,6 +32,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public DynValue Pair { get { return DynValue.NewTuple(DynValue.NewNumber(1), DynValue.NewNumber(2)); } }
 			public DynValue None { get { return DynValue.Void; } }
 
+			public string Echo(string s) { return s; }
 			public int Add(int a, int b) { return a + b; }
 			public string Over(int a) { return "int"; }
 			public string Over(string a) { return "string"; }
@@ -170,6 +171,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.Throws<ScriptInterruptedException>(() => Run(script, "local p = p while true do p:Add(1, 2) p.Hp = p.Hp end"), mode);
 				script.Options.InterruptHandler = null;
 				Assert.AreEqual("5", Run(script, "return p:Add(2, 3)"), mode);
+			});
+		}
+
+		// The handler runs between the return of the method and the arrival of its result.
+		[Test]
+		public void RegisterMembers_AnInterruptHandlerThatRunsLuaKeepsTheResult()
+		{
+			InBothEngines((mode, script, p) =>
+			{
+				script.Globals["long"] = new string('x', 200000);
+				DynValue other = script.DoString("local p = p return function() return p:Add(1, 2) .. string.format('%d', 7) .. #string.rep('ab', 3) end");
+				int calls = 0;
+				bool inside = false;
+				script.Options.InterruptHandler = n =>
+				{
+					if (!inside)
+					{
+						inside = true;
+						calls++;
+						Assert.AreEqual("376", script.Call(other).String, mode);
+						inside = false;
+					}
+					return false;
+				};
+				Assert.AreEqual("nil", Run(script, @"local p, long, rep, wrong = p, long, string.rep
+					for i = 1, 20 do local s = p:Echo(long) if s ~= long then wrong = i end s = rep(long, 1) if s ~= long then wrong = -i end end return wrong"), mode);
+				script.Options.InterruptHandler = null;
+				Assert.Greater(calls, 20, mode);
 			});
 		}
 

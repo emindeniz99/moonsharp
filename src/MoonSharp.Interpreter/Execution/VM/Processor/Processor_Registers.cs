@@ -2442,14 +2442,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 								{
 									CallbackFunction callback = (CallbackFunction)items[a].Object;
 									int id = callback.BuiltinId;
-									method = callback.Method != null && ins.Op == ROp.Call && (uint)ins.C <= 1u && arguments < 64
-										&& (callback.ServesEveryObject ? arguments > 0 && items[a + 1].Type == DataType.UserData : callback.Method.Script == m_Script);
 
 									if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
 									{
 										address = ins.Op == ROp.CallT ? resume + 2 : resume;
 										goto finish;
 									}
+
+									// After the library: its functions have no Method, and text programs call little else.
+									method = callback.Method != null && ins.Op == ROp.Call && (uint)ins.C <= 1u && arguments < 64
+										&& (callback.ServesEveryObject ? arguments > 0 && items[a + 1].Type == DataType.UserData : callback.Method.Script == m_Script);
 								}
 
 								int depth = m_ExecutionStack.Count;

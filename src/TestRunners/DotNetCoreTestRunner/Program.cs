@@ -122,6 +122,7 @@ namespace DotNetCoreTestRunner
 			"CheckedRegisters_ADumpWrittenAgainRunsAsItsSource",
 			"CheckedRegisters_CodeOfTheCompilerKeepsTheRules",
 			"CheckedRegisters_AGenericForCallsItsIterator",
+			"CheckedRegisters_AJoinOfConcatsIsOneJoin",
 			"CheckedRegisters_ALocalIsReadInItsScope",
 			"CheckedRegisters_ARegisterHasAValueBeforeItIsRead",
 			"CheckedRegisters_ARegisterIsInTheFrame",

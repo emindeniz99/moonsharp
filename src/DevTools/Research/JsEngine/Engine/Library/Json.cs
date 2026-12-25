@@ -393,6 +393,7 @@ namespace JsEngine
 			public Value[] Keys; // null for an array, and for an object whose names are those of Shape
 			public Shape Shape;
 			public int Count, Next;
+			public bool IsList; // an array, or a proxy of one
 			public bool HasItems; // something is written already
 			public Value Holder, Key; // for the reviver: where the object is
 			public const int Bytes = 120;
@@ -642,7 +643,7 @@ namespace JsEngine
 			bool Step()
 			{
 				JsonLevel level = Levels[Depth - 1];
-				bool isArray = level.Object.IsArray;
+				bool isArray = level.IsList;
 
 				if (!R.Work(8))
 					return false;
@@ -663,10 +664,10 @@ namespace JsEngine
 
 				if (isArray)
 				{
-					var o = (JsArray)level.Object.Object;
+					var o = level.Object.Object as JsArray;
 					key = Value.Of((double)k);
 
-					if (k < o.Length && !o.Items[k].IsHole)
+					if (o != null && k < o.Length && !o.Items[k].IsHole)
 						R.Stack[m_Value].Set(ref o.Items[k]);
 					else
 						ok = R.ReadElement(ref level.Object, ref key, m_Value);
@@ -768,8 +769,20 @@ namespace JsEngine
 				var level = new JsonLevel { Object = v };
 				var o = (JsObject)v.Object;
 
+				if (!R.IsList(v, out level.IsList))
+					return false;
+
 				if (v.IsArray)
 					level.Count = ((JsArray)o).Length;
+				else if (level.IsList)
+				{
+					double length;
+
+					if (!R.Get(ref v, R.NameLength, m_Value) || !R.ToNumber(ref R.Stack[m_Value], out length))
+						return false;
+
+					level.Count = (int)Math.Min(Math.Max(length, 0), int.MaxValue);
+				}
 				else if (m_Names != null)
 				{
 					level.Keys = m_Names;
@@ -786,7 +799,7 @@ namespace JsEngine
 					level.Count = o.Shape.Count;
 				}
 
-				return Push(level) && Write(v.IsArray ? "[" : "{");
+				return Push(level) && Write(level.IsList ? "[" : "{");
 			}
 
 			bool IsOpen(object o)

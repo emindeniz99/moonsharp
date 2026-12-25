@@ -174,6 +174,12 @@ namespace JsEngine
 
 		bool SetPrototype(JsObject o, JsObject proto)
 		{
+			if (m_HasProxy && ProxyOf(o) != null)
+			{
+				bool done;
+				return ChangePrototype(o, proto, out done) && (done || FailType("'setPrototypeOf' on proxy: trap returned falsish for property 'undefined'"));
+			}
+
 			if (o.Shape.Proto == proto)
 				return true;
 
@@ -184,6 +190,11 @@ namespace JsEngine
 				return FailType(o.IsClosed ? KindText(o) + " is not extensible" : "Cyclic __proto__ value");
 
 			Rebuild(o, proto, -1, false, 0);
+
+			// The loop writes behind the last element of others without a look at their prototypes.
+			if (o is JsArray && EndsAtProxy(o))
+				MakeOdd((JsArray)o);
+
 			return true;
 		}
 
@@ -252,6 +263,12 @@ namespace JsEngine
 		{
 			JsObject properties = PropertiesOf(f);
 			int slot = properties.Shape.Find(NamePrototype), at;
+
+			if (m_HasProxy && ProxyOf(f) != null)
+			{
+				Value self = Value.Of(f);
+				return Spare(1, out at) && Get(ref self, NamePrototype, at) ? NewRoot(ObjectOf(ref Stack[at]) ?? ObjectProto) : null;
+			}
 
 			// Something can have given a bound function a prototype with a getter, which is asked each time.
 			if (slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
@@ -390,6 +407,9 @@ namespace JsEngine
 			if (name.IsPrivate)
 				return FailType("Cannot read private member " + name + " from an object whose class did not declare it");
 
+			if (EndsAtProxy(start))
+				return GetKey(start, -1, name, v, to);
+
 			if (!start.Shape.IsOwn)
 				Remember(ref c, start.Shape, null, -1, null, Epoch);
 
@@ -444,6 +464,9 @@ namespace JsEngine
 					Stack[to].Set(ref o.Slot(slot));
 					return true;
 				}
+
+				if (EndsAtProxy(start) && !name.IsPrivate)
+					return GetKey(start, -1, name, self, to);
 			}
 
 			Stack[to].SetEmpty(Tag.Undefined);
@@ -552,7 +575,7 @@ namespace JsEngine
 			if (v.IsObject && key.IsString && IndexOf((string)key.Object) < 0)
 			{
 				var o = (PlainObject)v.Object;
-				name = NameOf((string)key.Object, false);
+				name = NameOf((string)key.Object, m_HasProxy);
 				int slot = name != null ? o.Shape.Find(name) : -1;
 
 				if (slot >= 0 && (o.Shape.FlagsOf(slot) & Flags.Accessor) == 0)
@@ -566,7 +589,7 @@ namespace JsEngine
 
 			Value self = v;
 
-			if (!KeyOf(ref key, false, out at, out name))
+			if (!KeyOf(ref key, m_HasProxy, out at, out name))
 				return false;
 
 			if (at < 0)
@@ -584,7 +607,12 @@ namespace JsEngine
 				return true;
 			}
 
-			for (JsObject o = StartOf(ref self, null, "read"); o != null; o = o.Shape.Proto)
+			JsObject start = StartOf(ref self, null, "read");
+
+			if (EndsAtProxy(start))
+				return GetKey(start, at, null, self, to);
+
+			for (JsObject o = start; o != null; o = o.Shape.Proto)
 			{
 				Value found;
 
@@ -618,10 +646,13 @@ namespace JsEngine
 			int at;
 			Name name;
 
-			if (!KeyOf(ref key, false, out at, out name))
+			if (!KeyOf(ref key, m_HasProxy, out at, out name))
 				return false;
 
 			bool found = isArray && name == NameLength;
+
+			if (!found && EndsAtProxy(o))
+				return HasKey(o, at, name, out found) && Return(to, Value.Of(found));
 
 			for (; o != null && !found; o = o.Shape.Proto)
 			{
@@ -661,13 +692,20 @@ namespace JsEngine
 				if (slot < 0 && o.IsClosed)
 					return FailType("Cannot define property " + name + ", object is not extensible");
 
+				if (m_HasProxy && !name.IsPrivate && ProxyOf(o) != null)
+				{
+					bool done;
+					var d = new Descriptor { Has = Parts.Value | (Parts)Flags.All, Flags = Flags.All, Value = value };
+					return DefineOwn(o, -1, name, ref d, true, out done);
+				}
+
 				Define(o, name, Flags.All, value);
 			}
 			else if (!Put(ref v, name, ref value))
 				return false;
 
 			// A name was added, and nothing else happened: the next object of this shape can do the same.
-			if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name))
+			if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
 				Remember(ref c, before, null, before.Count, o.Shape, epoch);
 
 			return true;
@@ -683,6 +721,9 @@ namespace JsEngine
 
 			if (v.IsArray && name == NameLength)
 				return SetLength((JsArray)start, ref value);
+
+			if (EndsAtProxy(start) && !name.IsPrivate)
+				return PutThrough(start, -1, name, value, v);
 
 			for (JsObject o = start; o != null; o = o.Shape.Proto)
 			{
@@ -777,6 +818,9 @@ namespace JsEngine
 		bool SetElement(JsObject o, int at, ref Value value)
 		{
 			JsArray elements = ElementsOf(o);
+
+			if (EndsAtProxy(o))
+				return PutThrough(o, at, null, value, ValueOf(o));
 
 			if (m_HasOdd)
 			{
@@ -882,10 +926,16 @@ namespace JsEngine
 			Name name;
 			Value self = v;
 
-			if (!KeyOf(ref key, false, out at, out name))
+			if (!KeyOf(ref key, m_HasProxy, out at, out name))
 				return false;
 
 			JsObject o = ObjectOf(ref self);
+
+			if (m_HasProxy && ProxyOf(o) != null)
+			{
+				bool done;
+				return DeleteKey(o, at, name, out done) && Return(to, Value.Of(done)) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
+			}
 
 			if (o == null)
 			{
@@ -992,8 +1042,11 @@ namespace JsEngine
 
 			bool found = false;
 
-			for (o = o != null ? o.Shape.Proto : null; o != null && !found; o = o.Shape.Proto)
+			while (!found && Work(1) && PrototypeOf(o, out o) && o != null)
 				found = o == proto;
+
+			if (o != null && !found)
+				return false; // a proxy, or the time is over
 
 			Stack[to].SetBoolean(found);
 			return true;

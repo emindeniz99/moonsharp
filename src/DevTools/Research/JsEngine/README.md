@@ -39,10 +39,13 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 106 lines that agree
   with Node.
 
-- **`Object`, `Function`, `Reflect`, `Boolean`**, in full but for proxies. `objects.js` has 149 lines that agree with Node. `new Function` compiles a text at run
+- **`Object`, `Function`, `Reflect`, `Boolean`**, in full. `objects.js` has 149 lines that agree with Node. `new Function` compiles a text at run
   time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
 - **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
   writing to an array that has one to `SetElement`.
+
+- **Proxies** (`Library/Proxy.cs`), with all traps and the checks of what they say. A proxy has an empty shape of its own, so the caches never know it and the loop has nothing about it. `for-in` asks for the
+  descriptors of all keys before its first step.
 
 - **Waiting.** A generator or an async function that waits is a copy of its registers and a place in its code (`Generators.cs`). Promises are in `Library/Promise.cs`; the host runs what they
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
@@ -53,9 +56,9 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 - **Modules.** The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
   that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
 
-Not there: `Date`, `Proxy`, typed arrays, big integers, `with` and direct `eval`, `using`, `Iterator` with its helpers. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: `Date`, typed arrays, big integers, `with` and direct `eval`, `using`, `Iterator` with its helpers. `NotSupportedException` says so while it compiles where it is syntax.
 
-test262, with the runner of `research/javascript-conformance`: 63,476 of 82,908 runs pass (76%), under `language` 40,044 of 43,780 (91%); 14,131 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names; `arguments` has the values of the call, also after an assignment to a parameter; a `var` of the body with the name of a parameter is that parameter, also for functions in defaults.
+test262, with the runner of `research/javascript-conformance`: 64,304 of 82,908 runs pass (77%), under `language` 40,103 of 43,780 (91%), and none ends in an exception of C#; 13,339 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names; `arguments` has the values of the call, also after an assignment to a parameter; a `var` of the body with the name of a parameter is that parameter, also for functions in defaults.
 
 Known gaps: `push`, `pop` and the other methods of arrays do not ask yet whether an element or the length is fixed, except where they add; a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not

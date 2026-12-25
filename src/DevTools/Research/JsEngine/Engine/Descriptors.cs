@@ -170,6 +170,9 @@ namespace JsEngine
 		{
 			done = false;
 
+			if (m_HasProxy && ProxyOf(o) != null)
+				return ProxyDefine(ProxyOf(o), at, name, ref d, mustDo, out done);
+
 			if (at < 0 && o.Kind == ObjectKind.Array && name == NameLength)
 				return DefineLength((JsArray)o, ref d, mustDo, out done);
 
@@ -383,6 +386,20 @@ namespace JsEngine
 		bool OwnKeysOf(JsObject o, Rows<Value> keys, bool texts, bool symbols)
 		{
 			int before = keys.Count;
+
+			if (m_HasProxy && ProxyOf(o) != null)
+			{
+				var all = new Rows<Value>();
+
+				if (!ProxyKeys(ProxyOf(o), all))
+					return false;
+
+				for (int k = 0; k < all.Count; k++)
+					if (all.Items[k].IsText ? texts : symbols)
+						keys.Add(all.Items[k]);
+
+				return true;
+			}
 
 			if (texts)
 			{

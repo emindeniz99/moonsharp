@@ -211,7 +211,7 @@ namespace JsEngine
 			if (f.Native != null)
 			{
 				NewTarget = target;
-				ok = f.Native(this, at, count, to) && (target == f || f.Native.Target is BoundFunction || Adopt(to, target)); // a bound one has seen to it
+				ok = f.Native(this, at, count, to) && (target == f || f.Native.Target is BoundFunction || f.Native.Target is ProxyTarget || Adopt(to, target)); // a bound one has seen to it
 			}
 			else
 			{

@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.IO;
+using MoonSharp.Interpreter.IO;
 
 namespace MoonSharp.Interpreter
 {
@@ -113,7 +114,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Reads a symbolref from a binary stream 
 		/// </summary>
-		internal static SymbolRef ReadBinary(BinaryReader br)
+		internal static SymbolRef ReadBinary(BinDumpBinaryReader br)
 		{
 			SymbolRef that = new SymbolRef();
 			int type = br.ReadByte();
@@ -136,7 +137,7 @@ namespace MoonSharp.Interpreter
 				bw.Write(-1);
 		}
 
-		internal void ReadBinaryEnv(BinaryReader br, SymbolRef[] symbolRefs)
+		internal void ReadBinaryEnv(BinDumpBinaryReader br, SymbolRef[] symbolRefs)
 		{
 			int idx = br.ReadInt32();
 

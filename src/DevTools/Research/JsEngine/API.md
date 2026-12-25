@@ -180,6 +180,19 @@ double damage = main.Invoke("start").AsNumber();
 
 The engine opens no file. If a module waits for something at its top, `Import` gives the promise of its exports; `TryGetResult` serves both.
 
+### New code while the game runs
+
+With `EngineOptions.HotReload`, `engine.Reload(name)` asks the loader for a module again, between two frames, while its objects live. False: the text is as before. It is for the editor: each function
+that a script makes is on a list then, so to make one takes 0.5 µs in place of 0.1. Calls cost the same.
+
+- **Functions and methods** get the new code wherever they are held, also by an event or a delegate of C#. A closure keeps its variables. A class is the same object as before: its instances have the
+  methods that were added, lose those that were removed, and keep their fields and `#private` ones. A field that is new comes with the next `new`.
+- **What did not change at the top of a module does not run again**, so `const enemies = new Map()` keeps its enemies and a handler is not added twice. What changed runs: `const SPEED = 5` made 7 is 7
+  for everybody, also in the modules that import it, and `const FAST = SPEED * 2` follows, but `new Player(SPEED)` does not make another player. A changed static field runs, the others stay.
+- **A text that is wrong** is an exception and changes nothing. If code at the top throws, the functions are new already, and what had to run runs again at the next `Reload`.
+- **It stays as it was:** a generator or an async function that waits, until it ends; a closure whose new code wants a variable that the old one never saw; the objects of a class that got another parent or
+  other computed names, or that changed and has decorators, since that is another class. Scripts of `Run` have no `Reload`: run them again.
+
 ## Scripts that run often, and parts of the library
 
 ```csharp
@@ -194,8 +207,19 @@ double runs = script.Run().AsNumber();
 
 ## Threads
 
-One thread at a time. An engine may be made and filled on a loading thread and used on the main thread later. Using it while another thread is in a call is an `InvalidOperationException`, as a help
-and not as a lock: two threads that come at the same moment can both get in.
+An engine is for one thread at a time, and it does not care which. Two engines share nothing that changes, so two threads can each have their own.
+
+| From where | What a host may do |
+|---|---|
+| The main thread, between two scripts | Everything |
+| A loading thread that has the engine for itself | Everything: make it, `Run`, `Compile`, `Import`, hand it over when it is done. Not what Unity allows only on its main thread, if a script calls that |
+| A function of C# that a script calls | Everything but `Dispose` and `Reload`. A script that it calls in turn has the time and the memory of the outer one |
+| Another thread while a script runs | Nothing. It is an `InvalidOperationException`, as a help and not as a lock: two threads that come at the same moment can both get in. That holds for reading a `JsValue` that is an object too |
+| A thread that ends a download or a `Task` | Nothing of the engine. Keep the result, and call `JsPromise.Resolve` from the main thread, before `Tick`. A `Task` that an exported method gives needs nothing: `Tick` looks at it |
+| The debugger's own thread | It takes care of itself: a script answers it where it looks at its limits |
+
+Numbers, booleans and texts that came out of an engine belong to nobody and can go anywhere. A timer or an `await` goes on in `Tick`, or in `Import` and `Reload` for the top of a module: no script ever starts on another thread, or in the
+middle of a frame.
 
 ## What the others do, and what is taken from them
 
@@ -227,16 +251,23 @@ Each can come later without a change to what is here; none can go once it is in.
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
 
+## A debugger
+
+`engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. It is a method and no option
+of `EngineOptions`, so a game that does not call it does not contain the code. `engine.WaitForDebugger(ms)` is for scripts that run at the start.
+
 ## In Unity
 
 [Unity](Unity) is the package; its [README](Unity/README.md) is what a game's author reads. `Unity/stage.sh OUT ZIP` writes it, as a folder and as a zip for `Packages`. `Unity/check.sh` checks it,
 with `UNITY_DATA` also with Unity's own compilers and assemblies, which are never in the repository.
 
-- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the four public types below, and `JsEngine.Editor` with the importer.
+- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the public types below, and `JsEngine.Editor` with the importer.
 - **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
 - **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
 - **`JsBehaviour`**, the component: one object of the file's default class for each. A class that extends it is the component for the script, by `Attach`. One loop calls them all.
-- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often.
+- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often, and `getComponent`. `JsPhysics` and `JsPhysics2D` add collisions; they are assemblies of their own, so that a game without the line does not keep
+  Unity's physics.
+- **`JsScripts` and `JsGame.Start(scripts, done)`**: files with a version, a hash and a signature, in place of those of the build. When they fail in their first frame, those of the build start again.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
 - **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 
@@ -276,17 +307,21 @@ Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
+Engine.Reload(string name): public bool
 Engine.NewArray(): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
 Engine.Run(string code, string fileName = "script.js"): public JsValue
+Engine.StartDebugger(int port = 0): public int
 Engine.Tick(double deltaSeconds = 0): public void
+Engine.WaitForDebugger(int milliseconds): public bool
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }
 EngineOptions.Libraries: public IList<JsLibrary> { get; }
 EngineOptions.MemoryLimit: public long { get; set; }
+EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.ModuleLoader: public Func<string, string, JsSource> { get; set; }
 EngineOptions.RandomSeed: public long? { get; set; }
 EngineOptions.TimeLimitMs: public int { get; set; }

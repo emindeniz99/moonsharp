@@ -25,7 +25,7 @@ namespace JsEngine
 			m_UnhandledError = options.UnhandledError;
 			var r = new Runtime
 			{
-				TimeLimitMs = options.TimeLimitMs, Console = options.Console, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? ""
+				TimeLimitMs = options.TimeLimitMs, Console = options.Console, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? "", HotReload = options.HotReload
 			};
 
 			if (options.RandomSeed != null)
@@ -113,6 +113,43 @@ namespace JsEngine
 				r.SetHandled(promise, false); // from now on it is as any other
 
 			return result;
+		}
+
+		/// <summary>
+		/// Gives a module that was imported the text that <see cref="EngineOptions.ModuleLoader"/> has for it now, while its objects live. Functions and
+		/// methods get their new code, wherever they are held, also by C#. What did not change at the top of the module does not run again, so its variables keep their
+		/// values. False: it is as before. An exception: nothing changed, unless code at its top threw it. It needs <see cref="EngineOptions.HotReload"/>.
+		/// </summary>
+		/// <param name="name">The name of the module, <see cref="JsSource.Name"/>.</param>
+		public bool Reload(string name)
+		{
+			if (name == null)
+				throw new ArgumentNullException(nameof(name));
+
+			Runtime r = Used;
+
+			if (!r.HotReload)
+				throw new InvalidOperationException("Reload needs EngineOptions.HotReload");
+
+			if (r.IsRunning)
+				throw new InvalidOperationException("A script is running: call Reload between two frames");
+
+			if (!r.HasModule(name))
+				return false;
+
+			Value promise = Outside(Doing.Reload, Value.Undefined, Value.Undefined, 0, name);
+
+			if (promise.IsUndefined)
+				return false;
+
+			JsValue result = new JsValue(this, promise);
+			r.SetHandled(promise, true);
+			RunJobs();
+
+			if (!ResultOf(promise, ref result))
+				r.SetHandled(promise, false);
+
+			return true;
 		}
 
 		/// <summary>
@@ -231,6 +268,7 @@ namespace JsEngine
 			if (m_Registry != null)
 				m_Registry.Dispose();
 
+			CloseDebugger();
 			m_Runtime = null;
 		}
 
@@ -240,6 +278,8 @@ namespace JsEngine
 		{
 			return file.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".mts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cts", StringComparison.OrdinalIgnoreCase);
 		}
+
+		internal bool IsDisposed { get { return m_Runtime == null; } }
 
 		// The runtime, for a thread that may use it.
 		internal Runtime Used
@@ -303,7 +343,7 @@ namespace JsEngine
 			return state != PromiseState.Pending;
 		}
 
-		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach }
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach, Reload }
 
 		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
 		// arguments they are in `more`.
@@ -338,6 +378,10 @@ namespace JsEngine
 							break;
 						case Doing.Import:
 							ok = r.Import((string)more, null, "", at);
+							break;
+						case Doing.Reload:
+							ModuleSource source = r.ModuleLoader((string)more, "");
+							ok = source != null && source.Name == (string)more ? r.Reload(source, at) : r.Fail("Error", "Cannot find module '" + (string)more + "'");
 							break;
 						case Doing.Resolve:
 							ok = r.ResolvePromise((JsObject)o.Object, r.Stack[at + 1]);

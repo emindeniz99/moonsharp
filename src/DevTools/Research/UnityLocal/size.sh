@@ -9,6 +9,7 @@
 #   OPT (optional): -Os is Android's flag; default -O3. INCREMENTAL=3 as in Unity's default projects.
 #   WITHOUT (optional): parts of the library to leave out, with PARTSIZE, the built PartSize.dll: ../PartSize/README.md
 #   LIBRARY (optional): a folder with the DLLs of another library, and its link.xml, to use in place of the package
+#   ENGINE (optional, with LIBRARY): the DLLs of Unity that the library uses, such as UnityEngine.CoreModule.dll; they are stripped as Unity strips its own
 #   GENERICS (optional): EnableFullSharing is the setting "Faster (smaller) builds" of Unity
 #   CROSS_ROOT and RUN for arm64, and the tools and files it needs: README.md. Also llvm-strip, llvm-size and ninja
 set -euo pipefail
@@ -25,6 +26,8 @@ csc() {
 roots=(app.exe); xmls=("$OUT/app.xml")
 if [ -n "${LIBRARY:-}" ]; then
   cp "$LIBRARY"/*.dll "$IN/"
+  # shellcheck disable=SC2086 # several files
+  if [ -n "${ENGINE:-}" ]; then cp $ENGINE "$IN/"; fi
   for d in "$LIBRARY"/*.dll; do roots+=("$(basename "$d")"); done
   if [ -f "$LIBRARY/link.xml" ]; then xmls+=("$LIBRARY/link.xml"); fi
   analyzers=(); for d in "$LIBRARY"/analyzers/*.dll; do if [ -f "$d" ]; then analyzers+=("-analyzer:$d"); fi; done

@@ -246,24 +246,7 @@ namespace JsEngine
 							return true;
 						}
 
-						double x = v.Number, y = r.Number;
-						int i = Runtime.ToInt32(x), n = Runtime.ToInt32(y);
-
-						switch (b.Operator)
-						{
-							case Operator.Add: v = Value.Of(x + y); return true;
-							case Operator.Subtract: v = Value.Of(x - y); return true;
-							case Operator.Multiply: v = Value.Of(x * y); return true;
-							case Operator.Divide: v = Value.Of(x / y); return true;
-							case Operator.BitOr: v = Value.Of((double)(i | n)); return true;
-							case Operator.BitAnd: v = Value.Of((double)(i & n)); return true;
-							case Operator.BitXor: v = Value.Of((double)(i ^ n)); return true;
-							case Operator.ShiftLeft: v = Value.Of((double)(i << (n & 31))); return true;
-							case Operator.ShiftRight: v = Value.Of((double)(i >> (n & 31))); return true;
-							case Operator.ShiftRightUnsigned: v = Value.Of((double)((uint)i >> (n & 31))); return true;
-						}
-
-						return false; // % and ** give a number when they run, which is enough
+						return Calculate(b.Operator, v.Number, r.Number, out v);
 					}
 			}
 
@@ -277,6 +260,28 @@ namespace JsEngine
 			bool isThere = values.TryGetValue(key, out cell);
 			v = isThere ? cell.Value : Value.Undefined;
 			return isThere;
+		}
+
+		static bool Calculate(Operator o, double x, double y, out Value v)
+		{
+			int i = Runtime.ToInt32(x), n = Runtime.ToInt32(y);
+			v = Value.Undefined;
+
+			switch (o)
+			{
+				case Operator.Add: v = Value.Of(x + y); return true;
+				case Operator.Subtract: v = Value.Of(x - y); return true;
+				case Operator.Multiply: v = Value.Of(x * y); return true;
+				case Operator.Divide: v = Value.Of(x / y); return true;
+				case Operator.BitOr: v = Value.Of((double)(i | n)); return true;
+				case Operator.BitAnd: v = Value.Of((double)(i & n)); return true;
+				case Operator.BitXor: v = Value.Of((double)(i ^ n)); return true;
+				case Operator.ShiftLeft: v = Value.Of((double)(i << (n & 31))); return true;
+				case Operator.ShiftRight: v = Value.Of((double)(i >> (n & 31))); return true;
+				case Operator.ShiftRightUnsigned: v = Value.Of((double)((uint)i >> (n & 31))); return true;
+			}
+
+			return false; // % and ** give a number when they run, which is enough
 		}
 
 		// E.A or E["A"] of an enum that was compiled before this place.

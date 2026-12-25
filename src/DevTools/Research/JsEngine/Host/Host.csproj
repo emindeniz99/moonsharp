@@ -12,6 +12,5 @@
   <ItemGroup>
     <Compile Include="../TypeCheck/*.cs" />
     <ProjectReference Include="../Engine/Engine.csproj" />
-    <ProjectReference Include="../Debugger/Debugger.csproj" />
   </ItemGroup>
 </Project>

@@ -25,7 +25,7 @@ namespace JsEngine
 			return all != null && all.Length > 0 ? all : null;
 		}
 
-		static bool HasDecorators(ClassNode c)
+		internal static bool HasDecorators(ClassNode c)
 		{
 			if (c.Decorators != null && c.Decorators.Length > 0)
 				return true;

@@ -332,6 +332,10 @@ namespace JsEngine.Parsing
 		/// <summary>A module with await at its top level.</summary>
 		public bool ContainsAwait;
 		public Scope Scope;
+		/// <summary>The uses of names, in the order of the text, and the scope that each stands in. UseCount says how many.</summary>
+		public Identifier[] Uses;
+		public Scope[] UsedIn;
+		public int UseCount;
 		public Program() : base(NodeKind.Program) { }
 	}
 

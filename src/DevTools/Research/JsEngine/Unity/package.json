@@ -18,6 +18,11 @@
       "displayName": "Arena",
       "description": "TypeScript with a module and a C# class of the game: add ArenaSample to an empty object and press Play.",
       "path": "Samples~/Arena"
+    },
+    {
+      "displayName": "Update",
+      "description": "New scripts for a game that players have already, kept for its next start, and the way back when they fail: add UpdateSample to an empty object.",
+      "path": "Samples~/Update"
     }
   ]
 }

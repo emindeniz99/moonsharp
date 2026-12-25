@@ -48,7 +48,7 @@ namespace JsEngine
 						return x.Return(t, Value.Undefined);
 					}
 				}));
-				return r.Return(to, Value.Of(o));
+				return r.Return(to, o);
 			});
 		}
 

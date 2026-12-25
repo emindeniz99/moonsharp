@@ -674,7 +674,7 @@ namespace JsEngine
 				if (!r.Call(executor, own, 2, own) && (r.m_Stopped || !r.CallWith(reject, Value.Undefined, 1, r.Error, own)))
 					return false;
 
-				return r.Return(to, Value.Of(p));
+				return r.Return(to, p);
 			});
 			Getter(m_Promise, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
 			Define(PromiseProto, SymbolToStringTag, Flags.Configurable, Value.Of("Promise"));
@@ -739,7 +739,7 @@ namespace JsEngine
 				r.AddProperty(o, r.NameOf("promise", true), Flags.All, ValueOf(made.Promise));
 				r.AddProperty(o, r.NameResolve, Flags.All, Value.Of(made.Resolve));
 				r.AddProperty(o, r.NameOf("reject", true), Flags.All, Value.Of(made.Reject));
-				return r.Return(to, Value.Of(o));
+				return r.Return(to, o);
 			});
 			Method(m_Promise, "all", 1, (r, at, n, to) => r.Combine(at, n, to, Combination.All));
 			Method(m_Promise, "allSettled", 1, (r, at, n, to) => r.Combine(at, n, to, Combination.AllSettled));
@@ -749,7 +749,7 @@ namespace JsEngine
 			{
 				JsFunction f;
 
-				if (!r.FunctionArgument(at, n, 0, out f))
+				if ((f = r.FunctionArgument(at, n, 0)) == null)
 					return false;
 
 				r.AddJob(new Job { Function = f, This = Value.Undefined });

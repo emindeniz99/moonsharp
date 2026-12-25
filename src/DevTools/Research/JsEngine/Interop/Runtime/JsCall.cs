@@ -432,7 +432,13 @@ namespace JsEngine.Generated
 			}
 
 			if (o == null)
-				o = Runtime.MakeStruct(s);
+			{
+				o = Runtime.StructFor(s, m_To);
+#if UNITY_EDITOR
+				if (m_Class.Registry.Copied != null && o != s.Passing && Runtime.IsReading(m_To))
+					m_Class.Registry.Copied(m_Class.MemberName(m_Member));
+#endif
+			}
 
 			Runtime.Stack[m_To].SetObject(Tag.Object, o);
 			return new JsFields(s, o);

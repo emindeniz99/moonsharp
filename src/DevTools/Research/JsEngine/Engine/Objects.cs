@@ -61,7 +61,8 @@ namespace JsEngine
 		public Name Find(string text, bool add)
 		{
 			// Most keys are literals of the program, which are the very texts of their names.
-			ref Name recent = ref m_Recent[text.Length == 0 ? 0 : 7 * text.Length + text[0] + 3 * text[text.Length - 1] & (m_Recent.Length - 1)];
+			ReadOnlySpan<char> s = text; // the indexer of a text is a call
+			ref Name recent = ref m_Recent[s.Length == 0 ? 0 : 7 * s.Length + s[0] + 3 * s[s.Length - 1] & (m_Recent.Length - 1)];
 
 			if (recent != null && ReferenceEquals(recent.Text, text))
 				return recent;
@@ -286,39 +287,36 @@ namespace JsEngine
 		}
 
 		// Count of them; there can be more after them, or room.
-		Name[] Keys
+		Name[] Keys { get { return m_Keys ?? MakeKeys(); } }
+
+		// And the flags.
+		Name[] MakeKeys()
 		{
-			get
+			var keys = new Name[Count + Count / 2 + 1];
+			var flags = new Flags[keys.Length];
+			Shape s = this;
+
+			for (int k = Count - 1; k >= 0; k--, s = s.m_Parent)
 			{
-				if (m_Keys == null)
-				{
-					var keys = new Name[Count + Count / 2 + 1];
-					var flags = new Flags[keys.Length];
-					Shape s = this;
-
-					for (int k = Count - 1; k >= 0; k--, s = s.m_Parent)
-					{
-						keys[k] = s.m_Key;
-						flags[k] = s.m_Flags;
-					}
-
-					m_AllFlags = flags;
-					m_Keys = keys;
-				}
-
-				return m_Keys;
+				keys[k] = s.m_Key;
+				flags[k] = s.m_Flags;
 			}
+
+			m_AllFlags = flags;
+			return m_Keys = keys;
 		}
 
 		public Flags FlagsOf(int slot)
 		{
-			Name[] keys = Keys; // makes both
+			if (m_AllFlags == null)
+				MakeKeys();
+
 			return m_AllFlags[slot];
 		}
 
 		public int Find(Name name)
 		{
-			Name[] keys = m_Keys ?? Keys;
+			Name[] keys = m_Keys ?? MakeKeys();
 
 			if (Count > 8)
 			{
@@ -503,6 +501,9 @@ namespace JsEngine
 		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
+
+		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
+		public JsFunction ForLater() { return Code.Living == null ? this : new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name }; }
 	}
 
 	// C# objects of the library that a script object has as its Data, or a library function as the target of its Native, and that hold memory of the script: the entries of a Map ..
@@ -515,6 +516,66 @@ namespace JsEngine
 	// not in a program that does not install it.
 	abstract class ElementView : IHeld
 	{
+		public readonly ElementType Type;
+		public readonly ByteBuffer Buffer;
+		public readonly int Offset, Shift;
+		public readonly int Count; // -1: as many as the buffer has room for
+
+		protected ElementView(ElementType type, ByteBuffer buffer, int offset, int shift, int count)
+		{
+			Type = type;
+			Buffer = buffer;
+			Offset = offset;
+			Shift = shift;
+			Count = count;
+		}
+
+		// What Length and Get do, without calls for the usual types. False: there is no such element.
+		public bool TryGet(int at, out double d)
+		{
+			byte[] bytes = Buffer.Bytes;
+			int there = bytes.Length - Offset >> Shift;
+
+			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
+			{
+				d = 0;
+				return false;
+			}
+
+			int place = Offset + (at << Shift);
+
+			switch (Type)
+			{
+				case ElementType.Uint8:
+				case ElementType.Uint8Clamped: d = bytes[place]; return true;
+				case ElementType.Int32: d = BitConverter.ToInt32(bytes, place); return true;
+				case ElementType.Float32: d = BitConverter.ToSingle(bytes, place); break;
+				case ElementType.Float64: d = BitConverter.ToDouble(bytes, place); break;
+				default: d = Get(at); return true;
+			}
+
+			// The tag of a Value is in the bits of a NaN, and a script can write any bits.
+			if (double.IsNaN(d))
+				d = double.NaN;
+
+			return true;
+		}
+
+		// Set, if there is such an element.
+		public void TrySet(int at, double value)
+		{
+			byte[] bytes = Buffer.Bytes;
+			int there = bytes.Length - Offset >> Shift;
+
+			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
+				return;
+
+			if (Type == ElementType.Uint8)
+				bytes[Offset + at] = unchecked((byte)Runtime.ToInt32(value));
+			else
+				Set(at, value);
+		}
+
 		public abstract int Length { get; } // 0 when the buffer is gone or too short now
 		public abstract bool IsOut { get; } // that one: iterators end with an error
 		public abstract double Get(int at);

@@ -29,7 +29,7 @@ namespace JsEngine
 				double time = Now();
 
 				if (r.NewTarget == null)
-					return r.Return(to, Value.Of(r.DateText(time, true, true)));
+					return r.Return(to, r.DateText(time, true, true));
 
 				if (n == 1)
 				{
@@ -63,29 +63,29 @@ namespace JsEngine
 				}
 
 				r.Charge(PlainObject.Bytes + 24);
-				return r.Return(to, Value.Of(new PlainObject(shape) { Data = new DateData { Time = time } }));
+				return r.Return(to, new PlainObject(shape) { Data = new DateData { Time = time } });
 			});
 			JsObject date = PropertiesOf(constructor);
-			Method(date, "now", 0, (r, at, n, to) => r.ReturnNumber(to, Now()));
+			Method(date, "now", 0, (r, at, n, to) => r.Return(to, Now()));
 			Method(date, "parse", 1, (r, at, n, to) =>
 			{
 				string s = "undefined";
-				return (n == 0 || r.ToText(ref r.Stack[at + 1], out s)) && r.Work(s.Length) && r.ReturnNumber(to, r.ParseDate(s));
+				return (n == 0 || (s = r.ToText(ref r.Stack[at + 1])) != null) && r.Work(s.Length) && r.Return(to, r.ParseDate(s));
 			});
-			Method(date, "UTC", 7, (r, at, n, to) => { double time; return r.PartsArgument(at, n, out time) && r.ReturnNumber(to, Clip(time)); });
+			Method(date, "UTC", 7, (r, at, n, to) => { double time; return r.PartsArgument(at, n, out time) && r.Return(to, Clip(time)); });
 
-			Method(proto, "getTime", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.ReturnNumber(to, o.Time); });
-			Method(proto, "valueOf", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.ReturnNumber(to, o.Time); });
+			Method(proto, "getTime", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, o.Time); });
+			Method(proto, "valueOf", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, o.Time); });
 			Method(proto, "setTime", 1, (r, at, n, to) =>
 			{
 				DateData o;
 				double time;
-				return r.ThisDate(at, out o) && r.NumberArgument(at, n, 0, out time) && r.ReturnNumber(to, o.Time = Clip(time));
+				return r.ThisDate(at, out o) && r.NumberArgument(at, n, 0, out time) && r.Return(to, o.Time = Clip(time));
 			});
 			Method(proto, "getTimezoneOffset", 0, (r, at, n, to) =>
 			{
 				DateData o;
-				return r.ThisDate(at, out o) && r.ReturnNumber(to, double.IsNaN(o.Time) ? double.NaN : 0.0 - r.TimeZoneMinutes);
+				return r.ThisDate(at, out o) && r.Return(to, double.IsNaN(o.Time) ? double.NaN : 0.0 - r.TimeZoneMinutes);
 			});
 
 			AddPart(proto, "FullYear", Year, 3);
@@ -96,7 +96,7 @@ namespace JsEngine
 			AddPart(proto, "Seconds", Second, 2);
 			AddPart(proto, "Milliseconds", Milli, 1);
 			AddPart(proto, "Day", Weekday, 0);
-			Method(proto, "getYear", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.ReturnNumber(to, r.PartOf(o.Time, Year, true) - 1900); });
+			Method(proto, "getYear", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.PartOf(o.Time, Year, true) - 1900); });
 			Method(proto, "setYear", 1, (r, at, n, to) =>
 			{
 				DateData o;
@@ -111,13 +111,13 @@ namespace JsEngine
 				return r.SetParts(at, Math.Min(n, 1), to, Year, 1, true);
 			});
 
-			Method(proto, "toString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, Value.Of(r.DateText(o.Time, true, true))); });
-			Method(proto, "toDateString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, Value.Of(r.DateText(o.Time, true, false))); });
-			Method(proto, "toTimeString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, Value.Of(r.DateText(o.Time, false, true))); });
-			Method(proto, "toLocaleString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, Value.Of(r.LocaleDate(o.Time, true, true))); });
-			Method(proto, "toLocaleDateString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, Value.Of(r.LocaleDate(o.Time, true, false))); });
-			Method(proto, "toLocaleTimeString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, Value.Of(r.LocaleDate(o.Time, false, true))); });
-			JsFunction utc = Method(proto, "toUTCString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, Value.Of(r.UtcText(o.Time))); });
+			Method(proto, "toString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.DateText(o.Time, true, true)); });
+			Method(proto, "toDateString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.DateText(o.Time, true, false)); });
+			Method(proto, "toTimeString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.DateText(o.Time, false, true)); });
+			Method(proto, "toLocaleString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.LocaleDate(o.Time, true, true)); });
+			Method(proto, "toLocaleDateString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.LocaleDate(o.Time, true, false)); });
+			Method(proto, "toLocaleTimeString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.LocaleDate(o.Time, false, true)); });
+			JsFunction utc = Method(proto, "toUTCString", 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.UtcText(o.Time)); });
 			Define(proto, NameOf("toGMTString", true), Flags.Writable | Flags.Configurable, Value.Of(utc));
 			Method(proto, "toISOString", 0, (r, at, n, to) =>
 			{
@@ -126,7 +126,7 @@ namespace JsEngine
 				if (!r.ThisDate(at, out o))
 					return false;
 
-				return double.IsNaN(o.Time) ? r.Fail("RangeError", "Invalid time value") : r.Return(to, Value.Of(r.IsoText(o.Time)));
+				return double.IsNaN(o.Time) ? r.Fail("RangeError", "Invalid time value") : r.Return(to, r.IsoText(o.Time));
 			});
 			Name iso = NameOf("toISOString", true);
 			Method(proto, "toJSON", 1, (r, at, n, to) =>
@@ -171,7 +171,7 @@ namespace JsEngine
 			{
 				bool isLocal = local;
 				string utc = local ? "" : "UTC";
-				Method(proto, "get" + utc + name, 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.ReturnNumber(to, r.PartOf(o.Time, part, isLocal)); });
+				Method(proto, "get" + utc + name, 0, (r, at, n, to) => { DateData o; return r.ThisDate(at, out o) && r.Return(to, r.PartOf(o.Time, part, isLocal)); });
 
 				if (count > 0)
 					Method(proto, "set" + utc + name, count, (r, at, n, to) => r.SetParts(at, n, to, part, count, isLocal));
@@ -286,7 +286,7 @@ namespace JsEngine
 
 			// Only a year makes a date of what is none.
 			if (double.IsNaN(time) && first != Year)
-				return ReturnNumber(to, time);
+				return Return(to, time);
 
 			double shift = local ? TimeZoneMinutes * 60000.0 : 0;
 			var parts = new double[7];
@@ -297,7 +297,7 @@ namespace JsEngine
 			for (int k = 0; k < Math.Max(count, 1) && k < most; k++)
 				parts[first + k] = given[k];
 
-			return ReturnNumber(to, o.Time = Clip(TimeOf(parts) - shift));
+			return Return(to, o.Time = Clip(TimeOf(parts) - shift));
 		}
 
 		// ---- to text ----

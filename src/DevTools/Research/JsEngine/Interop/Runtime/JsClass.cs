@@ -46,6 +46,7 @@ namespace JsEngine.Generated
 		internal Runtime Runtime;
 		internal Name[] Fields;
 		internal Shape Shape;
+		internal PlainObject Passing; // Runtime.StructFor
 
 		public JsStruct(string name, Type type, params string[] fields)
 		{

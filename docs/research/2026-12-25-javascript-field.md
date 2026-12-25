@@ -16,6 +16,11 @@ before we make or fork one in C#? It continues [js-family.md](landscape/js-famil
    took 0.69 of our Lua's time here. V8 without a JIT took 0.58.
 4. **What a C# engine can give that PuerTS with QuickJS does not is safety and simplicity, not speed or size.** See [the last part](#what-a-c-engine-would-give).
 
+5. **There is a fifth way:** QuickJS compiled to WebAssembly and that translated to C# before the build. It has been done for .NET. I expect two to
+   three times the time of QuickJS itself, which would still be far ahead of Jint ([below](#quickjs-by-way-of-webassembly)).
+6. **Running `.ts` files is a small addition** where types are only skipped, and two of the three engines do it already
+   ([below](#running-typescript-directly)).
+
 **Advice:** before a line of our own, port Jaunt and OneEcma to `netstandard2.1` in a throw-away branch and run `games.js` as IL2CPP code. If one of
 them comes near QuickJS there, fork it. If neither does, that says what a new engine must do differently. I expect days, not weeks, for each [U].
 
@@ -30,6 +35,7 @@ Read at the head of each repository on 2026-12-25; dates and authors from `git l
 | **[OneEcma](https://github.com/recursive-ai-oss/oneecma-csharp)** 1.5.0 | MIT or Apache-2.0 | 2026-10-26 to 12-24, 739, one | stack bytecode; hot code to IL where the runtime allows it | 51,124 tests pass, 0 fail, 892 skipped [S] | net10.0 | [U]. NativeAOT supported [S]. Safe C# only, as our rules ask: its project file forbids `unsafe`, and it has no `Unsafe.` [C] |
 | **[Meziantou's engine](https://github.com/meziantou/Meziantou.Framework)** 1.0.21 | MIT | 2026-10-20 to 12-25, one | bytecode; hot functions to IL where allowed | 102,576 of 102,762 runs [S] | net10.0, net11.0 | [U]. NativeAOT compatible [S]. Some `unsafe` and `Unsafe.` [C] |
 | [Okojo](https://github.com/akeit0/okojo) 0.2.0-preview.2 | MIT | 2026-04-10 to 11-19, 567, one | register bytecode, no JIT | "100%" but for legacy, direct `eval` and `with` [S] | net10.0 | [U]. 540 lines with `Unsafe.` [C] |
+| [Asynkron.JsEngine](https://github.com/asynkron/Asynkron.JsEngine) | MIT | 2025-11-07 to 2026-07-16, 5,611 | four ways side by side: two bytecodes, statements, and the tree as the last resort | "not claiming full" [S] | net10.0 | [U]. No commit for five months; "vibe-coded", says the zoo |
 | [FenJS](https://github.com/FENBROWSER/fenbrowser), in a browser | MIT | 2026-04-16 to 12-09, one | register bytecode; an IL JIT, off by default | 52,664 of 53,751 [S] | net10.0 | [U]. No package of its own on NuGet |
 | [Starling.Js](https://github.com/voltern-org/starling), in a web engine | Apache-2.0 | 2026-05-11 to 12-19, one and agents | bytecode; an IL JIT for loops | not found | net11.0 | [U] |
 | [Jint](https://github.com/sebastienros/jint) 4.18.2 | BSD-2 | 2013 to 12-24, 1,849 commits in 2026, a team | walks the tree | 103,664 of 103,750 [S] | also netstandard2.0 and 2.1 | **yes**, [on a phone](2026-12-25-engines-on-a-phone.md#javascript-and-compilers-at-run-time) [C] |
@@ -39,6 +45,9 @@ Read at the head of each repository on 2026-12-25; dates and authors from `git l
 | [Jurassic](https://github.com/paulbartrum/jurassic) 3.2.9 | MIT | last 2025-02-04 | compiles to IL, ES5 | not found | netstandard2.0 | no, as above |
 | [SharpTS](https://github.com/nickna/SharpTS) 1.0.12 | MIT | 2026-01-03 to 12-24 | TypeScript: walks the tree, or compiles to IL ahead of time | not found | net10.0 | [U] |
 | [JROC](https://github.com/tomacox74/js2il) 0.12.41 | Apache-2.0 | last 12-22 | compiles JavaScript to a .NET assembly | not found | net10.0 | only what is compiled before the build [U]; no code from a server |
+
+[javascript-zoo](https://github.com/ivankra/javascript-zoo) describes 139 engines ([data](https://zoo.js.org/engines.json), read 2026-12-25). In C# it has beside these IronJS, JANET,
+MuscalietJS and JScript .NET, all dead, and [Hako](https://github.com/6over3/hako), which is QuickJS in WebAssembly. It has none of the first three rows.
 
 **Ports.** I found no port of QuickJS, Boa or goja to C# [U]. Forks of Jint: IridiumJS (last 2018), GScript (2024), js4cs (2024), and two old ones for
 Unity, [unity-jint](https://github.com/splhack/unity-jint) and [thegoldenmule/jint](https://github.com/thegoldenmule/jint) (not read). MoeJS, which
@@ -132,9 +141,25 @@ one core. In brackets the ratio to our Lua 5.5. All results were right. Machine:
   Each times itself with its own clock; our host times from C#. MuJS and Duktape got the text as ES5 from TypeScript 6.0.3, and MuJS a `Number.isNaN`.
 - JavaScriptCore is WebKitGTK's on x64, not Apple's on an iPhone.
 
-**Hermes** could not be measured here. Samsung's [monthly comparison](https://samsung.github.io/escargot/performance/monthly/) on ARM64 Linux of 2026-12-06, Octane, higher is
-faster [S]: Escargot 2,453, V8 Lite 2,336, QuickJS 1,680, **Hermes 1,610**; Hermes failed the other two suites. So Hermes is no faster than QuickJS. Its
-gains are bytecode made before the build and a fast start.
+**What others measured**, all without a JIT, the geometric mean of the 17 Octane scores, higher is faster. From the zoo's data (March 2026, Bellard's QuickJS
+of December 2025), my arithmetic [S]:
+
+| | x64 | ARM64 | ARM64, QuickJS-ng = 1 |
+|---|---:|---:|---:|
+| V8 | 3,881 | 4,131 | 1.74 |
+| JavaScriptCore | 3,099 | 3,377 | 1.43 |
+| Hermes | 2,727 | 3,264 | 1.38 |
+| Escargot | 2,497 | 3,223 | 1.36 |
+| QuickJS | 2,220 | 2,799 | 1.18 |
+| PrimJS | 1,491 | 2,412 | 1.02 |
+| QuickJS-ng | 1,933 | 2,369 | 1 |
+| Hako: QuickJS in WebAssembly, on Wasmtime with its JIT | 1,382 | 1,772 | 0.75 |
+| Jint | 418 | 448 | 0.19 |
+
+Boa, Kiesel, goja, NiL.JS, XS and JerryScript are at 0.18 to 0.30 there, some without all programs. **The sources disagree about Hermes:** Samsung's
+[monthly comparison](https://samsung.github.io/escargot/performance/monthly/) of 2026-12-06 on ARM64 gives it 1,610 on Octane, against 1,680 for QuickJS and 2,453 for
+Escargot, and it failed the other two suites. PrimJS's own page says 1.56 times QuickJS, on arm64 macOS where all its parts are on; the zoo
+does not see that.
 
 **Not measured:** Hermes, PrimJS, XS, JerryScript, Boa, QuickJS-ng on this machine, and all C# engines. This session was not allowed to build or run
 software from other people's repositories and packages; the owner can allow it. Phones, memory, start and calls to the host were not measured either.
@@ -181,6 +206,76 @@ So the case for C# rests on safety, one heap and no native parts. It falls if th
 **Two cheaper ways to a part of this:** TypeScript for new game rules runs on our Lua engine already through TypeScriptToLua (branch
 `research/typescript-to-lua`), at twice the time of hand-written Lua and without npm. And bindings to
 JavaScriptCore on iOS and QuickJS-ng 0.19 on Android would be fast and small, at the price of two engines and all that is native.
+
+## QuickJS by way of WebAssembly
+
+QuickJS is compiled to WebAssembly on a developer's machine, a tool turns that into C#, and IL2CPP compiles it like any script. There is no native library, and
+test262 is that of QuickJS. Two tools exist, both called wasm2cs:
+
+| | [guitarrapc/wasm2cs](https://github.com/guitarrapc/wasm2cs) | [mfakane/wasm2cs](https://github.com/mfakane/wasm2cs) |
+|---|---|---|
+| State on 2026-12-24 | alive, MIT, spec tests pass [S] | proof of concept, a part of WebAssembly, 0BSD |
+| QuickJS | translated: **7.7 MB of C#** [S] | not mentioned |
+| Output | needs .NET 11, pointers, and memory reserved with `mmap` | `netstandard2.0` or 2.1; a Rust sample ran in IL2CPP on Windows, 18 cases [S] |
+
+[WACS](https://github.com/kelnishi/WACS), an interpreter of WebAssembly in C#, supports Unity's IL2CPP and can also make a DLL before the build. Hako can run on it.
+
+**What it would cost, a judgement from others' numbers and not measured:**
+
+- **Speed.** On Wasmtime, whose compiler is good, QuickJS in WebAssembly keeps 0.75 of QuickJS-ng's speed. WACS's translated code reaches 64% of native in CoreMark where
+  Wasmtime has 90%, and 37% with a simpler access to memory ([README](https://github.com/kelnishi/WACS#expected-runtime-performance)). Together: **2 to 3 times the time of QuickJS-ng** [U]. Jint takes ten times. Interpreted by
+  WACS (6%) it would be hopeless.
+- **Size.** 7.7 MB of C# with very large methods. I expect several MB of machine code, more than the 1 MB of the library [U].
+- **Memory.** One array that grows and does not shrink, copied when it grows. A garbage collection of ours never looks into it, which is good.
+- **C# objects** live outside: the script holds a number, a table in C# the object. So there are two heaps, and a cycle across them leaks, as in PuerTS.
+  Strings are copied in both directions.
+- **Faults.** An error in QuickJS can spoil its own memory but reach nothing of the game, if each access is checked. That is better than the library.
+- **Our rules:** the code can be safe C# only with a check on each access.
+
+**Worth more than QuickJS's own library on iOS?** For speed, size and work: no, the library wins. It is worth it where a native library is not wanted or not
+possible, or where scripts are hostile. As a trial it is cheap, and it sets the mark that an engine of our own in C# must beat: a complete
+JavaScript at perhaps a quarter of Jint's time.
+
+## Running TypeScript directly
+
+All of these run `.ts` without looking at the types. Checking them is the editor's and `tsc`'s work.
+
+| | What it does |
+|---|---|
+| Node 24.12 and later | Writes blanks over the types, so lines and columns stay. Stable. Refuses what needs code; its flag for that was **removed in Node 26** ([docs](https://nodejs.org/api/typescript.html)) |
+| Deno | Runs "the full TypeScript language", `enum` and namespaces with it ([docs](https://docs.deno.com/runtime/fundamentals/typescript/)) |
+| Bun | Transpiles `.ts` and `.tsx` ([docs](https://bun.com/docs/runtime/typescript)) |
+| Runtimes on QuickJS | txiki.js wants it transpiled before ([docs](https://txikijs.org/docs/typescript/)); Hako has skipping built into its QuickJS [S] |
+| Jaunt | An option of its compiler that skips types; no `enum`, namespaces with values or parameter properties ([README](https://github.com/AIDotNet/Jaunt)) |
+| OneEcma | `StripTypes`, as Node does. A second package runs `enum` and parameter properties too, and checks types as a preview ([docs](https://github.com/recursive-ai-oss/oneecma-csharp/blob/main/docs/typescript.md)) |
+
+**Only to be skipped:** annotations, generics, `interface`, `type`, `as`, `satisfies`, `!`, `declare`, overloads, `implements`, `import type`, the modifiers of
+members, namespaces that hold only types. Four places are harder than they look, from OneEcma's page [S]:
+
+- `f<T>(x)` is a call in `.ts` and two comparisons in `.js`, so the file's kind must be known.
+- Where a type ends a line, the next line can join: `let x = f`, then `type T = number`, then `(a)`. A semicolon must take the place of the type.
+- The return type of an arrow function across lines leaves `=>` on a line where JavaScript forbids it. A parser that never writes text has neither problem.
+- `import { T } from './x'` for a type, without the word `type`, is a real import. TypeScript's option `verbatimModuleSyntax` makes authors write it.
+
+**Needs code:**
+
+| Syntax | Work |
+|---|---|
+| Parameter properties, `constructor(private x)` | small: one assignment each |
+| `enum` | small: an object with both directions. `const enum` from another file needs that file |
+| `namespace` with values | medium: a function and an object, several blocks of one name join |
+| `import x = require()`, `export =` | only with CommonJS modules; refuse |
+| `<T>x`, the old cast | only skipped, but cannot live beside JSX |
+| Decorators | the standard ones belong to JavaScript, not to TypeScript, and need the engine; the old ones of `experimentalDecorators` differ: refuse |
+| `.tsx` | small after the parser knows JSX; React needs it |
+
+As a step before the parser, OneEcma's skipping takes 3,200 lines; inside a parser that builds a tree it should be less [U].
+
+**Advice:** skip types in our parser, add `enum` and parameter properties because existing code has them, refuse the rest with a message that names the
+way out. TypeScript has had `erasableSyntaxOnly` [since 5.8](https://www.typescriptlang.org/tsconfig/erasableSyntaxOnly.html), which tells authors the same thing in the editor. So new code is moving to what can be skipped.
+
+**Tests:** TypeScript's own `tests/cases/conformance`, with the JavaScript that `tsc` makes of each in its baselines. OneEcma's
+[runner](https://github.com/recursive-ai-oss/oneecma-csharp/blob/main/tools/ts-conformance/README.md) shows the way: run ours and the baseline's JavaScript and compare what they print and export. Node's skipping gives a second reference.
 
 ## What I could not check
 

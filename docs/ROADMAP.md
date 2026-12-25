@@ -157,7 +157,6 @@ As of 2026-12-24, 22:20 UTC. The branch has the documents.
 |---|---|
 | `feat/register-vm-dumps` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-bytecode` | The code of a dump is checked when it is loaded |
-| `perf/chunk-code` | A chunk is freed with its last function |
 | `feat/weak-tables` | `__mode`, on top of `perf/chunk-code` |
 | `perf/load-speed` | A load of source makes 18% less garbage on Mono |
 | `docs/register-objects-il2cpp` | Members of C# objects without a detour in register code |
@@ -222,8 +221,11 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 
 - **A damaged dump can end the process.** MoonSharp does not check bytecode. Until `feat/checked-bytecode` is merged, a host refuses it with
   `ScriptOptions.BinaryChunks` ([safe-scripts.md](safe-scripts.md)).
-- **A `Script` keeps every chunk that it compiles**, about 50 KB for a module of 1.4 KB, so a `Script` that compiles in a loop grows without
-  end ([measured](research/2026-12-23-chunk-memory.md)). The fix is `perf/chunk-code`.
+- **A `Script` keeps about 120 bytes for each load**, the name of the chunk, for the errors that name it. The code goes with its last function
+  ([MIGRATING](MIGRATING.md#a-chunk-goes-with-its-last-function)). Without a memory limit the names wait until they are twice what the last
+  clean-up left, so 300 loads with names of 100,000 characters held up to 40 MB.
+- **A suspended coroutine keeps the last text that a C# function returned to it**: `pcall(load(getSource()))` and then a wait holds the source.
+- **A `TailCallData.Continuation` that itself returns a tail call request** leaves `pcall` with a C# exception. Only code of a host can make one.
 - **Small stacks on IL2CPP.** Only the count of 200 levels protects a thread there. 200 levels need up to 637 KB on x64 and 705 KB on ARM64
   ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack), before the register engine). Lower the count there, or tell hosts the size
   that a thread needs.

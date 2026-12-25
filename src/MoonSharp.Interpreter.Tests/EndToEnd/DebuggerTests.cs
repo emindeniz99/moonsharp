@@ -446,7 +446,7 @@ return f(1)", 3);
 			// and a function the host compiles from text.
 			var debugger = new TestDebugger() { Caps = DebuggerCaps.CanDebugSourceCode | DebuggerCaps.CanDebugByteCode };
 			Script script = new Script(CoreModules.Preset_Complete);
-			script.DoString("return 1", null, "before");
+			DynValue before = script.LoadString("return 1", null, "before");
 			script.AttachDebugger(debugger);
 			Assert.AreEqual("before", debugger.Sources.Last().Name);
 			Assert.AreEqual(1, debugger.ByteCodeCount, "attaching sends the bytecode there is");
@@ -459,6 +459,7 @@ return f(1)", 3);
 			StringAssert.EndsWith("function", debugger.Sources.Last().Name);
 			Assert.AreEqual(3, debugger.ByteCodeCount);
 			Assert.AreEqual(debugger.Sources.Count, debugger.Sources.Distinct().Count());
+			System.GC.KeepAlive(before); // the debugger is told of what there is
 		}
 
 		static DebuggerAction Request(DebuggerAction.ActionType type, SourceCode source, int line, int column)

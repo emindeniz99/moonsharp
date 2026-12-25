@@ -93,7 +93,7 @@ coroutine body has no name	OK	2	"" nil
 coroutine not started	OK	1	nil
 coroutine finished	OK	1	nil
 coroutine suspended levels	OK	1	"Lua4glocal Lua6-"
-coroutine dead by error	OK	1	""
+coroutine dead by error	OK	1	"Lua3glocal Lua5-"
 coroutine that resumed this one	OK	3	"C" "Lua" 2
 coroutine and a function	OK	2	2 false
 what S	OK	1	"lastlinedefined linedefined short_src source what"

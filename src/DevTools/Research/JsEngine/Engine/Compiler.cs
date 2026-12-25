@@ -39,7 +39,8 @@ namespace JsEngine
 		const int EnteredAtEnd = 0, EnteredByError = 1;
 
 		// What an arrow function takes from the function around it by value, since nobody can assign to it.
-		static readonly Variable s_This = new Variable { Name = "this" }, s_Arguments = new Variable { Name = "arguments" };
+		static readonly Variable s_This = new Variable { Name = "this" }, s_Arguments = new Variable { Name = "arguments" }, s_NewTarget = new Variable { Name = "new.target" },
+			s_Callee = new Variable { Name = "the constructor" };
 
 		readonly Runtime m_Runtime; // for its table of names
 		readonly Compiler m_Parent;
@@ -75,14 +76,18 @@ namespace JsEngine
 		bool m_IsAsync, m_IsGenerator;
 		Variable m_Rest; // a rest parameter that needs no array as long as it is only spread
 		bool m_RestIsRead;
+		// Registers for the arrow functions in it: a cell with `this` in a constructor of a class with extends, whose super() an arrow function may call; new.target; the function itself.
+		int m_ThisCell = -1, m_NewTarget = -1, m_Callee = -1;
 		bool m_ThisIsThere = true; // false in a constructor of a class with extends until super() surely ran
 		int m_Next = 1, m_Max = 1;
 		int m_Completion = -1; // of a program: the register with the value of the last statement
 
-		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, HashSet<Variable> external = null, string file = "")
+		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, HashSet<Variable> external = null, string file = null)
 		{
 			m_External = parent != null ? parent.m_External : external;
 			m_File = parent != null ? parent.m_File : file;
+			m_Globals = parent != null ? parent.m_Globals : file == null ? new HashSet<Variable>() : null;
+			m_Bindings = parent != null ? parent.m_Bindings : file == null ? new Dictionary<Variable, ScriptVariable>() : null;
 			m_Runtime = runtime;
 			m_Parent = parent;
 			m_Kind = kind;
@@ -99,7 +104,9 @@ namespace JsEngine
 				m_FieldKeys = new Dictionary<PropertyDefinition, Variable>();
 		}
 
-		public static FunctionCode Compile(Runtime runtime, string source, bool typeScript = false)
+		// A script as a function of its own. What it declares at its top others see: var and functions as properties of the global object, let, const and class in
+		// cells that the runtime keeps. isEval: those are its own, and what it adds to the global object can be deleted.
+		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval)
 		{
 			ParseError error;
 			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript }, out error);
@@ -107,15 +114,73 @@ namespace JsEngine
 			if (program == null)
 				throw new JsError(error.ToString());
 
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function);
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>());
+			var added = new List<ScriptVariable>();
+
+			for (int k = 0; k < program.Scope.Count; k++)
+			{
+				Variable v = program.Scope.Variables[k];
+				bool isGlobal = v.Kind == VariableKind.Var || v.Kind == VariableKind.Function;
+
+				if (!isEval || isGlobal)
+					runtime.CheckDeclaration(v.Name, isGlobal);
+
+				if (isGlobal)
+					c.m_Globals.Add(v);
+				else if (!isEval || v.Captured)
+				{
+					c.External(v);
+					added.Add(new ScriptVariable { Variable = v, IsConstant = v.Kind == VariableKind.Const, Cell = new Cell { Value = Value.Of(Tag.Hole, null) } });
+				}
+			}
+
+			foreach (ScriptVariable v in added)
+				c.m_Bindings[v.Variable] = v;
+
 			c.m_Completion = c.Temporary();
 			c.Emit(Op.LoadK, c.m_Completion, c.Constant(Value.Undefined), 0);
+
+			for (int k = 0; k < program.Scope.Count; k++)
+				if (program.Scope.Variables[k].Kind == VariableKind.Var)
+					c.Emit(Op.DeclareGlobal, 0, c.Cache(program.Scope.Variables[k].Name), 0);
+
 			c.Prologue(program.Scope);
 			c.Statements(program.Body);
 			c.Emit(Op.Ret, c.m_Completion, 0, 0);
 			FunctionCode code = c.Finish("", 0, false);
+			code.Eval = isEval;
 			SetSource(code, source);
-			return code;
+			var cells = new Cell[c.m_Captured.Count];
+
+			for (int k = 0; k < cells.Length; k++)
+				cells[k] = c.m_Bindings[c.m_Captured[k]].Cell;
+
+			if (!isEval)
+				runtime.Declare(added);
+
+			return new JsFunction { Code = code, Cells = cells, Name = "" };
+		}
+
+		readonly HashSet<Variable> m_Globals; // var and functions of a script, shared with the functions in it
+		readonly Dictionary<Variable, ScriptVariable> m_Bindings; // the cells of scripts that its code uses
+
+		// The variable that a name means; null for a property of the global object.
+		Variable Of(Identifier id)
+		{
+			Variable v = id.Variable;
+
+			if (v != null)
+				return m_Globals != null && m_Globals.Contains(v) ? null : v;
+
+			ScriptVariable other;
+
+			// A let of an earlier script. A module or a function of the library finds it at run time.
+			if (m_Bindings == null || !m_Runtime.FindScriptVariable(id.Name, out other))
+				return null;
+
+			m_Bindings[other.Variable] = other;
+			m_External.Add(other.Variable);
+			return other.Variable;
 		}
 
 		static void SetSource(FunctionCode code, string source)
@@ -166,6 +231,18 @@ namespace JsEngine
 			if (m_IsAsync || m_IsGenerator)
 				m_Generator = Temporary();
 
+			if (f.Scope.ArrowsUseThis && m_Kind != FunctionKind.Arrow)
+			{
+				if (m_Kind == FunctionKind.DerivedConstructor)
+				{
+					Emit(Op.NewCell, m_ThisCell = Temporary(), 0, 0, 1);
+					Emit(Op.Callee, m_Callee = Temporary(), 0, 0);
+				}
+
+				if (f.Scope.UsesNewTarget || m_Kind == FunctionKind.DerivedConstructor)
+					Emit(Op.GetNewTarget, m_NewTarget = Temporary(), 0, 0);
+			}
+
 			// An error in an async function, also one in its parameters, is one of its promise.
 			bool answers = m_IsAsync && !m_IsGenerator;
 
@@ -181,7 +258,7 @@ namespace JsEngine
 				if (p.Kind != NodeKind.Identifier)
 					continue;
 
-				Variable v = ((Identifier)p).Variable;
+				Variable v = Of((Identifier)p);
 
 				if (!InCell(v) || f.SimpleParameters)
 					v.Slot = first + k;
@@ -193,7 +270,7 @@ namespace JsEngine
 			if (rest && m_Arguments < 0)
 			{
 				Node p = Target(f.Params[count - 1]);
-				Variable v = p.Kind == NodeKind.Identifier ? ((Identifier)p).Variable : null;
+				Variable v = p.Kind == NodeKind.Identifier ? Of((Identifier)p) : null;
 
 				// LastVar: a var of the same name writes it.
 				if (v != null && v.Kind == VariableKind.Parameter && !InCell(v) && !v.Assigned && v.LastVar < 0)
@@ -224,6 +301,11 @@ namespace JsEngine
 
 			Prologue(f.Scope, () =>
 			{
+				// A function in a default can hold a variable of the body.
+				for (int k = 0; k < f.Scope.Count && !f.SimpleParameters; k++)
+					if (f.Scope.Variables[k].Slot < 0 && InCell(f.Scope.Variables[k]))
+						NewVariable(f.Scope.Variables[k]);
+
 				for (int k = 0; k < count && !f.SimpleParameters; k++)
 				{
 					int save = m_Next;
@@ -253,10 +335,10 @@ namespace JsEngine
 						m_ThisIsThere = true;
 				}
 
-				Emit(answers ? Op.AsyncReturn : Op.Ret, ~Constant(Value.Undefined), 0, 0);
+				EmitReturn(~Constant(Value.Undefined));
 			}
 			else
-				Return(Operand((Expression)f.Body));
+				EmitReturn(Operand((Expression)f.Body));
 
 			if (answers)
 			{
@@ -283,7 +365,7 @@ namespace JsEngine
 			if (scope.HasEval)
 				throw NotYet("a direct eval");
 
-			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow)
+			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow && m_Parent != null)
 				Emit(Op.SloppyThis, 0, 0, 0);
 
 			for (int k = 0; k < scope.Count; k++)
@@ -333,7 +415,7 @@ namespace JsEngine
 					inner.Statements(b.Body);
 				}
 				else
-					inner.Field(p);
+					inner.Field(p, 0);
 			}
 
 			if (inner == null)
@@ -347,26 +429,36 @@ namespace JsEngine
 		// The fields of an object, in its constructor: this.name = value for each.
 		void Fields()
 		{
-			if (m_Class == null)
+			// super() can stand in an arrow function in the constructor.
+			Compiler of = this;
+
+			while (of.m_Kind == FunctionKind.Arrow)
+				of = of.m_Parent;
+
+			if (of.m_Class == null)
 				return;
 
-			foreach (Identifier id in m_ParameterFields)
+			int save = m_Next, self = This(-1);
+
+			foreach (Identifier id in of.m_ParameterFields)
 			{
-				int save = m_Next;
-				Emit(Op.SetField, 0, Cache(id.Name), Read(id, -1), 1);
-				m_Next = save;
+				int next = m_Next;
+				Emit(Op.SetField, self, Cache(id.Name), Read(id, -1), 1);
+				m_Next = next;
 			}
 
-			foreach (Node n in m_Class.Body)
+			foreach (Node n in of.m_Class.Body)
 			{
 				var p = n as PropertyDefinition;
 
 				if (p != null && !p.Static)
-					Field(p);
+					Field(p, self);
 			}
+
+			m_Next = save;
 		}
 
-		void Field(PropertyDefinition p)
+		void Field(PropertyDefinition p, int self)
 		{
 			if (p.Accessor)
 				throw NotYet("an accessor field");
@@ -386,11 +478,11 @@ namespace JsEngine
 			m_Position = p.Start;
 
 			if (p.Computed)
-				Emit(Op.DefineElem, 0, key, value);
+				Emit(Op.DefineElem, self, key, value);
 			else if (Runtime.IndexOf(text) >= 0)
-				Emit(Op.DefineElem, 0, ~Constant(Value.Of(text)), value);
+				Emit(Op.DefineElem, self, ~Constant(Value.Of(text)), value);
 			else
-				Emit(Op.SetField, 0, p.Key.Kind == NodeKind.PrivateIdentifier ? Cache(Private(p.Key)) : Cache(text), value, 1);
+				Emit(Op.SetField, self, p.Key.Kind == NodeKind.PrivateIdentifier ? Cache(Private(p.Key)) : Cache(text), value, 1);
 
 			m_Scope = outer;
 			m_Next = save;
@@ -528,7 +620,7 @@ namespace JsEngine
 				case NodeKind.StringLiteral: v = Value.Of(((StringLiteral)e).Value); return true;
 				case NodeKind.BooleanLiteral: v = Value.Of(((BooleanLiteral)e).Value); return true;
 				case NodeKind.NullLiteral: v = Value.Null; return true;
-				case NodeKind.Identifier: return ((Identifier)e).Variable == null && !((Identifier)e).Dynamic && ((Identifier)e).Name == "undefined";
+				case NodeKind.Identifier: return Of((Identifier)e) == null && !((Identifier)e).Dynamic && ((Identifier)e).Name == "undefined";
 				case NodeKind.TemplateLiteral:
 					{
 						var t = (TemplateLiteral)e;
@@ -565,8 +657,8 @@ namespace JsEngine
 
 		void NewVariable(Variable v)
 		{
-			if (m_External != null && m_External.Contains(v))
-				return; // its cell is there
+			if (m_External != null && m_External.Contains(v) || m_Globals != null && m_Globals.Contains(v))
+				return; // its cell is there, or it is a property of the global object
 
 			v.Slot = Temporary();
 
@@ -596,9 +688,16 @@ namespace JsEngine
 			{
 				FunctionNode f = scope.Functions[k];
 				int save = m_Next;
-				Variable v = f.Id.Variable;
-				int code = Function(f, f.Id.Name), r = InCell(v) ? Temporary() : v.Slot;
+				Variable v = Of(f.Id);
+				int code = Function(f, f.Id.Name), r = v == null || InCell(v) ? Temporary() : v.Slot;
 				Emit(Op.Closure, r, code, 0);
+
+				if (v == null)
+				{
+					Emit(Op.DeclareGlobal, 0, Cache(f.Id.Name), r, 1);
+					m_Next = save;
+					continue;
+				}
 
 				if (InCell(v))
 					WriteVariable(v, r, true);
@@ -623,14 +722,15 @@ namespace JsEngine
 
 			var capture = new Capture();
 
-			if (v == s_This || v == s_Arguments)
+			if (v == s_This || v == s_Arguments || v == s_NewTarget || v == s_Callee)
 			{
 				if (m_Parent.m_Kind == FunctionKind.Arrow)
 					capture.Index = m_Parent.CaptureOf(v);
 				else
 				{
-					capture.From = CaptureFrom.Value;
-					capture.Index = v == s_This ? 0 : m_Parent.m_Arguments;
+					bool cell = v == s_This && m_Parent.m_ThisCell >= 0;
+					capture.From = cell ? CaptureFrom.Cell : CaptureFrom.Value;
+					capture.Index = cell ? m_Parent.m_ThisCell : v == s_This ? 0 : v == s_Arguments ? m_Parent.m_Arguments : v == s_NewTarget ? m_Parent.m_NewTarget : m_Parent.m_Callee;
 				}
 			}
 			else if (m_Parent.IsOwn(v))
@@ -657,6 +757,15 @@ namespace JsEngine
 				return to;
 			}
 
+			if (!m_ThisIsThere && m_ThisCell >= 0)
+			{
+				if (to < 0)
+					to = Temporary();
+
+				Emit(Op.GetCell, to, m_ThisCell, Constant(Value.Of("this")));
+				return to;
+			}
+
 			if (!m_ThisIsThere)
 				Emit(Op.CheckThis, 0, 0, 0);
 
@@ -665,7 +774,7 @@ namespace JsEngine
 
 		int Read(Identifier id, int to, bool orUndefined = false)
 		{
-			Variable v = id.Variable;
+			Variable v = Of(id);
 
 			if (id.Dynamic)
 				throw NotYet("a name inside with or eval");
@@ -725,7 +834,7 @@ namespace JsEngine
 		// rk: a register or a constant.
 		void Write(Identifier id, int rk, bool declares)
 		{
-			Variable v = id.Variable;
+			Variable v = Of(id);
 
 			if (id.Dynamic)
 				throw NotYet("a name inside with or eval");
@@ -1099,7 +1208,7 @@ namespace JsEngine
 			{
 				int save = m_Next;
 				var id = one.Id as Identifier;
-				Variable v = id != null ? id.Variable : null;
+				Variable v = id != null ? Of(id) : null;
 
 				if (id == null)
 					Assign(one.Id, Operand(one.Init), true);
@@ -1117,25 +1226,27 @@ namespace JsEngine
 			}
 		}
 
-		void Return(int value)
+		void EmitReturn(int value)
 		{
-			bool answers = m_IsAsync && !m_IsGenerator;
 			Instr last = m_Code.Count > 0 ? m_Code[m_Code.Count - 1] : default(Instr);
 
-			if (!m_IsAsync && !m_IsGenerator && last.Op == Op.NewObject && last.A == value)
+			if (m_ThisCell >= 0)
+				Emit(Op.ThisBack, 0, m_ThisCell, 0);
+			else if (!m_IsAsync && !m_IsGenerator && last.Op == Op.NewObject && last.A == value)
 			{
 				last.N = 1;
 				m_Code[m_Code.Count - 1] = last;
 			}
 
-			Emit(answers ? Op.AsyncReturn : Op.Ret, value, 0, 0);
+			Emit(m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
 		}
 
 		// The variable whose register gets the value of a property of a pattern at once, or null.
 		Variable Direct(Property p, bool declares)
 		{
-			var id = p != null ? p.Value as Identifier : null;
-			return id != null && declares && id.Variable != null && !InCell(id.Variable) && IsOwn(id.Variable) ? id.Variable : null;
+			var id = p != null && declares ? p.Value as Identifier : null;
+			Variable v = id != null ? Of(id) : null;
+			return v != null && !InCell(v) && IsOwn(v) ? v : null;
 		}
 
 		// Unpack for { a, b } = R(from) after a call that made it, or null.
@@ -1212,7 +1323,7 @@ namespace JsEngine
 				}
 			}
 
-			Return(value);
+			EmitReturn(value);
 		}
 
 		void Try(TryStatement t)
@@ -1343,7 +1454,7 @@ namespace JsEngine
 			var test = f.Test as BinaryExpression;
 			Variable counter = up != null && up.Operator == Operator.Increment && up.Argument.Kind == NodeKind.Identifier ? InRegister((Identifier)up.Argument) : null;
 
-			if (counter != null && test != null && test.Operator == Operator.Less && test.Left.Kind == NodeKind.Identifier && ((Identifier)test.Left).Variable == counter && !Uses(test.Right, counter, false))
+			if (counter != null && test != null && test.Operator == Operator.Less && test.Left.Kind == NodeKind.Identifier && Of((Identifier)test.Left) == counter && !Uses(test.Right, counter, false))
 			{
 				int limit = Operand(test.Right);
 				Emit(Op.LoopLt, counter.Slot, limit, body);
@@ -1371,7 +1482,7 @@ namespace JsEngine
 		// Its variable, if it is one of this function in a register that can be assigned to.
 		Variable InRegister(Identifier id)
 		{
-			Variable v = id.Variable;
+			Variable v = Of(id);
 			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
 		}
 
@@ -1417,8 +1528,8 @@ namespace JsEngine
 			Node target = declaration != null ? declaration.Declarations[0].Id : f.Left;
 			int save = m_Next;
 			var id = target as Identifier;
-			bool direct = id != null && id.Variable != null && !InCell(id.Variable) && IsOwn(id.Variable) && (declaration != null || InRegister(id) != null);
-			int to = direct ? id.Variable.Slot : Temporary();
+			bool direct = id != null && Of(id) != null && !InCell(Of(id)) && IsOwn(Of(id)) && (declaration != null || InRegister(id) != null);
+			int to = direct ? Of(id).Slot : Temporary();
 
 			if (f.Await)
 			{

@@ -557,7 +557,37 @@ namespace JsEngine
 							{
 								if (!ReadGlobal(ref c, function.Names[i.C], bp + i.A))
 									goto raise;
+
+								stack = Stack;
 							}
+						}
+						continue;
+					case Op.SetGlobal:
+						{
+							ref PropertyCache c = ref caches[i.B];
+							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+
+							if (Global.Shape == c.Shape && c.Slot >= 0)
+								Global.At(c.Slot).Set(ref value);
+							else
+							{
+								if (!WriteGlobal(ref c, function.Names[i.B], value, function.Strict))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.ToKey:
+						if (stack[bp + i.A].HasProperties)
+						{
+							Value key;
+
+							if (!ToPrimitive(ref stack[bp + i.A], true, out key))
+								goto raise;
+
+							stack = Stack;
+							stack[bp + i.A].Set(ref key);
 						}
 						continue;
 					case Op.GetUp:
@@ -812,7 +842,7 @@ namespace JsEngine
 							{
 								int at = (int)key.Number;
 
-								if (at == key.Number && (uint)at < (uint)o.Length)
+								if (at == key.Number && (uint)at < (uint)o.Length && !o.Odd)
 								{
 									o.Items[at].Set(ref value);
 									continue;
@@ -1346,7 +1376,7 @@ namespace JsEngine
 								goto raise;
 							}
 
-							JsFunction f = (JsFunction)callee.Object, target = i.C != 0 ? m_Frames[m_FrameCount - 1].NewTarget : f;
+							JsFunction f = (JsFunction)callee.Object, target = i.C == 0 ? f : i.C < 0 ? m_Frames[m_FrameCount - 1].NewTarget : (JsFunction)stack[bp + i.C].Object;
 							m_Frames[m_FrameCount - 1].Pc = pc;
 
 							if (f.Native != null)
@@ -1575,31 +1605,19 @@ namespace JsEngine
 						}
 						continue;
 
-					case Op.StartGenerator:
-					case Op.Yield:
-					case Op.Await:
-					case Op.AsyncReturn:
-					case Op.AsyncFail:
-						{
-							m_Frames[m_FrameCount - 1].Pc = pc;
-
-							if (!Suspend(ref i, function, bp))
-								goto raise;
-
-							ref Frame frame = ref m_Frames[--m_FrameCount];
-
-							if (frame.FromHost)
-								return true;
-
-							Stack[m_Frames[m_FrameCount - 1].Base + frame.Result].Set(ref m_Result);
-						}
-						goto enter;
 					default:
-						if (!Rare(ref i, function, bp))
-							goto raise;
+						switch (Outside(ref i, function, bp, pc))
+						{
+							case Went.On:
+								stack = Stack;
+								continue;
+							case Went.Wrong:
+								goto raise;
+							case Went.Out:
+								return true;
+						}
 
-						stack = Stack;
-						continue;
+						goto enter;
 
 					not_yet:
 						{

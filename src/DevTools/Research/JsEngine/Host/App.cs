@@ -75,7 +75,7 @@ static class App
 				JsEngine.Parsing.Parser.Parse(source, new JsEngine.Parsing.ParserOptions(), out error);
 				double t = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
 				start = Stopwatch.GetTimestamp();
-				Compiler.Compile(runtime, source);
+				Compiler.CompileScript(runtime, source, false, true);
 				double all = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
 				if (r == 0) { firstParse = t; first = all; }
 				parse = Math.Min(parse, t);

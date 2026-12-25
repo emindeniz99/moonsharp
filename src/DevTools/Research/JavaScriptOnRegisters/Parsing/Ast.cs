@@ -168,6 +168,8 @@ namespace JsEngine.Parsing
 		public bool HasEval;
 		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used here or in an arrow function inside; an arrow function has them set when it must capture them.</summary>
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
+		/// <summary>On the function that owns them: an arrow function inside uses this, new.target or super.</summary>
+		public bool ArrowsUseThis;
 		public bool Strict;
 
 		Dictionary<string, Variable> m_ByName; // from the ninth variable on

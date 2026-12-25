@@ -10,16 +10,16 @@ while IFS= read -r path; do grep -Eqs '^guid: [0-9a-f]{32}$' "$path.meta" || { e
 twice="$(find "$package" -name '*.meta' -exec sed -n 's/^guid: //p' {} + | sort | uniq -d)"; [ -z "$twice" ] || { echo "GUIDs used twice: $twice"; bad=1; }
 for json in "$package"/package.json "$package"/*/*.asmdef; do python3 -m json.tool "$json" > /dev/null || bad=1; done
 for sample in "$package"/Samples~/*/; do grep -q "Samples~/$(basename "$sample")\"" "$package/package.json" || { echo "package.json does not name $sample"; bad=1; }; done
-build() { dotnet build "$1" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" "-p:BaseIntermediateOutputPath=$work/obj-$2/" -o "$work/$2" "${@:3}"; }
+build() { dotnet build "$here/Check/$1.csproj" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" "-p:Package=$package" "-p:Work=$work" -o "$work/$2" "${@:3}"; }
 for player in false true; do
   mkdir "$work/project-$player"
-  build "$here/Check/Check.csproj" "play-$player" "-p:Package=$package" -p:Player=$player && dotnet "$work/play-$player/Check.dll" "$package" "$work/project-$player" || bad=1
+  build Check "play-$player" -p:Player=$player && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" || bad=1
 done
 if [ -n "${UNITY_DATA:-}" ]; then
   for data in $UNITY_DATA; do "$here/unity-csc.sh" "$data" "$package" "$work/unity" || bad=1; done
 else
   echo "not compiled with an editor's own compiler: no UNITY_DATA"
-  for compiler in 3.8.0 4.3.0; do build "$here/Check/Old.csproj" "old-$compiler" "-p:Package=$package" "-p:UnityCompiler=$compiler" && echo "compiled with $compiler" || bad=1; done
+  for compiler in 3.8.0 4.3.0; do build Old "old-$compiler" "-p:UnityCompiler=$compiler" && echo "compiled with $compiler" || bad=1; done
 fi
 dotnet build "$repo/src/TestRunners/Il2cppInstructions" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/il"
 dlls="$(find "$work/unity/player" "$work/old-4.3.0" -name 'JsEngine*.dll' ! -name '*Generator*' 2> /dev/null || true)"

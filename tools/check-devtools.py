@@ -31,6 +31,8 @@ SKIPPED = {
     "Research/PartSize/PartSize.csproj": "Unity's il2cpp",
     "Research/BindingSize/BindingSize.csproj": "the program that size.py writes; it needs clang",
     "Research/JsEngine/Unity/Check/Check.csproj": "the staged package: Unity/check.sh builds it, below",
+    "Research/JsEngine/Unity/Check/Components.csproj": "the same",
+    "Research/JsEngine/Unity/Check/Engine.csproj": "the same",
     "Research/JsEngine/Unity/Check/Old.csproj": "the same",
     "Research/KnownNumbers/KnownNumbers.csproj": "a copy of the interpreter that count.sh makes",
     "Research/ListAccess/ListAccess.csproj": "a copy of the interpreter that count.sh makes",

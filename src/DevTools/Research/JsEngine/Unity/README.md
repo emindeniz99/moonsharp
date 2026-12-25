@@ -12,7 +12,8 @@ has attacked it for long enough.
 **2. See it run.** Open *Window > Package Manager*, choose *JavaScript Engine* under *In Project*, and import the sample *Spinner* on the page *Samples*. Make an empty object in a scene, add the component
 `SpinnerSample` to it, and press Play. A cube turns, and the Console says `Hello from Cube`.
 
-**3. Change it while it runs.** Open `Spinner.js` from `Assets/Samples/JavaScript Engine/../Spinner/Resources`, make 90 a 360, and save. The cube turns faster at once: you need not leave Play mode, nor go back to Unity first.
+**3. Change it while it runs.** Open `Spinner.js` from `Assets/Samples/JavaScript Engine/../Spinner/Resources`, make 90 a 360, and save. The cube turns faster, and you need not leave Play mode. (If the game stands still while Unity is in
+the background, that is *Run In Background* in the Player settings.)
 
 **4. Write your own.** *Assets > Create > TypeScript File* in the Project window makes this:
 
@@ -87,5 +88,6 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 ## What nobody has tried yet
 
-The package is compiled with the compilers and assemblies of Unity 2021.3 and 6000.0, and its samples run without Unity. In a real editor, in a player and on a phone nobody has run it yet. The importer for
+The package is compiled with the compilers and assemblies of Unity 2021.3 and 6000.0, and its samples run without Unity, also as code of Unity's own il2cpp (6000.0, on
+Linux). In a real editor, in a player and on a phone nobody has run it yet. The importer for
 `.js` is the part to look at first.

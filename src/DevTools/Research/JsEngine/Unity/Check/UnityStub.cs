@@ -22,7 +22,7 @@ namespace UnityEngine
 
 	public class GameObject : Object
 	{
-		internal readonly List<Component> Components = new List<Component>();
+		public readonly List<Component> Components = new List<Component>();
 		public GameObject() { transform = AddComponent<Transform>(); Scene.Objects.Add(this); }
 		public GameObject(string name) : this() { this.name = name; }
 		public Transform transform { get; }
@@ -97,7 +97,7 @@ namespace UnityEngine
 		public static T Load<T>(string path) where T : Object { return (T)Scene.Import(Directory.GetFiles("Assets", path + ".*", SearchOption.AllDirectories).Single()); }
 	}
 
-	static class Scene
+	public static class Scene
 	{
 		public static readonly List<GameObject> Objects = new List<GameObject>(), Destroyed = new List<GameObject>();
 		static readonly HashSet<Component> s_Started = new HashSet<Component>();
@@ -133,30 +133,10 @@ namespace UnityEngine
 			Destroyed.Clear();
 		}
 
-		// C# was compiled in play mode: static fields begin anew, fields that Unity cannot keep are empty, and OnEnable is called, but not Awake.
-		public static void Recompile()
-		{
-			JsEngine.JsGame.End();
-			JsEngine.JsGame.Behaviours.Clear();
-
-			foreach (Component c in Objects.SelectMany(o => o.Components).ToArray())
-			{
-				foreach (string name in new[] { "m_IsOpen", "m_Engine", "m_Module", "m_Instance" })
-				{
-					FieldInfo f = c.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
-
-					if (f != null)
-						f.SetValue(c, f.FieldType.IsValueType ? Activator.CreateInstance(f.FieldType) : null);
-				}
-
-				Send(c, "OnEnable");
-			}
-		}
-
 		public static void Play()
 		{
 			foreach (RuntimeInitializeLoadType when in new[] { RuntimeInitializeLoadType.SubsystemRegistration, RuntimeInitializeLoadType.BeforeSceneLoad })
-				foreach (MethodInfo m in typeof(Scene).Assembly.GetTypes().SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)))
+				foreach (MethodInfo m in new[] { typeof(Scene).Assembly, Assembly.GetEntryAssembly() }.Distinct().SelectMany(a => a.GetTypes()).SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)))
 					if (m.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>() is RuntimeInitializeOnLoadMethodAttribute a && a.Type == when)
 						m.Invoke(null, null);
 		}
@@ -170,12 +150,8 @@ namespace UnityEngine
 			Frame();
 		}
 
-		public static Object Import(string path)
-		{
-			var context = new UnityEditor.AssetImporters.AssetImportContext(path.Replace('\\', '/'));
-			new JsEngine.Editor.JsImporter().OnImportAsset(context);
-			return context.mainObject;
-		}
+		// The importer, which is in another assembly.
+		public static Func<string, Object> Import;
 	}
 }
 

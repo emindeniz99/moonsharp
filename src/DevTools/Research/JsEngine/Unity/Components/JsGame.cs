@@ -148,6 +148,18 @@ namespace JsEngine
 		}
 
 #if UNITY_EDITOR
+		// Unity compiled C# in play mode, and does not call again what gave the exports: takes those of all assemblies.
+		internal static void AddAll()
+		{
+			foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+			{
+				Type type = assembly.IsDynamic || assembly == typeof(JsGame).Assembly ? null : assembly.GetType("JsEngine.Generated.JsExports");
+
+				if (type != null)
+					Add((Action<Engine>)Delegate.CreateDelegate(typeof(Action<Engine>), type.GetMethod("AddTo")));
+			}
+		}
+
 		// ---- the editor reads the files themselves and looks for changes ----
 
 		static readonly Dictionary<string, DateTime> s_Files = new Dictionary<string, DateTime>(); // also those that are not there yet

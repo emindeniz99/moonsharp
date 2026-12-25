@@ -38,7 +38,14 @@ namespace JsEngine
 		void Awake() { Open(); }
 
 		// Unity compiled C# in play mode: there is no Awake then, and the engine is gone.
-		void OnEnable() { Open(); }
+		void OnEnable()
+		{
+#if UNITY_EDITOR
+			if (!m_IsOpen)
+				JsGame.AddAll();
+#endif
+			Open();
+		}
 
 		void Open()
 		{

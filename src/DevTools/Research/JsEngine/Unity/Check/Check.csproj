@@ -1,19 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The staged package (../stage.sh) without Unity: the sources, the components, the importer and the samples on stubs of Unity, in one program that plays the samples.
-       As the editor, and with Player=true as a finished game. check.sh runs both, and says what else is checked with Unity's own files. -->
+  <!-- Plays the samples of the staged package without Unity: ../check.sh. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <LangVersion>9.0</LangVersion>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <IsPackable>false</IsPackable>
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER</DefineConstants>
-    <DefineConstants Condition="'$(Player)' != 'true'">$(DefineConstants);UNITY_EDITOR</DefineConstants>
-    <NoWarn>$(NoWarn);0436;0649;0067</NoWarn>
+    <AssemblyName>JsEngine.Editor</AssemblyName>
+    <NoWarn>$(NoWarn);0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Program.cs;UnityStub.cs;$(Package)/Runtime/**/*.cs;$(Package)/Components/**/*.cs;$(Package)/Editor/**/*.cs;$(Package)/Samples~/**/*.cs" />
+    <Compile Include="Program.cs;$(Package)/Editor/**/*.cs;$(Package)/Samples~/**/*.cs" />
     <Analyzer Include="$(Package)/Runtime/Analyzers/JsEngine.Generator.dll" />
+    <ProjectReference Include="Components.csproj" />
   </ItemGroup>
 </Project>

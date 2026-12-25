@@ -1,7 +1,9 @@
 // Plays the samples of the package on stubs of Unity (UnityStub.cs), in a scratch folder with the files in Assets, and changes the scripts while they run.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using JsEngine;
 using JsEngine.Samples;
 using UnityEditor;
@@ -15,6 +17,12 @@ static class SampleCheck
 	internal static int Main(string[] args)
 	{
 		Directory.SetCurrentDirectory(args[1]);
+		Scene.Import = path =>
+		{
+			var asset = new AssetImportContext(path.Replace('\\', '/'));
+			new JsEngine.Editor.JsImporter().OnImportAsset(asset);
+			return asset.mainObject;
+		};
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
 
 		// JavaScript, and a change while the game runs
@@ -43,7 +51,7 @@ static class SampleCheck
 #else
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif
-		Scene.Recompile();
+		Recompile();
 		cube.Turned = 0;
 		Frames(4);
 		Is("C# compiled in play mode", cube.Turned + " " + Lines() + " " + Scene.Objects.Count(o => o.name == "JavaScript"), "90 Hello from Cube 1");
@@ -57,6 +65,11 @@ static class SampleCheck
 		new GameObject("Sample").AddComponent<ArenaSample>();
 		Frames(9);
 		Is("Arena", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + Math.Round(Scene.Objects.Find(o => o.name == "Enemy 1").transform.position.z, 4).ToString("F4"), "3 1.8765");
+#if UNITY_EDITOR
+		Lines();
+		Recompile();
+		Is("a class of the game, after C# was compiled in play mode", Lines(), "");
+#endif
 		Frames(20);
 		Is("Arena, the end", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + string.Join("; ", Lines().Split("; ").OrderBy(l => l)),
 			"0 " + string.Join("; ", new[] { 1, 2, 3 }.SelectMany(k => new[] { 0, 10, 20 }.Select(left => "Enemy " + k + " has " + left + " left"))));
@@ -86,6 +99,27 @@ static class SampleCheck
 
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
 		return s_Bad;
+	}
+
+	// C# was compiled in play mode: static fields begin anew, fields that Unity cannot keep are empty, and OnEnable is called, but not Awake.
+	static void Recompile()
+	{
+		JsGame.End();
+		JsGame.Behaviours.Clear();
+		((List<Action<Engine>>)typeof(JsGame).GetField("s_Exports", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null)).RemoveAll(add => add.Method.DeclaringType.Assembly != typeof(JsGame).Assembly);
+
+		foreach (Component c in Scene.Objects.SelectMany(o => o.Components).ToArray())
+		{
+			foreach (string name in new[] { "m_IsOpen", "m_Engine", "m_Module", "m_Instance" })
+			{
+				FieldInfo f = c.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+
+				if (f != null)
+					f.SetValue(c, f.FieldType.IsValueType ? Activator.CreateInstance(f.FieldType) : null);
+			}
+
+			Scene.Send(c, "OnEnable");
+		}
 	}
 
 	static void Frames(int count) { for (int k = 0; k < count; k++) Scene.Frame(); }

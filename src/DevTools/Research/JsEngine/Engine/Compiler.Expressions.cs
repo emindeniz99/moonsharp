@@ -602,36 +602,80 @@ namespace JsEngine
 			return b != null && b.Operator == Operator.Add && depth <= DeepLook && (IsText(b.Right, depth + 1) || IsText(b.Left, depth + 1));
 		}
 
+		// Whether an expression can give more than a number, a text and such.
+		static bool CanBeObject(Expression e)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.StringLiteral:
+				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
+				case NodeKind.BooleanLiteral:
+				case NodeKind.NullLiteral:
+				case NodeKind.TemplateLiteral:
+				case NodeKind.UnaryExpression:
+				case NodeKind.UpdateExpression:
+				case NodeKind.BinaryExpression:
+					return false;
+				default:
+					return true;
+			}
+		}
+
+		// Whether an expression neither calls nor changes anything, nor sees a change.
+		bool IsQuiet(Expression e, int depth = 0)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.StringLiteral:
+				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
+				case NodeKind.BooleanLiteral:
+				case NodeKind.NullLiteral:
+				case NodeKind.ThisExpression:
+					return true;
+				case NodeKind.Identifier:
+					{
+						Variable v = Of((Identifier)e);
+						return v != null && !((Identifier)e).Dynamic && !InCell(v) && IsOwn(v);
+					}
+				case NodeKind.BinaryExpression:
+					{
+						var b = (BinaryExpression)e;
+						return depth < 6 && !CanBeObject(b.Left) && !CanBeObject(b.Right) && IsQuiet(b.Left, depth + 1) && IsQuiet(b.Right, depth + 1);
+					}
+				default:
+					return false;
+			}
+		}
+
 		// Texts and other values as one text. asText: as in a template, where an object is asked for its text and not for its value.
 		void Join(List<Expression> parts, int to, bool asText)
 		{
-			int first = m_Next, count = 0;
+			int first = m_Next, count = 0, active = parts.Count - 1;
 
-			// a + b + c(): a and b are no objects any more when c, which can see that or change them, is called.
-			var open = new Rows<int>();
+			while (active > 0 && IsQuiet(parts[active]))
+				active--;
 
 			for (int k = 0; k < parts.Count; k++)
 			{
-				if (k > (asText ? 0 : 1) && !IsWithoutCalls(parts[k], 0))
+				Expr(parts[k], Temporary());
+
+				// `${list} ${list.sort()}`: an object is asked for its text before the next part runs, and the first two of a sum after both are there.
+				if (k < active && (asText || k > 0))
 				{
-					for (int i = 0; i < open.Count; i++)
-						Emit(Op.Primitive, open.Items[i], asText ? 1 : 0, 0);
+					if (!asText && k == 1 && CanBeObject(parts[0]))
+						Emit(Op.ToOperand, m_Next - 2, 0, 0);
 
-					open.Clear();
+					if (CanBeObject(parts[k]))
+						Emit(Op.ToOperand, m_Next - 1, asText ? 1 : 0, 0);
 				}
-
-				int r = Temporary();
-				Expr(parts[k], r);
-
-				if (!IsSimple(parts[k]))
-					open.Add(r);
 
 				if (++count == 60)
 				{
 					Emit(Op.Concat, first, first, count, asText ? 1 : 0);
 					m_Next = first + 1;
 					count = 1;
-					open.Clear();
 				}
 			}
 
@@ -1447,6 +1491,14 @@ namespace JsEngine
 				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
 				Emit(Op.Yield, t, t, 0, m_IsAsync ? 0 : 1);
+
+				// return(p) waits for p before the inner iterator hears of it.
+				if (m_IsAsync)
+				{
+					Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), begin);
+					Emit(Op.Await, t, t, 0);
+				}
+
 				int over = Emit(Op.Jmp, 0, 0, begin);
 				// throw() goes to the inner iterator first.
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });

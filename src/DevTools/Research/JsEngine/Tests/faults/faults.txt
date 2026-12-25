@@ -48,13 +48,10 @@ test noticed.js
 + if ((uint)at < (uint)o.Length && (uint)at < (uint)items.Length)
 
 == loop-hole-in-for-of: a hole in for..of does not look at the prototype
-file Engine/Runtime.cs
+file Engine/Library/Iterator.cs
 test order.js
-- if (!ReadHole(bp + i.A, k, bp + i.B))
-- goto raise;
--
-- stack = Stack;
-+ stack[bp + i.B].SetEmpty(Tag.Undefined);
+- return ReadHole(at, k, to) ? 1 : -1;
++ return 1;
 
 == loop-missing-argument: an argument that is missing keeps what the register had
 file Engine/Runtime.cs
@@ -115,8 +112,8 @@ test games.js
 == loop-items-from-call: [a, b] = f() does not ask whether Array.prototype[Symbol.iterator] was changed
 file Engine/Runtime.cs
 test results.js
-- if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly())
-+ if (pattern == null || pattern.Keys != null)
+- if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly() || HasReturn())
++ if (pattern == null || pattern.Keys != null || HasReturn())
 
 == loop-inc-text: x++ of a text appends
 file Engine/Runtime.cs
@@ -133,23 +130,20 @@ test more.js
 == limit-jump: a loop that goes back does not look at the time
 file Engine/Runtime.cs
 test limits.sh
-- if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
-+ if (i.C < pc && --m_Countdown == int.MinValue && !Interrupt())
+- return m_Countdown <= 0 && !Interrupt(pc) || target != (short)target && target < pc && --m_Countdown <= 0 && !Interrupt(pc) ? -1 : target;
++ m_Countdown = 1; return target;
 
 == limit-caught: a script can catch the end of its time
 file Engine/Runtime.cs
 test limits.sh
-- if (!m_Stopped)
-- {
-- foreach (Handler h in frame.Function.Code.Handlers)
-+ {
-+ foreach (Handler h in frame.Function.Code.Handlers)
+- if (!m_Stopped && !m_Leaves)
++ if (!m_Leaves)
 
 == limit-memory-item: what a big text needs is asked of the limit but not taken from it
 file Engine/Runtime.cs
 test limits.sh
-- return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
-+ return m_MemoryLeft - bytes >= 0 || Interrupt() && (m_MemoryLeft - bytes >= 0 || Stop("RangeError", "out of memory"));
+- return (m_MemoryLeft -= bytes) >= 0 || NoRoom(bytes);
++ return m_MemoryLeft - bytes >= 0 || NoRoom(bytes);
 
 == limit-native-depth: calls through the library have no end
 file Engine/Runtime.cs
@@ -297,8 +291,8 @@ test iterator-helpers.js
 == descriptor-array-length: an element that cannot be deleted does not stop a shorter length
 file Engine/Descriptors.cs
 test objects.js
-- if ((FlagsOf(k) & Flags.Configurable) == 0 && (!o.Items[k].IsHole || AccessorAt(k) != null))
-+ if ((FlagsOf(k) & Flags.Configurable) == 0 && AccessorAt(k) != null)
+- if ((FlagsOf(k) & Flags.Configurable) == 0 && !o.Items[k].IsHole)
++ if ((FlagsOf(k) & Flags.Configurable) == 0 && o.Items[k].IsHole)
 
 == convert-default-hint: + of an object with Symbol.toPrimitive gets the hint number
 file Engine/Convert.cs
@@ -537,8 +531,8 @@ test array.js
 == array-proto-items: an element of Array.prototype is not seen by the fast ways
 file Engine/Library/Array.cs
 test array.js
-- if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null)
-+ if (k > 64 || elements.Odd != null)
+- if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null && !elements.Odd.IsPlain)
++ if (k > 64 || elements.Odd != null && !elements.Odd.IsPlain)
 
 == regexp-last-index: lastIndex stays after a search with g that finds nothing
 file Engine/Library/RegExp.cs
@@ -768,16 +762,16 @@ test eval.js
 # ---- decorators and accessor ----
 
 == decorator-member: a decorator of a field is left out without a word
-file Engine/Compiler.Expressions.cs
+file Engine/Compiler.Decorators.cs
 test failing/decorator-field.ts
-- RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
-+ RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : null);
+- Decorator[] all = m != null ? m.Decorators : p != null ? p.Decorators : null;
++ Decorator[] all = m != null ? m.Decorators : null;
 
 == decorator-class: a decorator of a class is left out without a word
-file Engine/Compiler.Expressions.cs
-test syntax.js
-- RefuseDecorators(c.Decorators);
-+
+file Engine/Compiler.Decorators.cs
+test failing/decorator-class.ts
+- if (c.Decorators != null && c.Decorators.Length > 0)
++ if (c.Decorators == null)
 
 == decorator-parameter: a decorator of a parameter is left out without a word
 file Engine/Compiler.cs
@@ -827,9 +821,8 @@ test border
 == border-listener: an event keeps the engine after its end
 file Interop/Runtime/JsInvoke.cs
 test border
-- if (isListener)
-- Registry.Listen(h.m_Next);
-+
+- registry.Note(this);
++ 
 
 == border-listener-error: an error in a listener is not reported
 file Interop/Runtime/JsInvoke.cs
@@ -894,15 +887,15 @@ test api
 == api-abandon: an exception of the host in a script leaves its frames
 file Engine/Api/Engine.cs
 test api
-- if (!returned)
 - r.Abandon(ref entry);
-+
+- LetGo();
++ LetGo();
 
 == api-limit: the end of the time can be caught after it went through C#
 file Engine/Api/Outside.cs
 test api
-- m_Stopped = isLimit;
-+
+- m_Stopped |= isLimit;
++ 
 
 # ---- the debugger ----
 
@@ -1016,8 +1009,8 @@ test unity
 == update-twice: of two calls of Start in a frame the first one never answers
 file Unity/Components/JsGame.Start.cs
 test unity
-- Tell(new OperationCanceledException("JsGame.Start was called again"));
-+
+- before(new OperationCanceledException("JsGame.Start was called again"));
++ before = null;
 
 == update-failure: scripts that fail in their first frame stay
 file Unity/Components/JsGame.Start.cs
@@ -1067,8 +1060,132 @@ test library/buffers-big.js
 == json-view: JSON of a typed array is {}
 file Engine/Library/Json.cs
 test buffers-big.js
-- else if (o.Shape.IsOwn || o.Kind == ObjectKind.View || ElementsOf(o) != null)
-+ else if (o.Shape.IsOwn || ElementsOf(o) != null)
+- else if (o.Shape.IsOwn || R.m_Names.HasFar || o.Kind == ObjectKind.View || ElementsOf(o) != null)
++ else if (o.Shape.IsOwn || R.m_Names.HasFar || ElementsOf(o) != null)
+
+== await-twice: for await over what is not async goes on a job too early
+file Engine/Library/Iterator.cs
+test ticks.js
+- m_AwaitsTwice = ok;
++ m_AwaitsTwice = false;
+
+== await-return: return(promise) reaches the iterator of yield* before the promise is settled
+file Engine/Compiler.Expressions.cs
+test ticks.js
+- Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), begin);
+- Emit(Op.Await, t, t, 0);
++ Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), begin);
+
+== names-far: an id such as 3000000000 is not among the whole numbers of an object
+file Engine/Objects.cs
+test mixed.js
+- return number < uint.MaxValue;
++ return false;
+
+== text-order: an object in a template is asked for its text after everything else ran
+file Engine/Compiler.Expressions.cs
+test mixed.js
+- if (k < active && (asText || k > 0))
++ if (k < 0 && (asText || k > 0))
+
+== step-after: x++ asks an object for its number twice
+file Engine/Convert.cs
+test mixed.js
+- if (n != 0)
+- v = a;
++ if (n == 77)
++ v = a;
+
+== eval-twice: a function with eval in the condition of a loop does not see the variables around it
+file Engine/Compiler.Eval.cs
+test mixed.js
+- scope.Dynamic = EvalVariables(scope, scope.Dynamic);
++ scope.Dynamic = EvalVariables(scope);
+
+== keys-regrown: for (k in list) gives a place that is empty since the list was shorter for a while
+file Engine/Properties.cs
+test mixed.js
+- m_Deletes++; // for (k in list): there can have been something before the list was made shorter
++
+
+== keys-holes: for (k in list) does not see that reverse() moved a hole
+file Engine/Rare.cs
+test mixed.js
+- if (at >= 0 && at < o.Near && o.Items[at].IsHole)
+- at = -2;
++ if (at >= 0 && at < o.Near && o.Items[at].IsHole)
++ at = -1;
+
+== keys-prototype: for (k in o) gives names of a prototype that o no longer has
+file Engine/Properties.cs
+test mixed.js
+- m_Deletes++; // for (k in o): what came from the old one is gone
++
+
+== parser-arguments-arrow: `arguments` in an arrow function of a static block is let through
+file ../JavaScriptOnRegisters/Parsing/Parser.cs
+test syntax.js
+- m_InClassField |= m_InStaticBlock; // an arrow function there has no arguments either, but `await` is a name in it
++
+
+== parser-arguments-short: { arguments } in the value of a field is let through
+file ../JavaScriptOnRegisters/Parsing/Parser.Expressions.cs
+test syntax.js
+- NoteArguments(id.Name, id.Start);
++
+
+== array-far: a[3000000000] = 1 leaves the length of the array as it was
+file Engine/Properties.cs
+test sparse.js
+- if (start.IsClosed || v.IsArray && !Reach(start, name))
++ if (start.IsClosed)
+
+== api-gone: UnhandledError that disposes of the engine is called again, for an engine that is gone
+file Engine/Api/Engine.cs
+test api
+- for (Value reason; m_Runtime != null && r.TakeUnhandled(out reason);)
++ for (Value reason; r.TakeUnhandled(out reason);)
+
+== api-keys: Keys() of a big integer is a NullReferenceException
+file Engine/Api/Engine.cs
+test api
+- ok = r.ToObject(o, out from) && r.OwnKeys(from, (Rows<Value>)more, null);
++ from = r.ObjectOf(ref o); ok = r.OwnKeys(from, (Rows<Value>)more, null);
+
+== api-loader: the module loader can import a module that is not there with all that it imports
+file Engine/Modules.cs
+test api
+- m_IsLoading = true;
++ m_IsLoading = false;
+
+== api-compiles: a second thread can use an engine that reads a script
+file Engine/Api/Engine.cs
+test api
+- int thread = m_Thread;
+- m_Thread = Environment.CurrentManagedThreadId;
+- 
+- try
+- {
+- if (r.MayCompile(code))
++ int thread = m_Thread;
++ 
++ try
++ {
++ if (r.MayCompile(code))
+
+== reload-pattern: a change behind /https?:\/\// on the same line is taken for one of a comment
+file Engine/Reload.cs
+test api
+- if (c != '"' && c != '\'' && c != '`' && (c != '/' || !IsPattern(s, k)))
++ if (c != '"' && c != '\'' && c != '`')
+
+== reload-loader: a loader that throws in Reload leaves modules that are half there
+file Engine/Reload.cs
+test api
+- if (!isReady || ReloadsWhole && WhyNot != null)
+- foreach (string name in added)
++ if (ReloadsWhole && WhyNot != null)
++ foreach (string name in added)
 
 # ---- short ways of the speed work ----
 
@@ -1107,20 +1224,60 @@ test pairs.js
 == speed-unpack-iterator: [a, b] of an array with an iterator of its own
 file Engine/Runtime.cs
 test pairs.js
-- if (pattern.Keys != null || !IteratesPlainly(o))
-+ if (pattern.Keys != null)
+- if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
++ if (pattern.Keys != null || HasReturn())
+
+== speed-unpack-return: [a, b] of an array does not call a return that the script gave to its iterators
+file Engine/Runtime.cs
+test engines.js
+- if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
++ if (pattern.Keys != null || !IteratesPlainly(o))
+
+== core-math-hidden: a const Math of a later script is not seen by Math.floor before it
+file Engine/Scripts.cs
+test api
+- m_IsMathHidden |= v.Variable.Name == "Math"; // Tests/Api, AnotherMath
++ m_IsMathHidden = false;
+
+== core-math-after: Math.floor(f()) when f changes Math
+file Engine/Library/Math.cs
+test known-math.js
+- if (!IsMath(i.N))
+- return pc;
++ if (false)
++ return pc;
+
+== core-jump-far: a jump of Math.floor(f()) over the 32,767th instruction
+file Engine/Library/Math.cs
+test far-jumps.js
+- Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
+- return i.Target;
++ Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
++ return i.C;
+
+== core-error-place: an error in the next of an iterator has no place, so no try catches it
+file Engine/Runtime.cs
+test iterators.js
+- m_Frames[m_FrameCount - 1].Pc = pc < 0 ? m_Pc : pc; // JumpBack and NextOf say -1
++ m_Frames[m_FrameCount - 1].Pc = pc;
+
+== core-zero-of-length: the length of a bound function is -0 (seen as IL2CPP code only in Math.Max, here everywhere)
+file Engine/Library/Function.cs
+test zeros.js
+- length = length > 0 ? length : 0; // neither NaN nor -0, which Math.Max of IL2CPP gives
++ length = length >= 0 ? length : 0;
 
 == speed-pair-iterator: for (const [k, v] of map) after a change of how arrays are iterated
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
-+ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext))
+- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
++ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction)
 
 == speed-pair-next: for (const [k, v] of map) after a change of the iterator's next
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
-+ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
+- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next))
++ if (iterator == null)
 
 == speed-pair-third: the third variable of a pair keeps what its register had
 file Engine/Library/Iterator.cs
@@ -1131,14 +1288,14 @@ test pairs.js
 == speed-math-changed: Math.floor that the script has replaced
 file Engine/Library/Math.cs
 test mathcalls.js
-- if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0 || !ReferenceEquals(o.At(own.Slot).Object, m_MathFunctions[i.N]))
-+ if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0)
+- && Global.At(m_MathPlace).Object == m_Math && m_Math.At(m_MathPlaces[math]).Object == m_MathFunctions[math];
++ && Global.At(m_MathPlace).Object == m_Math;
 
 == speed-math-zero: Math.max(-0, 0)
 file Engine/Library/Math.cs
 test mathcalls.js
-- case 16: d = x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN; break;
-+ case 16: d = x > y ? x : y > x ? y : x == y ? x : double.NaN; break;
+- case 16: return x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN;
++ case 16: return x > y ? x : y > x ? y : x == y ? x : double.NaN;
 
 == speed-math-hypot: hypot with a number that is none and one without an end
 file Engine/Library/Math.cs
@@ -1205,8 +1362,8 @@ test iterators.js
 == speed-math-fround: Math.fround keeps all bits
 file Engine/Library/Math.cs
 test known-math.js
-- case 14: d = (float)x; break;
-+ case 14: d = x; break;
+- case 14: return (float)x;
++ case 14: return x;
 
 == speed-through-hole: a hole of the array in list[i].x or m[i][j]
 file Engine/Runtime.cs

@@ -1,3 +1,12 @@
+== decorator-class.ts
+ReferenceError: saved is not defined (decorator-class.ts:2:2)
+ReferenceError|ReferenceError: saved is not defined|decorator-class.ts|2|2
+ReferenceError: saved is not defined
+    at decorator-class.ts:2:2
+--- Unity
+  at script () (at decorator-class.ts:2)
+ReferenceError: saved is not defined
+    at <a href="decorator-class.ts" line="2">decorator-class.ts:2</a>:2
 == decorator-field.ts
 ReferenceError: saved is not defined (decorator-field.ts:4:4)
 ReferenceError|ReferenceError: saved is not defined|decorator-field.ts|4|4

@@ -444,7 +444,7 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Stores <paramref name="value"/> (not nil) under integer key <paramref name="key"/> when that is the next one of a table
-		/// whose keys all came one after the other, and there is room: t[#t + 1] = v. Else false, and nothing is changed.
+		/// whose keys all came one after the other, and there is room or it is the first: t[#t + 1] = v. Else false, and nothing is changed.
 		/// The caller has looked for __newindex.
 		/// </summary>
 		internal bool TryAppend(long key, ref LuaValue value)
@@ -471,16 +471,20 @@ namespace MoonSharp.Interpreter
 			{
 				long[] list = m_List;
 
-				if (list == null || key > list.Length || value.Type != ListType)
+				if (list == null)
+					AddFirst(ref value);
+				else if (key > list.Length || value.Type != ListType)
 					return false;
-
-				list[(int)key - 1] = value.Integer;
-				m_GrowSkip = 0;
+				else
+				{
+					list[(int)key - 1] = value.Integer;
+					m_GrowSkip = 0;
+				}
 			}
 
 			m_Prefix = (int)key;
 
-			// No key is above it, so it is the border, and the next #t need not look.
+			// m_Count is 0, so no key is above it: it is the border, and the next #t need not look.
 			if (m_Length == (int)key - 1)
 			{
 				m_Length = (int)key;
@@ -1635,6 +1639,21 @@ namespace MoonSharp.Interpreter
 		static bool IsNumber(ref LuaValue value)
 		{
 			return value.Type == DataType.Number || value.Type == LuaValue.IntegerType;
+		}
+
+		// Gives a table without an array and without a list its first value, with key 1. The caller sets the prefix.
+		void AddFirst(ref LuaValue value)
+		{
+			if (IsNumber(ref value))
+			{
+				StartList(value.Type, 0);
+				m_List[0] = value.Integer;
+				return;
+			}
+
+			CheckOwnership(ref value);
+			TryGrowArrayFor(1);
+			m_Array[0].Set(ref value);
 		}
 
 		// The first value of the table is a number, with key 1.

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution.VM;
 
@@ -323,7 +322,8 @@ namespace MoonSharp.Interpreter
 			}
 
 			List<WatchItem> stack = m_Processor.Debugger_GetCallStack(entrySourceRef);
-			return stack.Skip(skip).ToArray();
+			skip = Math.Min(Math.Max(skip, 0), stack.Count);
+			return stack.GetRange(skip, stack.Count - skip).ToArray();
 		}
 
 		internal bool CalledAsTailCall(WatchItem frame)

@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
@@ -612,7 +611,12 @@ namespace MoonSharp.Interpreter
 		public static IEnumerable<Type> GetRegisteredTypes(bool useHistoricalData = false)
 		{
 			var registeredTypesPairs = useHistoricalData ? TypeDescriptorRegistry.RegisteredTypesHistory : TypeDescriptorRegistry.RegisteredTypes;
-			return registeredTypesPairs.Select(p => p.Value.Type);
+			var types = new List<Type>();
+
+			foreach (var pair in registeredTypesPairs)
+				types.Add(pair.Value.Type);
+
+			return types;
 		}
 
 

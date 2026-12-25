@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 
 namespace MoonSharp.Interpreter.Loaders
@@ -157,7 +156,7 @@ namespace MoonSharp.Interpreter.Loaders
 				throw new ScriptRuntimeException("'package.path' must be a string") { DoNotDecorateMessage = true };
 
 			var all = new List<string>(UnpackStringPaths(CheckPathList(globalContext.OwnerScript, packagePath)));
-			var known = new HashSet<string>(all);
+			var known = new DataStructs.KeySet<string>(all.ToArray());
 
 			if (paths != null)
 				foreach (string path in paths)
@@ -197,10 +196,8 @@ namespace MoonSharp.Interpreter.Loaders
 		/// </summary>
 		public static string[] UnpackStringPaths(string str)
 		{
-			return str.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-				.Select(s => s.Trim())
-				.Where(s => !string.IsNullOrEmpty(s))
-				.ToArray();
+			string[] paths = Array.ConvertAll(str.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries), s => s.Trim());
+			return Array.FindAll(paths, s => s.Length > 0);
 		}
 
 		/// <summary>

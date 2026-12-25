@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -115,7 +114,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		{
 			IUserDataDescriptor descriptor;
 
-			foreach (Type type in s_Pending.Keys.ToArray())
+			foreach (Type type in new List<Type>(s_Pending.Keys))
 				TryGetRegistered(type, out descriptor);
 		}
 
@@ -133,29 +132,21 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 			if (includeExtensionTypes)
 			{
-				var extensionTypes = from t in asm.SafeGetTypes()
-									 let attributes = Framework.Do.GetCustomAttributes(t, typeof(ExtensionAttribute), true)
-									 where attributes != null && attributes.Length > 0
-									 select new { Attributes = attributes, DataType = t };
-
-				foreach (var extType in extensionTypes)
+				foreach (Type type in asm.SafeGetTypes())
 				{
-					UserData.RegisterExtensionType(extType.DataType);
+					Attribute[] attributes = Framework.Do.GetCustomAttributes(type, typeof(ExtensionAttribute), true);
+
+					if (attributes != null && attributes.Length > 0)
+						UserData.RegisterExtensionType(type);
 				}
 			}
 
-
-			var userDataTypes = from t in asm.SafeGetTypes()
-								let attributes = Framework.Do.GetCustomAttributes(t, typeof(MoonSharpUserDataAttribute), true)
-								where attributes != null && attributes.Length > 0
-								select new { Attributes = attributes, DataType = t };
-
-			foreach (var userDataType in userDataTypes)
+			foreach (Type type in asm.SafeGetTypes())
 			{
-				UserData.RegisterType(userDataType.DataType, userDataType.Attributes
-					.OfType<MoonSharpUserDataAttribute>()
-					.First()
-					.AccessMode);
+				Attribute[] attributes = Framework.Do.GetCustomAttributes(type, typeof(MoonSharpUserDataAttribute), true);
+
+				if (attributes != null && attributes.Length > 0)
+					UserData.RegisterType(type, ((MoonSharpUserDataAttribute)attributes[0]).AccessMode);
 			}
 		}
 
@@ -562,10 +553,17 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		/// <returns></returns>
 		public static bool IsTypeBlacklisted(Type t)
 		{
-			if (Framework.Do.IsValueType(t) && Framework.Do.GetInterfaces(t).Contains(typeof(System.Collections.IEnumerator)))
+			if (Framework.Do.IsValueType(t) && Array.IndexOf(Framework.Do.GetInterfaces(t), typeof(System.Collections.IEnumerator)) >= 0)
 				return true;
 
 			return false;
+		}
+
+		private static KeyValuePair<Type, IUserDataDescriptor>[] CopyOf(ICollection<KeyValuePair<Type, IUserDataDescriptor>> registry)
+		{
+			var copy = new KeyValuePair<Type, IUserDataDescriptor>[registry.Count];
+			registry.CopyTo(copy, 0);
+			return copy;
 		}
 
 		/// <summary>
@@ -581,7 +579,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				lock (s_Lock)
 				{
 					RegisterPending();
-					return s_TypeRegistry.ToArray();
+					return CopyOf(s_TypeRegistry);
 				}
 			}
 		}
@@ -599,7 +597,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				lock (s_Lock)
 				{
 					RegisterPending();
-					return s_TypeRegistryHistory.ToArray();
+					return CopyOf(s_TypeRegistryHistory);
 				}
 			}
 		}

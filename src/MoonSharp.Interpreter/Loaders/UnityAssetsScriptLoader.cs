@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
 
@@ -212,7 +211,7 @@ your own IScriptLoader (possibly extending ScriptLoaderBase).", file, DEFAULT_PA
 #if UNITY_5_3_OR_NEWER
 			ReadAgainInANewPlaySession();
 #endif
-			return m_Resources.Keys.ToArray();
+			return new List<string>(m_Resources.Keys).ToArray();
 		}
 
 

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -526,11 +525,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			List<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
 
-			return coroutinesStack.Select(c => new WatchItem()
+			return coroutinesStack.ConvertAll(c => new WatchItem()
 			{
 				Address = c.AssociatedCoroutine.ReferenceID,
 				Name = "coroutine #" + c.AssociatedCoroutine.ReferenceID.ToString()
-			}).ToList();
+			});
 		}
 
 		// A register that is not in use can have the type of what was in it.
@@ -566,7 +565,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private List<WatchItem> Debugger_RefreshWatches(ScriptExecutionContext context, List<DynamicExpression> watchList)
 		{
-			return watchList.Select(w => Debugger_RefreshWatch(context, w)).ToList();
+			return watchList.ConvertAll(w => Debugger_RefreshWatch(context, w));
 		}
 
 		internal List<WatchItem> Debugger_RefreshLocals(int stackFrameIndex)

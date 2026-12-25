@@ -1544,7 +1544,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			void Write(object o)
 			{
-				if (o == null || o is string || o.GetType().IsPrimitive || o.GetType().IsEnum)
+				// An upvalue of a function inside (RFunction.Upvalues) is the symbol of the stack code: what a closure reads of it,
+				// its kind, index and name. A dump does not keep the rest (i_Captured), with or without register code.
+				if (o == null || o is string || o is SymbolRef || o.GetType().IsPrimitive || o.GetType().IsEnum)
 				{
 					text.Append(o is double d ? BitConverter.DoubleToInt64Bits(d).ToString() : o ?? "nil").Append(' ');
 				}
@@ -1563,11 +1565,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						text.Append(field.Name).Append('=');
 
 						// A chunk numbers its positions as they come: what they are has to be the same.
-						if (field.Name == "Sources")
+						if (o.GetType().Name == "RegisterProto" && (field.Name == "Name" || field.Name == "NameSource"))
 						{
+							// A function without a name is called after its position: source keeps the position, a dump the text.
+							value = field.Name == "Name" ? chunk.GetType().GetMethod("NameOf", any, null, new[] { o.GetType() }, null).Invoke(chunk, new[] { o }) : "in Name";
+						}
+						else if (field.Name == "Sources" || field.Name == "FirstSource" || field.Name == "LastSource")
+						{
+							// Also the positions of 'function' and 'end'.
 							var sourceAt = chunk.GetType().GetMethod("SourceAt", any);
-							value = Array.ConvertAll((int[])value, k => sourceAt.Invoke(chunk, new object[] { k }) is SourceRef at
-								? at.FromLine + ":" + at.FromChar + "-" + at.ToLine + ":" + at.ToChar + (at.IsStepStop ? "s" : "") : "none");
+							Converter<int, string> position = k => k >= 0 && sourceAt.Invoke(chunk, new object[] { k }) is SourceRef at
+								? at.FromLine + ":" + at.FromChar + "-" + at.ToLine + ":" + at.ToChar + (at.IsStepStop ? "s" : "") : "none";
+							value = value is int one ? (object)position(one) : Array.ConvertAll((int[])value, position);
 						}
 						else if (field.Name == "Stack")
 						{

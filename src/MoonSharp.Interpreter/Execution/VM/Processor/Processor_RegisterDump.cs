@@ -329,7 +329,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// Before any of it runs: a file can hold anything (DumpCheck_Registers.cs).
 				if (check == null || check.CheckRegisterCode(meta, p))
 				{
-					AddWhatErrorsName(bytecode, p);
+					AddWhatStackCodeHas(bytecode, p, meta);
 					functions.Add(new KeyValuePair<int, RegisterProto>(meta, p));
 				}
 
@@ -344,12 +344,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The positions and the names of the fields: not in the block, because the stack instructions have them.
+		/// The positions, the names of the fields, the functions inside the function, its name and where it stands: not in
+		/// the block, because the stack instructions have them. The register compiler takes them from there too.
 		/// </summary>
-		private static void AddWhatErrorsName(ByteCode bytecode, RegisterProto p)
+		private static void AddWhatStackCodeHas(ByteCode bytecode, RegisterProto p, int meta)
 		{
 			p.Sources = new int[p.Code.Length];
 			p.Keys = new string[p.Caches.Length];
+			int functions = 0;
+
+			if (!bytecode.NameAndPlace(p, meta))
+				throw InvalidRegisterCode();
+
+			for (int i = 0; i < p.Code.Length; i++)
+			{
+				if (p.Code[i].Op == ROp.Closure)
+					functions++;
+			}
+
+			if (functions > short.MaxValue)
+				throw InvalidRegisterCode();
+
+			// A Closure names its function by a number in B, in the order of the code, as the compiler counts them.
+			p.Functions = functions == 0 ? null : new RFunction[functions];
+			functions = 0;
 
 			for (int i = 0; i < p.Code.Length; i++)
 			{
@@ -359,6 +377,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				switch (ins.Op)
 				{
+					case ROp.Closure:
+						{
+							// The check does not look at code that nothing reaches, and a verified dump has no check.
+							CodeInstruction made = bytecode.Code[p.Stack[i]];
+
+							if (made.OpCode != OpCode.Closure || (uint)made.Ref >= (uint)bytecode.SymbolLists.Length || (uint)made.NumVal >= (uint)bytecode.Count)
+								throw InvalidRegisterCode();
+
+							ins.B = (short)functions;
+							p.Functions[functions++] = new RFunction() { Address = made.NumVal, Upvalues = bytecode.SymbolLists[made.Ref] };
+						}
+						continue;
 					case ROp.GetField:
 					case ROp.GetTabUp:
 					case ROp.Self:

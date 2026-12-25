@@ -538,12 +538,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return function.Name ?? (function.NameSource < 0 ? null : "<" + m_Sources[function.NameSource].FormatLocation(Script, true) + ">");
 		}
 
-		// What a RegisterProto keeps of the name in the Meta at an address: the name, or the position to make one from.
-		internal string NameAt(int meta, out int source)
+		/// <summary>
+		/// What the register code of the function at <paramref name="meta"/> keeps of the stack code for a traceback and for
+		/// debug.getinfo: its name, or the position to make one from, and the positions of 'function' and of 'end'. The
+		/// register compiler and the load of a dump call it. False when the Meta names what the chunk does not have.
+		/// </summary>
+		internal bool NameAndPlace(RegisterProto function, int meta)
 		{
-			int name = Code[meta].Ref;
-			source = name < -1 ? -2 - name : -1;
-			return name >= 0 ? m_Names[name] : null;
+			int name = Code[meta].Ref, last = meta + Code[meta].NumVal, first = meta;
+
+			if (name >= m_NameCount || -2 - name >= m_SourceCount || last < meta || last >= Count)
+				return false;
+
+			// A chunk is entered before its Meta, and a traceback has no name for it.
+			function.Name = name >= 0 && !function.IsChunk ? m_Names[name] : null;
+			function.NameSource = name < -1 && !function.IsChunk ? -2 - name : -1;
+
+			// A chunk's own instructions have no position, those of its statements do.
+			while (first < last && SourceOf(first) == null)
+				first++;
+
+			function.FirstSource = SourceIndexOf(first == last ? meta : first);
+			function.LastSource = SourceIndexOf(last);
+			return true;
 		}
 
 		/// <summary>

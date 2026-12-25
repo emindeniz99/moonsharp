@@ -117,6 +117,15 @@ compiler itself.
   `WatchItem.Address` and `InterpreterException.InstructionPtr` are public and are numbers 7 to 9 of
   [the names that may change](2026-12-24-promised-api-regrets.md); they keep their values until D, when a function can be
   without stack code and they become -1 or a position in register code.
+- C and dumps: the block of register code in a dump does not hold what C added. The load makes it from the stack code
+  of the same dump, where it makes `Keys` and `Sources` (`AddWhatStackCodeHas` in `Processor_RegisterDump.cs`): the
+  records of the functions inside from the stack `Closure` at each register `Closure`, numbered in the order of the
+  code, which is the compiler's order (B is not read from the file); the name and the two positions by
+  `ByteCode.NameAndPlace`, which the register compiler calls too. A register `Closure` whose stack instruction is no
+  `Closure`, or names a symbol list or an address that the chunk does not have, refuses the dump, reached or not, checked
+  or not. `RegisterVm_ADumpChangesNoInstruction` compares the new fields of source and dump by what they stand for:
+  positions as line and column, the name as a traceback shows it (source keeps the position of a function without a
+  name, a dump the text made from it), an upvalue by kind, index and name.
 - Found on the way, for A: `RegisterReturn` hands the stack `Ret` to `ExecRet` whenever C# or stack code called or the
   call has handlers; `IsMethodCall` and the question "written with brackets?" of the members of C# objects read the
   opcode of the stack instruction (`IndexN`, `IndexSetN`, `ThisCall`), so a site needs that bit beside its key.

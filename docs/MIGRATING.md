@@ -401,7 +401,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (32)</summary>
+<details><summary><b>The language</b> (33)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -413,6 +413,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`and` and `or` give one value](#and-and-or-give-one-value)
 - [`^` binds tighter than a unary operator inside an expression](#-binds-tighter-than-a-unary-operator-inside-an-expression)
 - [Multiple assignment evaluates every target first](#multiple-assignment-evaluates-every-target-first)
+- [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
 - [`goto` may jump to a label at the end of a block](#goto-may-jump-to-a-label-at-the-end-of-a-block)
 - [`collectgarbage` follows Lua 5.2's options and results](#collectgarbage-follows-lua-52s-options-and-results)
 - [A call of a call takes the first value](#a-call-of-a-call-takes-the-first-value)
@@ -1830,7 +1831,7 @@ all its expressions and only then are the assignments performed"), the tables
 and keys of all targets are evaluated, left to right, before the values;
 then the stores run from the last target to the first, as in reference Lua.
 So `a[1]` is set, `a, a = 1, 2` leaves 1, and `__newindex` sees `T.B` before
-`T.A` in `T.A, T.B = 1, 2`. A single assignment is unchanged.
+`T.A` in `T.A, T.B = 1, 2`. For a single one see [below](#a-single-assignment-evaluates-its-target-first).
 
 **Affected:** scripts whose multiple assignments read a variable they also
 assign, or whose `__newindex` depends on the order of the stores.
@@ -5980,3 +5981,16 @@ number near '1.0l'", as Lua 5.5 says; so are `1e` and `0x`, which were other err
 scripts have it. The second `)` is an error, "unexpected symbol near ')'", and a lambda can return a lambda.
 
 **Affected:** Lua 5.5 scripts without a space after a number, scripts with a `)` too many, and line numbers in files with `\n\r`.
+
+## A single assignment evaluates its target first
+
+**Before:** the value came first, then the table and the key. `log[#log + 1] = sub()`, where `sub` adds an entry of its own, kept both entries;
+`t[next()] = next()` wrote `t[2] = 1`; and `state.pos.x = move()`, where `move` puts another table into `state.pos`, wrote into the new table.
+
+**After:** the order of Lua 5.2 and 5.5: the table, the key, the value. The second entry of `log` takes the place of the first, `t[1]` is 2 and the
+old `pos` gets the `x`. When the table is nil the function is not called any more: `missing.pos.x = f()` fails before `f`. As in Lua, a local that is
+the table or the key is read last, so `t.x = f()` writes into the `t` that `f` leaves. In `u[f()] = g()` a userdata gets the first result of `f`, not all of
+them; `u[f()] = 1` is unchanged.
+
+**Affected:** scripts written for MoonSharp whose value changes what the target reads: mostly functions that add to the same list. Take the value into a
+local first: `local entry = sub() log[#log + 1] = entry`. Scripts that ran on real Lua get what they had there.

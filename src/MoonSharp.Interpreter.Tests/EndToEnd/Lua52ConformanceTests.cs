@@ -374,6 +374,169 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					return table.concat({ r1, r2, r3, table.concat(calls, ','), table.concat(log, ','), z, w.key .. ',' .. tostring(w.other) }, '|')"));
 		}
 
+		static string RunIn(LuaVersion version, bool registers, string code)
+		{
+			var script = new Script(CoreModules.Preset_Complete, version);
+			script.Options.RegisterVm = registers;
+			return script.DoString(code, null, "c").String;
+		}
+
+		static void InEach(string expected, string code)
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (bool registers in new[] { false, true })
+					Assert.AreEqual(expected, RunIn(version, registers, code), version + (registers ? ", registers" : ", stack"));
+		}
+
+		// A single assignment evaluated its value first, then the table and the key of the target. The expected texts are Lua 5.2's
+		// and 5.5's.
+		[Test]
+		public void SingleAssignment_EvaluatesTheTargetFirst()
+		{
+			InEach("outer|nil,2|5,nil|1,nil|1,2,3|0,nil|v",
+				@"
+					local log = {}
+					local function sub() log[#log + 1] = 'inner' return 'outer' end
+					log[#log + 1] = sub()
+					local n, t = 0, {}
+					local function nxt() n = n + 1 return n end
+					t[nxt()] = nxt()
+					local ids = tostring(t[2]) .. ',' .. t[1]
+					cur = {} local old = cur
+					local function switch() cur = {} return 5 end
+					cur.x = switch()
+					s = { k = 'a' } local r = {}
+					local function change() s.k = 'b' return 1 end
+					r[s.k] = change()
+					local calls, d = {}, {}
+					local function f(i) calls[#calls + 1] = i return d end
+					f(1)[f(2)] = f(3)
+					s.t = {} local first = s.t
+					local function swap() s.t = {} return 0 end
+					s.t.x = swap(), 7
+					local u = 'v'
+					local function target() u = 'w' return d end
+					local late = u
+					target().u = late
+					return table.concat({ table.concat(log, ','), ids, old.x .. ',' .. tostring(cur.x), r.a .. ',' .. tostring(r.b), table.concat(calls, ','),
+						first.x .. ',' .. tostring(s.t.x), d.u }, '|')");
+		}
+
+		// What the instruction that stores reads is read last: a local table, a local key, an upvalue with a name as the key.
+		[Test]
+		public void SingleAssignment_ReadsLocalsLast()
+		{
+			InEach("nil,0|0,nil|nil,0|t5|7", @"
+					local t, i = {}, 1 local old = t
+					local function f() t = {} i = 2 return 0 end
+					t.x = f()
+					local r1 = tostring(old.x) .. ',' .. t.x
+					s = { t = {} } local list = s.t
+					i = 1
+					local function g() i = 2 return 0 end
+					s.t[i] = g()
+					local r2 = list[2] .. ',' .. tostring(list[1])
+					old = t
+					local function up() t.x = f() end
+					up()
+					local r3 = (old == t and 'same' or 'nil') .. ',' .. t.x
+					local v, d = 1, {}
+					local function target() v = 5 return d end
+					target().x = v
+					local w = 1
+					local function key() w = 7 return 1 end
+					d[key()] = w
+					return table.concat({ r1, r2, r3, 't' .. d.x, d[1] }, '|')");
+		}
+
+		[Test]
+		public void SingleAssignment_RunsMetamethodsInTheOrderOfLua()
+		{
+			InEach("get a.b,f1,set b.c=1,get a.b,f2,f3,set b.2=3,f4,get a.4,f5,f6,f7,set 4.5=6,f8,set a.x=8,get a.b,get a.d,set b.c=9", @"
+					local names = {}
+					local function node(n)
+						return setmetatable({}, {
+							__index = function(_, k) names[#names + 1] = 'get ' .. n .. '.' .. k return node(k) end,
+							__newindex = function(_, k, v) names[#names + 1] = 'set ' .. n .. '.' .. k .. '=' .. tostring(v) end })
+					end
+					local function f(v) names[#names + 1] = 'f' .. v return v end
+					local a = node 'a'
+					a.b.c = f(1) a.b[f(2)] = f(3) a[f(4)][f(5)] = f(6), f(7) a.x = f(8) a.b.c = a.d and 9
+					return table.concat(names, ',')");
+		}
+
+		// The error of the table comes before the value runs, the one of the store after it, each with its name and its lines.
+		[Test]
+		public void SingleAssignment_ErrorsInTheOrderOfLua()
+		{
+			const string CODE = @"local names, out, t = {}, {}, {}
+local function f(v) names[#names + 1] = v return v end
+local function try(g) out[#out + 1] = tostring(select(2, pcall(g))) end
+try(function() missing.x.y = f(1) end)
+try(function() t.none.y = f(2) end)
+try(function() t[nil] = f(3) end)
+try(function()
+	t.none
+		.y =
+			f(4)
+end)
+try(function() t.none.deep.y = f(5) end)
+return table.concat(names, ',') .. '\n' .. table.concat(out, '\n')";
+
+			foreach (bool registers in new[] { false, true })
+			{
+				Assert.AreEqual("2,3,4\nc:(4,15-33): attempt to index global 'missing' (a nil value)\nc:(5,15-30): attempt to index field 'none' (a nil value)\n"
+					+ "c:(6,15-28): table index is nil\nc:(8,1-10,7): attempt to index field 'none' (a nil value)\nc:(12,15-35): attempt to index field 'none' (a nil value)",
+					RunIn(LuaVersion.Lua52, registers, CODE));
+			}
+		}
+
+		// Compound assignments had the order already; function t.a.b() end has no value that can run.
+		[Test]
+		public void SingleAssignment_CompoundAndFunctionStatements()
+		{
+			foreach (bool registers in new[] { false, true })
+			{
+				var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				script.Options.RegisterVm = registers;
+				script.Options.LuauFeatures = LuauFeatures.CompoundAssignment;
+				Assert.AreEqual("1,2|4|7|f", script.DoString(@"
+					local calls, d = {}, { 1 }
+					local function f(i) calls[#calls + 1] = i return i end
+					d[f(1)] += f(2) + 1
+					local log = { 5 }
+					local function sub() log[#log + 1] = 9 return 2 end
+					log[#log] += sub()
+					local m = { a = {} }
+					function m.a.b() return 'f' end
+					return table.concat({ table.concat(calls, ','), d[1], log[1], m.a.b() }, '|')").String);
+			}
+		}
+
+		public class TwoKeys
+		{
+			public string Log = "";
+			public int this[int a] { set { Log += a + "=" + value + ";"; } }
+			public int this[int a, int b] { set { Log += a + "," + b + "=" + value + ";"; } }
+		}
+
+		// u[f()] = v gives a userdata every result of f, as always; when the value can run code, the first, as Lua.
+		[Test]
+		public void SingleAssignment_ACallAsTheKeyOfAUserData()
+		{
+			UserData.RegisterType<TwoKeys>();
+
+			foreach (bool registers in new[] { false, true })
+			{
+				var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				script.Options.RegisterVm = registers;
+				var u = new TwoKeys();
+				script.Globals["u"] = u;
+				script.DoString("local function f() return 1, 2 end local function g() return 3 end u[f()] = 4 u[f()] = g() u[1, 2] = g()");
+				Assert.AreEqual("1,2=4;1=3;1,2=3;", u.Log);
+			}
+		}
+
 		// Entry 4: goto to a label at the end of a block was rejected after a local ("jumps into the scope of
 		// local"); Lua 5.2 treats such a label as outside the block's locals, except before 'until'.
 		[Test]

@@ -72,6 +72,84 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			Address = bc.GetJumpPointForLastInstruction();
 		}
 
+		// Lua reads a local in the instruction that stores, and an upvalue too: in Lua 5.5 only for a name as the key.
+		internal bool IsTableLate(bool lua55)
+		{
+			Expression table = RegisterCompiler.Unwrap(m_BaseExp);
+			return RegisterCompiler.LocalOf(table) != null || (RegisterCompiler.IsQuiet(table) && table is SymbolRefExpression && (!lua55 || RegisterCompiler.IsFieldName(this)));
+		}
+
+		internal bool IsKeyLate
+		{
+			get { return HasConstantKey || RegisterCompiler.LocalOf(m_IndexExp) != null; }
+		}
+
+		/// <summary>
+		/// Whether an assignment with this one target has to evaluate it before <paramref name="values"/>, as Lua always does:
+		/// in log[#log + 1] = f() the function can add to log. The other order takes fewer instructions, and nobody sees it when
+		/// the values are read without running code, or when Lua reads the table and the key last.
+		/// </summary>
+		internal bool ComesBefore(Expression[] values, bool lua55)
+		{
+			if ((IsTableLate(lua55) && IsKeyLate) || m_IndexExp is ExprListExpression)
+				return false;
+
+			if (values.Length > 1)
+				return true;
+
+			SymbolRef local = RegisterCompiler.LocalOf(values[0]);
+
+			if (values[0] is LiteralExpression || values[0] is FunctionDefinitionExpression || (local != null && !local.i_Captured))
+				return false;
+
+			return !(IsVariable(values[0]) && IsVariable(m_BaseExp) && (HasConstantKey || IsVariable(m_IndexExp)));
+		}
+
+		// A global too: only an __index of the globals could tell x.y = z from Lua's order.
+		static bool IsVariable(Expression e)
+		{
+			SymbolRefExpression symbol = RegisterCompiler.Unwrap(e) as SymbolRefExpression;
+			return symbol != null && !symbol.IsVarArgs;
+		}
+
+		/// <summary>
+		/// The assignment with one target that <see cref="ComesBefore"/> its values. Returns how many values it leaves on the stack.
+		/// </summary>
+		internal int CompileBefore(ByteCode bc, Expression[] values)
+		{
+			bool tableLate = IsTableLate(bc.Script.Lua55), keyLate = IsKeyLate;
+
+			if (!tableLate)
+				CompileSuffixBase(bc, m_BaseExp);
+
+			if (!keyLate)
+			{
+				m_IndexExp.Compile(bc);
+
+				if (RegisterCompiler.IsMulti(m_IndexExp))
+					bc.Emit_Scalar();
+			}
+
+			foreach (Expression value in values)
+				value.Compile(bc);
+
+			bc.Emit_Literal(DynValue.Nil); // the scratch slot of AssignmentStatement
+			int above = values.Length + 1, saved = (tableLate ? 0 : 1) + (keyLate ? 0 : 1);
+
+			if (tableLate)
+				CompileSuffixBase(bc, m_BaseExp);
+			else
+				bc.Emit_Copy(above + saved - 1);
+
+			if (!keyLate)
+				bc.Emit_Copy(above + 1);
+			else if (!HasConstantKey)
+				m_IndexExp.Compile(bc);
+
+			EmitIndexSet(bc, values.Length, 0);
+			return above + saved;
+		}
+
 		public void CompileAssignment(ByteCode bc, int stackofs, int tupleidx)
 		{
 			CompileTarget(bc);

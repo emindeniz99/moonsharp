@@ -362,7 +362,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		// ---- expressions, by kind ----
 
-		static Expression Unwrap(Expression e)
+		internal static Expression Unwrap(Expression e)
 		{
 			while (e is AdjustmentExpression)
 				e = ((AdjustmentExpression)e).expression;
@@ -379,12 +379,12 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// Whether the last expression of a list gives all its values.
 		/// </summary>
-		static bool IsMulti(Expression e)
+		internal static bool IsMulti(Expression e)
 		{
 			return e is FunctionCallExpression || IsVarArgs(e);
 		}
 
-		static SymbolRef LocalOf(Expression e)
+		internal static SymbolRef LocalOf(Expression e)
 		{
 			SymbolRefExpression s = Unwrap(e) as SymbolRefExpression;
 			return s != null && !s.IsVarArgs && s.m_Ref != null && s.m_Ref.i_Type == SymbolRefType.Local ? s.m_Ref : null;
@@ -393,7 +393,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// Whether no script code can run when the expression is evaluated.
 		/// </summary>
-		static bool IsQuiet(Expression e)
+		internal static bool IsQuiet(Expression e)
 		{
 			e = Unwrap(e);
 			SymbolRefExpression s = e as SymbolRefExpression;
@@ -446,7 +446,7 @@ namespace MoonSharp.Interpreter.Tree
 			return m_Keys.Count - 1;
 		}
 
-		static bool IsFieldName(IndexExpression e)
+		internal static bool IsFieldName(IndexExpression e)
 		{
 			return e.m_Name != null || (ConstantKey(e) != null && ConstantKey(e).Type == DataType.String);
 		}
@@ -660,6 +660,13 @@ namespace MoonSharp.Interpreter.Tree
 				}
 
 				IndexExpression e = (IndexExpression)targets[0];
+
+				if (e.ComesBefore(values, m_Lua55))
+				{
+					TargetFirst(e, values);
+					return;
+				}
+
 				SymbolRef value = LocalOf(values[0]);
 				int single = value != null && value.i_Captured && !(IsQuiet(e.m_BaseExp) && (IsFieldName(e) || IsQuiet(e.m_IndexExp)))
 					? Expr(values[0], Temporary()) : Operand(values[0]);
@@ -672,6 +679,12 @@ namespace MoonSharp.Interpreter.Tree
 			// t.x = a, b: the values, then the target.
 			if (targets.Length == 1 && targets[0] is IndexExpression)
 			{
+				if (((IndexExpression)targets[0]).ComesBefore(values, m_Lua55))
+				{
+					TargetFirst((IndexExpression)targets[0], values);
+					return;
+				}
+
 				int source = Expr(values[0], Temporary());
 
 				for (int k = 1; k < values.Length; k++)
@@ -735,6 +748,31 @@ namespace MoonSharp.Interpreter.Tree
 				else
 					Store(((SymbolRefExpression)targets[k]).m_Ref, from + k, ((SymbolRefExpression)targets[k]).Address);
 			}
+		}
+
+		/// <summary>
+		/// One target whose table or key the values can change (<see cref="IndexExpression.ComesBefore"/>).
+		/// </summary>
+		void TargetFirst(IndexExpression e, Expression[] values)
+		{
+			bool tableLate = e.IsTableLate(m_Lua55), keyLate = e.IsKeyLate;
+			int table = tableLate ? 0 : Expr(e.m_BaseExp, -1);
+			int key = keyLate ? 0 : Expr(e.m_IndexExp, -1);
+			int value = values.Length == 1 ? Operand(values[0]) : Expr(values[0], Temporary());
+
+			for (int k = 1; k < values.Length; k++)
+				Discard(values[k]);
+
+			if (tableLate)
+				table = Expr(e.m_BaseExp, -1);
+
+			if (keyLate && !IsFieldName(e))
+				key = Operand(e.m_IndexExp);
+
+			if (IsFieldName(e))
+				Emit(e.Address, ROp.SetField, table, Cache(FieldName(e)), value);
+			else
+				Emit(e.Address, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, value);
 		}
 
 		void CompoundAssignment(AssignmentStatement s, string name)

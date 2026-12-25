@@ -554,6 +554,48 @@ namespace JsEngine
 			return true;
 		}
 
+		JsObject m_QuietProto;
+		int m_QuietEpoch;
+
+		// Whether for-in finds nothing on the prototypes, as is usual: then no name can come twice.
+		bool HasQuietProtos(JsObject o)
+		{
+			if (o.Shape == null || m_HasProxy)
+				return false;
+
+			JsObject proto = o.Shape.Proto;
+			bool isKnown = proto != null && ReferenceEquals(proto, m_QuietProto) && m_QuietEpoch == Epoch;
+
+			for (JsObject p = proto; p != null; p = p.Shape.Proto)
+			{
+				if (p.Data != null || p.Kind != ObjectKind.Plain)
+					return false;
+
+				for (int k = 0; k < p.Shape.Count && !isKnown; k++)
+					if ((p.Shape.FlagsOf(k) & Flags.Enumerable) != 0 && p.Shape.KeyOf(k).Text != null)
+						return false;
+			}
+
+			if (!isKnown)
+				m_QuietProto = proto;
+
+			m_QuietEpoch = Epoch;
+			return true;
+		}
+
+		// Only names, each with a value: no elements, no getters, nothing of the library.
+		static bool IsRecord(JsObject o)
+		{
+			if (o.Data != null || o.Kind != ObjectKind.Plain)
+				return false;
+
+			for (int k = 0; k < o.Shape.Count; k++)
+				if ((o.Shape.FlagsOf(k) & Flags.Accessor) != 0)
+					return false;
+
+			return true;
+		}
+
 		bool KeysIn(int at)
 		{
 			var items = new Rows<Value>();
@@ -567,6 +609,11 @@ namespace JsEngine
 
 				for (int k = 0; k < length; k++)
 					items.Add(Value.Of(NumberText(k)));
+			}
+			else if (Stack[at].HasProperties && HasQuietProtos(ObjectOf(ref Stack[at])))
+			{
+				if (!Work(1) || !OwnKeys(ObjectOf(ref Stack[at]), items, null))
+					return false;
 			}
 			else if (Stack[at].HasProperties)
 			{
@@ -651,6 +698,43 @@ namespace JsEngine
 
 			if (o == null)
 				return true;
+
+			if (but == null && to.Data == null && to.Kind == ObjectKind.Plain && !to.IsProto && IsRecord(o))
+			{
+				bool isSame = to.Shape.Count == 0 && to.Shape == o.Shape.Root && !o.Shape.IsOwn;
+
+				for (int k = 0; k < o.Shape.Count && isSame; k++)
+					isSame = o.Shape.FlagsOf(k) == Flags.All && !o.Shape.KeyOf(k).IsPrivate;
+
+				if (isSame)
+				{
+					// A copy has the shape of the one it comes from.
+					if (o.Shape.Count > to.Places)
+					{
+						Charge(16 * o.Slots.Length + 24);
+						to.Slots = new Value[o.Slots.Length];
+					}
+
+					for (int k = 0; k < o.Shape.Count; k++)
+						to.Slot(k).Set(ref o.Slot(k));
+
+					to.Shape = o.Shape;
+				}
+				else
+				{
+					// Symbols last, as if they were read from a list of keys.
+					for (int symbols = 0; symbols < 2; symbols++)
+						for (int k = 0; k < o.Shape.Count; k++)
+						{
+							Name name = o.Shape.KeyOf(k);
+
+							if ((name.Text == null) == (symbols == 1) && !name.IsPrivate && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+								Define(to, name, Flags.All, o.Slot(k));
+						}
+				}
+
+				return Work(o.Shape.Count);
+			}
 
 			var keys = new Rows<Value>();
 

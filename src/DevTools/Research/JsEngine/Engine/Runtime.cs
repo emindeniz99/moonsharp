@@ -213,7 +213,45 @@ namespace JsEngine
 
 			int top = m_NativeTop;
 			bool ok;
+			FunctionCode code = f.Code;
 			m_NativeDepth++;
+
+			// The function for each item of an array, for one: Enter and RunInside without what it does not need.
+			if (code != null && code.IsPlain && !f.IsClass && m_FrameCount > 0 && m_FrameCount < m_Frames.Length)
+			{
+				int end = at + (code.FrameSize > count + 1 ? code.FrameSize : count + 1);
+
+				if (end + 1 <= Stack.Length)
+				{
+					if (end > m_Used)
+						m_Used = end;
+
+					for (int k = count; k < code.Parameters; k++)
+						Stack[at + 1 + k].SetEmpty(Tag.Undefined);
+
+					m_Frames[m_FrameCount - 1].Pc = m_Pc;
+					ref Frame frame = ref m_Frames[m_FrameCount++];
+
+					if (!ReferenceEquals(frame.Function, f))
+						frame.Function = f;
+
+					frame.Pc = 0;
+					frame.Base = at;
+					frame.Result = 0;
+					frame.FromHost = true;
+					frame.Constructs = false;
+					m_NativeTop = 0;
+					ok = Run();
+					m_Pc = m_Frames[m_FrameCount - 1].Pc;
+
+					if (ok)
+						Stack[to].Set(ref m_Result);
+
+					m_NativeDepth--;
+					m_NativeTop = top;
+					return ok;
+				}
+			}
 
 			if (at + 1 + count > m_Used)
 				m_Used = at + 1 + count;
@@ -843,13 +881,19 @@ namespace JsEngine
 							{
 								PlainObject o = (PlainObject)v.Object;
 
-								if (o.Shape == c.Shape && c.Holder != null && c.Epoch == Epoch)
+								if (o.Shape == c.Shape)
 								{
-									if (i.B != i.A + 1)
-										stack[bp + i.A + 1].Set(ref v);
+									// Math.floor is the object's own, a method is of the prototype.
+									PlainObject holder = c.Holder == null ? c.Slot >= 0 ? o : null : c.Epoch == Epoch ? c.Holder : null;
 
-									stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
-									continue;
+									if (holder != null)
+									{
+										if (i.B != i.A + 1)
+											stack[bp + i.A + 1].Set(ref v);
+
+										stack[bp + i.A].Set(ref holder.At(c.Slot));
+										continue;
+									}
 								}
 							}
 
@@ -1699,7 +1743,7 @@ namespace JsEngine
 
 							if (frame.FromHost)
 							{
-								m_Result = v;
+								m_Result.Set(ref v);
 								return true;
 							}
 

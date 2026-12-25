@@ -1183,6 +1183,8 @@ namespace JsEngine
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
 				{
+					// What is in no register yet goes where the call wants it.
+					m_Next = f + 1;
 					int o = Register(m.Object);
 					m_Position = m.Property != null ? m.Property.Start : m.NameStart;
 					Emit(Op.Self, f, o, Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
@@ -1448,17 +1450,10 @@ namespace JsEngine
 
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
-		// The name of a field, and the variable that keeps it. No KeyValuePair: il2cpp makes 17 KB and more of code for a dictionary of a struct.
-		sealed class ComputedName
-		{
-			public Expression Key;
-			public Variable Variable;
-		}
-
 		// `accessor x = 1` is a field that only the class sees, with a getter and a setter for it: they take its place in the body. The computed names, by field; null without one.
-		static Dictionary<PropertyDefinition, ComputedName> Accessors(ClassNode c)
+		static Dictionary<PropertyDefinition, Tuple<Expression, Variable>> Accessors(ClassNode c)
 		{
-			Dictionary<PropertyDefinition, ComputedName> names = null;
+			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> names = null;
 			List<Node> body = null;
 
 			for (int k = 0; k < c.Body.Length; k++)
@@ -1489,8 +1484,8 @@ namespace JsEngine
 				{
 					var v = new Variable { Name = "a name of an accessor", Kind = VariableKind.Const, Captured = true };
 					key = new Identifier { Name = v.Name, Variable = v, Start = p.Start, End = p.End };
-					names = names ?? new Dictionary<PropertyDefinition, ComputedName>();
-					names.Add(field, new ComputedName { Key = p.Key, Variable = v });
+					names = names ?? new Dictionary<PropertyDefinition, Tuple<Expression, Variable>>();
+					names.Add(field, new Tuple<Expression, Variable>(p.Key, v));
 				}
 
 				var value = new Variable { Name = "value", Kind = VariableKind.Parameter };
@@ -1549,7 +1544,7 @@ namespace JsEngine
 			foreach (Node member in c.Body)
 				RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
 
-			Dictionary<PropertyDefinition, ComputedName> accessors = Accessors(c);
+			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> accessors = Accessors(c);
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
 			int made = Temporary(2), heritage = -1;
@@ -1602,15 +1597,15 @@ namespace JsEngine
 			foreach (Node n in c.Body)
 			{
 				var p = n as PropertyDefinition;
-				ComputedName named;
+				Tuple<Expression, Variable> named;
 				Variable key;
 
 				if (p != null && accessors != null && accessors.TryGetValue(p, out named))
-					key = named.Variable;
+					key = named.Item2;
 				else if (p != null && p.Computed)
 				{
 					key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
-					named = new ComputedName { Key = p.Key, Variable = key };
+					named = new Tuple<Expression, Variable>(p.Key, key);
 					(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
 				}
 				else
@@ -1618,7 +1613,7 @@ namespace JsEngine
 
 				key.Scope = m_Scope;
 				NewVariable(key);
-				int save = m_Next, value = Expr(named.Key, Temporary());
+				int save = m_Next, value = Expr(named.Item1, Temporary());
 				Emit(Op.ToKey, value, 0, 0);
 				WriteVariable(key, value, true);
 				m_Next = save;

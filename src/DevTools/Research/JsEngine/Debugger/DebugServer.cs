@@ -15,6 +15,7 @@ namespace JsEngine.Debugging
 		readonly TcpListener m_Listener;
 		readonly Session m_Session;
 		volatile Socket m_Client;
+		readonly Thread m_Listening;
 
 		// port 0: a free one.
 		public DebugServer(Runtime runtime, int port)
@@ -22,7 +23,7 @@ namespace JsEngine.Debugging
 			m_Listener = new TcpListener(IPAddress.Loopback, port);
 			m_Listener.Start(); // raises an error when the port is taken
 			m_Session = new Session(new Runtime.ScriptDebugger(runtime));
-			Start("JsDebugServer", Listen);
+			m_Listening = Start("JsDebugServer", Listen);
 		}
 
 		public int Port { get { return ((IPEndPoint)m_Listener.LocalEndpoint).Port; } }
@@ -41,6 +42,7 @@ namespace JsEngine.Debugging
 		{
 			m_Listener.Stop();
 			Close(m_Client);
+			m_Listening.Join(500); // the port is free when nobody polls it any more, and the next engine may want the same one
 		}
 
 		void Listen()
@@ -123,7 +125,12 @@ namespace JsEngine.Debugging
 			s.Close();
 		}
 
-		static void Start(string name, ThreadStart what) { new Thread(what) { IsBackground = true, Name = name }.Start(); }
+		static Thread Start(string name, ThreadStart what)
+		{
+			var thread = new Thread(what) { IsBackground = true, Name = name };
+			thread.Start();
+			return thread;
+		}
 	}
 
 	// The requests of an editor. One lock, which a stopped script gives back while it waits. What looks at the script runs on the script's thread (m_Waiting).

@@ -88,6 +88,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					sref = m_RunningChunk.SourceOf(i);
 			}
 
+			// The return that ends a chunk has no position either: a __close that fails there is reported at the
+			// last statement before it.
+			for (int i = ip - 1; sref == null && i >= 0 && i < m_RunningChunk.Count && m_RunningChunk.Code[i].OpCode != OpCode.Meta; i--)
+				sref = m_RunningChunk.SourceOf(i);
+
 			ex.DecorateMessage(m_Script, sref, ip);
 
 			// The innermost level sees every frame; outer levels see what is left after the inner ones

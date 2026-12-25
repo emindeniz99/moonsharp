@@ -95,6 +95,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					sref = m_RunningChunk.SourceOf(i);
 			}
 
+			if (ex.NameAt > 0 && m_ExecutionStack.Count > 0)
+				ex.NameTheFunction(m_ExecutionStack.Peek().ClrFunction?.Name);
+
 			ex.DecorateMessage(m_Script, sref, ip);
 
 			// The innermost level sees every frame; outer levels see what is left after the inner ones

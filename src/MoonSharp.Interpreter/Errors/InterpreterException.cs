@@ -100,7 +100,24 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public override string Message
 		{
-			get { return ErrorObject != null ? Decoration : base.Message; }
+			get { return ErrorObject != null ? Decoration : m_NamedMessage ?? base.Message; }
+		}
+
+		// Where the name of the function goes into the message; 0 when it has a name, or needs none.
+		internal int NameAt;
+
+		private string m_NamedMessage;
+
+		// The conversion of an argument does not know the function. What calls it adds the name, only when it failed: this is
+		// for a filter, so it returns false.
+		internal bool NameTheFunction(string name)
+		{
+			// The compiler names a lambda '<Start>b__0'.
+			if (NameAt > 0 && Decoration == null && !string.IsNullOrEmpty(name) && name[0] != '<')
+				m_NamedMessage = base.Message.Insert(NameAt, " to '" + name + "'");
+
+			NameAt = 0;
+			return false;
 		}
 
 		/// <summary>

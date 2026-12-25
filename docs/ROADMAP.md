@@ -40,7 +40,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-12-22 | Error positions keep MoonSharp's format, `script:(3,5-9): message`. `ScriptOptions.UseLuaErrorLocations` gives Lua's, `script:3: message`. | Hosts read the format, and the columns help. |
-| 2026-12-22 | A number prints enough digits to read it back, also in Lua 5.2, which prints 14. In a Lua 5.2 script `string.char` takes codes above 255. | Lua 5.5 and Luau print them too; strings are UTF-16. |
+| 2026-12-22 | A number prints enough digits to read it back, also in Lua 5.2, which prints 14. `string.char` takes codes above 255. `string.byte` gives them back in a Lua 5.5 script; in a Lua 5.2 script it stays at 63, for the hashes in saved data. | Lua 5.5 and Luau print them too; strings are UTF-16. |
 | 2026-10-28 | Where MoonSharp differed from Lua without a reason, it follows Lua, also when that breaks a script. Each change is in MIGRATING.md. | Breaking changes are allowed when they buy speed or correctness. |
 | 2026-10-28 | `pairs` goes in the order in which keys were added. | It costs 0.7% ([measured](research/table-order.md)), and JSON keeps its order from run to run. |
 | 2026-10-28 | `sin`, `cos`, `exp`, `log`, `pow` and `^` use the platform's maths library, so their last bit may differ between platforms. | `+ - * /`, `sqrt` and `floor` are exact everywhere. Nobody has met a problem that a library of our own would solve. |
@@ -248,9 +248,6 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
   `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
-- Stack code does not count the values that `{ ... }`, and `{ f() }` of a C# function, copy. With 50,000 of them a loop runs for 1 to 2
-  seconds between two checks of a time limit; register code stops it after 8 ms ([planted faults](research/2026-12-24-planted-faults.md#register-code)).
-  A script from source can choose stack code for a function, with `{ f(), x = g() }` ([safe-scripts.md](safe-scripts.md#what-is-not-protected)).
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
 
@@ -398,7 +395,9 @@ For app or game logic that a server sends and every client runs. The owner wante
   7. A dump keeps its own mark, and the manifest its line: a file in a download that says something else is refused by 2.
   8. Cost: half a day with tests and the LuaCATS and Luau sides [U].
   9. Can it wait? Yes: until then the line is a comment, so a later version adds a refusal only for files that carry it. What cannot be repaired later is a mod of today without a line.
-  10. Advice: name the line in the documentation of the first release, so that mods carry it from day one, and build the check when a game has mods. For scripts that ship with a game or its updates it adds nothing.
+  10. Until it does something, the documentation for users does not name it.
+- **Twenty names to take out of the promise or to change now** ([list](research/2026-12-24-promised-api-regrets.md)). Ten are new since
+  MoonSharp 2.0.0 and are free to change only until the first release.
 - **What `new Script()` contains on .NET**: files and processes are in `Preset_Default`. A named safe preset beside it, or another default?
   Unity leaves them out already ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)).
 - **Bytecode from scripts:** `BinaryChunks` starts as `Allowed`. Should it start as `FromScriptLoader`, or stay once dumps are checked?

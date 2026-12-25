@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -671,30 +672,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// A constructor copies the values of a '...' or of a C# function without a call that counts them. Stack code does not
-		// count them there.
+		// Everything that copies a list of any length counts its values, in both engines. A script from source chooses stack code for a
+		// function with one constructor like that of z, so a time limit that comes late there is one that it can get past.
 		[Test]
-		public void Interrupt_RegisterCodeCountsTheValuesOfAConstructor()
+		public void Interrupt_CountsTheValuesThatAreNoArguments()
 		{
-			foreach (string constructor in new[] { "{ ... }", "{ ready() }" })
+			string[] forms =
 			{
-				Script s = new Script();
-				bool armed = false;
-				var values = new DynValue[50000];
+				"local t = { ... }", "local t = { x = 1, 1, ... }", "local t = { ready() }", "local t = { select(2, ...) }", "local t = { pcall(ready) }",
+				"local t = { t = { ... } }", "local v = object[...]", "local v = object[ready()]", "local v = math.max(...)", "local v = indexed[ready()]", "local t = { back(...) }",
+			};
+			// '...' of a named list is read out of its table, and the script sets its length.
+			string[] forms55 = { "local v = named()", "named()", "local v = many(...)" };
 
-				for (int i = 0; i < values.Length; i++)
-					values[i] = DynValue.NewNumber(i);
+			UserData.RegisterType<ManyIndexes>();
 
-				DynValue tuple = DynValue.NewTuple(values);
-				s.Options.RegisterVm = true;
-				s.Options.InterruptHandler = n => armed;
-				s.Globals["arm"] = (System.Action)(() => armed = true);
-				s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
-				DynValue run = s.DoString("return function(...) arm() while true do local t = " + constructor + " end end");
+			foreach (bool registers in new[] { true, false })
+				foreach (string line in new[] { "", "local z = { none(), x = none() } " })
+					foreach (string form in Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? forms.Concat(forms55) : forms)
+					{
+						Script s = new Script(CoreModules.Preset_Complete);
+						bool armed = false;
+						var values = new DynValue[50000];
 
-				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), constructor);
-				Assert.Less(ex.Instructions, 5000, constructor);
-			}
+						for (int i = 0; i < values.Length; i++)
+							values[i] = DynValue.NewNumber(i);
+
+						DynValue tuple = DynValue.NewTuple(values);
+						s.Options.RegisterVm = registers;
+						s.Options.InterruptHandler = n => armed;
+						s.Globals["arm"] = (System.Action)(() => armed = true);
+						s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
+						s.Globals["object"] = new ManyIndexes();
+						s.DoString("indexed = setmetatable({}, { __index = function() end })");
+						DynValue run = s.DoString("local function none() end local function back(...) return ... end "
+							+ (forms55.Contains(form) ? "local function named(...list) list.n = 50000 " + line + "local v = ... return v end local function many(...list) return list end " : "")
+							+ "return function(...) " + line + "arm() while true do " + form + " end end");
+
+						string what = form + (registers ? " in register code" : " in stack code") + (line == "" ? "" : ", chosen by the script");
+						ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), what);
+						Assert.Less(ex.Instructions, 5000, what);
+					}
+		}
+
+		public class ManyIndexes
+		{
+			public int this[params int[] indexes] { get { return indexes.Length; } }
 		}
 
 		// %b looks for its closing character up to the end of the text, and does so again from every character: one call

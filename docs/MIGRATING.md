@@ -281,7 +281,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (42)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (43)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -323,6 +323,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
 - [The number in `table: 0x0000001a` is counted by each script](#the-number-in-table-0x0000001a-is-counted-by-each-script)
+- [`string.byte` and `string.char` of a Lua 5.5 script work with UTF-16 units](#stringbyte-and-stringchar-of-a-lua-55-script-work-with-utf-16-units)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
@@ -3162,7 +3163,8 @@ and during the longest library loops. An operation on a long string or table cou
 could not be stopped at all.
 
 **After:** what an operation goes over counts too: 16 characters of a string that is copied or hashed, a token that
-`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, an
+`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, a
+value of a list of 64 or more that `{ ... }`, `{ f() }` or an indexer of C# (`object[...]`) takes, an
 element that `table.insert` or `table.remove` moves. An error counts as 1,000, and a frame in its stack trace as one. `collectgarbage()` always
 asks. A comparison of two strings counts by the shorter one, and `next` by the places of removed keys that it goes
 over. The hosts also stop writing a result when the time is over (error kind `interrupted`). The instruction count that the handler
@@ -5474,6 +5476,17 @@ that C# asks about first) has a number of the process, and a script that shows i
 
 **Affected:** hosts that use `ReferenceID` as a key for the objects of several scripts: two objects of two scripts can have the same number.
 Use the object as the key.
+
+## `string.byte` and `string.char` of a Lua 5.5 script work with UTF-16 units
+
+**Before:** in a Lua 5.5 script `("€"):byte()` was 63, the same for every character above 255, and `string.char(8364)` was an error.
+`string.unicode` gave a float: it showed `8364.0`.
+
+**After:** `string.byte` gives the unit, 8364, and `string.char` takes 0 to 65535, so `string.char(s:byte(1, -1)) == s` for every text; above
+that it is still "value out of range". `string.unicode` gives integers. **A Lua 5.2 script keeps 63**: games have hashes and keys made with
+`string.byte` in their saved data, and another number would lose them without a message.
+
+**Affected:** Lua 5.5 scripts that hash or encode text outside Latin-1, and those that count on the error of `string.char(256)`.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

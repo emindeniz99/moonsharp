@@ -31,9 +31,11 @@ for (const name of names.length ? names : ["chromium"]) {
   const kind = page => page.evaluate(() => window.playground.editor.kind);
   const problem = page => page.locator("#problem").textContent();
   const problemIs = (page, text) => page.waitForFunction(t => t === "" ? document.getElementById("problem").textContent === "" : document.getElementById("problem").textContent.includes(t), text, { timeout: 30000 }).then(() => true, () => false);
+  // Monaco takes the keys of a Mac when the browser says that it runs on one, and Playwright's WebKit says so on Linux too.
+  const press = async (page, key) => page.keyboard.press(`${await page.evaluate(() => navigator.userAgent.includes("Macintosh")) ? "Meta" : "Control"}+${key}`);
   const type = async (page, text) => {
     await page.locator(".monaco-editor .view-lines").first().click();
-    await page.keyboard.press("ControlOrMeta+A");
+    await press(page, "A");
     await page.keyboard.press("Delete");
     await page.keyboard.insertText(text);
   };
@@ -107,7 +109,7 @@ for (const name of names.length ? names : ["chromium"]) {
     const hover = await page.locator(".monaco-hover:visible").first().textContent();
     check(`${name} hover`, hover.includes("floor(x: number): integer") && hover.includes("The largest integer"), hover);
 
-    await page.keyboard.press("ControlOrMeta+F");
+    await press(page, "F");
     check(`${name} find`, await page.locator(".find-widget.visible").waitFor({ timeout: 5000 }).then(() => true, () => false), "");
     await page.keyboard.press("Escape");
 

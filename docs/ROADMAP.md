@@ -115,7 +115,7 @@ Open:
 
 ## Not merged, and kept
 
-As of 2026-12-25. The branch `archive/old-work` holds the commits of branches that are gone, and its `docs/OLD-WORK.md` says what each of them was. A name
+As of 2026-12-25. The commits of branches that are gone are in the history of `next`, and [OLD-WORK.md](OLD-WORK.md) says what each of them was. A name
 like `perf/register-paths` in these documents is such a branch. What somebody can still take from there:
 
 | Commit | What it brings |

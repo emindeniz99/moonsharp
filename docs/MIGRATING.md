@@ -819,6 +819,8 @@ instead of refusing. It now reads `RuntimeFeature.IsDynamicCodeSupported`
 where the runtime has it, and returns true on NativeAOT. There, as on IL2CPP,
 every descriptor uses `InteropAccessMode.Reflection` whatever mode was asked
 for, `_MOONSHARP.is_aot` is true and the platform name ends in `.aot`.
+An IL2CPP player has no code for the other modes any more, so there it is `Reflection` also when an
+`IPlatformAccessor` of the host says that the platform is not AOT.
 Affected: hosts published with NativeAOT that checked these values or
 counted adapter compilations.
 

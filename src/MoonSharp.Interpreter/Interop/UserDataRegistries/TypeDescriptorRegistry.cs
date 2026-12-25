@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		/// generated bindings needs nowhere else at its start. So TryGetRegistered makes it at the first look, with the
 		/// access mode that was the default when the type was named here.
 		/// </summary>
-		private struct Pending
+		private sealed class Pending // not a struct: il2cpp makes a dictionary of its own for each
 		{
 			public InteropAccessMode AccessMode;
 			public string FriendlyName;

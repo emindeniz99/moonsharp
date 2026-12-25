@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_TYPESCRIPT // a tick of a Unity game: LeftOut.cs
 // What TypeScript adds that has code: enum, namespace, import a = N.b. The types are gone when the parser is done; a parameter that is a field is in
 // Compiler.Body. The result is that of tsc for ES2022.
 using System;
@@ -44,15 +45,6 @@ namespace JsEngine
 				if (i != null && i.Module != null)
 					Refuse("`import " + i.Id.Name + " = require()` is of CommonJS, which is not supported: write `import " + i.Id.Name + " from \"" + i.Module.Value + "\"`", s.Start, source, file);
 			}
-		}
-
-		static void Refuse(string message, int offset, string source, string file) { throw RefusedAt(message, offset, source, file); }
-
-		public static JsError RefusedAt(string message, int offset, string source, string file)
-		{
-			var error = new ParseError { Message = message, Offset = offset };
-			error.Line = SourceText.LineOf(source, offset, out error.Column);
-			return Refused(error, file);
 		}
 
 		// import { A, B } from "x" where no code uses A or B: they can be types, and the module is not even loaded, as with tsc.
@@ -268,28 +260,6 @@ namespace JsEngine
 			return isThere;
 		}
 
-		static bool Calculate(Operator o, double x, double y, out Value v)
-		{
-			int i = Runtime.ToInt32(x), n = Runtime.ToInt32(y);
-			v = Value.Undefined;
-
-			switch (o)
-			{
-				case Operator.Add: v = Value.Of(x + y); return true;
-				case Operator.Subtract: v = Value.Of(x - y); return true;
-				case Operator.Multiply: v = Value.Of(x * y); return true;
-				case Operator.Divide: v = Value.Of(x / y); return true;
-				case Operator.BitOr: v = Value.Of((double)(i | n)); return true;
-				case Operator.BitAnd: v = Value.Of((double)(i & n)); return true;
-				case Operator.BitXor: v = Value.Of((double)(i ^ n)); return true;
-				case Operator.ShiftLeft: v = Value.Of((double)(i << (n & 31))); return true;
-				case Operator.ShiftRight: v = Value.Of((double)(i >> (n & 31))); return true;
-				case Operator.ShiftRightUnsigned: v = Value.Of((double)((uint)i >> (n & 31))); return true;
-			}
-
-			return false; // % and ** give a number when they run, which is enough
-		}
-
 		// E.A or E["A"] of an enum that was compiled before this place.
 		bool IsEnumMember(MemberExpression m, bool onlyConst, out Value v)
 		{
@@ -370,3 +340,36 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using JsEngine.Parsing;
+
+namespace JsEngine
+{
+	sealed partial class Compiler
+	{
+		sealed class TypeScriptFile { }
+		TypeScriptFile m_Types = null;
+
+		void NoteConstant(VariableDeclarator d, Identifier id) { throw LeftOut.Never(); }
+		static bool ImportsTypesOnly(ImportDeclaration i, Scope scope) { return false; }
+		void Alias(TSImportEqualsDeclaration a) { throw LeftOut.Never(); }
+		void Enum(TSEnumDeclaration e, Variable holder = null) { throw LeftOut.Never(); }
+		void Namespace(TSModuleDeclaration n, Variable holder = null) { throw LeftOut.Never(); }
+		void ReadHeld(Variable v, int to) { throw LeftOut.Never(); }
+		void WriteHeld(Variable v, int rk) { throw LeftOut.Never(); }
+
+		bool IsConstEnumMember(MemberExpression m, out Value v)
+		{
+			v = default(Value);
+			return false;
+		}
+
+		static void RefuseForms(Program program, string source, string file)
+		{
+			foreach (Statement s in program.Body)
+				if (!program.Module && s.Kind >= NodeKind.ImportDeclaration && s.Kind <= NodeKind.ExportAllDeclaration)
+					Refuse("import and export need a module: load the file with ImportModule", s.Start, source, file);
+		}
+	}
+}
+#endif

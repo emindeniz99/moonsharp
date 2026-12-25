@@ -1,3 +1,5 @@
+#if !JSENGINE_NO_WEAKREF // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_USING // a tick of a Unity game: LeftOut.cs
 using System.Collections.Generic;
 
 namespace JsEngine
@@ -35,6 +37,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
+		public static bool HasUsing { get { return true; } }
 		Shape m_DisposerShape;
 
 		// Remembers how to dispose of v; undefined and null need nothing.
@@ -429,3 +432,20 @@ namespace JsEngine
 		}
 	}
 }
+#endif
+#else // left out
+namespace JsEngine
+{
+	sealed class Disposer { }
+
+	sealed partial class Runtime
+	{
+		public static bool HasUsing { get { return false; } }
+		readonly Shape m_DisposerShape = null;
+		bool AddDisposal(Disposer d, Value v, bool isAsync) { throw LeftOut.Never(); }
+		void AddError(Disposer d, Value error) { throw LeftOut.Never(); }
+		bool EndUsing(int a, int kind, int waits) { throw LeftOut.Never(); }
+		void SetupDisposable() { }
+	}
+}
+#endif

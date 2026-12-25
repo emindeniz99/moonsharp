@@ -391,10 +391,15 @@ namespace JsEngine
 
 				JsObject p = start;
 
-				while (!found && r.Work(1) && r.PrototypeOf(p, out p) && p != null)
-					found = p == x;
+				while (!found && p != null)
+				{
+					if (!r.Work(1) || !r.PrototypeOf(p, out p))
+						return false;
 
-				return (p == null || found) && r.Return(to, found);
+					found = p == x;
+				}
+
+				return r.Return(to, found);
 			});
 			Method(ObjectProto, "propertyIsEnumerable", 1, (r, at, n, to) =>
 			{
@@ -505,7 +510,7 @@ namespace JsEngine
 				return false;
 
 			// The common case, without a descriptor.
-			if (place < 0 && !o.IsClosed && o.Kind == ObjectKind.Plain && o.Shape.Find(name) < 0)
+			if (place < 0 && !o.IsClosed && o.Kind == ObjectKind.Plain && o.Shape.Find(name) < 0 && !(m_HasProxy && ProxyOf(o) != null))
 			{
 				AddProperty(o, name, Flags.All, value);
 				return true;
@@ -564,7 +569,7 @@ namespace JsEngine
 
 			Stack[c] = Value.Of(o);
 
-			if (IsRecord(o))
+			if (!m_Names.HasFar && IsRecord(o))
 				return RecordEntries(o, wantsKeys, wantsValues, to);
 
 			// A proxy is asked for the descriptor of a key just before its value.

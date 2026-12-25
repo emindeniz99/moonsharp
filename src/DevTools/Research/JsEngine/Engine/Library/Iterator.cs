@@ -10,17 +10,22 @@ namespace JsEngine
 		// The same for one that gives pairs, without the pair: its two items in r.Stack[key] and r.Stack[value]. NoPair: it gives something else.
 		public virtual int StepPair(Runtime r, int key, int value) { return Runtime.NoPair; }
 		public abstract void Visit(MemoryMeter meter);
+		public abstract Native Next { get; } // what `next` of its prototype is in the library
 	}
 
 	enum IterationKind : byte { Values, Keys, Entries }
 
 	sealed partial class Runtime
 	{
+		static readonly Native s_NextItem = NextOf<ArrayIterator>(), s_NextCharacter = NextOf<TextIterator>(), s_NextKey = NextOf<KeyIterator>();
+
 		sealed class ArrayIterator : LibraryIterator
 		{
+			public override Native Next { get { return s_NextItem; } }
+
 			public Value Of; // undefined after the end
 			public IterationKind Kind;
-			double m_At;
+			public double At;
 
 			public override int Step(Runtime r, int to) { return Step(r, to, Kind == IterationKind.Entries); }
 
@@ -32,7 +37,7 @@ namespace JsEngine
 				int step = Step(r, value, false);
 
 				if (step > 0)
-					r.Stack[key].SetNumber(m_At - 1);
+					r.Stack[key].SetNumber(At - 1);
 
 				return step;
 			}
@@ -52,17 +57,17 @@ namespace JsEngine
 				if (view != null)
 					length = view.Length;
 				else if (array != null)
-					length = array.Length;
+					length = array.Size;
 				else if (!r.Get(ref Of, r.NameLength, to) || !r.ToNumber(ref r.Stack[to], out length))
 					return -1;
 
-				if (!(m_At < Math.Floor(length)))
+				if (!(At < Math.Floor(length)))
 				{
 					Of = Value.Undefined;
 					return 0;
 				}
 
-				Value key = Value.Of(m_At++);
+				Value key = Value.Of(At++);
 
 				if (Kind == IterationKind.Keys)
 				{
@@ -95,6 +100,8 @@ namespace JsEngine
 		// The characters of a text, by code points.
 		sealed class TextIterator : LibraryIterator
 		{
+			public override Native Next { get { return s_NextCharacter; } }
+
 			public string Text;
 			int m_At;
 
@@ -116,11 +123,11 @@ namespace JsEngine
 			}
 		}
 
-		readonly JsFunction m_StepLibrary = new JsFunction { Name = "next", Native = s_LibraryNext };
+		readonly JsFunction m_StepLibrary = new JsFunction { Name = "next", Native = s_NextKey };
 
-		static readonly Native s_LibraryNext = (r, at, n, to) =>
+		static Native NextOf<T>() where T : LibraryIterator { return (r, at, n, to) =>
 		{
-			LibraryIterator i;
+			T i;
 
 			if (!r.ThisData(at, "next of an iterator", out i))
 				return false;
@@ -131,7 +138,7 @@ namespace JsEngine
 				r.Stack[to].SetEmpty(Tag.Undefined);
 
 			return step >= 0 && r.IteratorResult(to, step == 0);
-		};
+		}; }
 
 		public JsObject IteratorProto, ArrayIteratorProto, TextIteratorProto, GeneratorProto, AsyncIteratorProto, AsyncGeneratorProto;
 		Shape ResultShape;
@@ -139,10 +146,10 @@ namespace JsEngine
 		JsFunction m_ArrayValues, m_ArrayNext, m_TextIterate;
 
 		// A prototype for the iterators of one kind of collection.
-		JsObject NewIteratorProto(string tag)
+		JsObject NewIteratorProto(string tag, Native next)
 		{
 			var proto = new PlainObject(NewRoot(IteratorProto)) { IsProto = true };
-			Method(proto, "next", 0, s_LibraryNext);
+			Method(proto, "next", 0, next);
 			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(tag));
 			return proto;
 		}
@@ -175,14 +182,14 @@ namespace JsEngine
 			AsyncIteratorProto = NewProto();
 			Method(AsyncIteratorProto, SymbolAsyncIterator, "[Symbol.asyncIterator]", 0, (r, at, n, to) => r.Return(to, r.Stack[at]));
 
-			ArrayIteratorProto = NewIteratorProto("Array Iterator");
+			ArrayIteratorProto = NewIteratorProto("Array Iterator", s_NextItem);
 			m_ArrayNext = (JsFunction)ArrayIteratorProto.Slot(ArrayIteratorProto.Shape.Find(NameNext)).Object;
 			m_ArrayValues = Method(ArrayProto, "values", 0, (r, at, n, to) => r.IterateArray(at, to, IterationKind.Values));
 			Define(ArrayProto, SymbolIterator, Flags.Writable | Flags.Configurable, Value.Of(m_ArrayValues));
 			Method(ArrayProto, "keys", 0, (r, at, n, to) => r.IterateArray(at, to, IterationKind.Keys));
 			Method(ArrayProto, "entries", 0, (r, at, n, to) => r.IterateArray(at, to, IterationKind.Entries));
 
-			TextIteratorProto = NewIteratorProto("String Iterator");
+			TextIteratorProto = NewIteratorProto("String Iterator", s_NextCharacter);
 			m_TextIterate = Method(StringProto, SymbolIterator, "[Symbol.iterator]", 0, (r, at, n, to) =>
 			{
 				string s;
@@ -260,7 +267,7 @@ namespace JsEngine
 		}
 
 		// Stack[at], anything iterable, becomes an iterator in Stack[at] and Stack[at + 1].
-		bool OpenIterator(int at)
+		bool OpenIterator(int at, bool hasMethod = false) // hasMethod: Stack[at + 1] is its Symbol.iterator, which is read once
 		{
 			if (Stack[at].IsArray && IteratesPlainly((JsArray)Stack[at].Object))
 			{
@@ -270,7 +277,7 @@ namespace JsEngine
 
 			Value self = Stack[at];
 
-			if (self.IsNullish || !Get(ref self, SymbolIterator, at + 1))
+			if (self.IsNullish || !hasMethod && !Get(ref self, SymbolIterator, at + 1))
 				return self.IsNullish && NotIterable(ref self);
 
 			if (!Stack[at + 1].IsFunction)
@@ -325,12 +332,12 @@ namespace JsEngine
 		{
 			int at = bp + i.A;
 
-			if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
+			if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
 				return NoPair;
 
 			var iterator = ((PlainObject)Stack[at].Object).Data as LibraryIterator;
 
-			if (iterator == null)
+			if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next))
 				return NoPair;
 
 			// What the pattern has no name for goes where the pair would be.
@@ -362,7 +369,7 @@ namespace JsEngine
 				var o = (JsArray)Stack[at].Object;
 				int k = (int)Stack[at + 1].Number;
 
-				if (k >= o.Length)
+				if (k >= o.Size)
 				{
 					Stack[to].SetEmpty(Tag.Undefined);
 					return 0;
@@ -370,7 +377,7 @@ namespace JsEngine
 
 				Stack[at + 1].SetNumber(k + 1);
 
-				if (o.Items[k].IsHole)
+				if (k >= o.Near || o.Items[k].IsHole)
 					return ReadHole(at, k, to) ? 1 : -1;
 
 				Stack[to].Set(ref o.Items[k]);
@@ -389,9 +396,11 @@ namespace JsEngine
 			var next = (JsFunction)Stack[at + 1].Object;
 			object data = Stack[at].IsObject ? ((PlainObject)Stack[at].Object).Data : null;
 
-			if (ReferenceEquals(next.Native, s_LibraryNext) && data is LibraryIterator)
+			var known = data as LibraryIterator;
+
+			if (known != null && ReferenceEquals(next.Native, known.Next))
 			{
-				int step = ((LibraryIterator)data).Step(this, to);
+				int step = known.Step(this, to);
 
 				if (step == 0)
 					Stack[to].SetEmpty(Tag.Undefined);
@@ -436,6 +445,14 @@ namespace JsEngine
 		{
 			Value self = Stack[at], error = Error;
 			bool plain = self.IsUndefined || Stack[at + 1].IsNumber, isNew = m_IsNew;
+
+			// Nobody asks an iterator of an array to return, unless a script gave it something for that.
+			if (plain && !self.IsUndefined && HasReturn())
+			{
+				plain = false;
+				self = MakeIterator(ArrayIteratorProto, new ArrayIterator { Of = self, At = Stack[at + 1].Number });
+			}
+
 			ForgetIterator(at);
 
 			if (plain || failed && m_Stopped)
@@ -450,6 +467,30 @@ namespace JsEngine
 			}
 
 			return ok && !failed;
+		}
+
+		Shape m_NoReturn, m_NoReturnAbove, m_NoReturnAtEnd; // of the three prototypes of such an iterator, when none had it
+
+		bool HasReturn()
+		{
+			JsObject o = ArrayIteratorProto;
+
+			if (o.Shape == m_NoReturn && IteratorProto.Shape == m_NoReturnAbove && ObjectProto.Shape == m_NoReturnAtEnd)
+				return false;
+
+			if (Above(o) == IteratorProto && Above(IteratorProto) == ObjectProto && Above(ObjectProto) == null && IteratorProto.Shape.Find(NameReturn) < 0
+				&& ObjectProto.Shape.Find(NameReturn) < 0 && o.Shape.Find(NameReturn) < 0)
+			{
+				m_NoReturn = o.Shape;
+				m_NoReturnAbove = IteratorProto.Shape;
+				m_NoReturnAtEnd = ObjectProto.Shape;
+				return false;
+			}
+
+			while (o != null && o.Shape.Find(NameReturn) < 0)
+				o = Above(o);
+
+			return o != null || m_HasProxy && EndsAtProxy(ArrayIteratorProto);
 		}
 
 		bool CallReturn(Value self)
@@ -472,7 +513,7 @@ namespace JsEngine
 		}
 
 		// Stack[at] as an array of what it gives one after the other. An array that is iterated plainly is one itself, so do not change it.
-		bool ToList(int at)
+		bool ToList(int at, bool hasMethod = false)
 		{
 			// The callers read the items without a look at accessors or at the elements of prototypes.
 			if (Stack[at].IsArray && ((JsArray)Stack[at].Object).Odd == null && IteratesPlainly((JsArray)Stack[at].Object) && !HasProtoItems((JsArray)Stack[at].Object))
@@ -487,7 +528,11 @@ namespace JsEngine
 			JsArray items = MakeArray(new Value[0], 0);
 			Stack[state + 3].SetObject(Tag.Array, items);
 			Stack[state].Set(ref Stack[at]);
-			int step = OpenIterator(state) ? 1 : -1;
+
+			if (hasMethod)
+				Stack[state + 1].Set(ref Stack[at + 1]);
+
+			int step = OpenIterator(state, hasMethod) ? 1 : -1;
 
 			while (step > 0 && (step = StepIterator(state, state + 2)) > 0)
 				if (!Work(4) || !SetItem(items, items.Length, ref Stack[state + 2]))
@@ -560,12 +605,30 @@ namespace JsEngine
 		bool NextAsync(int at, int to)
 		{
 			if (Stack[at + 2].IsTrue)
-				return StepIterator(at, to, true) >= 0;
+				return AwaitTwice(StepIterator(at, to, true) >= 0, to);
 
 			if (!Stack[at + 1].IsFunction)
 				return FailType(TextOf(Stack[at + 1]) + " is not a function");
 
 			return CallWith((JsFunction)Stack[at + 1].Object, Stack[at], 0, default(Value), to);
+		}
+
+		// What an iterator that is not async gave is awaited as if a promise for it came first, and an error comes out of a promise too.
+		bool AwaitTwice(bool ok, int to)
+		{
+			if (!ok && m_Stopped)
+				return false;
+
+			if (!ok)
+			{
+				JsObject promise = NewPromise();
+				((PromiseData)promise.Data).Handled = true;
+				RejectPromise(promise, Error);
+				Stack[to] = Value.Of(promise);
+			}
+
+			m_AwaitsTwice = ok;
+			return true;
 		}
 
 		// Stack[to] was awaited: the value itself; at + 3 says whether that was the end.
@@ -601,10 +664,22 @@ namespace JsEngine
 			Value self = Stack[at];
 			Stack[to].SetEmpty(Tag.Undefined);
 
-			if (Stack[at + 2].IsTrue)
-				return CloseIterator(at, false);
-
+			bool isPlain = self.IsUndefined || Stack[at + 1].IsNumber, isSync = Stack[at + 2].IsTrue, done;
 			ForgetIterator(at);
+
+			if (isSync)
+			{
+				if (isPlain)
+					return true;
+
+				bool ok = Get(ref self, NameReturn, to), calls = ok && !Stack[to].IsNullish;
+
+				if (ok && !calls)
+					return Return(to, Value.Undefined);
+
+				ok = ok && (Stack[to].IsFunction ? CallWith((JsFunction)Stack[to].Object, self, 0, default(Value), to) : FailType(TextOf(Stack[to]) + " is not a function"));
+				return AwaitTwice(ok && ReadResult(to, out done), to);
+			}
 
 			if (self.IsUndefined || !Get(ref self, NameReturn, to) || Stack[to].IsNullish)
 				return self.IsUndefined || Stack[to].IsNullish;

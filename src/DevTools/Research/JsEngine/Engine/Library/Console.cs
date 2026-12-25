@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_CONSOLE_TEXT // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -19,6 +20,17 @@ namespace JsEngine
 		string m_Indentation = "";
 
 		const int MostLabels = 1000;
+
+		void VisitConsole(MemoryMeter meter)
+		{
+			if (m_Timers != null)
+				foreach (string label in m_Timers.Keys)
+					meter.Add(label);
+
+			if (m_Counters != null)
+				foreach (string label in m_Counters.Keys)
+					meter.Add(label);
+		}
 
 		void SetupConsole()
 		{
@@ -480,7 +492,7 @@ namespace JsEngine
 				if (view != null)
 					elements = Start(view);
 				var table = o.Data as Table;
-				int total = view != null ? view.Length : isList ? elements.Length : 0;
+				double total = view != null ? view.Length : isList ? elements.Size : 0;
 				string name = ClassName(o), front = "", tag = Tagged(o, name);
 				string prefix = (name ?? "[" + (isList ? "Array" : "Object") + (isList ? "(" + total + ")" : "") + ": null prototype]") + (name != null && isList ? "(" + total + ")" : table != null ? "(" + table.Count + ")" : "") + tag + " ";
 				var keys = Keys(o);
@@ -622,23 +634,28 @@ namespace JsEngine
 			}
 
 			// The elements of an array, holes together. True when not all of them are there.
-			bool Items(JsArray a, int total, List<string> output, int depth)
+			bool Items(JsArray a, double total, List<string> output, int depth)
 			{
-				int k = 0;
+				double k = 0;
+				var far = a.Data as FarItems;
 				m_Indentation += 2;
 
-				while (k < a.Length && output.Count < MostItems && !IsFull)
+				while (k < total && output.Count < MostItems && !IsFull)
 				{
-					int from = k;
+					double from = k;
 
-					while (k < a.Length && a.Items[k].IsHole && (a.Odd == null || a.Odd.AccessorAt(k) == null)) k++;
+					while (k < a.Near && a.Items[(int)k].IsHole && (a.Odd == null || a.Odd.AccessorAt((int)k) == null)) k++;
+
+					if (far != null && k >= a.Near)
+						k = FarFrom(a, far, k, total);
 
 					if (k > from)
 						output.Add("<" + (k - from) + " empty item" + (k - from > 1 ? "s" : "") + ">");
 					else
 					{
-						Accessor pair = a.Items[k].IsHole ? a.Odd.AccessorAt(k) : null;
-						output.Add(pair == null ? Show(ref a.Items[k], depth + 1) : pair.Cell != null ? Show(ref pair.Cell.Value, depth + 1) : Accessors(pair));
+						Accessor pair = a.Odd != null ? a.Odd.AccessorAt((int)k) : null;
+						Value item = R.ItemOf(a, (int)k);
+						output.Add(pair == null ? Show(ref item, depth + 1) : pair.Cell != null ? Show(ref pair.Cell.Value, depth + 1) : Accessors(pair));
 						k++;
 					}
 				}
@@ -706,28 +723,41 @@ namespace JsEngine
 			{
 				m_Indentation += 2;
 
-				for (int k = 0; k < a.Length && !IsFull; k++)
+				for (int k = 0; k < a.Near && !IsFull; k++)
 					if (!a.Items[k].IsHole)
 						output.Add("'" + k + "': " + Show(ref a.Items[k], depth + 1));
 
-				var far = a.Data as Dictionary<int, Cell>;
+				var far = a.Data as FarItems;
 
 				if (far != null)
 				{
-					var places = new List<int>(far.Keys);
-					places.Sort();
-
-					foreach (int k in places)
+					foreach (int k in far.Places())
 					{
+						Value item = R.ItemOf(a, k);
+
 						if (IsFull)
 							break;
 
-						output.Add("'" + k + "': " + Show(ref far[k].Value, depth + 1));
+						output.Add("'" + k + "': " + Show(ref item, depth + 1));
 					}
 				}
 
 				m_Indentation -= 2;
 				return false;
+			}
+
+			// The next far element from a place on, or the end.
+			static double FarFrom(JsArray a, FarItems far, double k, double total)
+			{
+				double next = total;
+
+				foreach (int at in far.Places())
+					next = Nearer(at, k, next, false);
+
+				foreach (int at in a.Odd.Accessors)
+					next = Nearer(at, k, next, false);
+
+				return next;
 			}
 
 			// Many short items in columns.
@@ -760,7 +790,7 @@ namespace JsEngine
 				bool numbers = true;
 
 				for (int k = 0; k < output.Count; k++)
-					numbers &= k < values.Length && values.Items[k].IsNumber;
+					numbers &= k < values.Near && values.Items[k].IsNumber;
 
 				var lines = new List<string>();
 
@@ -908,14 +938,14 @@ namespace JsEngine
 				var rows = new List<Dictionary<string, string>>();
 				bool hasValues = false;
 				JsArray elements = ElementsOf(o);
-				int count = elements != null ? elements.Length : 0;
+				int count = elements != null ? elements.Near : 0;
 				List<int> keys = Keys(o);
 
 				if (count + keys.Count > 1000)
 					return null;
 
 				if (columns != null)
-					for (int k = 0; k < columns.Length && k < MostItems; k++)
+					for (int k = 0; k < columns.Near && k < MostItems; k++)
 						if (!columns.Items[k].IsHole)
 							names.Add(R.TextOf(columns.Items[k]));
 
@@ -938,7 +968,7 @@ namespace JsEngine
 					var inner = (JsObject)v.Object;
 					JsArray items = ElementsOf(inner);
 
-					for (int j = 0; items != null && j < items.Length && j < MostItems; j++)
+					for (int j = 0; items != null && j < items.Near && j < MostItems; j++)
 						if (!items.Items[j].IsHole)
 							Add(names, row, j.ToString(), Cell(ref items.Items[j]), columns != null);
 
@@ -1012,3 +1042,87 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using System;
+using System.Text;
+
+namespace JsEngine
+{
+	public enum ConsoleLevel { Debug, Log, Info, Warn, Error }
+
+	// The console without the text of objects: each argument as String() gives it, and no counters, timers and tables.
+	sealed partial class Runtime
+	{
+		public Action<ConsoleLevel, string> Console;
+		public int ConsoleLength = 100000;
+
+		void VisitConsole(MemoryMeter meter) { }
+
+		void SetupConsole()
+		{
+			var o = new PlainObject(ObjectShape);
+			Define(Global, NameOf("console", true), Flags.Writable | Flags.Configurable, Value.Of(o));
+			Method(o, "log", 0, (r, at, n, to) => r.Print(ConsoleLevel.Log, at, 0, n, "", to));
+			Method(o, "dir", 0, (r, at, n, to) => r.Print(ConsoleLevel.Log, at, 0, Math.Min(n, 1), "", to));
+			Method(o, "info", 0, (r, at, n, to) => r.Print(ConsoleLevel.Info, at, 0, n, "", to));
+			Method(o, "warn", 0, (r, at, n, to) => r.Print(ConsoleLevel.Warn, at, 0, n, "", to));
+			Method(o, "error", 0, (r, at, n, to) => r.Print(ConsoleLevel.Error, at, 0, n, "", to));
+			Method(o, "debug", 0, (r, at, n, to) => r.Print(ConsoleLevel.Debug, at, 0, n, "", to));
+			Method(o, "trace", 0, (r, at, n, to) => r.Print(ConsoleLevel.Error, at, 0, n, "Trace: ", to));
+			Method(o, "assert", 0, (r, at, n, to) => n > 0 && r.Stack[at + 1].Truthy ? r.Return(to, Value.Undefined) : r.Print(ConsoleLevel.Error, at, 1, n, "Assertion failed ", to));
+		}
+
+		bool Print(ConsoleLevel level, int at, int first, int count, string before, int to)
+		{
+			if (Console == null)
+				return Return(to, Value.Undefined);
+
+			var text = new StringBuilder(before);
+
+			for (int k = first; k < count; k++)
+			{
+				Value v = Stack[at + 1 + k];
+				string one = v.Is(Tag.Symbol) || v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error ? Show(v) : ToText(ref v);
+
+				if (one == null)
+					return false;
+
+				text.Append(k > first ? " " : "").Append(one, 0, Math.Min(one.Length, Math.Max(0, ConsoleLength - text.Length)));
+			}
+
+			if (m_Stopped || !Work(100 + text.Length))
+				return false;
+
+			Console(level, text.ToString());
+			return Return(to, Value.Undefined);
+		}
+
+		// Calls nothing of the script.
+		sealed class Inspector
+		{
+			readonly Runtime R;
+			public Inspector(Runtime runtime, int depth) { R = runtime; }
+
+			public string Show(Value v)
+			{
+				if (v.Is(Tag.Symbol))
+					return "Symbol(" + ((Name)v.Object).Description + ")";
+
+				if (!v.HasProperties)
+					return R.ToText(ref v);
+
+				if (v.IsFunction)
+					return "[Function: " + ((JsFunction)v.Object).Name + "]";
+
+				JsObject o = R.ObjectOf(ref v);
+				var trace = o.Data as Trace;
+
+				if (o.Kind != ObjectKind.Error)
+					return "[object " + R.TypeName(o) + "]";
+
+				return trace != null ? R.TraceText(trace.Header ?? (trace.Header = R.HeaderOf(o)), trace.Frames) : R.HeaderOf(o);
+			}
+		}
+	}
+}
+#endif

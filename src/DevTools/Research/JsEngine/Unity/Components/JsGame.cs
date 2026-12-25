@@ -27,7 +27,20 @@ namespace JsEngine
 		/// </summary>
 		public static EngineOptions Options { get; } = new EngineOptions
 		{
-			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load, Libraries = { JsLibrary.TypedArrays }
+			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load,
+			Libraries =
+			{
+				JsLibrary.TypedArrays,
+#if JSENGINE_TEMPORAL // a tick in Project Settings > JavaScript Engine; a module that is added here is in all games with its tick
+				JsTemporal.Library,
+#endif
+#if JSENGINE_ATOMICS
+				JsAtomics.Library,
+#endif
+#if JSENGINE_DETERMINISTICMATH
+				JsDeterministicMath.Library,
+#endif
+			}
 		};
 
 		/// <summary>The engine. When the scripts start again it is another one, so ask each time.</summary>
@@ -38,9 +51,7 @@ namespace JsEngine
 				if (s_Engine == null)
 				{
 					s_Engine = NewEngine();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 					StartDebugger();
-#endif
 
 					if (Runner == null && Application.isPlaying)
 					{
@@ -89,17 +100,21 @@ namespace JsEngine
 			return engine.Import(file.Path);
 		}
 
+		const string NoConstructor = "Remove the constructor and use `this`, which is the component: this.transform";
+
 		// The script's object for a component. file: where the class comes from.
 		internal static JsValue Make(JsBehaviour b, JsValue type, string file)
 		{
 			if (s_Extends.IsNullish)
 				s_Extends = Engine.Run("C => typeof C === 'function' && C.prototype instanceof JsBehaviour", "JsBehaviour");
 
+			bool hasArguments = type.Type == JsType.Function && type.Get("length").AsNumber() > 0;
+
 			if (s_Extends.Call(type).AsBoolean())
-				return Engine.Attach(b, type);
+				return !hasArguments ? Engine.Attach(b, type) : throw new InvalidOperationException((file ?? "the script") + ": a constructor gets no arguments. " + NoConstructor);
 
 			string name = type.Type == JsType.Function ? type.Get("name").ToString() : "", line = "class " + (name == "" || name == "default" ? "MyScript" : name) + " extends JsBehaviour {";
-			throw new InvalidOperationException(file != null ? file + " needs this line: export default " + line : "the script of a component is a class with this line: " + line);
+			throw new InvalidOperationException((file != null ? file + " needs this line: export default " + line : "the script of a component is a class with this line: " + line) + (hasArguments ? " .. } " + NoConstructor : ""));
 		}
 
 		static readonly List<Action<JsBehaviour, JsValue>> s_Messages = new List<Action<JsBehaviour, JsValue>>();
@@ -153,7 +168,6 @@ namespace JsEngine
 			return engine;
 		}
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 		const int DebuggerPort = 4711;
 
 		// If a component has the switch, also one that is not awake yet: the engine writes down what the debugger needs only while it reads the scripts.
@@ -168,6 +182,11 @@ namespace JsEngine
 			{
 				port = s_Engine.StartDebugger(DebuggerPort);
 			}
+			catch (NotSupportedException e)
+			{
+				Debug.LogWarning("JavaScript: a component has the switch Debugger, but " + e.Message);
+				return;
+			}
 			catch (System.Net.Sockets.SocketException)
 			{
 				port = s_Engine.StartDebugger(); // another game has it
@@ -175,7 +194,6 @@ namespace JsEngine
 
 			Debug.Log("JavaScript: a code editor can connect to port " + port + " of this device");
 		}
-#endif
 
 		static JsSource Load(string specifier, string importer)
 		{
@@ -208,11 +226,11 @@ namespace JsEngine
 		static readonly Dictionary<string, int> s_Errors = new Dictionary<string, int>(); // by their place
 
 		// An error of update() would come 60 times in a second: the first one from a place is shown whole, and then a line for 10, 100, 1000 ..
-		internal static void Report(Exception e, UnityEngine.Object context)
-		{
-			if (s_IsOnTrial && s_Failure == null)
-				s_Failure = e;
+		internal static void Report(Exception e, JsBehaviour context) { Report(e, context, !ReferenceEquals(context, null) && !context.HadUpdate); }
 
+		internal static void Report(Exception e, JsBehaviour context, bool isFirst)
+		{
+			Count(e, context, isFirst);
 			var error = e as JsException;
 			string place = error != null && error.Line > 0 ? error.FileName + ":" + error.Line + ":" + error.Column : e.Message;
 			int count;
@@ -220,10 +238,22 @@ namespace JsEngine
 			s_Errors[place] = ++count;
 
 			if (count == 1)
+			{
 				Debug.LogException(e, context);
+#if UNITY_EDITOR
+				string part = error != null && PartFor != null ? PartFor(error.ErrorText) : null;
+
+				if (part != null)
+					Debug.LogWarning("JavaScript: this game does not contain " + part + ". Project Settings > JavaScript Engine has a tick for it", context);
+#endif
+			}
 			else if (IsPowerOfTen(count))
 				Debug.LogError(count + " times: " + e.Message, context);
 		}
+
+#if UNITY_EDITOR
+		internal static Func<string, string> PartFor; // the part of the language that an error is about and that is off, or null: Editor/JsModules.cs
+#endif
 
 		static bool IsPowerOfTen(int n)
 		{
@@ -290,7 +320,7 @@ namespace JsEngine
 #if UNITY_EDITOR
 			s_HasHinted = false;
 			s_Files.Clear();
-			s_Failed.Clear();
+			s_Wrong.Clear();
 			s_Why = null;
 #endif
 		}
@@ -310,7 +340,11 @@ namespace JsEngine
 
 				foreach (JsBehaviour b in Behaviours)
 					if (b.Script != null)
-						Import(engine, b.Script);
+						try
+						{
+							Import(engine, b.Script);
+						}
+						catch (JsException) when (b.HasFailedToBegin) { } // as before, and Begin shows it
 			}
 			catch (Exception e)
 			{
@@ -331,6 +365,7 @@ namespace JsEngine
 				b.End();
 
 			Use(engine);
+			s_Failed.Clear();
 
 			if (begins != null)
 				begins();

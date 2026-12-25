@@ -1,3 +1,4 @@
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER // not in a finished game: Engine.Debugger.cs
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -85,7 +86,7 @@ namespace JsEngine
 				if (withThread)
 				{
 					m_HasThread = true;
-					new Thread(Ask) { IsBackground = true, Name = "JsProfiler", Priority = ThreadPriority.AboveNormal }.Start();
+					new Thread(Ask) { IsBackground = true, Name = "JsProfiler", Priority = ThreadPriority.AboveNormal }.Start(new WeakReference<Profiler>(this));
 				}
 #endif
 				if (!m_HasThread)
@@ -108,34 +109,49 @@ namespace JsEngine
 
 			// ---- the thread ----
 
-			void Ask()
+			// It ends with the engine, also with one that nobody disposes: a thread must not be what holds it.
+			static void Ask(object profiler)
 			{
-				while (!m_IsOver)
-				{
+				do
 					Thread.Sleep(1);
+				while (AskOnce((WeakReference<Profiler>)profiler));
+			}
 
-					if (!m_IsRunning)
-						continue;
+			// A method of its own, so that no register of a thread that sleeps has the profiler.
+			[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+			static bool AskOnce(WeakReference<Profiler> profiler)
+			{
+				Profiler p;
 
-					long now = Stopwatch.GetTimestamp();
-					Volatile.Write(ref m_AskedLast, now);
+				if (!profiler.TryGetTarget(out p) || p.m_IsOver)
+					return false;
 
-					// Else it is in C# since the last time.
-					if (!m_IsWanted)
-					{
-						Volatile.Write(ref m_Asked, now);
-						m_IsWanted = true;
-					}
+				if (p.m_IsRunning)
+					p.WantLook();
 
-					// The script counts down at the same time, and the 0 can be lost.
-					for (int k = 0; k < 100 && m_IsWanted; k++)
-					{
-						Volatile.Write(ref m_Runtime.m_Countdown, 0);
-						Thread.SpinWait(20);
+				return true;
+			}
 
-						if (Volatile.Read(ref m_Runtime.m_Countdown) <= 0)
-							break;
-					}
+			void WantLook()
+			{
+				long now = Stopwatch.GetTimestamp();
+				Volatile.Write(ref m_AskedLast, now);
+
+				// Else it is in C# since the last time.
+				if (!m_IsWanted)
+				{
+					Volatile.Write(ref m_Asked, now);
+					m_IsWanted = true;
+				}
+
+				// The script counts down at the same time, and the 0 can be lost.
+				for (int k = 0; k < 100 && m_IsWanted; k++)
+				{
+					Volatile.Write(ref m_Runtime.m_Countdown, 0);
+					Thread.SpinWait(20);
+
+					if (Volatile.Read(ref m_Runtime.m_Countdown) <= 0)
+						break;
 				}
 			}
 
@@ -345,7 +361,7 @@ namespace JsEngine
 				if (r.m_Check == Check.AfterCSharp && IsCall(here.Op))
 					Add(top, pc, CSharpWeight, true);
 
-				Back(top, pc, r.m_Check == Check.InLoop && IsJump(here.Op) && here.C <= pc ? here.C : 0);
+				Back(top, pc, r.m_Check == Check.InLoop && IsJump(here.Op) && here.Target <= pc ? here.Target : 0);
 			}
 
 			void Add(int frame, int pc, int weight, bool isCall)
@@ -368,7 +384,7 @@ namespace JsEngine
 
 					if (pc < first || frame >= r.m_FrameCount)
 					{
-						if (IsJump(i.Op) && i.C <= pc || i.Op == Op.ForOf || i.Op == Op.Yield || i.Op == Op.Await)
+						if (IsJump(i.Op) && i.Target <= pc || i.Op == Op.ForOf || i.Op == Op.Yield || i.Op == Op.Await)
 							return;
 
 						if (IsCall(i.Op))
@@ -679,7 +695,8 @@ namespace JsEngine
 							before = ",";
 						}
 
-					b.Append(']');
+					if (before == ",")
+						b.Append(']'); // else no sample was at a line
 				}
 
 				b.Append("},");
@@ -705,3 +722,4 @@ namespace JsEngine
 		}
 	}
 }
+#endif

@@ -11,8 +11,12 @@ namespace JsEngine
 		JsObject m_HelperProto, m_WrapProto;
 
 		// An iterator that the library gives for others: what next() and return() do with it. A generator of the standard.
+		static readonly Native s_NextOfHelper = NextOf<Helper>();
+
 		abstract class Helper : LibraryIterator
 		{
+			public override Native Next { get { return s_NextOfHelper; } }
+
 			bool m_Runs, m_Started, m_Done;
 
 			// The next value into c + 2: 1, or 0 at the end, or -1 for an error. Six registers.
@@ -80,7 +84,8 @@ namespace JsEngine
 		sealed class HelperIterator : Helper
 		{
 			public HelperKind Kind;
-			public Value Source, Next;
+			public Value Source;
+			public new Value Next; // of the source
 			public JsFunction Function;
 			public double Left; // of take and drop; how many a chunk or a window has
 			public bool TakesPart; // of windows: one that has less than that, if there is no other
@@ -260,7 +265,8 @@ namespace JsEngine
 		// Iterator.from makes one for an iterator that does not inherit from Iterator.prototype.
 		sealed class WrappedIterator : IHeld
 		{
-			public Value Source, Next;
+			public Value Source;
+			public Value Next;
 
 			public void Visit(MemoryMeter meter)
 			{
@@ -325,7 +331,7 @@ namespace JsEngine
 			Define(PropertiesOf(m_Iterator), NamePrototype, Flags.None, Value.Of(IteratorProto));
 			OwnByAccessor(NameConstructor, "constructor", Value.Of(m_Iterator));
 			OwnByAccessor(SymbolToStringTag, "[Symbol.toStringTag]", Value.Of("Iterator"));
-			m_HelperProto = NewIteratorProto("Iterator Helper");
+			m_HelperProto = NewIteratorProto("Iterator Helper", s_NextOfHelper);
 			Method(m_HelperProto, "return", 0, (r, at, n, to) =>
 			{
 				Helper h;

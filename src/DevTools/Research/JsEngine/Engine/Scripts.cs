@@ -28,6 +28,8 @@ namespace JsEngine
 #endif
 
 		// isGlobal: var or a function.
+		public bool IsLexical(string name) { return m_ScriptVariables.ContainsKey(name); }
+
 		public void CheckDeclaration(string name, bool isGlobal)
 		{
 			Name known = NameOf(name, false);

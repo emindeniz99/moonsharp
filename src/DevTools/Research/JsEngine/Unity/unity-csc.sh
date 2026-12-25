@@ -14,20 +14,23 @@ csc() { # NAME FOLDER OPTIONS
     -analyzer:"$package/Runtime/Analyzers/JsEngine.Generator.dll" "${refs[@]}" -out:"$name" "$@" $(find "$folder" -name '*.cs' | LC_ALL=C sort) | grep -v '^info JSX003' || [ "${PIPESTATUS[0]}" = 0 ]
 }
 for kind in editor player; do
-  d="$defines"; r=("${engine[@]}"); [ $kind = player ] && d="$d;ENABLE_IL2CPP" || { d="$d;UNITY_EDITOR;ENABLE_PROFILER"; r=("${editor[@]}"); }; player=("${r[@]}")
+  d="$defines"; r=("${engine[@]}"); [ $kind = player ] && d="$d;ENABLE_IL2CPP" || { d="$d;UNITY_EDITOR;ENABLE_PROFILER"; r=("${editor[@]}"); }
   o="$out/$kind"; mkdir -p "$o"
   csc "$o/JsEngine.dll" "$package/Runtime" "-define:$d"
   csc "$o/JsEngine.Unity.dll" "$package/Components" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll"
   [ $kind = editor ] && csc "$o/JsEngine.Editor.dll" "$package/Editor" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   for pack in Physics Physics2D; do csc "$o/JsEngine.Unity.$pack.dll" "$package/$pack" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"; done
+  # A development build, and the tick for the debugger
+  if [ $kind = player ]; then for more in DEVELOPMENT_BUILD JSENGINE_DEBUGGER; do mkdir -p "$o/$more"; csc "$o/$more/JsEngine.dll" "$package/Runtime" "-define:$d;$more"; done; fi
   # A module in a folder of its own, with the engine as a project has it whose settings have the module's tick.
   for module in "$package"/Modules/*/; do
-    name="$(basename "$module")"; asmdef="$module/JsEngine.$name.asmdef"; symbols="$(grep -o 'JSENGINE_[A-Z_]*' "$asmdef" | paste -sd ';')"; mkdir -p "$o/$name"
-    csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbols"; r=("-r:$o/$name/JsEngine.dll")
+    name="$(basename "$module")"; asmdef="$module/JsEngine.$name.asmdef"; symbols="$(grep -o 'JSENGINE_[A-Z_]*' "$asmdef" | paste -sd ';')"; mkdir -p "$o/$name/unity"
+    csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbols"; parts=("-r:$o/$name/JsEngine.dll")
     for one in $(grep -o '"JsEngine\.[A-Za-z]*"' "$asmdef" | tr -d '"' | cut -d. -f2 | grep -vx "$name") "$name"; do # with the modules that it needs
-      csc "$o/$name/JsEngine.$one.dll" "$package/Modules/$one" "-define:$d;$symbols" "${r[@]}"; r+=("-r:$o/$name/JsEngine.$one.dll")
+      csc "$o/$name/JsEngine.$one.dll" "$package/Modules/$one" "-define:$d;$symbols" "${parts[@]}"; parts+=("-r:$o/$name/JsEngine.$one.dll")
     done
+    csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbols" "${r[@]}" "${parts[@]}"
   done
-  csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${player[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
+  csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"
 done

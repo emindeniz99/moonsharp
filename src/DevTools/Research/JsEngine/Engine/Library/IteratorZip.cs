@@ -373,5 +373,27 @@ namespace JsEngine
 		}
 
 		bool KeepIterator(JsArray iterators, int at) { return SetItem(iterators, iterators.Length, ref Stack[at]) && SetItem(iterators, iterators.Length, ref Stack[at + 1]) && Work(1); }
+
+		// ---- the options of a call, for the functions of bytes too ----
+
+		bool IsOptions(Value options) { return options.IsUndefined || options.HasProperties || FailType("The options are not an object"); }
+
+		// which: the place among the allowed ones, 0 if there is none.
+		bool StringOption(Value options, string name, int c, out int which, params string[] allowed)
+		{
+			which = 0;
+
+			if (options.IsUndefined)
+				return true;
+
+			if (!Get(ref options, NameOf(name, true), c))
+				return false;
+
+			if (Stack[c].IsUndefined)
+				return true;
+
+			which = Stack[c].IsText ? Array.IndexOf(allowed, Rope.TextOf(Stack[c].Object)) : -1;
+			return which >= 0 || FailType("The option " + name + " is not one of: " + string.Join(", ", allowed));
+		}
 	}
 }

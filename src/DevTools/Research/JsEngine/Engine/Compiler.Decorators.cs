@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_DECORATORS // a tick of a Unity game: LeftOut.cs
 using System.Collections.Generic;
 using JsEngine.Parsing;
 
@@ -170,3 +171,50 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using System.Collections.Generic;
+using JsEngine.Parsing;
+
+namespace JsEngine
+{
+	enum DecorateStep { Begin, Member, Apply, Methods, StaticMethods, Class, Field, FieldDone }
+
+	sealed partial class Compiler
+	{
+		sealed class Decorated
+		{
+			public readonly bool HasMethods = false, HasStaticMethods = false;
+		}
+
+		Dictionary<Node, Decorated> m_Decorated = null;
+
+		internal static bool HasDecorators(ClassNode c)
+		{
+			if ((c.Decorators?.Length ?? 0) > 0)
+				return true;
+
+			foreach (Node n in c.Body)
+			{
+				Decorator[] all = n is MethodDefinition m ? m.Decorators : n is PropertyDefinition p ? p.Decorators : null;
+
+				if (all != null && all.Length > 0)
+					return true;
+			}
+
+			return false;
+		}
+
+		Decorated Decorate(ClassNode c) { throw Refused(LeftOut.Why("a class with decorators")); }
+		void DecorateMember(Decorated d, Node n, Expression computed, Variable named) { throw LeftOut.Never(); }
+		void DecorateObject(Decorated d, DecorateStep step, int o, int names = -1) { throw LeftOut.Never(); }
+		int DecorateField(Decorated d, DecorateStep step, int self, int value) { throw LeftOut.Never(); }
+
+		void KeyInto(Expression computed, Variable named, int to)
+		{
+			Expr(computed, to);
+			Emit(Op.ToKey, to, 0, 0);
+			WriteVariable(named, to, true);
+		}
+	}
+}
+#endif

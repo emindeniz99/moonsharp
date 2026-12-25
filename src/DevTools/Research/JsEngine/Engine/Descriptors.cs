@@ -28,6 +28,8 @@ namespace JsEngine
 		readonly Dictionary<int, Flags> m_Flags = new Dictionary<int, Flags>();
 		readonly Dictionary<int, Accessor> m_Accessors = new Dictionary<int, Accessor>();
 
+		public bool IsPlain { get { return Rest == Flags.All && !LengthIsFixed && Text == null && m_Flags.Count == 0 && m_Accessors.Count == 0; } }
+
 		public Dictionary<int, Accessor>.KeyCollection Accessors { get { return m_Accessors.Keys; } }
 
 		public Flags FlagsOf(int at)
@@ -73,11 +75,23 @@ namespace JsEngine
 		// The last place from `from` on that cannot be deleted, or -1.
 		public int LastFixed(JsArray o, int from)
 		{
-			for (int k = o.Length - 1; k >= from; k--)
-				if ((FlagsOf(k) & Flags.Configurable) == 0 && (!o.Items[k].IsHole || AccessorAt(k) != null))
+			int last = -1;
+			var far = o.Data as FarItems;
+
+			if (far != null)
+				foreach (int at in far.Places())
+					if (at >= from && (FlagsOf(at) & Flags.Configurable) == 0)
+						last = at;
+
+			foreach (int at in m_Accessors.Keys)
+				if (at >= from && at > last && (FlagsOf(at) & Flags.Configurable) == 0)
+					last = at;
+
+			for (int k = o.Near - 1; k >= from && k > last; k--)
+				if ((FlagsOf(k) & Flags.Configurable) == 0 && !o.Items[k].IsHole)
 					return k;
 
-			return -1;
+			return last;
 		}
 
 		public void Cut(int length)
@@ -162,7 +176,7 @@ namespace JsEngine
 			if (o.Kind == ObjectKind.Array && name == NameLength)
 			{
 				var array = (JsArray)o;
-				d.Value = Value.Of((double)array.Length);
+				d.Value = Value.Of(array.Size);
 				Describe(ref d, array.Odd != null && array.Odd.LengthIsFixed ? Flags.None : Flags.Writable, null);
 				return true;
 			}
@@ -229,9 +243,9 @@ namespace JsEngine
 
 			if (!exists)
 			{
-				var array = at >= 0 ? o as JsArray : null;
+				var array = o as JsArray;
 
-				if (o.IsClosed || array != null && at >= array.Length && array.Odd != null && array.Odd.LengthIsFixed)
+				if (o.IsClosed || array != null && Math.Max(at, at < 0 ? FarPlaceOf(name) : -1) >= array.Size && array.Odd != null && array.Odd.LengthIsFixed)
 					return !mustDo || FailType("Cannot define property " + KeyText(at, name) + ", object is not extensible");
 			}
 			else if ((old.Flags & Flags.Configurable) == 0)
@@ -286,6 +300,7 @@ namespace JsEngine
 
 				if (at < 0)
 				{
+					Reach(o, name);
 					Define(o, name, flags | Flags.Accessor, Value.Of(Tag.Literal, pair));
 					return true;
 				}
@@ -307,6 +322,7 @@ namespace JsEngine
 
 			if (at < 0)
 			{
+				Reach(o, name);
 				Define(o, name, flags, value);
 				return true;
 			}
@@ -334,7 +350,7 @@ namespace JsEngine
 				elements = AddElements(o);
 			}
 
-			if (at < elements.Length)
+			if (at < elements.Near)
 			{
 				Accessor pair = elements.Odd != null ? elements.Odd.AccessorAt(at) : null;
 
@@ -346,14 +362,15 @@ namespace JsEngine
 				return true;
 			}
 
-			var far = elements.Data as Dictionary<int, Cell>;
+			var far = elements.Data as FarItems;
+			Cell there;
 
-			if (far != null && far.ContainsKey(at))
+			if (far != null && far.TryGet(at, out there))
 			{
 				if (value.IsHole)
 					far.Remove(at);
 				else
-					far[at].Value.Set(ref value);
+					there.Value.Set(ref value);
 
 				return true;
 			}
@@ -363,7 +380,7 @@ namespace JsEngine
 
 		bool DefineLength(JsArray o, ref Descriptor d, bool mustDo, out bool done)
 		{
-			double length = o.Length, again;
+			double length = o.Size, again;
 			done = false;
 
 			if ((d.Has & Parts.Value) != 0)
@@ -378,10 +395,10 @@ namespace JsEngine
 			bool isFixed = o.Odd != null && o.Odd.LengthIsFixed, fix = (d.Has & Parts.Writable) != 0 && (d.Flags & Flags.Writable) == 0;
 			Parts wrong = d.Has & (Parts)d.Flags & (isFixed ? Parts.Configurable | Parts.Enumerable | Parts.Writable : Parts.Configurable | Parts.Enumerable);
 
-			if (d.IsAccessor || wrong != 0 || isFixed && length != o.Length)
+			if (d.IsAccessor || wrong != 0 || isFixed && length != o.Size)
 				return !mustDo || FailType("Cannot redefine property: length");
 
-			if (length != o.Length)
+			if (length != o.Size)
 			{
 				Value v = Value.Of(length);
 
@@ -397,7 +414,7 @@ namespace JsEngine
 			if (fix)
 				MakeOdd(o).LengthIsFixed = true;
 
-			return done || !mustDo || FailType("Cannot delete property '" + (o.Length - 1) + "' of [object Array]");
+			return done || !mustDo || FailType("Cannot delete property '" + (o.Size - 1) + "' of [object Array]");
 		}
 
 		// Before an array becomes shorter: done is false when an element does not go, and the array ends behind that one then.
@@ -405,25 +422,22 @@ namespace JsEngine
 		{
 			done = true;
 
-			if (o.Odd == null || length >= o.Length)
+			if (o.Odd == null || length >= o.Size)
 				return true;
 
-			if (!Work(o.Length))
+			if (!Work(o.Near))
 				return false;
 
-			int last = o.Odd.LastFixed(o, (int)length);
+			int last = o.Odd.LastFixed(o, (int)Math.Min(length, int.MaxValue));
 
 			if (last >= 0)
 			{
-				for (int k = last + 1; k < o.Length; k++)
-					o.Items[k].SetEmpty(Tag.Undefined);
-
-				o.Length = last + 1;
+				length = last + 1;
 				done = false;
 			}
 
-			o.Odd.Cut(last >= 0 ? last + 1 : (int)length);
-			return true;
+			o.Odd.Cut((int)Math.Min(length, int.MaxValue));
+			return done || Shorten(o, length);
 		}
 
 		// A write to an element when there are odd ones. handled: nothing is left to do.
@@ -476,6 +490,8 @@ namespace JsEngine
 				return true;
 			}
 
+			List<int> far = texts ? FarNames(o) : null;
+
 			if (texts)
 			{
 				var places = new List<int>();
@@ -486,6 +502,9 @@ namespace JsEngine
 				foreach (int at in places)
 					keys.Add(Value.Of(NumberText(at)));
 
+				for (int k = 0; far != null && k < far.Count; k++)
+					keys.Add(Value.Of(o.Shape.KeyOf(far[k]).Text));
+
 				if (o.Kind == ObjectKind.Array)
 					keys.Add(Value.Of(NameLength.Text));
 			}
@@ -495,7 +514,7 @@ namespace JsEngine
 				{
 					Name name = o.Shape.KeyOf(k);
 
-					if (!name.IsPrivate && (name.Text != null) == (pass == 0))
+					if (!name.IsPrivate && (name.Text != null) == (pass == 0) && (far == null || !Names.IsFar(name.Text)))
 						keys.Add(name.Text != null ? Value.Of(name.Text) : Value.Of(Tag.Symbol, name));
 				}
 
@@ -524,23 +543,24 @@ namespace JsEngine
 			if (elements == null)
 				return true;
 
-			if (!Room(48L * elements.Length) || !Work(elements.Length))
+			if (!Room(48L * elements.Near) || !Work(elements.Near))
 				return false;
 
-			for (int k = 0; k < elements.Length; k++)
+			for (int k = 0; k < elements.Near; k++)
 				if (!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null)
 					places.Add(k);
 
-			var far = elements.Data as Dictionary<int, Cell>;
+			var far = elements.Data as FarItems;
 
 			if (far != null)
 			{
 				int near = places.Count;
-				places.AddRange(far.Keys);
+				places.AddRange(far.Places());
+				Cell cell;
 
 				if (elements.Odd != null)
 					foreach (int at in elements.Odd.Accessors)
-						if (at >= elements.Length && !far.ContainsKey(at))
+						if (at >= elements.Near && !far.TryGet(at, out cell))
 							places.Add(at);
 
 				places.Sort();
@@ -651,7 +671,7 @@ namespace JsEngine
 		bool PutKey(Value v, Value key, Value value) { return WriteElement(ref v, ref key, ref value); }
 
 		// ToObject.
-		bool ToObject(Value v, out JsObject o)
+		public bool ToObject(Value v, out JsObject o)
 		{
 			o = ObjectOf(ref v);
 

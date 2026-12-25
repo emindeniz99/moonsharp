@@ -1,3 +1,4 @@
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,6 +39,191 @@ static partial class Tests
 
 		public string Take() { string s = string.Join(" ", Said); Said.Clear(); return s; }
 		public void Dispose() { Engine.Dispose(); }
+	}
+
+	// A name, the text before and after, what makes objects before, what is asked after, and what it gives. m is the module.
+	static readonly string[,] s_Changes =
+	{
+		{ "closures by cell stay together",
+			"export function make() { let n = 0; return { inc: () => n += 1, get: () => n } }",
+			"export function make() { let n = 0; return { inc: () => n += 10, get: () => 'n' + n } }",
+			"var o = m.make(); o.inc()", "o.inc(); o.get()", "n11" },
+		{ "a pattern with two spaces",
+			"export const re = /a b/; export const t = () => re.test('a  b')",
+			"export const re = /a  b/; export const t = () => re.test('a  b')",
+			"", "m.t()", "true" },
+		{ "a pattern with a comment in it",
+			"export const re = /[/*]a/; export const t = () => re.source",
+			"export const re = /[/*]b/; export const t = () => re.source",
+			"", "m.t()", "[/*]b" },
+		{ "a pattern with two slashes",
+			"export const re = /[//]a/; export const t = () => re.source",
+			"export const re = /[//]b/; export const t = () => re.source",
+			"", "m.t()", "[//]b" },
+		{ "a generator in the middle",
+			"export function* g(a) { const c = () => a; yield c(); a++; yield c(); yield 'old' }",
+			"export function* g(a) { let q = 5; const c = () => q + a; yield 'new'; yield c(); yield 'new end' }",
+			"var i = m.g(1); var s = [i.next().value]", "s.push(i.next().value, i.next().value, i.next().done, m.g(1).next().value); s.join()", "1,2,old,true,new" },
+		{ "two classes with one name",
+			"export const X = class A { #a = 1; has(o) { return #a in o } }; export const Y = class A { #a = 2; has(o) { return #a in o } }",
+			"export const X = class A { #a = 1; has(o) { return [#a in o].join() } }; export const Y = class A { #a = 2; has(o) { return [#a in o].join() } }",
+			"var x = new m.X(), y = new m.Y()", "[x.has(x), x.has(y), y.has(y), y.has(x), new m.X().has(new m.Y()), new m.X().has(x)].join()", "true,false,true,false,false,true" },
+		{ "two classes without a name",
+			"export const X = class { #a = 1; has(o) { return #a in o } }, Y = class { #a = 2; has(o) { return #a in o } }",
+			"export const X = class { #a = 1; has(o) { return [#a in o].join() } }, Y = class { #a = 2; has(o) { return [#a in o].join() } }",
+			"var x = new m.X(), y = new m.Y()", "[x.has(x), x.has(y), y.has(y), y.has(x), new m.X().has(new m.Y()), new m.X().has(x)].join()", "true,false,true,false,false,true" },
+		{ "super in a new method",
+			"class P { v() { return 'p' } } export class A extends P { v() { return 'a' } }",
+			"class P { v() { return 'p' } } export class A extends P { v() { return 'a' + super.v() } u() { return super.v() + 'u' } static s() { return typeof super.name } }",
+			"var a = new m.A()", "[a.v(), a.u(), m.A.s()].join()", "ap,pu,string" },
+		{ "getter becomes method",
+			"export class A { get v() { return 1 } set v(x) { this.y = x } static get s() { return 1 } }",
+			"export class A { v() { return 2 } static s = 5 }",
+			"var a = new m.A()", "[typeof a.v, m.A.s].join()", "function,5" },
+		{ "method becomes getter",
+			"export class A { v() { return 1 } }",
+			"export class A { get v() { return 2 } }",
+			"var a = new m.A(); a.v()", "a.v", "2" },
+		{ "static field and block",
+			"export class A { static n = 0; static { A.n += 1 } static add() { return ++A.n } }",
+			"export class A { static n = 0; static { A.n += 1 } static add() { return A.n += 10 } static k = 7 }",
+			"m.A.add()", "[m.A.add(), m.A.k].join()", "12,7" },
+		{ "arguments and defaults",
+			"export function f(a) { return a }",
+			"export function f(a = 7, ...r) { return [a, r.length, arguments.length].join('/') }",
+			"var h = m.f; h(1)", "[h(), h(1, 2, 3)].join()", "7/0/0,1/2/3" },
+		{ "a sort of function changes",
+			"export function f() { return 1 }",
+			"export function* f() { yield 1 }",
+			"var h = m.f", "typeof h().next", "function" },
+		{ "nested functions change places",
+			"export function mk() { const f = () => 'f', g = () => 'g'; return { f, g } }",
+			"export function mk() { const g = () => 'g2', f = () => 'f2'; return { f, g } }",
+			"var o = m.mk()", "o.f() + o.g()", "f2g2" },
+		{ "a template in a template",
+			"export const s = `${ true ? `a b` : `` }`",
+			"export const s = `${ true ? `a  b` : `` }`",
+			"", "m.s", "a  b" },
+		{ "a computed list",
+			"const L = [1, 2]; export const d = L.map(x => x * 2)",
+			"const L = [1, 2]; export const d = L.map(x => x * 3)",
+			"", "m.d.join()", "3,6" },
+		{ "a held callback does not run twice",
+			"export const l = []; const on = f => { l.push(f); return l.length }; export const id = on(() => 1)",
+			"export const l = []; const on = f => { l.push(f); return l.length }; export const id = on(() => 2)",
+			"", "[m.l.length, m.l[0](), m.id].join()", "1,2,1" },
+		{ "statics of a class expression",
+			"export const X = class { static n = 0; static add() { return ++X.n } }",
+			"export const X = class { static n = 0; static k = 5; static add() { return X.n += 10 } }",
+			"m.X.add()", "[m.X.add(), m.X.k].join()", "11,5" },
+		{ "parent of a class expression",
+			"class P { v() { return 'p' } } class Q { v() { return 'q' } } export const X = class extends P { }",
+			"class P { v() { return 'p' } } class Q { v() { return 'q' } } export const X = class extends Q { }",
+			"var x = new m.X()", "new m.X().v()", "q" },
+		{ "closures that shared a value stay as they are",
+			"export function make() { let n = 0; return { inc: () => n, get: () => n } }",
+			"export function make() { let n = 0; return { inc: () => ++n, get: () => n } }",
+			"var o = m.make()", "o.inc(); o.inc(); const q = m.make(); q.inc(); q.inc(); [o.get(), q.get()].join()", "0,2" },
+		{ "private method changes",
+			"export class A { #q() { return 1 } get() { return this.#q() } }",
+			"export class A { #q() { return 2 } get() { return this.#q() } }",
+			"var a = new m.A(); a.get()", "a.get()", "2" },
+		{ "second private method",
+			"export class A { #q() { return 1 } get() { return this.#q() } }",
+			"export class A { #q() { return 1 } #r() { return 5 } get() { return this.#q() + this.#r() } }",
+			"var a = new m.A(); a.get()", "a.get()", "6" },
+		{ "private getter to method",
+			"export class A { get #q() { return 1 } get() { return this.#q } }",
+			"export class A { #q() { return 1 } get() { return typeof this.#q } }",
+			"var a = new m.A(); a.get()", "a.get()", "function" },
+		{ "static private",
+			"export class A { static #n = 1; static get() { return A.#n } }",
+			"export class A { static #n = 1; static #k = 2; static #f() { return 3 } static get() { return [A.#n, A.#k, A.#f()].join() } }",
+			"m.A.get()", "m.A.get()", "1,2,3" },
+		{ "subclass in the same file",
+			"export class A { v() { return 'a1' } } export class B extends A { v() { return super.v() + 'b1' } }",
+			"export class A { v() { return 'a2' } w() { return 'w' } } export class B extends A { v() { return super.v() + 'b2' + super.w() } }",
+			"var b = new m.B(); b.v()", "b.v() + b.w()", "a2b2ww" },
+		{ "new.target, this, arguments",
+			"export function F() { this.a = 1; return new.target === F ? undefined : 0 }",
+			"export function F(x) { this.b = [new.target === F, arguments.length, x].join() }",
+			"var o = new m.F()", "new m.F(4).b", "true,1,4" },
+		{ "prototype of a function is kept",
+			"export function F() { } F.prototype.v = () => 1",
+			"export function F() { this.q = 1 } F.prototype.v = () => 2",
+			"var o = new m.F(), h = o.v", "[o.v(), h(), new m.F().v(), new m.F().q, o instanceof m.F].join()", "2,2,2,1,true" },
+		{ "the inline cache of a call",
+			"export const f = (a, b) => a + b; export function loop() { let s = 0; for (let k = 0; k < 50; k++) s += f(k, 1); return s }",
+			"export const f = (a, b) => a * b * 2; export function loop() { let s = 0; for (let k = 0; k < 50; k++) s += f(k, 1); return s }",
+			"m.loop()", "m.loop()", "2450" },
+		{ "recursion and its own name",
+			"export const f = function g(n) { return n ? g(n - 1) : 'old' }",
+			"export const f = function g(n) { return n ? g(n - 1) : 'new' + typeof g }",
+			"var h = m.f", "h(3)", "newfunction" },
+		{ "let that a script has changed",
+			"export let n = 1; export const inc = () => ++n; export const get = () => n",
+			"export let n = 1; export const inc = () => n += 5; export const get = () => 'v' + n",
+			"m.inc(); m.inc()", "m.inc(); m.get()", "v8" },
+		{ "eval in a function",
+			"export function f(a) { return eval('a + 1') }",
+			"export function f(a) { let q = 5; return eval('a + q') }",
+			"var h = m.f; h(1)", "h(1)", "6" },
+		{ "a tagged template keeps its texts",
+			"export const tag = s => s; export const f = () => tag`a${1}b`",
+			"export const tag = s => s; export const f = () => tag`c${1}d`",
+			"var x = m.f()", "[m.f().join(), m.f() === m.f(), x.join()].join('|')", "c,d|true|a,b" },
+	};
+
+	static void ReloadOfAllSorts()
+	{
+		for (int k = 0; k < s_Changes.GetLength(0); k++)
+		{
+			using var r = new Reloader("m.js", s_Changes[k, 1]);
+			r.Engine.Global.Set("m", r.Main);
+
+			if (s_Changes[k, 3].Length > 0)
+				r.Engine.Run(s_Changes[k, 3]);
+
+			r.Files["m.js"] = s_Changes[k, 2];
+			Check.That(r.Engine.Reload("m.js"), s_Changes[k, 0]);
+			string got;
+
+			try { got = r.Engine.Run(s_Changes[k, 4]).ToString(); }
+			catch (JsException e) { got = e.ErrorText; }
+
+			Check.Same(s_Changes[k, 0] + ": " + s_Changes[k, 5], s_Changes[k, 0] + ": " + got);
+		}
+	}
+
+	// Somebody writes at a file for a day.
+	static void MemoryOfManyReloads()
+	{
+		foreach (bool withDebugger in new[] { false, true })
+		{
+			string Text(int k) { return "export const all = new Map(); export class A { #p = 1; hit() { return this.#p + " + k + "; } on = () => " + k + "; } export const f = l => l.map(x => x * " + k + ");" + new string(' ', 200) + string.Concat(Enumerable.Repeat("export function g() { return [1, 2, 3]; }\n", 1)); }
+			using var r = new Reloader("m.js", Text(0));
+			r.Engine.Global.Set("m", r.Main);
+
+			if (withDebugger)
+				r.Engine.StartDebugger();
+
+			r.Engine.Run("for (let k = 0; k < 20; k++) m.all.set(k, new m.A()); const held = m.f;");
+			long after50 = 0;
+
+			for (int k = 1; k <= 400; k++)
+			{
+				r.Files["m.js"] = Text(k);
+				Check.That(r.Engine.Reload("m.js"), "changed");
+
+				if (k % 50 == 0)
+				{
+					Check.Same(k + 1 + "," + 2 * k, r.Engine.Run("[m.all.get(3).hit(), held([2])[0]].join()").ToString());
+					long now = GC.GetTotalMemory(true);
+					after50 = after50 == 0 ? now : after50;
+					Check.That(now < after50 + 300000, k + " saves" + (withDebugger ? " with a debugger" : "") + ": " + (now - after50) + " bytes more than after 50");
+				}
+			}
+		}
 	}
 
 	static void ReloadOfDecorated()
@@ -136,8 +322,49 @@ static partial class Tests
 		Check.Same("old x new y", r.Take());
 	}
 
+	// What looks like a comment and is none: a change behind it counts.
+	static void ReloadBehindPatterns()
+	{
+		using var r = new Reloader("m", @"
+			export const a = { url: /https?:\/\//, speed: 1 };
+			export const b = { quote: /['""]/, speed: 1 }; // it's
+			export const c = { class: /[/*]/, speed: 1 };
+			export const d = { text: `x ${1 ? `// ${'`'}` : '//'} `, speed: 1 };
+			export const e = 8 / 2 / 1; /* / */ export const f = [4 / 2, /a/g, 1];
+			export const g = { is: x => x / 2 // ' `
+				, speed: 1 };
+			say('runs');");
+		r.Take();
+
+		foreach (string name in new[] { "a", "b", "c", "d", "g" })
+		{
+			int at = r.Files["m"].IndexOf("const " + name), speed = r.Files["m"].IndexOf("speed: 1", at);
+			r.Files["m"] = r.Files["m"].Substring(0, speed) + "speed: 2" + r.Files["m"].Substring(speed + 8);
+			Check.Same(true, r.Engine.Reload("m"));
+			Check.Same(name + "2", name + r.Main.Get(name).Get("speed"));
+		}
+
+		JsValue f = r.Main.Get("f");
+		r.Change("m", "/* / */", "/* ' // ` */");
+		Check.That(f.Equals(r.Main.Get("f")), "only a comment");
+		r.Change("m", "/a/g, 1]", "/a/g, 3]");
+		Check.Same("3", r.Main.Get("f").Get(2).ToString());
+		Check.Same("", r.Take());
+	}
+
 	static void ReloadThatFails()
 	{
+		// A loader that throws leaves nothing half loaded behind.
+		int asked = 0;
+		string code = "export const a = 1;";
+		using var gone = new Engine(new EngineOptions { HotReload = true, ModuleLoader = (name, from) => name == "a" ? new JsSource(name, code) : name == "b" ? new JsSource(name, "import 'c'; export const b = 2;") : asked++ == 0 ? throw new InvalidOperationException("no disk") : new JsSource(name, "") });
+		gone.Import("a");
+		code = "import { b } from 'b'; export const a = b;";
+		Check.That(Check.Throws<InvalidOperationException>(() => gone.Reload("a")).Message == "no disk", "the host's own exception");
+		Check.Same("2", gone.Import("b").Get("b").ToString());
+		Check.Same(true, gone.Reload("a"));
+		Check.Same("2", gone.Import("a").Get("a").ToString());
+
 		using var r = new Reloader("m", "export let n = 1; export function f() { return 'one ' + n; } n = 2; say('a');", "x", "export const a = 1;");
 		JsValue f = r.Main.Get("f");
 		Check.Same("a", r.Take());
@@ -214,3 +441,4 @@ static partial class Tests
 		Check.Same("", r.Take());
 	}
 }
+#endif

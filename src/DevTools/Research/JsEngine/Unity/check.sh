@@ -11,9 +11,10 @@ twice="$(find "$package" -name '*.meta' -exec sed -n 's/^guid: //p' {} + | sort 
 for json in "$package"/package.json "$package"/*/*.asmdef; do python3 -m json.tool "$json" > /dev/null || bad=1; done
 for sample in "$package"/Samples~/*/; do grep -q "Samples~/$(basename "$sample")\"" "$package/package.json" || { echo "package.json does not name $sample"; bad=1; }; done
 build() { dotnet build "$here/Check/$1.csproj" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" "-p:Package=$package" "-p:Work=$work" -o "$work/$2" "${@:3}"; }
+symbols="$(grep -oh 'JSENGINE_[A-Z_]*' "$package"/Modules/*/*.asmdef | paste -sd ' ' | sed 's/ /%3B/g')"
 for player in false true; do
   mkdir "$work/project-$player"
-  build Check "play-$player" -p:Player=$player && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" || bad=1
+  build Check "play-$player" -p:Player=$player "-p:Symbols=$symbols" && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" || bad=1
 done
 if [ -n "${UNITY_DATA:-}" ]; then
   for data in $UNITY_DATA; do
@@ -23,7 +24,6 @@ if [ -n "${UNITY_DATA:-}" ]; then
   done
 else
   echo "not compiled with an editor's own compiler: no UNITY_DATA"
-  symbols="$(grep -oh 'JSENGINE_[A-Z_]*' "$package"/Modules/*/*.asmdef | paste -sd ' ' | sed 's/ /%3B/g')"
   for compiler in 3.8.0 4.3.0; do
     build Old "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Symbols=$symbols" && echo "compiled with $compiler" || bad=1
     for module in "$package"/Modules/*/; do build OldModule "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Symbols=$symbols" "-p:Module=$(basename "$module")" "-p:IntermediateOutputPath=$work/obj-$compiler-$(basename "$module")/" && echo "$(basename "$module") too" || bad=1; done
@@ -33,7 +33,7 @@ dotnet build "$repo/src/TestRunners/Il2cppInstructions" -c Release -nologo -v q 
 dlls="$(find "$work/unity/player" "$work/old-4.3.0" -name 'JsEngine*.dll' ! -name '*Generator*' 2> /dev/null || true)"
 dotnet "$work/il/Il2cppInstructions.dll" $dlls || bad=1
 # Every member of .NET that the package uses, against members.txt; with UNITY_LIBRARIES, against the class libraries of Unity, which writes that list (Members/README.md).
-for player in false true; do for part in Physics Physics2D; do build $part "std-$player" -p:Player=$player -p:Library=netstandard2.1 > /dev/null || bad=1; done; done
+for player in false true; do for part in Physics Physics2D; do build $part "std-$player" -p:Player=$player "-p:Symbols=$symbols" -p:Library=netstandard2.1 > /dev/null || { echo "$part does not compile for netstandard2.1"; bad=1; }; done; done
 dotnet build "$here/Members" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/members"
 dotnet "$work/members/Members.dll" ${UNITY_LIBRARIES:+--update} "$here/members.txt" ${UNITY_LIBRARIES:+"$UNITY_LIBRARIES"} "$work"/std-*/JsEngine*.dll $dlls || bad=1
 [ $bad = 0 ] && echo "PACKAGE_PASS" || { echo "PACKAGE_FAIL"; exit 1; }

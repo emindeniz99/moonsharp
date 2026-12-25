@@ -317,6 +317,33 @@ namespace JsEngine
 			return 3 + count;
 		}
 
+		int StartMath(ref Instr i, int bp, int pc)
+		{
+			if (!IsMath(i.N))
+				return pc;
+
+			Stack[bp + i.A].SetNumber(0);
+			return i.Target;
+		}
+		// After arguments that can have changed Math: StartMath has looked before them. If the call is to do nevertheless, its function is here now.
+		int EndMath(ref Instr i, int bp, int pc)
+		{
+			int f = bp + i.A;
+			ref Value x = ref Stack[f + 2], y = ref Stack[i.N < FirstOfTwo ? f + 2 : f + 3];
+
+			if (!Stack[f].IsNumber)
+				return pc;
+
+			if (x.IsNumber && y.IsNumber)
+			{
+				Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
+				return i.Target;
+			}
+
+			Stack[f] = Value.Of((JsFunction)m_MathFunctions[i.N]);
+			Stack[f + 1] = Value.Of(m_Math);
+			return pc;
+		}
 		double OfMath(int math, double x, double y)
 		{
 			switch (math)
@@ -345,34 +372,7 @@ namespace JsEngine
 			}
 		}
 
-		int StartMath(ref Instr i, int bp, int pc)
-		{
-			if (!IsMath(i.N))
-				return pc;
 
-			Stack[bp + i.A].SetNumber(0);
-			return i.Target;
-		}
-
-		// After arguments that can have changed Math: StartMath has looked before them. If the call is to do nevertheless, its function is here now.
-		int EndMath(ref Instr i, int bp, int pc)
-		{
-			int f = bp + i.A;
-			ref Value x = ref Stack[f + 2], y = ref Stack[i.N < FirstOfTwo ? f + 2 : f + 3];
-
-			if (!Stack[f].IsNumber)
-				return pc;
-
-			if (x.IsNumber && y.IsNumber)
-			{
-				Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
-				return i.Target;
-			}
-
-			Stack[f] = Value.Of((JsFunction)m_MathFunctions[i.N]);
-			Stack[f + 1] = Value.Of(m_Math);
-			return pc;
-		}
 
 
 

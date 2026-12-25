@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_REGEXP // a tick of a Unity game: LeftOut.cs
 using System.Collections.Generic;
 
 namespace JavaScriptRegExp
@@ -145,3 +146,4 @@ namespace JavaScriptRegExp
 		protected override CharSet FindFirst(out bool transparent) { transparent = true; return CharSet.All(); }
 	}
 }
+#endif

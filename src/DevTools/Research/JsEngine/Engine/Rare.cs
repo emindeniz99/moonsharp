@@ -117,7 +117,8 @@ namespace JsEngine
 						return SetWithReceiver(from, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + KeyText(at, name) + "' of object"));
 					}
 				case Op.CheckResult:
-					return b.HasProperties || b.IsUndefined || FailType("Derived constructors may only return object or undefined");
+					m_Leaves = !b.HasProperties && !b.IsUndefined;
+					return !m_Leaves || FailType("Derived constructors may only return object or undefined");
 				case Op.GetGlobalOr:
 					{
 						Name name = function.Names[i.C];
@@ -257,7 +258,7 @@ namespace JsEngine
 					return !Stack[a].IsNullish || NotTakenApart(ref Stack[a], null);
 				case Op.IteratorNext:
 					{
-						int step = StepIterator(a, bp + i.B);
+						int step = StepIterator(a, bp + i.B, false, i.C != 0);
 
 						if (step == 0)
 							Stack[bp + i.B].SetEmpty(Tag.Undefined);
@@ -385,6 +386,20 @@ namespace JsEngine
 					return FindName(b, function.Names[i.C], a);
 				case Op.GetHeld:
 					return GetHeld(b, function.Names[i.C], i.N != 0, a);
+				case Op.ToOperand:
+					{
+						Value simple = Stack[a];
+
+						if (!simple.HasProperties && !(i.B != 0 && simple.Is(Tag.Symbol)))
+							return true;
+
+						string text = null;
+
+						if (i.B != 0 ? (text = ToText(ref simple)) == null : !ToPrimitive(ref Stack[a], false, out simple, "default"))
+							return false;
+
+						return Return(a, i.B != 0 ? Value.Of(text) : simple);
+					}
 				case Op.SetHeld:
 					return SetHeld(Stack[a], function.Names[i.B], c);
 				case Op.HeldThis:
@@ -457,10 +472,10 @@ namespace JsEngine
 				return DefineOwn(o, at, name, ref d, true, out done);
 			}
 
-			if (at >= 0)
+			if (at >= 0 && !(o.Kind == ObjectKind.View && at >= ((ElementView)o.Data).Length))
 				return SetElement(o, at, ref value);
 
-			if (o.Kind == ObjectKind.View && IsNumeral(name))
+			if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
 				return FailType("Invalid typed array index");
 
 			if (!CanDefine(o, name))
@@ -481,6 +496,21 @@ namespace JsEngine
 			return (o.Shape.FlagsOf(slot) & Flags.Configurable) != 0 || FailType(name == NamePrototype && o is JsFunction && ((JsFunction)o).IsClass ? "Classes may not have a static property named 'prototype'" : "Cannot redefine property: " + name);
 		}
 
+		// The slots of the names that are whole numbers too large for a place, the smallest first; null if there are none, as nearly always.
+		List<int> FarNames(JsObject o)
+		{
+			List<int> far = null;
+
+			for (int k = 0; m_Names.HasFar && k < o.Shape.Count; k++)
+				if (Names.IsFar(o.Shape.KeyOf(k).Text))
+					(far = far ?? new List<int>()).Add(k);
+
+			if (far != null)
+				far.Sort((x, y) => string.CompareOrdinal(o.Shape.KeyOf(x).Text, o.Shape.KeyOf(y).Text)); // as many digits each
+
+			return far;
+		}
+
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
 		public bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
@@ -497,30 +527,38 @@ namespace JsEngine
 			if (m_HasProxy && ProxyOf(o) != null)
 				return EnumerableKeys(o, items, seen);
 
-			for (int k = 0; elements != null && k < elements.Length; k++)
+			var far = elements != null ? elements.Data as FarItems : null;
+
+			for (int k = 0; elements != null && far == null && k < elements.Near; k++)
 			{
-				if ((k & 1023) == 0 && !Room(48 * Math.Min(1024, elements.Length - k)))
+				if ((k & 1023) == 0 && !Room(48 * Math.Min(1024, elements.Near - k)))
 					return false;
 
-				if ((!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null) && (elements.Odd == null || (elements.Odd.FlagsOf(k) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(k))))
+				if ((!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null) && (seen == null || seen.Add(NumberText(k))) && (elements.Odd == null || (elements.Odd.FlagsOf(k) & Flags.Enumerable) != 0))
 					items.Add(Value.Of(NumberText(k)));
 			}
 
-			var far = elements != null ? elements.Data as Dictionary<int, Cell> : null;
-
 			if (far != null)
 			{
-				var places = new List<int>(far.Keys);
-				places.Sort();
+				var places = new List<int>();
+
+				if (!PlacesOf(o, places))
+					return false;
 
 				foreach (int place in places)
-					if ((elements.Odd == null || (elements.Odd.FlagsOf(place) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(place))))
+					if ((seen == null || seen.Add(NumberText(place))) && (elements.Odd == null || (elements.Odd.FlagsOf(place) & Flags.Enumerable) != 0))
 						items.Add(Value.Of(NumberText(place)));
 			}
 
-			for (int k = 0; k < o.Shape.Count; k++)
+			List<int> first = FarNames(o);
+
+			for (int at = first != null ? -first.Count : 0; at < o.Shape.Count; at++)
 			{
+				int k = at < 0 ? first[first.Count + at] : at;
 				string text = o.Shape.KeyOf(k).Text;
+
+				if (at >= 0 && first != null && Names.IsFar(text))
+					continue;
 
 				if (text != null && (seen == null || seen.Add(text)) && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
 					items.Add(Value.Of(text));
@@ -597,9 +635,39 @@ namespace JsEngine
 			return true;
 		}
 
+		// For for-in over a number or a text: what its prototypes have, which is nothing until a script gives them something.
+		bool KeysAbove(JsObject o, Rows<Value> items)
+		{
+			HashSet<string> seen = null;
+
+			for (; o != null; o = Above(o))
+			{
+				if (seen == null && ElementsOf(o) == null && HasNoKeys(o))
+					continue;
+
+				seen = seen ?? new HashSet<string>();
+
+				if (!Work(1) || !OwnKeys(o, items, seen))
+					return false;
+			}
+
+			return true;
+		}
+
+		static bool HasNoKeys(JsObject o)
+		{
+			for (int k = 0; k < o.Shape.Count; k++)
+				if ((o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+					return false;
+
+			return true;
+		}
+
 		bool KeysIn(int at)
 		{
 			var items = new Rows<Value>();
+			JsObject below = null;
+			HashSet<string> known = null;
 
 			if (Stack[at].IsText)
 			{
@@ -610,6 +678,14 @@ namespace JsEngine
 
 				for (int k = 0; k < length; k++)
 					items.Add(Value.Of(NumberText(k)));
+
+				if (!KeysAbove(StringProto, items))
+					return false;
+			}
+			else if (!Stack[at].HasProperties && !Stack[at].IsNullish)
+			{
+				if (!KeysAbove(StartOf(ref Stack[at], null, "read"), items))
+					return false;
 			}
 			else if (Stack[at].HasProperties && HasQuietProtos(ObjectOf(ref Stack[at])))
 			{
@@ -621,37 +697,78 @@ namespace JsEngine
 				var seen = new HashSet<string>();
 
 				for (JsObject o = ObjectOf(ref Stack[at]); o != null;)
-					if (!Work(1) || !OwnKeys(o, items, seen) || !PrototypeOf(o, out o))
+				{
+					if (!Work(1) || !OwnKeys(o, items, seen))
 						return false;
+
+					// A proxy among the prototypes is asked when the loop comes to it.
+					if (EndsAtProxy(o))
+					{
+						below = o;
+						known = seen;
+						break;
+					}
+
+					o = Above(o);
+				}
 			}
 
 			Charge(100 + 16 * items.Count);
 			Value from = Stack[at];
-			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes, Length = from.IsArray ? ((JsArray)from.Object).Length : 0 } });
+			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Below = below, Known = known, Deletes = m_Deletes, Length = from.IsArray ? ((JsArray)from.Object).Size : 0 } });
 			Stack[at + 1] = Value.Of(m_StepLibrary);
 			return true;
 		}
 
-		int m_Deletes; // how many times a script deleted a property
+		int m_Deletes; // how many times a script deleted a property, or did something else that can take one away
 
 		// The names that for-in visits: one that is deleted before its turn does not come.
 		sealed class KeyIterator : LibraryIterator
 		{
+			public override Native Next { get { return s_NextKey; } }
+
 			public Value From;
 			public Rows<Value> Keys;
-			public int Deletes, Length; // of an array: it can become shorter in other ways
+			public JsObject Below; // null, or what the next prototype is still to be asked for
+			public HashSet<string> Known;
+			public int Deletes;
+			public double Length; // of an array: it can become shorter in other ways
 			int m_Next;
 
 			public override int Step(Runtime r, int to)
 			{
-				while (m_Next < Keys.Count)
+				while (true)
 				{
+					if (m_Next == Keys.Count)
+					{
+						if (Below == null)
+							return 0;
+
+						if (!r.Work(1) || !r.PrototypeOf(Below, out Below) || Below != null && !r.OwnKeys(Below, Keys, Known))
+							return -1;
+
+						continue;
+					}
+
 					r.Stack[to].Set(ref Keys.Items[m_Next++]);
 
-					if (Deletes == r.m_Deletes && (!From.IsArray || ((JsArray)From.Object).Length >= Length) || !From.HasProperties)
+					int at;
+
+					// The methods of an array make holes without a word.
+					if (From.IsArray)
+					{
+						var o = (JsArray)From.Object;
+						at = r.Stack[to].IsText ? IndexOf(Rope.TextOf(r.Stack[to].Object)) : -1;
+
+						if (at >= 0 && at < o.Near && o.Items[at].IsHole)
+							at = -2;
+
+						if (at != -2 && Deletes == r.m_Deletes && o.Size >= Length)
+							return 1;
+					}
+					else if (Deletes == r.m_Deletes || !From.HasProperties)
 						return 1;
 
-					int at;
 					Name name;
 					bool found;
 
@@ -661,13 +778,12 @@ namespace JsEngine
 					if (found)
 						return 1;
 				}
-
-				return 0;
 			}
 
 			public override void Visit(MemoryMeter meter)
 			{
 				meter.Count(100 + 16 * Keys.Items.Length);
+				meter.Add(Below);
 				meter.Add(From.Object);
 
 				for (int k = m_Next; k < Keys.Count; k++)
@@ -749,6 +865,11 @@ namespace JsEngine
 				if (o.Shape.KeyOf(k).Text == null && !o.Shape.KeyOf(k).IsPrivate && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
 					keys.Add(Value.Of(Tag.Symbol, o.Shape.KeyOf(k)));
 
+			bool hasGetter = false;
+
+			for (int k = 0; k < o.Shape.Count; k++)
+				hasGetter |= (o.Shape.FlagsOf(k) & Flags.Accessor) != 0;
+
 			for (int next = 0; next < keys.Count; next++)
 			{
 				Value one = keys.Items[next];
@@ -757,7 +878,8 @@ namespace JsEngine
 				if (but != null && but.Contains(key.IsText ? NameOf((string)key.Object, true) : key.Object))
 					continue;
 
-				if (isProxy)
+				// A getter before it can have taken it away.
+				if (isProxy || hasGetter)
 				{
 					int place;
 					Name name;

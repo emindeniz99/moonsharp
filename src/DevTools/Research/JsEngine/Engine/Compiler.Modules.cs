@@ -21,13 +21,16 @@ namespace JsEngine
 
 			RefuseForms(program, source, module.Name);
 			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			c.m_Reload = reload ?? (runtime.HotReload ? new Reloading() : null);
+#endif
 			c.External(s_Meta);
 			var links = new Dictionary<Variable, ModuleImport>();
 
 			foreach (Statement s in program.Body)
 				c.Declare(s, program.Scope, module, links);
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			if (c.m_Reload != null)
 			{
 				c.m_Reload.Program = program;
@@ -36,6 +39,7 @@ namespace JsEngine
 					if (program.Scope.Variables[k].Kind != VariableKind.Import && program.Scope.Variables[k].Holder == null)
 						c.CaptureOf(c.External(program.Scope.Variables[k]));
 			}
+#endif
 
 			if (c.m_IsAsync)
 			{

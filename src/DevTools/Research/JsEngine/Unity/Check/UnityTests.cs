@@ -91,9 +91,11 @@ static class UnityTests
 			string file = "Assets/form" + k++ + ".js";
 			File.WriteAllText(file, code);
 			new GameObject("form").AddComponent<JsBehaviour>().Script = (JsFile)Scene.Import(file);
-			Equal(code, Lines().Split('|')[0], "InvalidOperationException: " + file + " needs this line: export default class " + (k == 1 ? "Ship" : "MyScript") + " extends JsBehaviour { ");
+			Equal(code, Lines().Split('|')[0], "InvalidOperationException: " + file + " needs this line: export default class " + (k == 1 ? "Ship" : "MyScript") + " extends JsBehaviour { " + (k == 1 ? ".. } Remove the constructor and use `this`, which is the component: this.transform " : ""));
 		}
 
+		JsBehaviour.Create(new GameObject("form"), JsGame.Engine.Run("(class extends JsBehaviour { constructor(self) { this.t = self.transform; } })"));
+		Equal("half of the old form", Lines().Split('|')[0], "InvalidOperationException: the script: a constructor gets no arguments. Remove the constructor and use `this`, which is the component: this.transform ");
 		Scene.Stop();
 
 		while (k > 0)
@@ -189,6 +191,14 @@ static class UnityTests
 		Equal("and its text", change(ship.Replace("'x!'", "'y!'")).Contains(took), true);
 		start("this.y = 1;", "const far = 3; setInterval(() => { console.log('z!'); }, 500);");
 		Equal("a function that is held wants another variable", start("'z!'", "'z!' + far"), "a function that is held never saw the variable far, which it wants now (Assets/live.ts)");
+		Equal("the first private method", start("onDestroy()", "#far() { return 1; } onDestroy()"), "a private method of Ship is new (Assets/live.ts)");
+		Equal("an async method", change(ship.Replace("onDestroy()", "waits() { return new Promise(r => { this.go = r; }); } async loop() { while (true) { await this.waits(); console.log('round'); } } onDestroy()")).Contains(took), true);
+		Equal("that runs", start("setInterval(this.hit, 500);", "setInterval(this.hit, 500); this.loop();"), "start() of Ship has changed (Assets/live.ts)");
+		Equal("that waits, and something else changes", change(ship.Replace("'hit!! ' + ", "'hit!!! ' + ")).Contains(took), true);
+		Equal("that waits, and changes", start("console.log('round')", "console.log('another round')"), "a function (loop) waits in its middle, with the old text (Assets/live.ts)");
+		string gone = save(new[] { "Assets/late.ts", "export const later = 5;" }); // the new start ends with the error that names the place, and the old scripts go on
+		Equal("an export that is gone", gone.Contains("does not provide an export named 'late'") + " " + gone.Contains("destroyed"), "True False");
+		Equal("and back", save(new[] { "Assets/late.ts", "export const late = 1000;" }).Contains("Error"), false);
 		Equal("another parent", start("export default class Ship extends JsBehaviour", "class Base extends JsBehaviour { } export default class Ship extends Base").Contains("Ship"), true);
 		File.Delete("Assets/part.ts"); File.Delete("Assets/late.ts"); Lines(); Scene.Frame(); Scene.Frame(); Scene.Frame();
 		Equal("a file that is gone", Lines().Contains(again + "Assets/late.ts is gone"), true);
@@ -333,6 +343,42 @@ static class UnityTests
 		new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Scene.Frame(); Equal("at the start, with an error", told().EndsWith("; own 1") + "" + (JsGame.Scripts == null), "TrueTrue"); Scene.Stop(); Lines();
 		Scene.Play(); JsGame.Start(make("11", "await new Promise(f => setTimeout(f, 600)); export const by = 11;"), done);
 		new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Scene.Frame(); Equal("one that waits", told(), "| "); Scene.Frame(); Scene.Frame(); Equal("no more", told(), "good | own 11"); Scene.Stop(); Lines();
+
+		// Other scripts of the game that fail, with the new files and without them
+		Func<string, string, JsScripts> one = (path, code) => new JsScripts("12", new Dictionary<string, string> { { path, code } });
+		Func<string, string, JsBehaviour> add = (name, code) =>
+		{
+			File.WriteAllText("Assets/" + name, code);
+			var b = new GameObject(name).AddComponent<JsBehaviour>();
+			b.Script = (JsFile)Scene.Import("Assets/" + name);
+			return b;
+		};
+		const string good = "export const by = 12;";
+		string old = "export default class extends JsBehaviour { update() { null.x; } }", ill = "export default class { ( }";
+		Scene.Play(); new GameObject("a").AddComponent<JsBehaviour>().Script = file; add("old.js", old); add("ill.js", ill); Scene.Frame(); Lines();
+		JsGame.Start(one("Assets/b.ts", good), done); Scene.Frame(); Scene.Frame(); Equal("two that failed before", told().StartsWith("good | end; ") + "" + JsGame.Scripts?.Version, "True12");
+		JsGame.Start(one("Assets/a.ts", "export default class extends JsBehaviour { start() { null.x; } }"), done); Scene.Frame();
+		string why = told();
+		Equal("and one that did not", why.Contains("the scripts 12 are not used, and the game's own start again. Assets/a.ts failed at its start: TypeError: Cannot read properties of null (reading 'x') (Assets/a.ts:1:") + "" + (JsGame.Scripts == null), "TrueTrue");
+		Scene.Stop(); Lines();
+
+		foreach (string text in new[] { good, "null.x; " + good })
+		{
+			Scene.Play(); JsGame.Engine.Run("1"); JsGame.Start(one("Assets/b.ts", text), done); // something of the game has used the engine already
+			new GameObject("a").AddComponent<JsBehaviour>().Script = file; add("old.js", old); Scene.Frame(); Scene.Frame();
+			string kept = told();
+			Equal("kept ones, with one that fails in the build too: " + text, kept.StartsWith("good | own 12; JsException") + " " + kept.Contains("Assets/a.ts failed at its start: TypeError") + kept.Contains("own 1;"), text == good ? "True FalseFalse" : "False TrueTrue");
+			Scene.Stop(); Lines();
+		}
+
+		// An error after its first update is one of the game, also when no fixedUpdate has come yet
+		Scene.Play(); JsGame.Start(one("Assets/a.ts", "let n = 0; export default class extends JsBehaviour { update() { if (++n == 3) null.x; } }"), done);
+		new GameObject("a").AddComponent<JsBehaviour>().Script = file;
+		for (int k = 0; k < 5; k++) { Scene.Send(JsGame.Runner, "Update"); Scene.Send(JsGame.Runner, "LateUpdate"); }
+		Equal("a fast editor", told().StartsWith("| JsException: TypeError") + "" + JsGame.Scripts?.Version, "True12"); Scene.Frame(); Equal("and its first fixedUpdate", told(), "good | "); Scene.Stop(); Lines();
+		Scene.Play(); new GameObject("a").AddComponent<JsBehaviour>().Script = file; JsGame.Start(one("Assets/b.ts", good), done);
+		Equal("too late", told().Contains("scripts of the build have begun before JsGame.Start"), true); Scene.Frame(); Scene.Stop(); Lines(); said = "";
+		File.Delete("Assets/old.js"); File.Delete("Assets/ill.js");
 
 		// the bytes
 		RSA key = RSA.Create();

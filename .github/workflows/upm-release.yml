@@ -68,7 +68,8 @@ jobs:
           dotnet pack src/MoonSharp.VsCodeDebugger/MoonSharp.VsCodeDebugger.csproj -c Release -o .artifacts/nuget
 
           # Fail loudly if MinVer disagrees with the tag.
-          for PKG in MoonSharp MoonSharp.Debugger.VsCode; do
+          for PROJECT in MoonSharp.Interpreter MoonSharp.VsCodeDebugger; do
+            PKG="$(dotnet msbuild "src/${PROJECT}/${PROJECT}.csproj" -getProperty:PackageId)"
             if [ ! -f ".artifacts/nuget/${PKG}.${EXPECTED_VERSION}.nupkg" ]; then
               echo "Expected .artifacts/nuget/${PKG}.${EXPECTED_VERSION}.nupkg but found:"
               ls .artifacts/nuget
@@ -180,15 +181,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          source tools/upm/upm-common.sh # the names of the packages
+          # Without the VS Code extension: it still has the name of the original's publisher.
           CORE_ARTIFACT_NAME="unity-package-tgz"
           DEBUG_ARTIFACT_NAME="unity-package-vscode-debugger-tgz"
-          VSIX_ARTIFACT_NAME="vscode-dap-vsix"
           CLI_LINUX_ARTIFACT_NAME="moonsharp-cli-sc-linux-x64"
           CLI_OSX_ARTIFACT_NAME="moonsharp-cli-sc-osx-arm64"
           CLI_WIN_ARTIFACT_NAME="moonsharp-cli-sc-win-x64"
           CORE_ARTIFACT_ID=""
           DEBUG_ARTIFACT_ID=""
-          VSIX_ARTIFACT_ID=""
           CLI_LINUX_ARTIFACT_ID=""
           CLI_OSX_ARTIFACT_ID=""
           CLI_WIN_ARTIFACT_ID=""
@@ -201,8 +202,6 @@ jobs:
               --jq ".artifacts[] | select(.name == \"${CORE_ARTIFACT_NAME}\" and .expired == false) | .id" | head -n1 || true)"
             CANDIDATE_DEBUG_ARTIFACT_ID="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}/artifacts" \
               --jq ".artifacts[] | select(.name == \"${DEBUG_ARTIFACT_NAME}\" and .expired == false) | .id" | head -n1 || true)"
-            CANDIDATE_VSIX_ARTIFACT_ID="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}/artifacts" \
-              --jq ".artifacts[] | select(.name == \"${VSIX_ARTIFACT_NAME}\" and .expired == false) | .id" | head -n1 || true)"
             CANDIDATE_CLI_LINUX_ARTIFACT_ID="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}/artifacts" \
               --jq ".artifacts[] | select(.name == \"${CLI_LINUX_ARTIFACT_NAME}\" and .expired == false) | .id" | head -n1 || true)"
             CANDIDATE_CLI_OSX_ARTIFACT_ID="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}/artifacts" \
@@ -210,11 +209,10 @@ jobs:
             CANDIDATE_CLI_WIN_ARTIFACT_ID="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}/artifacts" \
               --jq ".artifacts[] | select(.name == \"${CLI_WIN_ARTIFACT_NAME}\" and .expired == false) | .id" | head -n1 || true)"
 
-            if [ -n "${CANDIDATE_CORE_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_DEBUG_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_VSIX_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_CLI_LINUX_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_CLI_OSX_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_CLI_WIN_ARTIFACT_ID}" ]; then
+            if [ -n "${CANDIDATE_CORE_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_DEBUG_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_CLI_LINUX_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_CLI_OSX_ARTIFACT_ID}" ] && [ -n "${CANDIDATE_CLI_WIN_ARTIFACT_ID}" ]; then
               RUN_ID="${CANDIDATE_RUN_ID}"
               CORE_ARTIFACT_ID="${CANDIDATE_CORE_ARTIFACT_ID}"
               DEBUG_ARTIFACT_ID="${CANDIDATE_DEBUG_ARTIFACT_ID}"
-              VSIX_ARTIFACT_ID="${CANDIDATE_VSIX_ARTIFACT_ID}"
               CLI_LINUX_ARTIFACT_ID="${CANDIDATE_CLI_LINUX_ARTIFACT_ID}"
               CLI_OSX_ARTIFACT_ID="${CANDIDATE_CLI_OSX_ARTIFACT_ID}"
               CLI_WIN_ARTIFACT_ID="${CANDIDATE_CLI_WIN_ARTIFACT_ID}"
@@ -226,7 +224,7 @@ jobs:
             --limit 200 \
             --jq ".[] | select(.headSha == \"${TAG_SHA}\" and .conclusion == \"success\") | .databaseId")
 
-          if [ -z "${RUN_ID}" ] || [ -z "${CORE_ARTIFACT_ID}" ] || [ -z "${DEBUG_ARTIFACT_ID}" ] || [ -z "${VSIX_ARTIFACT_ID}" ] || [ -z "${CLI_LINUX_ARTIFACT_ID}" ] || [ -z "${CLI_OSX_ARTIFACT_ID}" ] || [ -z "${CLI_WIN_ARTIFACT_ID}" ]; then
+          if [ -z "${RUN_ID}" ] || [ -z "${CORE_ARTIFACT_ID}" ] || [ -z "${DEBUG_ARTIFACT_ID}" ] || [ -z "${CLI_LINUX_ARTIFACT_ID}" ] || [ -z "${CLI_OSX_ARTIFACT_ID}" ] || [ -z "${CLI_WIN_ARTIFACT_ID}" ]; then
             echo "No successful workflow run with required release artifacts found for commit ${TAG_SHA}."
             exit 1
           fi
@@ -243,16 +241,6 @@ jobs:
             unzip -q -j "${out_dir}/artifact.zip" -d "${out_dir}" >/dev/null
             rm "${out_dir}/artifact.zip" # not to be found as the '*.zip' of the Windows program
             find "${out_dir}" -maxdepth 1 -name '*.tgz' | head -n1
-          }
-
-          download_artifact_vsix() {
-            local artifact_id="$1"
-            local out_dir="$2"
-            mkdir -p "${out_dir}"
-            gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${out_dir}/artifact.zip"
-            unzip -q -j "${out_dir}/artifact.zip" -d "${out_dir}" >/dev/null
-            rm "${out_dir}/artifact.zip" # not to be found as the '*.zip' of the Windows program
-            find "${out_dir}" -maxdepth 1 -name '*.vsix' | head -n1
           }
 
           download_artifact_cli_file() {
@@ -285,9 +273,9 @@ jobs:
             # Keep debugger -> interpreter dependency aligned with release version.
             local package_name
             package_name="$(sed -nE 's/.*"name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "${package_json}" | head -n1)"
-            if [ "${package_name}" = "org.moonsharp.debugger.vscode" ]; then
+            if [ "${package_name}" = "${UPM_DEBUGGER_NAME}" ]; then
               sed -E \
-                "s/(\"org\\.moonsharp\\.moonsharp\"[[:space:]]*:[[:space:]]*\")[^\"]+(\")/\1${PACKAGE_VERSION}\2/" \
+                "s/(\"${UPM_CORE_NAME//./\\.}\"[[:space:]]*:[[:space:]]*\")[^\"]+(\")/\1${PACKAGE_VERSION}\2/" \
                 "${package_json}" > "${package_json}.tmp"
               mv "${package_json}.tmp" "${package_json}"
             fi
@@ -305,25 +293,23 @@ jobs:
 
           CORE_TARBALL="$(download_artifact_tgz "${CORE_ARTIFACT_ID}" "${ARTIFACT_TMP}/core")"
           DEBUG_TARBALL="$(download_artifact_tgz "${DEBUG_ARTIFACT_ID}" "${ARTIFACT_TMP}/debug")"
-          VSIX_FILE="$(download_artifact_vsix "${VSIX_ARTIFACT_ID}" "${ARTIFACT_TMP}/vsix")"
           MOONSHARP_CLI_LINUX_FILE="$(download_artifact_cli_file "${CLI_LINUX_ARTIFACT_ID}" "${ARTIFACT_TMP}/moonsharp-cli-linux" '*.tar.gz')"
           MOONSHARP_CLI_OSX_FILE="$(download_artifact_cli_file "${CLI_OSX_ARTIFACT_ID}" "${ARTIFACT_TMP}/moonsharp-cli-osx" '*.tar.gz')"
           MOONSHARP_CLI_WIN_FILE="$(download_artifact_cli_file "${CLI_WIN_ARTIFACT_ID}" "${ARTIFACT_TMP}/moonsharp-cli-win" '*.zip')"
 
-          if [ -z "${CORE_TARBALL}" ] || [ -z "${DEBUG_TARBALL}" ] || [ -z "${VSIX_FILE}" ] || [ -z "${MOONSHARP_CLI_LINUX_FILE}" ] || [ -z "${MOONSHARP_CLI_OSX_FILE}" ] || [ -z "${MOONSHARP_CLI_WIN_FILE}" ]; then
-            echo "Downloaded artifacts do not contain expected .tgz/.vsix/.tar.gz/.zip packages."
+          if [ -z "${CORE_TARBALL}" ] || [ -z "${DEBUG_TARBALL}" ] || [ -z "${MOONSHARP_CLI_LINUX_FILE}" ] || [ -z "${MOONSHARP_CLI_OSX_FILE}" ] || [ -z "${MOONSHARP_CLI_WIN_FILE}" ]; then
+            echo "Downloaded artifacts do not contain expected .tgz/.tar.gz/.zip packages."
             exit 1
           fi
 
-          CORE_REPACK_TARBALL="${ARTIFACT_TMP}/org.moonsharp.moonsharp-${PACKAGE_VERSION}.tgz"
-          DEBUG_REPACK_TARBALL="${ARTIFACT_TMP}/org.moonsharp.debugger.vscode-${PACKAGE_VERSION}.tgz"
+          CORE_REPACK_TARBALL="${ARTIFACT_TMP}/${UPM_CORE_NAME}-${PACKAGE_VERSION}.tgz"
+          DEBUG_REPACK_TARBALL="${ARTIFACT_TMP}/${UPM_DEBUGGER_NAME}-${PACKAGE_VERSION}.tgz"
 
           repack_with_release_version "${CORE_TARBALL}" "${CORE_REPACK_TARBALL}" "${ARTIFACT_TMP}/core-repack"
           repack_with_release_version "${DEBUG_TARBALL}" "${DEBUG_REPACK_TARBALL}" "${ARTIFACT_TMP}/debug-repack"
 
           echo "CORE_TARBALL_PATH=${CORE_REPACK_TARBALL}" >> "${GITHUB_ENV}"
           echo "DEBUG_TARBALL_PATH=${DEBUG_REPACK_TARBALL}" >> "${GITHUB_ENV}"
-          echo "VSCODE_VSIX_PATH=${VSIX_FILE}" >> "${GITHUB_ENV}"
           echo "MOONSHARP_CLI_LINUX_PATH=${MOONSHARP_CLI_LINUX_FILE}" >> "${GITHUB_ENV}"
           echo "MOONSHARP_CLI_OSX_PATH=${MOONSHARP_CLI_OSX_FILE}" >> "${GITHUB_ENV}"
           echo "MOONSHARP_CLI_WIN_PATH=${MOONSHARP_CLI_WIN_FILE}" >> "${GITHUB_ENV}"
@@ -333,7 +319,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .artifacts/release
-          cp "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${VSCODE_VSIX_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" \
+          cp "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" \
             "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" /tmp/release-notes.md .artifacts/release/
           (cd .artifacts/release && sha256sum -- *) | tee -a "${GITHUB_STEP_SUMMARY}"
 
@@ -413,16 +399,16 @@ jobs:
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
               -f name="${RELEASE_NAME}" \
               -F prerelease="${RELEASE_PRERELEASE}" >/dev/null
-            gh release upload "${TAG}" "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${VSCODE_VSIX_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" --clobber
+            gh release upload "${TAG}" "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" --clobber
           else
             if [ "${RELEASE_PRERELEASE}" = "true" ]; then
-              gh release create "${TAG}" "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${VSCODE_VSIX_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" \
+              gh release create "${TAG}" "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" \
                 --target "${TAG_SHA}" \
                 --title "${RELEASE_NAME}" \
                 --notes-file /tmp/release-notes.md \
                 --prerelease
             else
-              gh release create "${TAG}" "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${VSCODE_VSIX_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" \
+              gh release create "${TAG}" "${CORE_TARBALL_PATH}" "${DEBUG_TARBALL_PATH}" "${MOONSHARP_CLI_LINUX_PATH}" "${MOONSHARP_CLI_OSX_PATH}" "${MOONSHARP_CLI_WIN_PATH}" \
                 --target "${TAG_SHA}" \
                 --title "${RELEASE_NAME}" \
                 --notes-file /tmp/release-notes.md

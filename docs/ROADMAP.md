@@ -351,12 +351,9 @@ For app or game logic that a server sends and every client runs. The owner wante
    cost nor its result is measured.
 5. **Memory against Lua-CSharp.** `coroutines` and `strings` of its own suite took 4 to 15 times its bytes in October 2026
    ([numbers](research/lua-csharp-own-bench.md)). Run that suite again before choosing what to cut.
-6. **A changed script in the running game** ([script-reload.md](script-reload.md)). In place: `Script.Reload` and the Unity importer, tested on .NET and on a stub of
-   the editor. Left: a phone that gets the new text from the editor over the network, as `DEVELOPMENT_BUILD` has the code already, and a run in a real
-   editor, on a Mac:
-   1. Play a scene that loads `Assets/Resources/MoonSharp/Scripts/enemy.lua`, change a number and a function in it, save, go back to Unity: the game goes on with both, and
-      the Console has one line. Once with Domain Reload on and once with it off (Project Settings > Editor > Enter Play Mode Settings).
-   2. Save it with a syntax error, then with the menu item MoonSharp > Reload Scripts in Play Mode off: the game does not change, and only the error is in the Console.
+6. **A changed script in the running game** ([script-reload.md](script-reload.md)). In place: `Script.Reload` and the Unity importer, tested on .NET, on a stub of
+   the editor, and on 2026-12-25 in the Unity editor on a Mac. Left: a phone that gets the new text from the editor over the network, as `DEVELOPMENT_BUILD` has the
+   code already; and two files saved together, repaired after that day and tested on the stub only.
 
 ## Needs the owner
 
@@ -398,11 +395,8 @@ For app or game logic that a server sends and every client runs. The owner wante
   8. Cost: half a day with tests and the LuaCATS and Luau sides [U].
   9. Can it wait? Yes: until then the line is a comment, so a later version adds a refusal only for files that carry it. What cannot be repaired later is a mod of today without a line.
   10. Until it does something, the documentation for users does not name it.
-- **Fourteen names to take out of the promise or to change now** ([list](research/2026-12-24-promised-api-regrets.md), the most urgent first).
-  The first four are new since MoonSharp 2.0.0 and are free to change only until the first release.
-- **Bytecode from scripts:** `BinaryChunks` starts as `FromScriptLoader`: a text is source, and `load(string.dump(f))` returns nil unless the
-  host sets `Allowed` ([MIGRATING](MIGRATING.md#a-text-is-never-bytecode-unless-the-host-says-so)). Keep that, or `Allowed` as in Lua? It is the one
-  commit `3592a800`, and it cannot change after a release.
+- **Ten names of 2.0.0 to take out of the promise** ([5 to 14 of the list](research/2026-12-24-promised-api-regrets.md), the most urgent first). They stay
+  public either way.
 - **Decisions on Lua 5.5 that were taken without the owner**, to confirm or change
   ([list](research/2026-12-24-lua-5.5.md#decisions-taken-without-the-owner)): 5.5 and not 5.4; no `|x| expr`; a `ulong` above
   `long.MaxValue` becomes a float; `ToObject()` of an integer gives a `long`; no `int64` module; after a stop by the host no `__close`

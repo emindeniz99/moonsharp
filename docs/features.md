@@ -7,7 +7,7 @@ The list of the original project, brought up to date for this fork.
 * Support for metalua style anonymous functions (lambda-style), in Lua 5.2
 * **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code ([docs/debugging.md](debugging.md))
 * One library for `netstandard2.0` and `net45`: tested on .NET, Mono and NativeAOT, in browsers (WebAssembly), and as IL2CPP code
-  of Unity 2021.3, 2022.3 and 6000.0 on Linux ([where it runs](ROADMAP.md#where-it-runs)); no Unity editor and no iPhone has run this fork yet
+  of Unity 2021.3, 2022.3 and 6000.0 on Linux ([where it runs](ROADMAP.md#where-it-runs)); in a Unity editor and on a phone only the [reload of scripts](script-reload.md) was tried so far
 * No external dependencies, implemented in as few targets as possible
 * Interop with CLR objects, with code generated at run time where the platform allows it, and at compile time by the [source generator](source-generator.md)
 * Interop with methods, extension methods, overloads, fields, properties and indexers supported
@@ -56,8 +56,8 @@ the exceptions, callbacks and modules, the script loaders, JSON, the base classe
 [promised.txt](../src/TestRunners/ApiCheck/Lists/promised.txt). Their public members do not change and do not go within a major version; new
 ones may come. **Every other public type is public because another assembly needs it, and may change in any version**: the classes of the
 standard library (`MoonSharp.Interpreter.CoreLib`: a script calls them, C# does not), symbols, platform accessors, the descriptors of single
-members, performance counters, and `IDebugger`, which follows the instruction loop. So may two members, `ScriptOptions.RegisterVm`, which chooses
-nothing any more, and `CallbackFunction.UsesArgumentsOnlyDuringCall`. Nothing that MoonSharp 2.0.0 had was hidden for this.
+members, performance counters, and `IDebugger`, which follows the instruction loop. So may four members: `ScriptOptions.RegisterVm`, which chooses
+nothing any more, `CallbackFunction.UsesArgumentsOnlyDuringCall`, and `Script.RecycleCoroutine` with `CoroutineType.Recycled`, which are obsolete. Nothing that MoonSharp 2.0.0 had was hidden for this.
 
 `InterpreterException.InstructionPtr`, and the instruction address that `IDebugger.GetAction` gets, are numbers for the library itself: what
 they mean may change in any version. So is the number of instructions that `InterruptHandler` gets: promised is that the handler is called and

@@ -26,12 +26,12 @@ not in a public issue. Include:
   instructions and memory that the host sets
   ([docs/safe-scripts.md](docs/safe-scripts.md)) decide what a script can reach, how
   long it can run and how much it can hold. All limits are off until the host sets them.
-- In scope: a script that reaches something its host did not grant, that ends or
+- In scope: a script, or bytecode that passes the check, that reaches something its host did not grant, that ends or
   corrupts the host process instead of raising a Lua error, or that gets past the
   hosting limits; and flaws in the hosting transports (JSON contract, JNI shim,
   browser worker).
 - Out of scope: what a host exposes on purpose. A script that can call a
   registered type, or that has the `io`, `os` or `load` modules, can do whatever
-  those allow. Bytecode is trusted input: MoonSharp does not check it. That, and what
-  the limits do not count, is in
+  those allow. Bytecode is checked when it is loaded, except by `Script.LoadVerifiedDump`, which is for bytes that the host has
+  verified. What the check and the limits do not cover is in
   [What is not protected](docs/safe-scripts.md#what-is-not-protected).

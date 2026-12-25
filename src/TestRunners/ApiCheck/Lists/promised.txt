@@ -125,6 +125,10 @@ MoonSharp.VsCodeDebugger.*
 may change MoonSharp.Interpreter.ScriptOptions.RegisterVm
 may change MoonSharp.Interpreter.CallbackFunction.UsesArgumentsOnlyDuringCall
 
+# Obsolete before the first release: how a coroutine keeps its buffers
+may change MoonSharp.Interpreter.Script.RecycleCoroutine
+may change MoonSharp.Interpreter.Coroutine.CoroutineType.Recycled
+
 # What promised members show of the inside. IDebugger: a debugger of your own follows the instruction loop.
 may change MoonSharp.Interpreter.Debugging.IDebugger
 may change MoonSharp.Interpreter.Diagnostics.PerformanceStatistics

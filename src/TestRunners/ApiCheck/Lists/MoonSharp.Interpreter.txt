@@ -396,7 +396,7 @@ MoonSharp.Interpreter.Coroutine.Awaited: public ScriptAwaitable { get; }
 MoonSharp.Interpreter.Coroutine.CoroutineType.ClrCallback:  = 1
 MoonSharp.Interpreter.Coroutine.CoroutineType.ClrCallbackDead:  = 2
 MoonSharp.Interpreter.Coroutine.CoroutineType.Coroutine:  = 0
-MoonSharp.Interpreter.Coroutine.CoroutineType.Recycled:  = 3
+MoonSharp.Interpreter.Coroutine.CoroutineType.Recycled: [Obsolete]  = 3
 MoonSharp.Interpreter.Coroutine.CoroutineType: enum : int
 MoonSharp.Interpreter.Coroutine.GetStackTrace(int skip, SourceRef entrySourceRef = null): public WatchItem[]
 MoonSharp.Interpreter.Coroutine.OwnerScript: public Script { get; }
@@ -1421,7 +1421,7 @@ MoonSharp.Interpreter.Script.MeasureMemory(): public long
 MoonSharp.Interpreter.Script.MemoryLimit: public long { get; set; }
 MoonSharp.Interpreter.Script.Options: public ScriptOptions { get; }
 MoonSharp.Interpreter.Script.PerformanceStats: public PerformanceStatistics { get; }
-MoonSharp.Interpreter.Script.RecycleCoroutine(Coroutine coroutine, DynValue function): public DynValue
+MoonSharp.Interpreter.Script.RecycleCoroutine(Coroutine coroutine, DynValue function): [Obsolete] public DynValue
 MoonSharp.Interpreter.Script.Registry: public Table { get; }
 MoonSharp.Interpreter.Script.Reload(string file): public ScriptReload
 MoonSharp.Interpreter.Script.Reload(string file, string text): public ScriptReload

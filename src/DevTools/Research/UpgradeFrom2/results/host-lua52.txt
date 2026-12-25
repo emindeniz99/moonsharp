@@ -149,7 +149,7 @@ runtime: errors:(1,0-20): cannot convert a string to a clr type System.Int32
 ok 1000000000
 == bytecode
 dump True 42
-!! SyntaxErrorException: bad binary format (Invalid version)
+!! SyntaxErrorException: bad binary format (the chunk was made by another version of MoonSharp: make this bytecode again with this version)
 == hardwire
 5	1
 == debuggers

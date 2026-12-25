@@ -30,6 +30,7 @@ namespace MoonSharp.Interpreter
 			/// <summary>
 			/// A recycled coroutine
 			/// </summary>
+			[System.Obsolete("Only Script.RecycleCoroutine makes it. Both go in a later version.")]
 			Recycled
 		}
 
@@ -52,7 +53,9 @@ namespace MoonSharp.Interpreter
 
 		internal DynValue Recycle(Processor mainProcessor, Closure closure)
 		{
+#pragma warning disable 618 // until RecycleCoroutine goes
 			Type = CoroutineType.Recycled;
+#pragma warning restore 618
 			return m_Processor.Coroutine_Recycle(mainProcessor, closure);
 		}
 

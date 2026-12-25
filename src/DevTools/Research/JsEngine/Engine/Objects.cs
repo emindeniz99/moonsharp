@@ -428,21 +428,39 @@ namespace JsEngine
 	// keep no reference into it across one. False: the error is in Runtime.Error (Runtime.Fail). Never a .NET exception.
 	delegate bool Native(Runtime runtime, int at, int count, int to);
 
+	// What a function of the library has and one of a script does not, or only one that got another name.
+	sealed class LibraryPart
+	{
+		public Native Native;
+		public string Name;
+		public int Length;
+		public bool Constructs; // new may call it: Runtime.NewTarget is the function after new then
+	}
+
 	sealed class JsFunction : JsObject
 	{
 		public FunctionCode Code;
 		public Cell[] Cells;
-		public Native Native;
-		public string Name;
-		public int Length; // of a library function
-		public bool IsClass;
 		public JsObject Home; // super.x starts at its prototype
-		public bool Constructs; // a library function that new may call: Runtime.NewTarget is the function after new then
+		LibraryPart m_Library;
 		// What new gives an object: made at the first one, and how many slots the last ones had.
 		public Shape Instance;
 		public int InstanceSlots;
+		public bool IsClass;
 
-		public const int Bytes = 112;
+		public const int Bytes = 96;
+
+		// Few fields, since closures are many and each collection walks over them.
+		LibraryPart Library { get { return m_Library ?? (m_Library = new LibraryPart()); } }
+		public Native Native { get { return m_Library != null ? m_Library.Native : null; } set { Library.Native = value; } }
+		public int Length { get { return m_Library != null ? m_Library.Length : 0; } set { Library.Length = value; } }
+		public bool Constructs { get { return m_Library != null && m_Library.Constructs; } set { Library.Constructs = value; } }
+
+		public string Name
+		{
+			get { return m_Library != null && m_Library.Name != null ? m_Library.Name : Code != null ? Code.Name : null; }
+			set { if (value != Name) Library.Name = value; }
+		}
 
 		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 

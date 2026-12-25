@@ -157,7 +157,7 @@ namespace JsEngine
 			return Numerals.ToText(d);
 		}
 
-		static int ToInt32(double d)
+		internal static int ToInt32(double d)
 		{
 			if (d > -9e18 && d < 9e18)
 				return unchecked((int)(long)d);

@@ -268,3 +268,20 @@ uses a third of the members would save about half, 4 of the 8 ms here. What it c
 - A hidden member, or two attributes that contradict each other, would show at the first use and not at the registration.
 - The public `Members`, `MemberNames`, `HasMember` and the other spellings of a name have to settle the members first.
 - Metamethods are found by attributes, so the first `==` or `tostring` of a type would ask all its methods.
+
+## With register code in the dump, 2026-12-25
+
+`feat/register-vm-dumps` (`b2f9119a`) writes both codes into a dump and checks both when it loads one. The same 200 KB of Lua as IL2CPP
+code (Unity 6000.0, Linux x64, incremental collector), each load in a new `Script`. First: the first load of a process, the least of 7
+processes. Best and middle: of 30 more loads.
+
+| ms | First | Best | Middle |
+|---|---:|---:|---:|
+| Source, register engine | 38.5 | 29.4 | 32.9 |
+| Source, stack engine | 35.2 | 26.1 | 32.8 |
+| Dump, register engine | 26.5 | 20.9 | 25.8 |
+| Dump, stack engine | 22.1 | 17.0 | 18.8 |
+
+- A dump takes 0.7 of the time of its source. As NativeAOT code it was 0.93, because the parser costs less there.
+- The dump has 440 KB, the source 209.
+- A dump that holds register code alone is planned: half the file and one check. No sample for users before that.

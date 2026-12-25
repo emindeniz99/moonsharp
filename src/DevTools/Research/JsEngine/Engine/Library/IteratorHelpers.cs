@@ -266,7 +266,7 @@ namespace JsEngine
 		sealed class WrappedIterator : IHeld
 		{
 			public Value Source;
-			public new Value Next; // of the source
+			public Value Next;
 
 			public void Visit(MemoryMeter meter)
 			{

@@ -909,7 +909,10 @@ namespace JsEngine
 			}
 
 			int position = m_Position;
-			m_Position = ((SpreadElement)arguments[spread]).Argument.Start;
+
+			if (spread >= 0)
+				m_Position = ((SpreadElement)arguments[spread]).Argument.Start;
+
 			Emit(Op.Spread, list, 0, 0);
 			m_Position = position;
 			return ~plain;

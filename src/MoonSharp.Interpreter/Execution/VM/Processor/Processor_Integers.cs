@@ -197,7 +197,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mod: x = Modulo(x, y); break;
 				case OpCode.Mod55: x = LuaInteger.Modulo(x, y); break;
 				case OpCode.IDiv: x = Math.Floor(x / y); break;
-				default: x = Math.Pow(x, y); break;
+				default: x = Power(x, y); break;
 			}
 
 			result.SetNumber(x);

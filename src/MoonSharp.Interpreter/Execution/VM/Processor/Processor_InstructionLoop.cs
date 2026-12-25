@@ -1,6 +1,7 @@
 ﻿﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Debugging;
@@ -429,7 +430,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								case OpCode.MulF: l *= r; break;
 								case OpCode.DivF: l /= r; break;
 								case OpCode.ModF: l = Modulo(l, r); break;
-								default: l = Math.Pow(l, r); break;
+								default: l = Power(l, r); break;
 							}
 
 							if (i.Target >= 0)
@@ -998,7 +999,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								case OpCode.MulI: lf *= rf; break;
 								case OpCode.DivI: lf /= rf; break;
 								case OpCode.ModI: lf = LuaInteger.Modulo(lf, rf); break;
-								default: lf = Math.Pow(lf, rf); break;
+								default: lf = Power(lf, rf); break;
 							}
 
 							if (i.Target >= 0)
@@ -4172,7 +4173,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Div: result = ln / rn; break;
 				case OpCode.Mod: result = Modulo(ln, rn); break;
 				case OpCode.FloorDiv: result = Math.Floor(ln / rn); break;
-				default: result = Math.Pow(ln, rn); break;
+				default: result = Power(ln, rn); break;
 			}
 
 			l.SetNumber(result);
@@ -4206,6 +4207,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.FloorDiv: return MetaIDiv;
 				default: return MetaPow;
 			}
+		}
+
+		/// <summary>
+		/// a ^ b as C computes it. Unity's Mono and IL2CPP give nan for 1 ^ nan, nan ^ 0 and -1 ^ inf, and 0 for a -0:
+		/// always 0 or nan, so only those are looked at again. A call of its own, for the inlining of the loops.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		internal static double Power(double a, double b)
+		{
+			double p = Math.Pow(a, b);
+
+			if (p == 0)
+				return Math.Abs(b % 2) == 1 && (a < 0 || a == 0 && 1 / a < 0) ? -0.0 : p;
+
+			return p != p && (b == 0 || a == 1 || a == -1 && double.IsInfinity(b)) ? 1 : p;
 		}
 
 		/// <summary>

@@ -71,7 +71,8 @@ namespace JsEngine
 		// Before an allocation whose size the script chooses.
 		public bool Room(long bytes)
 		{
-			return (m_MemoryLeft -= bytes) >= 0 || Interrupt();
+			// What the walk finds is without the new one.
+			return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
 		}
 
 		// A library function or a regular expression has done as much work as so many instructions.
@@ -163,6 +164,7 @@ namespace JsEngine
 			if (f.Native != null)
 			{
 				m_NativeTop = at + 1 + count;
+				NewTarget = null;
 				ok = f.Native(this, at, count, to);
 			}
 			else
@@ -198,50 +200,7 @@ namespace JsEngine
 		// new f(..) from a library function: count arguments from Stack[at + 1] on.
 		public bool Construct(JsFunction f, int at, int count, int to)
 		{
-			if (!f.IsConstructor)
-				return FailType(f.Name + " is not a constructor");
-
-			if (m_NativeDepth >= MaxNativeDepth)
-				return Fail("RangeError", "Maximum call stack size exceeded");
-
-			int top = m_NativeTop;
-			bool ok;
-			m_NativeDepth++;
-
-			if (f.Native != null)
-			{
-				m_NativeTop = at + 1 + count;
-				NewTarget = f;
-				ok = f.Native(this, at, count, to);
-			}
-			else
-			{
-				Shape shape = f.Code.Kind == Parsing.FunctionKind.DerivedConstructor ? null : f.Instance ?? MakeInstance(f);
-
-				if (shape == null)
-					Stack[at].SetEmpty(Tag.Hole);
-				else
-				{
-					Charge(PlainObject.Bytes);
-					Stack[at].SetObject(Tag.Object, new PlainObject(shape));
-				}
-
-				m_NativeTop = 0;
-				ok = Enter(f, at, count, 0, true, true);
-
-				if (ok)
-				{
-					m_Frames[m_FrameCount - 1].NewTarget = f;
-					ok = Run();
-				}
-
-				if (ok)
-					Stack[to].Set(ref m_Result);
-			}
-
-			m_NativeDepth--;
-			m_NativeTop = top;
-			return ok;
+			return f.IsConstructor ? Construct(f, at, count, f, to) : FailType(f.Name + " is not a constructor");
 		}
 
 		// For C# code outside: an error that no try caught is a JsError.
@@ -382,6 +341,60 @@ namespace JsEngine
 				items[k].Set(ref Stack[first + k]);
 
 			return new JsArray(ArrayShape, items, count);
+		}
+
+		// Instead of returning the literal whose values are in the registers from `first` on: they go to the variables that the caller takes them apart into, and
+		// the frame ends. False: the caller wants the object.
+		bool HandOver(ObjectLiteral literal, int first)
+		{
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+
+			if (frame.FromHost || frame.Constructs)
+				return false;
+
+			ref Frame caller = ref m_Frames[m_FrameCount - 2];
+			FunctionCode code = caller.Function.Code;
+			ref Instr next = ref code.Code[caller.Pc];
+
+			if (next.Op != Op.Unpack)
+				return false;
+
+			PatternCode pattern = code.Patterns[next.B];
+
+			if (!ReferenceEquals(pattern.Last, literal))
+				Match(pattern, literal);
+
+			int[] places = pattern.Places;
+
+			if (places == null)
+				return false;
+
+			for (int k = 0; k < places.Length; k++)
+				Stack[caller.Base + pattern.Registers[k]].Set(ref Stack[first + places[k]]);
+
+			caller.Pc = pattern.After;
+			m_FrameCount--;
+			return true;
+		}
+
+		static void Match(PatternCode pattern, ObjectLiteral literal)
+		{
+			var places = new int[pattern.Keys.Length];
+
+			for (int k = 0; k < places.Length; k++)
+			{
+				places[k] = Array.IndexOf(literal.Keys, pattern.Keys[k]);
+
+				// It is not there, but the prototype can have it.
+				if (places[k] < 0)
+				{
+					places = null;
+					break;
+				}
+			}
+
+			pattern.Places = places;
+			pattern.Last = literal;
 		}
 
 		// The arguments under the frame into the registers from a on; their end, or -1.
@@ -788,7 +801,7 @@ namespace JsEngine
 							{
 								int at = (int)key.Number;
 
-								if (at == key.Number && (uint)at < (uint)o.Length && !o.Odd)
+								if (at == key.Number && (uint)at < (uint)o.Length && o.Odd == null)
 								{
 									o.Items[at].Set(ref value);
 									continue;
@@ -1453,9 +1466,15 @@ namespace JsEngine
 
 						stack = Stack;
 						continue;
+					case Op.Unpack:
+						continue;
 					case Op.NewObject:
 						{
 							ObjectLiteral literal = function.Objects[i.C];
+
+							if (i.N != 0 && HandOver(literal, bp + i.B))
+								goto enter;
+
 							var o = new PlainObject(literal.Shape ?? MakeLiteral(literal));
 							int count = literal.Keys.Length;
 
@@ -1489,7 +1508,7 @@ namespace JsEngine
 						}
 						continue;
 					case Op.RegExp:
-						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((RegExpProgram)K[i.B].Object));
+						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((Pattern)K[i.B].Object));
 						continue;
 					case Op.ForOfPrep:
 						if (i.N != 0)

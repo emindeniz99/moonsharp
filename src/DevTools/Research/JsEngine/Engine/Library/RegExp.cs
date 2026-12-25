@@ -1,72 +1,1179 @@
 using System;
+using System.Text;
+using JavaScriptRegExp;
 
 namespace JsEngine
 {
-	sealed partial class Runtime
+	// A compiled pattern: the constant of a literal, and the Data of a RegExp object.
+	sealed class Pattern : IHeld
 	{
-		void SetupRegExp()
+		public readonly RegExpProgram Program;
+		public readonly string Flags; // in the order of the flags property
+		public readonly bool Moves; // g or y: lastIndex counts
+		public Shape Groups; // of the object with the named groups
+
+		public Pattern(string source, string flags)
 		{
-			Method(RegExpProto, "exec", 1, Exec);
+			Program = new RegExpProgram(source, flags);
+			RegExpFlags all = Program.Flags;
+			Moves = (all & (RegExpFlags.Global | RegExpFlags.Sticky)) != 0;
+			Flags = "";
+
+			for (int k = 0; k < 8; k++)
+				if (((int)all & 1 << k) != 0)
+					Flags += "dgimsuvy"[k];
 		}
 
-		JsObject MakeRegExp(RegExpProgram program)
+		public void Visit(MemoryMeter meter)
 		{
-			Charge(PlainObject.Bytes + 40);
-			var o = new PlainObject(RegExpShape, ObjectKind.RegExp) { Data = program };
+			meter.Count(300 + 4 * (Program.Code.Length + Program.Data.Length));
+			meter.Add(Program.Source);
+			meter.Add(Groups);
+		}
+
+		public bool Has(RegExpFlags flag) { return (Program.Flags & flag) != 0; }
+	}
+
+	// Regular expressions: the engine is that of ../JavaScriptRegExp/Engine. The methods for match, replace, search, split and test have a short way for an
+	// object that a script changed nothing of, and the way of the standard, by the properties exec, flags and lastIndex, for the others. Shorter than the
+	// standard: split and matchAll of a class that extends RegExp do not call its constructor.
+	sealed partial class Runtime : IRegExpHost
+	{
+		// A step of the matcher is as much as so many instructions; it counts that many steps before it asks.
+		const int StepWork = 4, StepTurn = 1024;
+
+		readonly RegExpMatcher m_Matcher = new RegExpMatcher();
+		static readonly string[] None = new string[0];
+		Shape m_RegExpShape, m_MatchShape, m_IndicesShape, m_RegExpProtoShape;
+		Name NameLastIndex, NameExec, NameFlags, NameIndex, NameGroups;
+		int m_ExecSlot, m_FlagsSlot;
+		object m_Exec, m_Flags;
+
+		void SetupRegExp()
+		{
+			RegExpUnicode.Use();
+			m_Matcher.Host = this;
+			NameLastIndex = NameOf("lastIndex", true);
+			NameExec = NameOf("exec", true);
+			NameFlags = NameOf("flags", true);
+			NameIndex = NameOf("index", true);
+			NameGroups = NameOf("groups", true);
+			m_RegExpShape = new Shape(RegExpProto).With(NameLastIndex, Flags.Writable);
+			m_IndicesShape = ArrayShape.With(NameGroups);
+			m_MatchShape = ArrayShape.With(NameIndex).With(NameOf("input", true)).With(NameGroups);
+
+			JsFunction constructor = Constructor("RegExp", 2, RegExpProto, NewRegExp);
+			Method(PropertiesOf(constructor), "escape", 1, (r, at, n, to) => n > 0 && r.Stack[at + 1].IsText ? r.Escape(Rope.TextOf(r.Stack[at + 1].Object), to) : r.FailType("Input is not a string"));
+
+			Method(RegExpProto, "exec", 1, (r, at, n, to) =>
+			{
+				JsObject o;
+				string s;
+				bool found;
+
+				if (!r.ThisRegExp(at, "exec", out o) || !r.TextArgument(at, n, 0, out s) || !r.Exec(o, s, out found))
+					return false;
+
+				if (found)
+					return r.Return(to, Value.Of(r.MakeMatch((Pattern)o.Data, s)));
+
+				r.Stack[to].SetEmpty(Tag.Null);
+				return true;
+			});
+			Method(RegExpProto, "test", 1, (r, at, n, to) =>
+			{
+				string s;
+				bool found;
+
+				if (!r.Stack[at].HasProperties)
+					return r.FailType("Method RegExp.prototype.test called on incompatible receiver " + r.TextOf(r.Stack[at]));
+
+				if (!r.TextArgument(at, n, 0, out s))
+					return false;
+
+				if (r.IsUntouched(ref r.Stack[at]))
+				{
+					if (!r.Exec((JsObject)r.Stack[at].Object, s, out found))
+						return false;
+				}
+				else
+				{
+					int c;
+
+					if (!r.Reserve(2, out c))
+						return false;
+
+					r.Stack[c].Set(ref r.Stack[at]);
+
+					if (!r.ExecOf(c, s, c + 1))
+						return false;
+
+					found = !r.Stack[c + 1].Is(Tag.Null);
+				}
+
+				r.Stack[to].SetBoolean(found);
+				return true;
+			});
+			Method(RegExpProto, SymbolMatch, "[Symbol.match]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@match"));
+			Method(RegExpProto, SymbolMatchAll, "[Symbol.matchAll]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@matchAll"));
+			Method(RegExpProto, SymbolSearch, "[Symbol.search]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@search"));
+			Method(RegExpProto, SymbolReplace, "[Symbol.replace]", 2, (r, at, n, to) => r.PatternMethod(at, n, to, "@@replace"));
+			Method(RegExpProto, SymbolSplit, "[Symbol.split]", 2, (r, at, n, to) => r.PatternMethod(at, n, to, "@@split"));
+			Getter(constructor, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
+			Method(RegExpProto, "toString", 0, (r, at, n, to) =>
+			{
+				JsObject o;
+				return r.ThisRegExp(at, "toString", out o) && r.Return(to, Value.Of("/" + SourceText(((Pattern)o.Data).Program.Source) + "/" + ((Pattern)o.Data).Flags));
+			});
+			Method(RegExpProto, "compile", 2, (r, at, n, to) =>
+			{
+				JsObject o;
+				Pattern p;
+
+				if (!r.ThisRegExp(at, "compile", out o) || !r.PatternArguments(at, n, out p))
+					return false;
+
+				o.Data = p;
+				o.Slot(0).SetNumber(0);
+				return r.Return(to, r.Stack[at]);
+			});
+
+			Getter(RegExpProto, "flags", (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(p.Flags))
+				: r.Stack[at].HasProperties ? r.Return(to, Value.Of("")) : r.FailType("RegExp.prototype.flags getter called on non-object"));
+			Getter(RegExpProto, "source", (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(SourceText(p.Program.Source)))
+				: r.Stack[at].Object == r.RegExpProto ? r.Return(to, Value.Of("(?:)")) : r.FailType("RegExp.prototype.source getter called on non-RegExp object"));
+			string[] names = { "hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky" };
+
+			for (int k = 0; k < names.Length; k++)
+			{
+				var flag = (RegExpFlags)(1 << k);
+				string name = names[k];
+				Getter(RegExpProto, name, (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(p.Has(flag)))
+					: r.Stack[at].Object == r.RegExpProto ? r.Return(to, Value.Undefined) : r.FailType("RegExp.prototype." + name + " getter called on non-RegExp object"));
+			}
+
+			m_RegExpProtoShape = RegExpProto.Shape;
+			m_ExecSlot = m_RegExpProtoShape.Find(NameExec);
+			m_FlagsSlot = m_RegExpProtoShape.Find(NameFlags);
+			m_Exec = RegExpProto.Slot(m_ExecSlot).Object;
+			m_Flags = RegExpProto.Slot(m_FlagsSlot).Object;
+		}
+
+		// Nothing that the methods ask for is other than it was: no property of its own, no other prototype, exec or flags.
+		bool IsUntouched(ref Value v)
+		{
+			return v.IsObject && ((JsObject)v.Object).Shape == m_RegExpShape && RegExpProto.Shape == m_RegExpProtoShape
+				&& ReferenceEquals(RegExpProto.Slot(m_ExecSlot).Object, m_Exec) && ReferenceEquals(RegExpProto.Slot(m_FlagsSlot).Object, m_Flags);
+		}
+
+		// Symbol.match decides, then what it is.
+		bool IsRegExp(Value v, out bool result)
+		{
+			int c;
+			result = false;
+
+			if (!v.HasProperties)
+				return true;
+
+			if (!Reserve(1, out c) || !Get(ref v, SymbolMatch, c))
+				return false;
+
+			result = Stack[c].IsUndefined ? ((JsObject)v.Object).Data is Pattern : Stack[c].Truthy;
+			return true;
+		}
+
+		// The text of the k-th argument; "undefined" when there is none.
+		bool TextArgument(int at, int count, int k, out string s)
+		{
+			s = "undefined";
+			return k >= count || ToText(ref Stack[at + 1 + k], out s);
+		}
+
+		bool ThisRegExp(int at, string method, out JsObject o)
+		{
+			o = Stack[at].Object as JsObject;
+			return o != null && o.Data is Pattern || FailType("Method RegExp.prototype." + method + " called on incompatible receiver " + (Stack[at].HasProperties ? "[object Object]" : TextOf(Stack[at])));
+		}
+
+		// ---- making one ----
+
+		JsObject MakeRegExp(Pattern pattern)
+		{
+			Charge(PlainObject.Bytes);
+			var o = new PlainObject(m_RegExpShape, ObjectKind.RegExp) { Data = pattern };
 			o.Make(1);
 			o.Slot(0).SetNumber(0);
 			return o;
 		}
 
-		static bool Exec(Runtime r, int at, int count, int to)
+		static bool NewRegExp(Runtime r, int at, int count, int to)
 		{
-			JsObject o = r.Stack[at].Object as JsObject;
-			RegExpProgram program = o != null ? o.Data as RegExpProgram : null;
-			string s = "undefined";
-			double last = 0;
-			int[] places = null;
+			// RegExp(r) is r.
+			if (r.NewTarget == null && count > 0 && r.Stack[at + 1].Object is JsObject same && same.Data is Pattern && (count < 2 || r.Stack[at + 2].IsUndefined))
+				return r.Return(to, r.Stack[at + 1]);
 
-			if (program == null)
-				return r.FailType("RegExp.prototype.exec called on something else");
+			Pattern p;
+			return r.PatternArguments(at, count, out p) && r.Return(to, Value.Of(r.MakeRegExp(p)));
+		}
 
-			if (count > 0 && !r.ToText(ref r.Stack[at + 1], out s) || program.Global && !r.ToNumber(ref o.Slot(0), out last))
-				return false;
+		bool PatternArguments(int at, int count, out Pattern p)
+		{
+			p = null;
+			string source = "", flags = "";
+			bool withFlags = count > 1 && !Stack[at + 2].IsUndefined;
+			var from = count > 0 ? (Stack[at + 1].Object as JsObject)?.Data as Pattern : null;
 
-			int from = last > 0 ? last > s.Length ? s.Length + 1 : (int)last : 0;
-
-			if (from <= s.Length && !program.Match(r, s, from, out places))
-				return false;
-
-			if (places == null)
+			if (from != null)
 			{
-				o.Slot(0).SetNumber(0);
-				r.Stack[to].SetEmpty(Tag.Null);
+				source = from.Program.Source;
+				flags = from.Flags;
+			}
+			else if (count > 0 && !Stack[at + 1].IsUndefined && !ToText(ref Stack[at + 1], out source))
+				return false;
+
+			if (withFlags && !ToText(ref Stack[at + 2], out flags))
+				return false;
+
+			return MakePattern(source, flags, out p);
+		}
+
+		// For a pattern that a script makes. The compiled program is up to some 40 bytes for a character.
+		bool MakePattern(string source, string flags, out Pattern p)
+		{
+			p = null;
+
+			if (!Room(400 + 40L * source.Length) || !Work(100 + 4 * source.Length))
+				return false;
+
+			try
+			{
+				p = new Pattern(source, flags);
 				return true;
 			}
-
-			if (program.Global)
-				o.Slot(0).SetNumber(places[1]);
-
-			r.Charge(JsArray.Bytes + 80 + 40 * program.Groups);
-			var items = new Value[program.Groups];
-
-			for (int k = 0; k < items.Length; k++)
+			catch (RegExpSyntaxException e)
 			{
-				if (places[2 * k + 1] >= 0)
+				return Fail("SyntaxError", e.Message);
+			}
+		}
+
+		// What a literal with this pattern would have between its slashes.
+		static string SourceText(string source)
+		{
+			if (source.Length == 0)
+				return "(?:)";
+
+			StringBuilder text = null;
+			bool inClass = false;
+
+			for (int k = 0; k < source.Length; k++)
+			{
+				char c = source[k];
+				string other = c == '\n' ? "\\n" : c == '\r' ? "\\r" : c == '\u2028' ? "\\u2028" : c == '\u2029' ? "\\u2029" : c == '/' && !inClass ? "\\/" : null;
+
+				if (c == '\\' && k + 1 < source.Length)
 				{
-					r.Charge(2 * (places[2 * k + 1] - places[2 * k]));
-					items[k].SetObject(Tag.String, s.Substring(places[2 * k], places[2 * k + 1] - places[2 * k]));
+					// A backslash before the end of a line: the escape has one already.
+					char next = source[k + 1];
+
+					if (next != '\n' && next != '\r' && next != '\u2028' && next != '\u2029')
+					{
+						text?.Append(c).Append(next);
+						k++;
+						continue;
+					}
+
+					other = "";
 				}
+				else if (c == '[')
+					inClass = true;
+				else if (c == ']')
+					inClass = false;
+
+				if (other != null && text == null)
+					text = new StringBuilder(source, 0, k, source.Length + 16);
+
+				if (other != null)
+					text.Append(other);
 				else
-					items[k].SetEmpty(Tag.Undefined);
+					text?.Append(c);
 			}
 
-			var result = new JsArray(r.MatchShape, items, items.Length) { Slots = new Value[3] };
-			result.Slot(0).SetNumber(places[0]);
-			result.Slot(1).SetObject(Tag.String, s);
-			result.Slot(2).SetEmpty(Tag.Undefined);
-			r.Stack[to].SetObject(Tag.Array, result);
+			return text == null ? source : text.ToString();
+		}
+
+		// White space and line ends, as trim and \s have them.
+		static bool IsSpace(char c)
+		{
+			return c == ' ' || c >= 9 && c <= 13 || c >= 0xA0 && (c == 0xA0 || c == 0x1680 || c >= 0x2000 && c <= 0x200A || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF);
+		}
+
+		// RegExp.escape
+		bool Escape(string s, int to)
+		{
+			if (!RoomForText(6L * s.Length))
+				return false;
+
+			var text = new StringBuilder(s.Length + 8);
+
+			for (int k = 0; k < s.Length; k++)
+			{
+				char c = s[k];
+
+				if (k == 0 && (c >= '0' && c <= '9' || (c | 32) >= 'a' && (c | 32) <= 'z') || c < 128 && ",-=<>#&!%:;@~'`\"".IndexOf(c) >= 0 || c == ' ' || c == '\u00A0')
+					text.Append("\\x").Append(((int)c).ToString("x2"));
+				else if (c < 128 && "^$\\.*+?()[]{}|/".IndexOf(c) >= 0)
+					text.Append('\\').Append(c);
+				else if (c >= 9 && c <= 13)
+					text.Append('\\').Append("tnvfr"[c - 9]);
+				else if (IsSpace(c) || char.IsSurrogate(c) && !(char.IsHighSurrogate(c) && k + 1 < s.Length && char.IsLowSurrogate(s[k + 1])) && !(char.IsLowSurrogate(c) && k > 0 && char.IsHighSurrogate(s[k - 1])))
+					text.Append("\\u").Append(((int)c).ToString("x4"));
+				else
+					text.Append(c);
+			}
+
+			return Work(s.Length >> 1) && Return(to, Value.Of(text.ToString()));
+		}
+
+		// ---- matching ----
+
+		bool IRegExpHost.Continue(ref long steps)
+		{
+			steps += StepTurn;
+			return Work(StepWork * StepTurn);
+		}
+
+		bool IRegExpHost.Allow(long bytes) { return Room(bytes); }
+
+		// The first match from a place on; its groups are in m_Matcher until the next one.
+		bool Match(RegExpProgram program, string s, int from, out bool found)
+		{
+			RegExpMatcher matcher = m_Matcher;
+			matcher.Steps = StepTurn;
+			RegExpResult result = matcher.Execute(program, s, from);
+			found = result == RegExpResult.Match;
+
+			if (result == RegExpResult.OutOfSteps)
+				return false;
+
+			if (result == RegExpResult.OutOfMemory)
+				return !m_Stopped && Fail("RangeError", "a regular expression goes back too often");
+
+			int work = 1 + StepWork * (int)(StepTurn - matcher.Steps);
+
+			if (matcher.Bytes > 1 << 18)
+				matcher.Shrink();
+
+			return Work(work);
+		}
+
+		// RegExpBuiltinExec: a match from lastIndex on, which it moves.
+		bool Exec(JsObject o, string s, out bool found)
+		{
+			var p = (Pattern)o.Data;
+			int from = 0;
+			found = false;
+
+			if (p.Moves)
+			{
+				ref Value place = ref o.Slot(0);
+				double last = place.IsNumber ? place.Number : 0;
+
+				if (!place.IsNumber && !ToNumber(ref place, out last))
+					return false;
+
+				from = last > 0 ? last > s.Length ? s.Length + 1 : (int)last : 0;
+			}
+
+			if (!Match(p.Program, s, from, out found))
+				return false;
+
+			if (p.Moves)
+				o.Slot(0).SetNumber(found ? m_Matcher.End(0) : 0);
+
 			return true;
+		}
+
+		// A part of a text as a text, without a copy where there is one.
+		string Piece(string s, int from, int end)
+		{
+			int length = end - from;
+
+			if (length <= 1)
+				return length <= 0 ? "" : Character(s[from]);
+
+			if (length == s.Length)
+				return s;
+
+			Charge(24 + 2 * length);
+			return s.Substring(from, length);
+		}
+
+		void SetGroup(ref Value v, string s, int group)
+		{
+			int end = m_Matcher.End(group);
+
+			if (end < 0)
+				v.SetEmpty(Tag.Undefined);
+			else
+				v.SetObject(Tag.String, Piece(s, m_Matcher.Start(group), end));
+		}
+
+		// What exec gives for the last match.
+		JsArray MakeMatch(Pattern p, string s)
+		{
+			int count = p.Program.GroupCount;
+			bool indices = p.Has(RegExpFlags.Indices);
+			Charge(JsArray.Bytes + 72 + 16 * count);
+			var items = new Value[count];
+
+			for (int k = 0; k < count; k++)
+				SetGroup(ref items[k], s, k);
+
+			var result = new JsArray(m_MatchShape, items, count) { Slots = new Value[indices ? 4 : 3] };
+			result.Slots[0].SetNumber(m_Matcher.Start(0));
+			result.Slots[1].SetObject(Tag.String, s);
+			result.Slots[2] = Groups(p, items);
+
+			if (indices)
+				AddIndices(p, result, count);
+
+			return result;
+		}
+
+		void AddIndices(Pattern p, JsArray result, int count)
+		{
+			var pairs = new Value[count];
+
+			for (int k = 0; k < count; k++)
+			{
+				if (m_Matcher.End(k) < 0)
+				{
+					pairs[k] = Value.Undefined;
+					continue;
+				}
+
+				Charge(JsArray.Bytes + 56);
+				pairs[k] = Value.Of(MakeArray(new[] { Value.Of((double)m_Matcher.Start(k)), Value.Of((double)m_Matcher.End(k)) }, 2));
+			}
+
+			Charge(JsArray.Bytes + 40 + 16 * count);
+			var all = new JsArray(m_IndicesShape, pairs, count) { Slots = new Value[1] };
+			all.Slots[0] = Groups(p, pairs);
+			AddProperty(result, NameOf("indices", true), Flags.All, Value.Of(all));
+		}
+
+		// The object with a value for each name, or undefined. A name can be there twice, for one group that took part at most.
+		Value Groups(Pattern p, Value[] items)
+		{
+			string[] names = p.Program.GroupNames;
+
+			if (names.Length == 0)
+				return Value.Undefined;
+
+			if (p.Groups == null)
+			{
+				Shape shape = new Shape(null);
+
+				foreach (string name in names)
+					if (shape.Find(NameOf(name, true)) < 0)
+						shape = shape.With(NameOf(name, true));
+
+				p.Groups = shape;
+			}
+
+			// With more names than shapes have in common, a shape is of one object.
+			Charge(PlainObject.Bytes + 16 * names.Length);
+			var o = new PlainObject(p.Groups);
+			o.Make(p.Groups.Count);
+
+			for (int k = 0; k < p.Groups.Count; k++)
+				o.Slot(k).SetEmpty(Tag.Undefined);
+
+			for (int k = 0; k < names.Length; k++)
+			{
+				ref Value item = ref items[p.Program.GroupNumbers[k]];
+
+				if (!item.IsUndefined)
+					o.Slot(p.Groups.Find(NameOf(names[k], true))).Set(ref item);
+			}
+
+			if (p.Groups.IsOwn)
+				p.Groups = null;
+
+			return Value.Of(o);
+		}
+
+		// ---- the methods of symbols ----
+
+		bool PatternMethod(int at, int count, int to, string name)
+		{
+			string s;
+
+			if (!Stack[at].HasProperties)
+				return FailType("RegExp.prototype." + name + " called on incompatible receiver " + TextOf(Stack[at]));
+
+			if (!TextArgument(at, count, 0, out s))
+				return false;
+
+			bool untouched = IsUntouched(ref Stack[at]);
+			var o = Stack[at].Object as JsObject;
+
+			switch (name)
+			{
+				case "@@match":
+					return untouched ? MatchFast(o, s, to) : MatchSlow(at, s, to);
+				case "@@search":
+					return untouched ? SearchFast(o, s, to) : SearchSlow(at, s, to);
+				case "@@replace":
+					return Replace(at, count, s, to, untouched);
+			}
+
+			if (!(o.Data is Pattern))
+				return FailType("RegExp.prototype." + name + " called on something else");
+
+			return name == "@@split" ? SplitBy(o, s, at, count, to) : MatchAll(o, s, to);
+		}
+
+		// lastIndex after an empty match: a pair of surrogates is one step with u and v.
+		static int Advance(string s, int at, bool unicode)
+		{
+			return unicode && at + 1 < s.Length && char.IsHighSurrogate(s[at]) && char.IsLowSurrogate(s[at + 1]) ? at + 2 : at + 1;
+		}
+
+		// Where a search with g or y begins.
+		bool LastIndex(JsObject o, string s, out int from)
+		{
+			double last;
+			from = 0;
+
+			if (!ToNumber(ref o.Slot(0), out last))
+				return false;
+
+			from = last > 0 ? last > s.Length ? s.Length + 1 : (int)last : 0;
+			return true;
+		}
+
+		bool MatchFast(JsObject o, string s, int to)
+		{
+			var p = (Pattern)o.Data;
+			bool found;
+
+			if (!p.Has(RegExpFlags.Global))
+			{
+				if (!Exec(o, s, out found))
+					return false;
+
+				return Return(to, found ? Value.Of(MakeMatch(p, s)) : Value.Null);
+			}
+
+			JsArray all = null;
+			o.Slot(0).SetNumber(0);
+
+			for (int from = 0; ; )
+			{
+				if (!Match(p.Program, s, from, out found))
+					return false;
+
+				if (!found)
+					return Return(to, all == null ? Value.Null : Value.Of(all));
+
+				if (all == null && !Collect(out all))
+					return false;
+
+				int start = m_Matcher.Start(0), end = m_Matcher.End(0);
+
+				if (!AddPart(all, Value.Of(Piece(s, start, end))))
+					return false;
+
+				from = start == end ? Advance(s, end, p.Program.Unicode) : end;
+			}
+		}
+
+		// What matchAll gives: it searches with an object of its own, one match for each step.
+		sealed class MatchIterator : LibraryIterator
+		{
+			public JsObject Matcher; // null after the end
+			public string Text;
+
+			public override int Step(Runtime r, int to)
+			{
+				if (Matcher == null)
+					return 0;
+
+				var p = (Pattern)Matcher.Data;
+				Value self = Value.Of(Matcher);
+				bool found, global = p.Has(RegExpFlags.Global);
+
+				if (r.IsUntouched(ref self))
+				{
+					if (!r.Exec(Matcher, Text, out found))
+						return -1;
+
+					if (found)
+					{
+						int end = r.m_Matcher.End(0);
+
+						if (global && end == r.m_Matcher.Start(0))
+							Matcher.Slot(0).SetNumber(Runtime.Advance(Text, end, p.Program.Unicode));
+
+						r.Stack[to].SetObject(Tag.Array, r.MakeMatch(p, Text));
+					}
+				}
+				else
+				{
+					int before, c;
+					string matched;
+
+					if (!r.Hold(3, out c, out before))
+						return -1;
+
+					r.Stack[c].Set(ref self);
+
+					if (!r.ExecOf(c, Text, c + 1))
+						return -1;
+
+					found = !r.Stack[c + 1].Is(Tag.Null);
+
+					if (found && global && (!r.GetItemText(c + 1, 0, c + 2, out matched) || !r.MoveOn(c, matched ?? "undefined", Text, p.Program.Unicode, c + 2)))
+						return -1;
+
+					r.Stack[to].Set(ref r.Stack[c + 1]);
+					r.m_NativeTop = before;
+				}
+
+				if (!found || !global)
+					Matcher = null;
+
+				return found ? 1 : 0;
+			}
+
+			public override void Visit(MemoryMeter meter)
+			{
+				meter.Count(48);
+				meter.Add(Matcher);
+				meter.Add(Text);
+			}
+		}
+
+		JsObject m_MatchIteratorProto;
+
+		bool MatchAll(JsObject o, string s, int to)
+		{
+			double last;
+
+			if (!ToNumber(ref o.Slot(0), out last))
+				return false;
+
+			JsObject own = MakeRegExp((Pattern)o.Data);
+			own.Slot(0).SetNumber(last > 0 ? Math.Floor(last) : 0);
+
+			if (o.Shape.Proto != RegExpProto && !SetPrototype(own, o.Shape.Proto))
+				return false;
+
+			if (m_MatchIteratorProto == null)
+				m_MatchIteratorProto = NewIteratorProto("RegExp String Iterator");
+
+			return Return(to, MakeIterator(m_MatchIteratorProto, new MatchIterator { Matcher = own, Text = s }));
+		}
+
+		bool SearchFast(JsObject o, string s, int to)
+		{
+			bool found;
+			return Match(((Pattern)o.Data).Program, s, 0, out found) && Return(to, Value.Of(found ? (double)m_Matcher.Start(0) : -1));
+		}
+
+		bool SplitBy(JsObject o, string s, int at, int count, int to)
+		{
+			RegExpProgram program = ((Pattern)o.Data).Program;
+			bool sticky = (program.Flags & RegExpFlags.Sticky) != 0, found;
+			uint limit;
+
+			if (!LimitArgument(at, count, 1, out limit))
+				return false;
+
+			JsArray parts;
+
+			if (!Collect(out parts))
+				return false;
+
+			if (limit == 0)
+				return Return(to, Value.Of(parts));
+
+			if (s.Length == 0)
+			{
+				if (!Match(program, s, 0, out found) || !found && !AddPart(parts, Value.Of(s)))
+					return false;
+
+				return Return(to, Value.Of(parts));
+			}
+
+			int last = 0, from = 0;
+
+			while (from < s.Length)
+			{
+				if (!Match(program, s, from, out found))
+					return false;
+
+				if (!found)
+				{
+					// With y it was looked for at one place only.
+					if (!sticky)
+						break;
+
+					from = Advance(s, from, program.Unicode);
+					continue;
+				}
+
+				int start = m_Matcher.Start(0), end = m_Matcher.End(0);
+
+				if (start >= s.Length)
+					break;
+
+				if (end == last)
+				{
+					from = Advance(s, Math.Max(from, start), program.Unicode);
+					continue;
+				}
+
+				if (!AddPart(parts, Value.Of(Piece(s, last, start))))
+					return false;
+
+				if (parts.Length >= limit)
+					return Return(to, Value.Of(parts));
+
+				for (int k = 1; k < program.GroupCount; k++)
+				{
+					Value group = default(Value);
+					SetGroup(ref group, s, k);
+
+					if (!AddPart(parts, group))
+						return false;
+
+					if (parts.Length >= limit)
+						return Return(to, Value.Of(parts));
+				}
+
+				last = from = end;
+			}
+
+			return AddPart(parts, Value.Of(Piece(s, last, s.Length))) && Return(to, Value.Of(parts));
+		}
+
+		// Symbol.replace: this and the function or the text for it at Stack[at].
+		bool Replace(int at, int count, string s, int to, bool untouched)
+		{
+			JsFunction f = Argument(at, count, 1).IsFunction ? (JsFunction)Stack[at + 2].Object : null;
+			string template = null;
+
+			if (f == null && !TextArgument(at, count, 1, out template))
+				return false;
+
+			// valueOf of the second argument can have changed it.
+			if (!untouched || !IsUntouched(ref Stack[at]))
+				return ReplaceSlow(at, s, f, template, to);
+
+			var o = (JsObject)Stack[at].Object;
+			var p = (Pattern)o.Data;
+			RegExpProgram program = p.Program;
+			bool global = p.Has(RegExpFlags.Global), found;
+			int from = 0, last = 0, groups = program.GroupCount, c = 0;
+
+			if (global)
+				o.Slot(0).SetNumber(0);
+			else if (p.Moves && !LastIndex(o, s, out from))
+				return false;
+
+			if (!Match(program, s, from, out found))
+				return false;
+
+			if (p.Moves && !global)
+				o.Slot(0).SetNumber(found ? m_Matcher.End(0) : 0);
+
+			if (!found)
+				return Return(to, Value.Of(s));
+
+			bool named = program.GroupNames.Length > 0;
+
+			if (f != null && !Reserve(groups + 4, out c))
+				return false;
+
+			StringBuilder b = TakeBuilder();
+
+			while (found)
+			{
+				int start = m_Matcher.Start(0), end = m_Matcher.End(0);
+
+				if (!AppendPart(b, s, last, start))
+					return false;
+
+				last = end;
+
+				if (f != null)
+				{
+					string text;
+					Stack[c].SetEmpty(Tag.Undefined);
+
+					for (int k = 0; k < groups; k++)
+						SetGroup(ref Stack[c + 1 + k], s, k);
+
+					if (named)
+					{
+						var items = new Value[groups];
+						Array.Copy(Stack, c + 1, items, 0, groups);
+						Stack[c + 3 + groups] = Groups(p, items);
+					}
+
+					Stack[c + 1 + groups].SetNumber(start);
+					Stack[c + 2 + groups].SetObject(Tag.String, s);
+
+					if (!Call(f, c, groups + (named ? 3 : 2), c) || !ToText(ref Stack[c], out text) || !AppendPart(b, text, 0, text.Length))
+						return false;
+				}
+				else if (!AppendTemplate(b, template, s, start, end, null, program, Value.Undefined, 0))
+					return false;
+
+				if (!global)
+					break;
+
+				if (!Match(program, s, start == end ? Advance(s, end, program.Unicode) : end, out found))
+					return false;
+			}
+
+			return AppendPart(b, s, last, s.Length) && ReturnBuilt(b, to);
+		}
+
+		// GetSubstitution. The groups are those of the last match of program, or without one an array of texts and an object with the names. free: a register.
+		bool AppendTemplate(StringBuilder b, string template, string s, int start, int end, string[] groups, RegExpProgram program, Value names, int free)
+		{
+			int count = program != null ? program.GroupCount - 1 : groups.Length;
+
+			for (int k = 0; ; )
+			{
+				int mark = template.IndexOf('$', k);
+
+				if (mark < 0 || mark == template.Length - 1)
+					return AppendPart(b, template, k, template.Length);
+
+				if (!AppendPart(b, template, k, mark))
+					return false;
+
+				char c = template[mark + 1];
+				k = mark + 2;
+				bool ok = true;
+
+				if (c == '$')
+					ok = AppendPart(b, "$", 0, 1);
+				else if (c == '&')
+					ok = AppendPart(b, s, start, end);
+				else if (c == '`')
+					ok = AppendPart(b, s, 0, start);
+				else if (c == '\'')
+					ok = AppendPart(b, s, Math.Min(end, s.Length), s.Length);
+				else if (c >= '0' && c <= '9')
+				{
+					int group = c - '0';
+
+					if (k < template.Length && template[k] >= '0' && template[k] <= '9')
+					{
+						if (10 * group + template[k] - '0' <= count)
+							group = 10 * group + template[k++] - '0';
+					}
+
+					if (group < 1 || group > count)
+						ok = AppendPart(b, template, mark, k);
+					else if (program == null)
+						ok = groups[group - 1] == null || AppendPart(b, groups[group - 1], 0, groups[group - 1].Length);
+					else if (m_Matcher.End(group) >= 0)
+						ok = AppendPart(b, s, m_Matcher.Start(group), m_Matcher.End(group));
+				}
+				else
+				{
+					int close = c == '<' && (program != null ? program.GroupNames.Length > 0 : !names.IsUndefined) ? template.IndexOf('>', k) : -1;
+
+					if (close < 0)
+					{
+						k = mark + 1;
+						ok = AppendPart(b, "$", 0, 1);
+					}
+					else
+					{
+						string name = template.Substring(k, close - k), text;
+						k = close + 1;
+
+						if (program == null)
+						{
+							if (!Get(ref names, NameOf(name, true), free))
+								return false;
+
+							if (!Stack[free].IsUndefined)
+								ok = ToText(ref Stack[free], out text) && AppendPart(b, text, 0, text.Length);
+						}
+						else
+							for (int n = 0; n < program.GroupNames.Length && ok; n++)
+								if (program.GroupNames[n] == name && m_Matcher.End(program.GroupNumbers[n]) >= 0)
+									ok = AppendPart(b, s, m_Matcher.Start(program.GroupNumbers[n]), m_Matcher.End(program.GroupNumbers[n]));
+					}
+				}
+
+				if (!ok || !Work(4))
+					return false;
+			}
+		}
+
+		// ---- the way of the standard ----
+
+		// RegExpExec: Stack[rx].exec(s) into Stack[to]. Needs nothing of the registers after to.
+		bool ExecOf(int rx, string s, int to)
+		{
+			int top = m_NativeTop, c;
+			Value self = Stack[rx];
+
+			if (!Reserve(3, out c) || !Get(ref self, NameExec, c + 2))
+				return false;
+
+			if (Stack[c + 2].IsFunction)
+			{
+				var f = (JsFunction)Stack[c + 2].Object;
+				Stack[c].Set(ref self);
+				Stack[c + 1].SetObject(Tag.String, s);
+
+				if (!Call(f, c, 1, c))
+					return false;
+
+				if (!Stack[c].HasProperties && !Stack[c].Is(Tag.Null))
+					return FailType("RegExp exec method returned something other than an Object or null");
+			}
+			else
+			{
+				var o = self.Object as JsObject;
+				bool found;
+
+				if (o == null || !(o.Data is Pattern))
+					return FailType("RegExp.prototype.exec called on something else");
+
+				if (!Exec(o, s, out found))
+					return false;
+
+				Stack[c] = found ? Value.Of(MakeMatch((Pattern)o.Data, s)) : Value.Null;
+			}
+
+			Stack[to].Set(ref Stack[c]);
+			m_NativeTop = top;
+			return true;
+		}
+
+		bool GetText(int of, Name name, int free, out string text)
+		{
+			Value v = Stack[of];
+			text = null;
+			return Get(ref v, name, free) && ToText(ref Stack[free], out text);
+		}
+
+		bool GetItemText(int of, int k, int free, out string text)
+		{
+			Value v = Stack[of], key = Value.Of((double)k);
+			text = null;
+			return ReadElement(ref v, ref key, free) && (Stack[free].IsUndefined || ToText(ref Stack[free], out text));
+		}
+
+		bool GetLength(int of, Name name, int free, out double length)
+		{
+			Value v = Stack[of];
+			length = 0;
+
+			if (!Get(ref v, name, free) || !ToNumber(ref Stack[free], out length))
+				return false;
+
+			length = length > 0 ? Math.Min(Math.Floor(length), 9007199254740991) : 0;
+			return true;
+		}
+
+		bool PutLastIndex(int rx, double value)
+		{
+			Value self = Stack[rx], number = Value.Of(value);
+			return Put(ref self, NameLastIndex, ref number);
+		}
+
+		// After a match with g: an empty one moves lastIndex on.
+		bool MoveOn(int rx, string matched, string s, bool unicode, int free)
+		{
+			double last;
+
+			if (matched.Length > 0)
+				return true;
+
+			return GetLength(rx, NameLastIndex, free, out last) && PutLastIndex(rx, last < s.Length ? Advance(s, (int)last, unicode) : last + 1);
+		}
+
+		// c: the object, c + 1: a result, c + 2: free, c + 3: what is collected.
+		bool MatchSlow(int at, string s, int to)
+		{
+			int c;
+			string flags, matched;
+
+			if (!Reserve(4, out c))
+				return false;
+
+			Stack[c].Set(ref Stack[at]);
+
+			if (!GetText(c, NameFlags, c + 2, out flags))
+				return false;
+
+			if (flags.IndexOf('g') < 0)
+				return ExecOf(c, s, c + 1) && Return(to, Stack[c + 1]);
+
+			bool unicode = flags.IndexOf('u') >= 0 || flags.IndexOf('v') >= 0;
+			Charge(JsArray.Bytes + 64);
+			JsArray all = MakeArray(new Value[4], 0);
+			Stack[c + 3] = Value.Of(all);
+
+			if (!PutLastIndex(c, 0))
+				return false;
+
+			while (true)
+			{
+				if (!ExecOf(c, s, c + 1))
+					return false;
+
+				if (Stack[c + 1].Is(Tag.Null))
+					return Return(to, all.Length == 0 ? Value.Null : Value.Of(all));
+
+				if (!GetItemText(c + 1, 0, c + 2, out matched) || !AddPart(all, Value.Of(matched ?? "undefined")) || !MoveOn(c, matched ?? "undefined", s, unicode, c + 2))
+					return false;
+			}
+		}
+
+		bool SearchSlow(int at, string s, int to)
+		{
+			int c;
+
+			if (!Reserve(4, out c))
+				return false;
+
+			Stack[c].Set(ref Stack[at]);
+			Value self = Stack[at];
+
+			if (!Get(ref self, NameLastIndex, c + 3))
+				return false;
+
+			if (!(Stack[c + 3].IsNumber && Stack[c + 3].Number == 0) && !PutLastIndex(c, 0) || !ExecOf(c, s, c + 1) || !Get(ref self, NameLastIndex, c + 2))
+				return false;
+
+			if (!Value.StrictEquals(ref Stack[c + 2], ref Stack[c + 3]))
+			{
+				Value before = Stack[c + 3];
+
+				if (!Put(ref self, NameLastIndex, ref before))
+					return false;
+			}
+
+			if (Stack[c + 1].Is(Tag.Null))
+				return Return(to, Value.Of(-1.0));
+
+			Value result = Stack[c + 1];
+			return Get(ref result, NameIndex, c + 2) && Return(to, Stack[c + 2]);
+		}
+
+		bool ReplaceSlow(int at, string s, JsFunction f, string template, int to)
+		{
+			int c, last = 0;
+			string flags, matched;
+
+			if (!Reserve(5, out c))
+				return false;
+
+			Stack[c].Set(ref Stack[at]);
+
+			if (!GetText(c, NameFlags, c + 2, out flags))
+				return false;
+
+			bool global = flags.IndexOf('g') >= 0, unicode = flags.IndexOf('u') >= 0 || flags.IndexOf('v') >= 0;
+			Charge(JsArray.Bytes + 64);
+			JsArray results = MakeArray(new Value[4], 0);
+			Stack[c + 3] = Value.Of(results);
+
+			if (global && !PutLastIndex(c, 0))
+				return false;
+
+			do
+			{
+				if (!ExecOf(c, s, c + 1))
+					return false;
+
+				if (Stack[c + 1].Is(Tag.Null))
+					break;
+
+				if (!AddPart(results, Stack[c + 1]))
+					return false;
+
+				if (global && (!GetItemText(c + 1, 0, c + 2, out matched) || !MoveOn(c, matched ?? "undefined", s, unicode, c + 2)))
+					return false;
+			}
+			while (global);
+
+			StringBuilder b = TakeBuilder();
+			int top = m_NativeTop;
+
+			for (int n = 0; n < results.Length; n++)
+			{
+				double length, position;
+				string text = null;
+				Stack[c + 1].Set(ref results.Items[n]);
+
+				if (!GetLength(c + 1, NameLength, c + 2, out length) || !GetItemText(c + 1, 0, c + 2, out matched) || !GetLength(c + 1, NameIndex, c + 2, out position))
+					return false;
+
+				matched = matched ?? "undefined";
+				int groups = (int)Math.Min(Math.Max(length - 1, 0), 1 << 20), start = (int)Math.Min(position, s.Length), call = 0;
+
+				if (!Room(8L * groups + 24) || !Work(groups) || f != null && !Reserve(groups + 5, out call))
+					return false;
+
+				var texts = new string[groups];
+
+				for (int k = 0; k < groups; k++)
+					if (!GetItemText(c + 1, k + 1, c + 2, out texts[k]))
+						return false;
+
+				Value result = Stack[c + 1];
+
+				if (!Get(ref result, NameGroups, c + 4))
+					return false;
+
+				if (f != null)
+				{
+					bool named = !Stack[c + 4].IsUndefined;
+					Stack[call].SetEmpty(Tag.Undefined);
+					Stack[call + 1].SetObject(Tag.String, matched);
+
+					for (int k = 0; k < groups; k++)
+						Stack[call + 2 + k] = texts[k] == null ? Value.Undefined : Value.Of(texts[k]);
+
+					Stack[call + 2 + groups].SetNumber(start);
+					Stack[call + 3 + groups].SetObject(Tag.String, s);
+
+					if (named)
+						Stack[call + 4 + groups].Set(ref Stack[c + 4]);
+
+					if (!Call(f, call, groups + (named ? 4 : 3), call) || !ToText(ref Stack[call], out text))
+						return false;
+				}
+				else if (Stack[c + 4].Is(Tag.Null))
+					return FailType("Cannot convert undefined or null to object");
+
+				if (start >= last)
+				{
+					if (!AppendPart(b, s, last, start) || !(f != null ? AppendPart(b, text, 0, text.Length)
+						: AppendTemplate(b, template, s, start, start + matched.Length, texts, null, Stack[c + 4], c + 2)))
+						return false;
+
+					last = start + matched.Length;
+				}
+
+				m_NativeTop = top;
+			}
+
+			return (last >= s.Length || AppendPart(b, s, last, s.Length)) && ReturnBuilt(b, to);
 		}
 	}
 }

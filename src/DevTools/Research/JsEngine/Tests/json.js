@@ -15,6 +15,8 @@ const hidden = { a: 1 }; Object.defineProperty(hidden, "b", { value: 2, enumerab
 const named = [1, 2]; named.extra = 3; p("array with a name", S(named));
 const wide = {}; for (let i = 0; i < 100; i++) wide["k" + i] = i; wide[5] = "five"; delete wide.k7; p("wide", S(wide), S(P(S(wide))) === S(wide));
 p("odd places", S({ z: 1, get 3() { return "three"; }, 1: "one" }), S({ get 2() { return this.b; }, b: 5 }, ["2"]));
+p("flags of places", S(Object.defineProperty([1, 2, 3], 1, { get() { return "got"; } })), S(Object.freeze([1, { a: 2 }])), S(Object.freeze({ b: 1, 1: 2 })), S(Object.defineProperty({ 1: 1, 2: 2 }, "1", { enumerable: false })));
+const five = new Number(5); five.valueOf = () => 6; const word = new String("w"); word.toString = () => "x"; p("boxes", S([new Number(3), new String("s"), new Boolean(false), five, word, Object(Symbol("q"))]), S({ a: 1, 3: 2 }, [new Number(3), new String("a")]), S([1], null, new Number(2)), S([1], null, new String("--")), S(1, () => new Number(7)));
 // indent
 const tree = { a: [1, [2, { b: null }], []], c: {}, d: { e: "x" } };
 for (const space of [0, 1, 2, 4, 10, 11, -1, 2.9, NaN, "", "--", "0123456789abc", null, true, {}, "\t"]) p("indent " + space, S(tree, null, space));

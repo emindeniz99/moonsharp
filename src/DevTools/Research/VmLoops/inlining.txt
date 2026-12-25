@@ -1,8 +1,7 @@
 ByteCode:RegisterCodeAt 1
 CallStack:Push 1
 CallStack:RemoveRegisterCall 2
-FieldCache:Follow 1
-FieldCache:TryGet 2
+FieldCache:TryGet 3
 Processor:BitsOf 1
 Processor:CloseUpvalues 3
 Processor:ExecArithmetic 1

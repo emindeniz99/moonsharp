@@ -194,7 +194,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// RegisterCompiler follows, and fuses the functions that stay stack code. A dump brings its
 		/// <paramref name="registers"/>, by the address of the function.
 		/// </summary>
-		internal void Seal(int fuseFrom, List<KeyValuePair<int, RegisterProto>> registers = null)
+		internal void Seal(int fuseFrom, DataStructs.GrowingArray<RFunction> registers = null)
 		{
 			Script.CountCode(this);
 
@@ -219,8 +219,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (registers != null && registers.Count > 0)
 			{
-				foreach (KeyValuePair<int, RegisterProto> function in registers)
-					AddRegisterCode(function.Key, function.Value);
+				for (int i = 0; i < registers.Count; i++)
+					AddRegisterCode(registers[i].Address, registers[i].Code);
 
 				SealRegisters();
 				Script.CountCode(this);

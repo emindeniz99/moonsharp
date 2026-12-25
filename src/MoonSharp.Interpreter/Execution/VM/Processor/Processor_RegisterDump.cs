@@ -295,7 +295,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Meta. What is read here can neither ask for more memory than the dump has bytes nor point out of the chunk;
 		/// <see cref="DumpCheck.CheckRegisterCode"/> checks what the instructions do.
 		/// </summary>
-		private List<KeyValuePair<int, RegisterProto>> ReadRegisterCode(BinDumpBinaryReader br, ByteCode bytecode, int baseAddress, int length, DumpCheck check)
+		private DataStructs.GrowingArray<RFunction> ReadRegisterCode(BinDumpBinaryReader br, ByteCode bytecode, int baseAddress, int length, DumpCheck check)
 		{
 			int bytes = br.ReadInt32();
 
@@ -313,7 +313,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (br.ReadByte() != REGISTER_CODE_VERSION)
 				throw InvalidRegisterCode();
 
-			var functions = new List<KeyValuePair<int, RegisterProto>>();
+			var functions = new DataStructs.GrowingArray<RFunction>();
 
 			for (int left = Count(br); left > 0; left--)
 			{
@@ -330,7 +330,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					check.CheckRegisterCode(meta, p);
 
 				AddWhatStackCodeHas(bytecode, p, meta);
-				functions.Add(new KeyValuePair<int, RegisterProto>(meta, p));
+				functions.Add(new RFunction() { Address = meta, Code = p });
 
 				if (br.Position != end)
 					throw InvalidRegisterCode();

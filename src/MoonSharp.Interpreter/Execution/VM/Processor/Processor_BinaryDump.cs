@@ -338,7 +338,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 					ReadSourceRefs(br, chunk, baseAddress, len, sourceID);
 
-				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, chunk, baseAddress, len, check) : null;
+				DataStructs.GrowingArray<RFunction> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, chunk, baseAddress, len, check) : null;
 
 				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
 				br.Position = br.Position;

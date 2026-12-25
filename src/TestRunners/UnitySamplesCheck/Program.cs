@@ -493,8 +493,11 @@ namespace MoonSharp.UnitySamplesCheck
 			script.DoString(@"
 				log = {}
 				routines.start(function()
-					log[#log + 1] = wait_for(at_once)
-					log[#log + 1] = wait_for(function(done) fetch('level2', done) end)
+					-- A local first: Lua reads #log before it waits, and the frames of the other routine would lose an entry.
+					local text = wait_for(at_once)
+					log[#log + 1] = text
+					text = wait_for(function(done) fetch('level2', done) end)
+					log[#log + 1] = text
 				end)
 				routines.start(function() while #log < 3 do wait() log[#log + 1] = 'frame' end end)
 				routines.update(1)");

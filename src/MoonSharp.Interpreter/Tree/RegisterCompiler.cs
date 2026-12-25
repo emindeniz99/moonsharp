@@ -53,7 +53,7 @@ namespace MoonSharp.Interpreter.Tree
 		readonly GrowingArray<RInstr> m_Code = new GrowingArray<RInstr>();
 		readonly List<int> m_Stack = new List<int>();
 		readonly List<int> m_Sources = new List<int>();
-		readonly List<RFunction> m_Functions = new List<RFunction>();
+		readonly GrowingArray<RFunction> m_Functions = new GrowingArray<RFunction>();
 		readonly GrowingArray<LuaValue> m_K = new GrowingArray<LuaValue>();
 		// The constants by their hash: for each bucket the index of one, plus 1, and for each constant the index of the next.
 		// Three dictionaries, for numbers, integers and strings, were 34 KB of code in an IL2CPP player.

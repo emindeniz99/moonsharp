@@ -1,3 +1,4 @@
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_HEAP
 using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -82,3 +83,4 @@ static class Heaps
 		GC.KeepAlive(enemy);
 	}
 }
+#endif

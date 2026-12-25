@@ -1,3 +1,4 @@
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_HEAP
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -198,6 +199,7 @@ static partial class Tests
 		Check.Same(0, CountOf(engine.CountHeap(), "Enemy"));
 	}
 
+#if !UNITY_5_3_OR_NEWER // which has no System.Text.Json
 	// Chrome's tool reads it: the numbers of the nodes and edges have to fit, or it fails without a word.
 	static void HeapSnapshotFile()
 	{
@@ -234,6 +236,7 @@ static partial class Tests
 		Check.Same("(part):get(\"a\") Array:#0 C#:C#", string.Join(" ", holders.OrderBy(h => h, StringComparer.Ordinal)));
 		GC.KeepAlive(kept);
 	}
+#endif
 
 	static void HeapWrongUse()
 	{
@@ -249,3 +252,4 @@ static partial class Tests
 		Check.Throws<ObjectDisposedException>(() => engine.RecordHeap());
 	}
 }
+#endif

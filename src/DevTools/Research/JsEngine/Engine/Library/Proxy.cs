@@ -97,7 +97,13 @@ namespace JsEngine
 
 			Value handler = ValueOf(p.Handler);
 
-			if (!Work(4) || !Spare(1, out own) || !Get(ref handler, NameOf(what, true), own))
+			if (!Work(4) || !Spare(1, out own))
+				return false;
+
+			// The handler can be a proxy too.
+			m_NativeDepth++;
+
+			if (!Deeper(Get(ref handler, NameOf(what, true), own)))
 				return false;
 
 			if (p.Handler == null)
@@ -154,6 +160,9 @@ namespace JsEngine
 
 				if (GetOwn(o, at, name, out d))
 					return d.Getter != null ? CallWith(d.Getter, receiver, 0, default(Value), to) : Return(to, d.Value);
+
+				if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
+					break;
 			}
 
 			return Return(to, Value.Undefined);
@@ -363,6 +372,9 @@ namespace JsEngine
 
 			if (!IsCompatible(ref d, there, ref old, open) || (d.Flags & Flags.Configurable) == 0 && (!there || (old.Flags & Flags.Configurable) != 0 || !d.IsAccessor && (d.Flags & Flags.Writable) == 0 && (old.Flags & Flags.Writable) != 0))
 				return Wrong("getOwnPropertyDescriptor", at, name, "trap returned a descriptor that does not fit the target");
+
+			if ((d.Has & Parts.Value) == 0)
+				d.Value = Value.Undefined;
 
 			d.Has = Parts.Enumerable | Parts.Configurable | (d.IsAccessor ? Parts.Getter | Parts.Setter : Parts.Value | Parts.Writable);
 			return found = true;

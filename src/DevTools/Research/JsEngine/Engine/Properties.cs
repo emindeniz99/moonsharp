@@ -444,7 +444,7 @@ namespace JsEngine
 				return true;
 			}
 
-			if (slot < 0 && strict)
+			if (slot < 0 && (strict || m_Frames[m_FrameCount - 1].Function.Code.IsStrictAt(m_Pc)))
 			{
 				bool found = false;
 
@@ -620,7 +620,7 @@ namespace JsEngine
 
 			if (above != null)
 			{
-				Stack[to].SetNumber(above.Length);
+				Stack[to].SetNumber(above.Size);
 				return true;
 			}
 
@@ -697,7 +697,7 @@ namespace JsEngine
 			if (!v.IsArray && !v.IsText)
 				return false;
 
-			Stack[to].SetNumber(v.IsArray ? ((JsArray)v.Object).Length : Rope.LengthOf(v.Object));
+			Stack[to].SetNumber(v.IsArray ? ((JsArray)v.Object).Size : Rope.LengthOf(v.Object));
 			return true;
 		}
 
@@ -763,7 +763,7 @@ namespace JsEngine
 
 				if (above != null)
 				{
-					Stack[to].SetNumber(above.Length);
+					Stack[to].SetNumber(above.Size);
 					return true;
 				}
 			}
@@ -863,7 +863,7 @@ namespace JsEngine
 				return false;
 			}
 
-			if (at < o.Length)
+			if (at < o.Near)
 			{
 				value = o.Items[at];
 
@@ -871,14 +871,21 @@ namespace JsEngine
 					return true;
 			}
 
-			var far = o.Data as Dictionary<int, Cell>;
+			var far = o.Data as FarItems;
 			Cell cell = null;
 
 			if (far != null)
-				far.TryGetValue(at, out cell);
+				far.TryGet(at, out cell);
 
 			value = cell != null ? cell.Value : Value.Undefined;
 			return cell != null;
+		}
+
+		Value ItemOf(JsArray o, int at)
+		{
+			Value item;
+			FindItem(o, at, out item);
+			return item;
 		}
 
 		static Accessor AccessorAt(JsObject o, int at)
@@ -1034,11 +1041,10 @@ namespace JsEngine
 				string s = Rope.TextOf(self.Object);
 
 				if (at < s.Length)
+				{
 					Stack[to].SetObject(Tag.String, Character(s[at]));
-				else
-					Stack[to].SetEmpty(Tag.Undefined);
-
-				return true;
+					return true;
+				}
 			}
 
 			JsObject start = StartOf(ref self, null, "read");
@@ -1289,7 +1295,7 @@ namespace JsEngine
 				return Refuse(v.IsText && (name == NameLength || at >= 0 && at < TextOf(v).Length) ? ReadOnly(name, ref v) : "Cannot create property '" + name + "' on " + NameOfObject(ref v));
 			}
 
-			if (start.IsClosed)
+			if (start.IsClosed || v.IsArray && !Reach(start, name))
 				return Refuse("Cannot add property " + name + ", object is not extensible");
 
 			AddProperty(start, name, Flags.All, value);
@@ -1315,34 +1321,48 @@ namespace JsEngine
 				bool done;
 
 				if (o.Odd.LengthIsFixed)
-					return d == o.Length || Refuse("Cannot assign to read only property 'length' of object '[object Array]'");
+					return d == o.Size || Refuse("Cannot assign to read only property 'length' of object '[object Array]'");
 
 				if (!CutTo(o, d, out done))
 					return false;
 
 				if (!done)
-					return Refuse("Cannot delete property '" + (o.Length - 1) + "' of [object Array]");
+					return Refuse("Cannot delete property '" + (o.Size - 1) + "' of [object Array]");
 			}
 
-			if (d > o.Length + 1000000)
-				return Fail("RangeError", "arrays with holes as large as this are not there yet");
+			if (d < o.Size)
+				return Shorten(o, d);
 
-			if (!Work((int)Math.Abs(d - o.Length) >> 3))
+			if (o.Data != null || d > o.Length + (double)MostEmpty)
+			{
+				if (d > o.Size)
+				{
+					Charge(200);
+					MakeSparse(o);
+					o.Length = (int)(uint)d;
+				}
+
+				return true;
+			}
+
+			if (!Work((int)(d - o.Length) >> 3))
 				return false;
 
-			for (int k = (int)d; k < o.Length; k++)
-				o.Items[k].SetEmpty(Tag.Undefined);
+			int length = (int)d;
 
-			if (d < o.Length)
-				o.Length = (int)d;
-			else
-				while (o.Length < d)
-				{
-					Value hole = Value.Of(Tag.Hole, null);
+			if (length > o.Items.Length)
+			{
+				int size = Math.Max(length, o.Items.Length + o.Items.Length / 2);
 
-					if (!SetItem(o, o.Length, ref hole))
-						return false;
-				}
+				if (!Room(16L * (size - o.Items.Length) + 24))
+					return false;
+
+				Array.Resize(ref o.Items, size);
+			}
+
+			// An array that is closed gets longer too: a hole is no property.
+			for (; o.Length < length; o.Length++)
+				o.Items[o.Length].SetEmpty(Tag.Hole);
 
 			return true;
 		}
@@ -1390,18 +1410,29 @@ namespace JsEngine
 		// The element at a place that is not among those that there are, or on a hole. Far ones are for objects only: isArray says that o is no part of one.
 		public bool SetItem(JsArray o, int at, ref Value value, bool isArray = true)
 		{
-			if ((o.IsClosed || o.Odd != null && o.Odd.LengthIsFixed) && at >= o.Length)
+			if ((o.IsClosed || o.Odd != null && o.Odd.LengthIsFixed) && at >= o.Size)
 				return Refuse("Cannot add property " + at + ", object is not extensible");
 
 			if (at >= o.Items.Length)
 			{
-				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > o.Length + o.Length / 4) // 1 << 11, 1 << 12 .., the flags of an enum, are far
-				{
-					if (isArray)
-						return Fail("RangeError", "arrays with holes as large as this are not there yet");
+				int near = o.Near;
 
+				// 1 << 11, 1 << 12 .., the flags of an enum, are far in an object.
+				if (isArray && o.Data == null ? at > near + MostGap : at > 1024 && at > near + near / 4)
+				{
 					Charge(100);
-					((Dictionary<int, Cell>)(o.Data ?? (o.Data = new Dictionary<int, Cell>())))[at] = new Cell { Value = value };
+
+					if (isArray)
+						MakeSparse(o);
+					else if (o.Data == null)
+						o.Data = new FarItems();
+
+					if (!value.IsHole)
+						((FarItems)o.Data).Put(at, ref value);
+
+					if (isArray && at >= o.Size)
+						o.Length = at + 1;
+
 					return true;
 				}
 
@@ -1411,20 +1442,39 @@ namespace JsEngine
 				if (!Room(16L * (length - o.Items.Length) + 24))
 					return false;
 
+				bool isSparse = isArray && o.Data != null;
 				Array.Resize(ref o.Items, length);
+
+				if (isSparse)
+				{
+					if (at >= o.Size)
+						o.Length = at + 1;
+
+					if (!Work(length >> 3))
+						return false;
+
+					TakeNear(o, near);
+				}
+
 				return SetItem(o, at, ref copy, isArray); // value can have been in the old array
+			}
+
+			if (at < o.Size)
+			{
+				o.Items[at].Set(ref value);
+				return true;
 			}
 
 			if (at - o.Length > 1024 && !Work(at - o.Length >> 3))
 				return false;
 
-			var far = isArray ? null : o.Data as Dictionary<int, Cell>; // only places behind Length
+			var far = o.Data as FarItems; // only places behind Length
 
 			for (; o.Length < at; o.Length++)
 			{
 				Cell there;
 
-				if (far != null && far.TryGetValue(o.Length, out there))
+				if (far != null && far.TryGet(o.Length, out there))
 				{
 					o.Items[o.Length].Set(ref there.Value);
 					far.Remove(o.Length);
@@ -1440,9 +1490,7 @@ namespace JsEngine
 
 			o.Items[at].Set(ref value);
 
-			if (at == o.Length)
-				o.Length++;
-
+			o.Length++;
 			return true;
 		}
 
@@ -1486,6 +1534,16 @@ namespace JsEngine
 				if (view != null)
 					return view != o || WriteView(o, -1, ref copy);
 			}
+
+			// A setter for a place, on the prototype of a number or a text.
+			if (at >= 0 && m_HasOdd && !self.HasProperties && !self.IsNullish && !(self.IsText && at < Rope.LengthOf(self.Object)))
+				for (JsObject o = StartOf(ref self, null, "set"); o != null; o = Above(o))
+				{
+					Accessor pair = AccessorAt(o, at);
+
+					if (pair != null && pair.Setter != null)
+						return CallWith(pair.Setter, self, 1, copy, Top());
+				}
 
 			if (at < 0 || !self.HasProperties)
 				return Put(ref self, name ?? NameOf(NumberText(at), true), ref copy);
@@ -1547,12 +1605,12 @@ namespace JsEngine
 					elements.Odd.Remove(at);
 				}
 
-				var far = elements != null ? elements.Data as Dictionary<int, Cell> : null;
+				var far = elements != null ? elements.Data as FarItems : null;
 
 				if (far != null)
 					far.Remove(at);
 
-				if (elements != null && at < elements.Length)
+				if (elements != null && at < elements.Near)
 					elements.Items[at].SetEmpty(Tag.Hole);
 			}
 			else if (o.Kind == ObjectKind.Array && name == NameLength)
@@ -1605,6 +1663,8 @@ namespace JsEngine
 				}
 			}
 
+			bool hasStock = false; // an object that is no function can have it too
+
 			if (f.HasProperties)
 			{
 				int own;
@@ -1624,10 +1684,14 @@ namespace JsEngine
 					Stack[to].SetBoolean(Stack[own].Truthy);
 					return true;
 				}
+
+				hasStock = Stack[own].IsFunction;
 			}
 
 			if (f.IsFunction)
 				RememberInstance((JsFunction)f.Object);
+			else if (hasStock)
+				return Return(to, false);
 			else
 				return FailType("Right-hand side of 'instanceof' is not " + (f.HasProperties ? "callable" : "an object"));
 

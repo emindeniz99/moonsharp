@@ -7,6 +7,7 @@ using JsEngine.Parsing;
 
 // The cases that Tests/typescript-cases/cases.cjs writes into a file, one after the other, each in a runtime of its own. Lines of fields with tabs between them:
 //   prelude TEXT | case ID | jsx FORM, as in JS_JSX of App.cs | parse NAME MODULE TEXT | link FROM SPECIFIER TO | module NAME TEXT | run NAME MODULE TEXT | go
+// (a NAME that ends in .ts and its like is read as TypeScript, any other one as JavaScript)
 // and the answers: case ID | parse NAME ok-or-the-error | out TEXT | end KIND MESSAGE. A crash shows as a case without an end.
 static class Cases
 {
@@ -95,7 +96,7 @@ static class Cases
 			{
 				if (p[2] != "1")
 				{
-					runtime.Evaluate(p[3], true, p[1]);
+					runtime.Evaluate(p[3], !p[1].EndsWith(".js"), p[1]);
 					runtime.RunJobs();
 					continue;
 				}

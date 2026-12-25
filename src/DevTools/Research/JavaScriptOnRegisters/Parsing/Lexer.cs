@@ -809,7 +809,7 @@ namespace JsEngine.Parsing
 			bool clean = true, isInteger = true;
 			int start = i;
 
-			if (!Digits(ref i, ref clean) && c != '.') { Fail("Invalid or unexpected token", m_Pos); return; }
+			if (!Digits(ref i, ref clean, true) && c != '.') { Fail("Invalid or unexpected token", m_Pos); return; }
 
 			if (At(i) == 'n' && !LegacyOctal)
 			{
@@ -866,7 +866,7 @@ namespace JsEngine.Parsing
 		}
 
 		// Decimal digits with single underscores between them.
-		bool Digits(ref int i, ref bool clean)
+		bool Digits(ref int i, ref bool clean, bool isWhole = false)
 		{
 			string s = m_Src;
 			int from = i;
@@ -876,7 +876,7 @@ namespace JsEngine.Parsing
 			{
 				if (s[i] == '_')
 				{
-					if (i == from || separator || LegacyOctal) { Fail("Numeric separators are not allowed here", i); return false; }
+					if (i == from || separator || isWhole && LegacyOctal) { Fail("Numeric separators are not allowed here", i); return false; }
 					separator = true;
 					clean = false;
 				}

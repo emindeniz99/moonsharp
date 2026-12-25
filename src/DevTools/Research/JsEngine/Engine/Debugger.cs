@@ -134,8 +134,10 @@ namespace JsEngine
 					info.Ops[k] = i.Op;
 					positions.Add(positions.Items[info.Pcs[k]]);
 					positions.Add(positions.Items[info.Pcs[k]]);
-					code.Add(i);
-					code.Add(new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) });
+					var back = new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) };
+					// Op.Through looks at the instructions behind it, which are not here. They do the same without it.
+					code.Add(i.Op == Op.Through ? back : i);
+					code.Add(back);
 				}
 
 				// An error in an island goes where it would go at home. The innermost handler still comes first.

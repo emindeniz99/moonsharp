@@ -153,7 +153,7 @@ namespace JsEngine
 
 		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, Program program = null, string file = null, bool isDebugged = false)
 		{
-			m_Free = parent != null ? parent.m_Free : new Stack<Lists>();
+			m_Free = parent != null ? parent.m_Free : (Stack<Lists>)(runtime.CompilerLists ?? (runtime.CompilerLists = new Stack<Lists>()));
 			m_Lists = m_Free.Count > 0 ? m_Free.Pop() : new Lists();
 			m_Scopes = m_Lists.Scopes;
 			m_Code = m_Lists.Code;
@@ -195,6 +195,7 @@ namespace JsEngine
 #endif
 				m_Depth = parent.m_Depth;
 				m_Types = parent.m_Types;
+				m_LateFile = parent.m_LateFile;
 				m_FieldKeys = parent.m_FieldKeys;
 				m_Decorated = parent.m_Decorated;
 			}
@@ -205,13 +206,14 @@ namespace JsEngine
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn }, out error);
+			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && frame == null, Names = new NameTable() };
+			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
 				throw Refused(error, file);
 
 			RefuseForms(program, source, file);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, file, null, options) : null };
 			var added = new Many<ScriptVariable>();
 
 			for (int k = 0; k < program.Scope.Count; k++)
@@ -262,6 +264,7 @@ namespace JsEngine
 			if (code.Debug != null)
 				runtime.Debugger.Loaded(code);
 
+			LetGoOfTree(code);
 			return new JsFunction { Code = code, Cells = cells, Name = "" };
 		}
 
@@ -360,6 +363,12 @@ namespace JsEngine
 		{
 			if (f.DecoratorAt > 0)
 				Refuse("Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields", f.DecoratorAt, m_Source, m_SourceName);
+
+			if (f.Late != null)
+			{
+				m_Functions.Add(LateCodeOf(f, name));
+				return m_Functions.Count - 1;
+			}
 
 			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c, m_IsAsync = f.Async, m_IsGenerator = f.Generator };
 			m_Functions.Add(inner.Body(f, name));
@@ -613,7 +622,7 @@ namespace JsEngine
 		// this, the own name of a function expression, the variables, the functions.
 		void Prologue(Scope scope, Action parameters = null)
 		{
-			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow && m_Parent != null)
+			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow && !IsTop)
 				Emit(Op.SloppyThis, 0, 0, 0);
 
 			for (int k = 0; k < scope.Count; k++)
@@ -814,7 +823,7 @@ namespace JsEngine
 			}
 
 			// Not those of a script or a module: what it captured is still wanted.
-			if (m_Parent != null)
+			if (!IsTop)
 			{
 				m_Lists.Clear();
 				m_Free.Push(m_Lists);
@@ -1151,6 +1160,9 @@ namespace JsEngine
 			if (k >= 0)
 				return k;
 
+			if (m_IsLate)
+				throw new InvalidOperationException("a late function did not say that it takes " + v.Name);
+
 			if (m_Parent == null)
 			{
 				// A module: its linker gives the cells in this order.
@@ -1197,6 +1209,9 @@ namespace JsEngine
 			if (k >= 0)
 				return k;
 
+			if (m_IsLate)
+				throw new InvalidOperationException("a late function did not say that it takes the value of " + v.Name);
+
 			bool own = v == s_This ? m_Parent.m_Kind != FunctionKind.Arrow : m_Parent.IsOwn(v);
 			m_Taken.Add(own ? new Capture { From = CaptureFrom.Value, Index = v == s_This ? 0 : v.Slot } : new Capture { Index = m_Parent.ValueOf(v) });
 			m_TakenVariables.Add(v);
@@ -1211,6 +1226,9 @@ namespace JsEngine
 			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
 				c = c.m_Parent;
 
+			if (c.m_IsLate && c.m_Kind == FunctionKind.Arrow)
+				return c.m_Captured.IndexOf(s_This) >= 0;
+
 			return c.m_ThisCell >= 0 || c.m_Site != null;
 		}
 
@@ -1221,7 +1239,7 @@ namespace JsEngine
 				if (to < 0)
 					to = Temporary();
 
-				if (m_Parent != null && !ThisIsInCell())
+				if (!IsTop && !ThisIsInCell())
 					Emit(Op.GetValue, to, ValueOf(s_This), 0);
 				else
 					Emit(Op.GetUp, to, CaptureOf(s_This), Constant(Value.Of("this")));
@@ -1315,6 +1333,9 @@ namespace JsEngine
 
 			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
 				c = c.m_Parent;
+
+			if (c.m_IsLate && c.m_Kind == FunctionKind.Arrow)
+				return c.m_Captured.IndexOf(s_Arguments) >= 0;
 
 			return c.m_Site != null ? c.m_Site.HasArguments : c.m_Arguments >= 0;
 		}
@@ -1673,7 +1694,7 @@ namespace JsEngine
 		// Reads what a loop takes from the closure before the loop, once: each read is a store of a reference.
 		bool Hold(Statement loop)
 		{
-			if (m_Held.Count > 0 || m_Parent == null || m_Program == null || m_Notes != null)
+			if (m_Held.Count > 0 || IsTop || m_Program == null || m_Notes != null)
 				return false;
 
 			int low = 0, high = m_Program.UseCount;

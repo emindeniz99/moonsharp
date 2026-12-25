@@ -83,6 +83,17 @@ namespace JsEngine.Parsing
 			return true;
 		}
 
+		string[] m_Words = new string[64];
+
+		/// <summary>One of those that a parser asks for at its start, each at its own place: for the next parser of these names they are there.</summary>
+		public string Word(int place, string name)
+		{
+			if (place >= m_Words.Length)
+				Array.Resize(ref m_Words, 2 * m_Words.Length);
+
+			return m_Words[place] ?? (m_Words[place] = Intern(name));
+		}
+
 		public string Intern(string name)
 		{
 			T kind;
@@ -131,6 +142,7 @@ namespace JsEngine.Parsing
 		readonly string m_Src;
 		readonly char[] m_Chars; // the same with a 0 at the end: a character of an array needs no call in IL2CPP code
 		readonly NameTable m_Names;
+		readonly int m_End; // of the text, or of the function in it that is read
 		int m_Pos;
 		StringBuilder m_Buffer;
 
@@ -160,6 +172,7 @@ namespace JsEngine.Parsing
 			m_Src = source;
 			m_Chars = new char[source.Length + 1];
 			source.CopyTo(0, m_Chars, 0, source.Length);
+			m_End = source.Length;
 			m_Names = names;
 
 			// #! in the first line
@@ -169,6 +182,22 @@ namespace JsEngine.Parsing
 					m_Pos++;
 			}
 		}
+
+		/// <summary>Of one function of a text, from `from` to `to`. chars has a place for each character of the text and one more, and can have those of another text.</summary>
+		public Lexer(string source, NameTable names, char[] chars, int from, int to)
+		{
+			m_Src = source;
+			m_Chars = chars;
+			source.CopyTo(from, chars, from, to - from);
+			chars[to] = '\0';
+			m_Pos = from;
+			m_End = to;
+			m_Names = names;
+			m_AnyToken = true;
+		}
+
+		/// <summary>The next token is the one from there on.</summary>
+		public void SkipTo(int at) { m_Pos = End = at; }
 
 		public string Source { get { return m_Src; } }
 
@@ -196,9 +225,9 @@ namespace JsEngine.Parsing
 				ErrorAt = at;
 			}
 
-			m_Pos = m_Src.Length;
+			m_Pos = m_End;
 			Kind = T.EOF;
-			Start = End = m_Src.Length;
+			Start = End = m_End;
 		}
 
 		static bool IsLineEnd(char c) { return c == '\n' || c == '\r' || c == '\u2028' || c == '\u2029'; }
@@ -210,12 +239,12 @@ namespace JsEngine.Parsing
 		}
 
 		public char CharAt(int i) { return At(i); }
-		char At(int i) { return i < m_Chars.Length ? m_Chars[i] : '\0'; }
+		char At(int i) { return i < m_End ? m_Chars[i] : '\0'; }
 
 		void SkipSpace()
 		{
 			char[] s = m_Chars;
-			int length = s.Length - 1, at = m_Pos;
+			int length = m_End, at = m_Pos;
 
 			while (at < length)
 			{
@@ -301,7 +330,7 @@ namespace JsEngine.Parsing
 			SkipSpace();
 
 			char[] s = m_Chars;
-			int length = s.Length - 1;
+			int length = m_End;
 			Start = m_Pos;
 			m_AnyToken = true;
 

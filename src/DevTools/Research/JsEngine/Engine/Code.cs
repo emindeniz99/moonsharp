@@ -221,13 +221,19 @@ namespace JsEngine
 		}
 	}
 
-	sealed class FunctionCode
+	sealed partial class FunctionCode
 	{
 		public int CopiedBytes; // of a copy with other private names
 
 		// The same code for a class that is made again: its private names are new ones.
 		public FunctionCode With(Dictionary<Name, Name> names)
 		{
+			if (Late != null)
+			{
+				LateCode late = Late.With(names);
+				return late == Late ? this : new FunctionCode(late, this) { CopiedBytes = 300 };
+			}
+
 			FunctionCode[] functions = System.Array.ConvertAll(Functions, f => f.With(names));
 			bool changes = false;
 
@@ -315,6 +321,9 @@ namespace JsEngine
 		// A script can make functions out of texts, as many and as long as it likes.
 		public void Visit(MemoryMeter meter)
 		{
+			if (Late != null)
+				Late.Visit(meter);
+
 			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + Places.Length + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length);
 			meter.Add(Source);
 			meter.Add(K, K.Length);

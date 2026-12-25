@@ -1416,3 +1416,39 @@ file Engine/SparseItems.cs
 test limits.sh
 - work += far.Count + (o.Size > 1e9 ? o.Shape.Count : 0);
 + 
+
+== speed-late-writes: what a late function writes to outside is taken for a read
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late.js
+-byte use = !id.Written ? FreeName.Reads : (one.Uses & FreeName.Writes) == 0 ? FreeName.Writes : FreeName.WritesAgain;
++byte use = FreeName.Reads;
+
+== speed-late-this: the function around a skipped arrow function does not hear that this one uses its this
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late.js
+-MarkOwner(UseThis);
++m_LastMarkAt = start;
+
+== speed-late-class: the late methods of a class that is made again keep the private names of the first one
+file Engine/Compiler.Late.cs
+test late.js
+-return copy;
++return this;
+
+== speed-late-start: a late method begins at its parameters for toString
+file Engine/Compiler.Late.cs
+test late.js
+-late.Start = f.Start;
++late.Start = late.At;
+
+== speed-late-eval: a function around a direct eval is late, so the eval does not find its variables
+file ../JavaScriptOnRegisters/Parsing/Parser.Expressions.cs
+test late-eval.js
+-m_LastWholeAt = start; // it sees what all functions around it have
++
+
+== speed-late-around: a function is late though an eval around it can declare its names
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late-around.js
+-if (function.DeclaresByEval && m_LateCount > 0 && m_Lates[m_LateCount - 1].At >= start)
++if (function.DeclaresByEval && start < 0)

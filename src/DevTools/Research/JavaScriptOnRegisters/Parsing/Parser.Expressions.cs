@@ -87,6 +87,11 @@ namespace JsEngine.Parsing
 				return ParseYield(noIn);
 
 			int start = L.Start;
+			LateFunction late = m_Inner != null ? InnerAt(start) : null;
+
+			if (late != null)
+				return SkipArrow(late);
+
 			int arrowAt = m_ArrowAt;
 			m_ArrowAt = start;
 			Expression left = ParseConditional(noIn);
@@ -303,7 +308,7 @@ namespace JsEngine.Parsing
 				bool update = op >= Operator.Increment;
 				var n = new UnaryExpression(update ? NodeKind.UpdateExpression : NodeKind.UnaryExpression) { Operator = op, Prefix = true };
 				L.Next();
-				int at = L.Start;
+				int at = m_CalledAt = L.Start;
 				n.Argument = ParseUnary(true);
 				CheckCover(at);
 
@@ -593,7 +598,9 @@ namespace JsEngine.Parsing
 									if (commaAtEnd && arguments.Length > 0 && arguments[arguments.Length - 1].Kind == NodeKind.RestElement)
 										Fail("Rest parameter must be last formal parameter");
 
-									m_RefCount = RemoveRef(name, refMark);
+									int uses = RemoveRef(name, refMark);
+									refMark -= m_RefCount - uses; // it stood right before the parameters
+									m_RefCount = uses;
 									return ParseArrow(start, arguments, true, refMark, scopeMark);
 								}
 
@@ -621,6 +628,8 @@ namespace JsEngine.Parsing
 
 							if (name != null && (object)name.Name == n_eval && ParserOptions.HasEval)
 							{
+								m_LastWholeAt = start; // it sees what all functions around it have
+
 								for (Scope s = m_Scope; s != null; s = s.Parent)
 									s.HasEval = true;
 
@@ -954,6 +963,7 @@ namespace JsEngine.Parsing
 								Fail("Cannot use 'import.meta' outside a module");
 
 							L.Next();
+							m_LastWholeAt = start; // a module gives it to its own functions
 							return Finish(new MetaProperty { Meta = n_import, Property = n_meta }, start);
 						}
 
@@ -1133,10 +1143,10 @@ namespace JsEngine.Parsing
 						{
 							f.FunctionKind = p.PropertyKind == PropertyKind.Get ? FunctionKind.Getter : p.PropertyKind == PropertyKind.Set ? FunctionKind.Setter : FunctionKind.Method;
 
-							if (p.PropertyKind == PropertyKind.Get && f.Params.Length != 0)
+							if (p.PropertyKind == PropertyKind.Get && f.Params != null && f.Params.Length != 0)
 								FailAt("Getter must not have any formal parameters", f.Start);
 
-							if (p.PropertyKind == PropertyKind.Set && (f.Params.Length != 1 || f.Params[0].Kind == NodeKind.RestElement))
+							if (p.PropertyKind == PropertyKind.Set && f.Params != null && (f.Params.Length != 1 || f.Params[0].Kind == NodeKind.RestElement))
 								FailAt("Setter must have exactly one formal parameter", f.Start);
 						}
 					}
@@ -1292,6 +1302,7 @@ namespace JsEngine.Parsing
 			bool canBeArrow = m_ArrowAt == start;
 			int refMark = m_RefCount, scopeMark = m_ScopeCount;
 			L.Next();
+			m_CalledAt = L.Start;
 			m_ParenDepthForOptional++;
 			Expression[] items = ParseParenItems(out bool trailingComma, out bool rest, out int typedAt);
 			m_ParenDepthForOptional--;
@@ -1436,7 +1447,15 @@ namespace JsEngine.Parsing
 			f.Scope = CloseScope();
 			LeaveFunction(outer);
 			m_LastArrowAt = start; // after those in its body
-			return Finish(f, start);
+			Finish(f, start);
+
+			CheckEval(f.Scope, start); // also those among its parameters
+
+			// super, new.target and a field's `this` come from the compiler of the function around.
+			if (!f.Scope.UsesSuper && !f.Scope.UsesNewTarget && !outer.InClassField && !outer.InStaticBlock)
+				MakeLate(f, start, refMark, scopeMark);
+
+			return f;
 		}
 
 		void DeclareParameters(Node pattern)

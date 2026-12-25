@@ -1,3 +1,4 @@
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD // as in the engine
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -66,3 +67,4 @@ static class Reloads
 		catch (JsException x) { return "error " + x.ErrorText; }
 	}
 }
+#endif

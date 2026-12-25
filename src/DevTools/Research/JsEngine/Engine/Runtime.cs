@@ -400,8 +400,15 @@ namespace JsEngine
 			FunctionCode code = f.Code;
 			int end = at + (code.FrameSize > count + 1 ? code.FrameSize : count + 1);
 
-			if (end + 1 > Stack.Length && !Grow(end + 1))
-				return false;
+			if (end + 1 > Stack.Length)
+			{
+				// Its first call. Until then it says that it needs more registers than there can be, so the calls of the others ask nothing.
+				if (code.Late != null)
+					return CompileLate(code) && Enter(f, at, count, result, fromHost, constructs);
+
+				if (!Grow(end + 1))
+					return false;
+			}
 
 			if (end > m_Used)
 				m_Used = end;

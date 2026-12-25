@@ -157,6 +157,42 @@ namespace JsEngine
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
 
+		public object CompilerLists; // the compiler's, from one function to the next
+		WeakReference m_LateChars; // where the text of a late function is read, as long as the collector lets it be
+
+		// The first call of a function. Its text was right when it was loaded, so it can only fail for the limits.
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		bool CompileLate(FunctionCode code)
+		{
+			LateCode late = code.Late;
+
+			if (!Room(TreeBytes(late.File.Source, late.Function.At, late.Function.End)))
+				return false;
+
+			char[] chars = m_LateChars != null ? (char[])m_LateChars.Target : null;
+
+			if (chars == null || chars.Length <= late.File.Source.Length)
+				m_LateChars = new WeakReference(chars = new char[late.File.Source.Length + 1]);
+
+			try
+			{
+				Compiler.CompileLate(this, code, chars);
+				return true;
+			}
+			catch (JsError e)
+			{
+				if (m_Stopped)
+					return false;
+
+				// It was not too deep at the start: the stack is nearly used up here.
+				return e.Text != null && e.Text.IndexOf("too deep", StringComparison.Ordinal) >= 0 ? Fail("RangeError", "Maximum call stack size exceeded") : FailRefused(e);
+			}
+			catch (NotSupportedException e)
+			{
+				return Fail("SyntaxError", e.Message);
+			}
+		}
+
 		// A host compiles the texts of strangers too: the limits are asked before, for the memory, and by the parser and the compiler after each piece of work, for the time.
 		public bool MayCompile(string source) { return Room(TreeBytes(source)); }
 
@@ -168,13 +204,16 @@ namespace JsEngine
 		public int Compiled; // statements and expressions
 
 		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
-		static long TreeBytes(string source)
+		static long TreeBytes(string source) { return TreeBytes(source, 0, source.Length); }
+
+		static long TreeBytes(string source, int from, int to)
 		{
-			long bytes = 20L * source.Length;
+			long bytes = 20L * (to - from);
 			bool inWord = false;
 
-			foreach (char c in source)
+			for (int k = from; k < to; k++)
 			{
+				char c = source[k];
 				bool isWord = c >= '0' && c <= '9' || (c | 32) >= 'a' && (c | 32) <= 'z';
 
 				if (c > ' ' && !(isWord && inWord))

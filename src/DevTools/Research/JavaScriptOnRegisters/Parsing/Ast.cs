@@ -186,6 +186,8 @@ namespace JsEngine.Parsing
 		/// <summary>The parser's: where the scope begins in the text; the function is a declaration, which exists before its place in the text; it is a member of a class.</summary>
 		internal int Start;
 		internal bool Hoisted, ClassMember;
+		/// <summary>Around a function that is parsed late: what the names mean that it takes from outside. No name is looked for further out.</summary>
+		internal bool IsAroundLate;
 		/// <summary>The declarations, in the order of the text. Count says how many.</summary>
 		public Variable[] Variables;
 		public int Count;
@@ -242,6 +244,15 @@ namespace JsEngine.Parsing
 			return v;
 		}
 
+		internal void Hold(Variable[] variables)
+		{
+			Variables = variables;
+			Count = variables.Length;
+
+			if (Count > 8)
+				MakeNames();
+		}
+
 		public Variable FindHere(string name)
 		{
 			if (m_ByName != null)
@@ -289,14 +300,19 @@ namespace JsEngine.Parsing
 			}
 			else if (Count > 8)
 			{
-				m_ByName = new Dictionary<string, Variable>(32, NameComparer.Instance);
-
-				// The first one of a name, as above: the variable of the body beside a parameter comes after it.
-				for (int i = Count - 1; i >= 0; i--)
-					m_ByName[Variables[i].Name] = Variables[i];
+				MakeNames();
 			}
 
 			return v;
+		}
+
+		void MakeNames()
+		{
+			m_ByName = new Dictionary<string, Variable>(32, NameComparer.Instance);
+
+			// The first one of a name, as above: the variable of the body beside a parameter comes after it.
+			for (int i = Count - 1; i >= 0; i--)
+				m_ByName[Variables[i].Name] = Variables[i];
 		}
 
 		internal void Replace(Variable old, Variable v)
@@ -690,6 +706,8 @@ namespace JsEngine.Parsing
 		public Scope Scope;
 		/// <summary>For a function declared in a block of code that is not strict: the var of the function around it that gets it too, when the declaration is reached.</summary>
 		public Identifier Outer;
+		/// <summary>Not null: the function is compiled at its first call. It has no Body then, and after another function's late parse no Params.</summary>
+		public LateFunction Late;
 		public FunctionNode(NodeKind kind) : base(kind) { }
 	}
 

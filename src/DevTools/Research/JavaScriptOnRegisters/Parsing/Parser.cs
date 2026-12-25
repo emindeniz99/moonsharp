@@ -34,6 +34,9 @@ namespace JsEngine.Parsing
 		public EvalPlace Place;
 		public System.Collections.Generic.ICollection<string> PrivateNames;
 
+		/// <summary>Functions inside are only checked: each leaves a LateFunction in place of its body.</summary>
+		public bool Late;
+
 		// A Unity game can leave out eval and with. Then a call of eval is one like any other, whose function says so.
 		internal static bool HasEval
 		{
@@ -84,15 +87,11 @@ namespace JsEngine.Parsing
 			n_constructor, n_prototype, n_target, n_meta, n_accessor, n_using, n_new, n_import, n_default, n_useStrict;
 
 		Parser(string source, ParserOptions options)
+			: this(options, options.Names ?? new NameTable(), source.Length)
 		{
-			m_Names = options.Names ?? new NameTable();
 			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
-			m_Refs = new Identifier[source.Length / 8 + 16]; // about as many as a script that is not minified has
-			m_RefScopes = new Scope[m_Refs.Length];
-			m_TS = options.TypeScript;
-			m_Module = options.Module;
-			m_MaxDepth = options.MaxDepth;
 			m_Strict = options.Module;
+			m_MakesLate = options.Late;
 
 			if (options.Outer != null)
 			{
@@ -106,22 +105,42 @@ namespace JsEngine.Parsing
 				m_AllowSuperProperty = m_Place.SuperProperty;
 				m_AllowSuperCall = m_Place.SuperCall;
 			}
+		}
 
-			n_let = m_Names.Intern("let"); n_static = m_Names.Intern("static"); n_async = m_Names.Intern("async");
-			n_await = m_Names.Intern("await"); n_yield = m_Names.Intern("yield"); n_of = m_Names.Intern("of");
-			n_get = m_Names.Intern("get"); n_set = m_Names.Intern("set"); n_as = m_Names.Intern("as"); n_from = m_Names.Intern("from");
-			n_arguments = m_Names.Intern("arguments"); n_eval = m_Names.Intern("eval"); n_constructor = m_Names.Intern("constructor");
-			n_prototype = m_Names.Intern("prototype"); n_target = m_Names.Intern("target"); n_meta = m_Names.Intern("meta");
-			n_accessor = m_Names.Intern("accessor"); n_using = m_Names.Intern("using"); n_new = m_Names.Intern("new");
-			n_import = m_Names.Intern("import"); n_default = m_Names.Intern("default"); n_useStrict = "use strict";
+		// Of one function that was read before.
+		Parser(string source, LateFunction late, ParserOptions options, char[] chars)
+			: this(options, options.Names, late.End - late.At)
+		{
+			L = new Lexer(source, m_Names, chars, late.At, late.End) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
+		}
+
+		Parser(ParserOptions options, NameTable names, int length)
+		{
+			m_Names = names;
+			m_Refs = new Identifier[length / 8 + 16]; // about as many as a script that is not minified has
+			m_RefScopes = new Scope[m_Refs.Length];
+			m_TS = options.TypeScript;
+			m_Module = options.Module;
+			m_MaxDepth = options.MaxDepth;
+
+			n_let = Word("let"); n_static = Word("static"); n_async = Word("async");
+			n_await = Word("await"); n_yield = Word("yield"); n_of = Word("of");
+			n_get = Word("get"); n_set = Word("set"); n_as = Word("as"); n_from = Word("from");
+			n_arguments = Word("arguments"); n_eval = Word("eval"); n_constructor = Word("constructor");
+			n_prototype = Word("prototype"); n_target = Word("target"); n_meta = Word("meta");
+			n_accessor = Word("accessor"); n_using = Word("using"); n_new = Word("new");
+			n_import = Word("import"); n_default = Word("default"); n_useStrict = "use strict";
 			InternTypeScriptNames();
 		}
+
+		int m_Words;
+		string Word(string name) { return m_Names.Word(m_Words++, name); }
 
 		readonly EvalPlace m_Place; // of a text of eval, else null
 		readonly System.Collections.Generic.ICollection<string> m_PrivatesAround;
 		int m_LastEvalAt = -1;
 
-		bool IsPrivateAround(string name) { return m_PrivatesAround != null && m_PrivatesAround.Contains(name); }
+		bool IsPrivateAround(string name) { return m_Inner != null || m_PrivatesAround != null && m_PrivatesAround.Contains(name); }
 
 		/// <summary>The tree of a file, or null and the error.</summary>
 		public static Program Parse(string source, ParserOptions options, out ParseError error)
@@ -133,8 +152,17 @@ namespace JsEngine.Parsing
 				return null;
 			}
 #endif
-			var p = new Parser(source, options ?? new ParserOptions());
+			options = options ?? new ParserOptions();
+			var p = new Parser(source, options);
 			Program program = p.ParseProgram();
+
+			// A name in a late function would mean something else for an eval or a `with` around it: too late to say.
+			if (p.m_NeedsWhole)
+			{
+				options.Late = false;
+				p = new Parser(source, options);
+				program = p.ParseProgram();
+			}
 
 			if (p.L.Error == null)
 			{
@@ -307,7 +335,12 @@ namespace JsEngine.Parsing
 				}
 
 			if (s.HasEval)
+			{
 				s.OpenToEval();
+
+				if (s.Function == s)
+					CheckEval(s, s.Start);
+			}
 
 			return s.Count > 0 || s.Kind <= ScopeKind.Arrow || s.Kind == ScopeKind.Class || s.Kind == ScopeKind.ClassStaticBlock || s.Kind == ScopeKind.With ? s : null;
 		}
@@ -543,7 +576,7 @@ namespace JsEngine.Parsing
 				if (id.Variable != null)
 					continue; // it turned out to be a parameter of an arrow function
 
-				Resolve(id, m_RefScopes[i]);
+				Resolve(id, m_RefScopes[i], null);
 			}
 
 			if (m_TS)
@@ -579,7 +612,8 @@ namespace JsEngine.Parsing
 			id.Variable = v.Body;
 		}
 
-		void Resolve(Identifier id, Scope from)
+		// last: how far out to look, or null. False: the name is not found, and it is no `arguments` of its own function.
+		bool Resolve(Identifier id, Scope from, Scope last)
 		{
 			{
 				string name = id.Name;
@@ -590,6 +624,12 @@ namespace JsEngine.Parsing
 				for (Scope s = from; s != null; s = s.Parent)
 				{
 					Variable v = s.FindHere(name);
+
+					if (s.IsAroundLate)
+					{
+						id.Variable = v;
+						break;
+					}
 
 					if (v != null && (v.IsOutside || v.Kind == VariableKind.FunctionName && (object)name == n_arguments || v.Kind == VariableKind.CatchParameter && id.PassesCatch))
 						v = null;
@@ -644,10 +684,13 @@ namespace JsEngine.Parsing
 
 						if (s.Kind == ScopeKind.Function)
 						{
-							dynamic |= s.DeclaresByEval;
-							break;
+							id.Dynamic = dynamic || s.DeclaresByEval;
+							return true;
 						}
 					}
+
+					if (s == last)
+						return false;
 
 					if (s == s.Function)
 					{
@@ -671,6 +714,8 @@ namespace JsEngine.Parsing
 
 				if (id.Variable == null)
 					id.Dynamic = dynamic;
+
+				return id.Variable != null;
 			}
 		}
 
@@ -1034,6 +1079,7 @@ namespace JsEngine.Parsing
 						Fail(LeftOut.Why("with", LeftOut.Eval));
 #endif
 
+						NeedWhole();
 						var n = new WithStatement();
 						L.Next();
 						Expect(T.LParen);
@@ -1821,6 +1867,7 @@ namespace JsEngine.Parsing
 			}
 
 			Outer outer = EnterFunction(isAsync, f.Generator, false);
+			int refMark = m_RefCount, scopeMark = m_ScopeCount;
 			Scope scope = OpenScope(ScopeKind.Function);
 			scope.Hoisted = kind == NodeKind.FunctionDeclaration;
 
@@ -1842,13 +1889,14 @@ namespace JsEngine.Parsing
 
 			f.Id = name;
 
-			if (m_TS && L.Kind == T.Less)
-				SkipTypeParameters();
-
-			bool hasBody = ParseParametersAndBody(f, false);
+			int from = L.Start;
+			bool hasBody = Skip(f) || ParseParametersAndBody(f, false);
 			f.Scope = CloseScope();
 			LeaveFunction(outer);
 			Finish(f, start);
+
+			if (hasBody)
+				MakeLate(f, from, refMark, scopeMark);
 
 			if (!hasBody)
 			{
@@ -1932,6 +1980,9 @@ namespace JsEngine.Parsing
 		// From ( to the end of the body, in the function's scope. False for a signature of TypeScript without a body.
 		bool ParseParametersAndBody(FunctionNode f, bool method)
 		{
+			if (m_TS && L.Kind == T.Less)
+				SkipTypeParameters();
+
 			Expect(T.LParen);
 			int mark = m_Sp;
 			bool simple = true;
@@ -1973,7 +2024,7 @@ namespace JsEngine.Parsing
 
 				if (m_TS && L.Kind == T.At)
 				{
-					f.DecoratorAt = L.Start;
+					f.DecoratorAt = m_LastWholeAt = L.Start;
 					ParseDecorators();
 				}
 
@@ -2093,15 +2144,15 @@ namespace JsEngine.Parsing
 			Outer outer = EnterFunction(isAsync, generator, false);
 			m_AllowSuperProperty = true;
 			m_AllowSuperCall = constructor && derived;
+			int refMark = m_RefCount, scopeMark = m_ScopeCount, from = L.Start;
 			OpenScope(ScopeKind.Function);
-
-			if (m_TS && L.Kind == T.Less)
-				SkipTypeParameters();
-
-			bool hasBody = ParseParametersAndBody(f, true);
+			bool hasBody = Skip(f) || ParseParametersAndBody(f, true);
 			f.Scope = CloseScope();
 			LeaveFunction(outer);
 			Finish(f, start);
+
+			if (hasBody && !constructor) // what a constructor does to the fields is with their class
+				MakeLate(f, from, refMark, scopeMark);
 
 			if (!hasBody)
 			{
@@ -2217,6 +2268,7 @@ namespace JsEngine.Parsing
 		Decorator[] ParseDecorators()
 		{
 			int mark = m_Sp;
+			m_LastWholeAt = L.Start;
 
 			while (L.Kind == T.At)
 			{
@@ -2386,10 +2438,10 @@ namespace JsEngine.Parsing
 					hasConstructor = true;
 				}
 
-				if (kind == PropertyKind.Get && m.Value.Params.Length != 0)
+				if (kind == PropertyKind.Get && m.Value.Params != null && m.Value.Params.Length != 0)
 					FailAt("Getter must not have any formal parameters", m.Value.Start);
 
-				if (kind == PropertyKind.Set && (m.Value.Params.Length != 1 || m.Value.Params[0].Kind == NodeKind.RestElement))
+				if (kind == PropertyKind.Set && m.Value.Params != null && (m.Value.Params.Length != 1 || m.Value.Params[0].Kind == NodeKind.RestElement))
 					FailAt("Setter must have exactly one formal parameter", m.Value.Start);
 
 				return Finish(m, start);

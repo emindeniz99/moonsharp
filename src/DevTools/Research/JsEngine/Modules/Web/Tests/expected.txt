@@ -1,5 +1,52 @@
 # What does not pass, the file, the test and why: the text after the second tab is what web-tests says, and nobody compares it.
 webidl/ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js	existence and property descriptor of DOMException	assert_false: get expected false got true
 webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js	Error.prototype.stack setter installs own data property on DOMException instances	assert_true: must be enumerable expected true got false
-webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js	Error.prototype.stack setter ignores Error.prototype itself	assert_equals: Error.prototype.stack must still be an accessor after calling setter on it expected "function" but got "undefined"
+webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js	Error.prototype.stack setter ignores Error.prototype itself	assert_equals: Error.prototype.stack must still be an accessor after calling setter on it expected "funct
 dom/events/EventTarget-removeEventListener.any.js	removing a null event listener should succeed	globalThis.removeEventListener is not a function
+encoding/textdecoder-eof.any.js	TextDecoder end-of-queue handling	TextDecoder: there is no encoding "Big5"
+encoding/textdecoder-eof.any.js	TextDecoder end-of-queue handling using stream: true	TextDecoder: there is no encoding "Big5"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: IBM866	TextDecoder: there is no encoding "IBM866"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-2	TextDecoder: there is no encoding "ISO-8859-2"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-3	TextDecoder: there is no encoding "ISO-8859-3"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-4	TextDecoder: there is no encoding "ISO-8859-4"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-5	TextDecoder: there is no encoding "ISO-8859-5"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-6	TextDecoder: there is no encoding "ISO-8859-6"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-7	TextDecoder: there is no encoding "ISO-8859-7"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-8	TextDecoder: there is no encoding "ISO-8859-8"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-8-I	TextDecoder: there is no encoding "ISO-8859-8-I"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-10	TextDecoder: there is no encoding "ISO-8859-10"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-13	TextDecoder: there is no encoding "ISO-8859-13"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-14	TextDecoder: there is no encoding "ISO-8859-14"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-15	TextDecoder: there is no encoding "ISO-8859-15"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-8859-16	TextDecoder: there is no encoding "ISO-8859-16"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: KOI8-R	TextDecoder: there is no encoding "KOI8-R"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: KOI8-U	TextDecoder: there is no encoding "KOI8-U"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: macintosh	TextDecoder: there is no encoding "macintosh"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-874	TextDecoder: there is no encoding "windows-874"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-1250	TextDecoder: there is no encoding "windows-1250"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-1251	TextDecoder: there is no encoding "windows-1251"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-1253	TextDecoder: there is no encoding "windows-1253"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-1254	TextDecoder: there is no encoding "windows-1254"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-1255	TextDecoder: there is no encoding "windows-1255"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-1256	TextDecoder: there is no encoding "windows-1256"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-1257	TextDecoder: there is no encoding "windows-1257"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: windows-1258	TextDecoder: there is no encoding "windows-1258"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: x-mac-cyrillic	TextDecoder: there is no encoding "x-mac-cyrillic"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: GBK	TextDecoder: there is no encoding "GBK"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: gb18030	TextDecoder: there is no encoding "gb18030"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: Big5	TextDecoder: there is no encoding "Big5"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: EUC-JP	TextDecoder: there is no encoding "EUC-JP"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: ISO-2022-JP	TextDecoder: there is no encoding "ISO-2022-JP"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: Shift_JIS	TextDecoder: there is no encoding "Shift_JIS"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: EUC-KR	TextDecoder: there is no encoding "EUC-KR"
+encoding/textencoder-constructor-non-utf.any.js	Encoding argument supported for decode: x-user-defined	TextDecoder: there is no encoding "x-user-defined"
+hr-time/basic.any.js	Performance interface extends EventTarget.	self.performance.addEventListener is not a function
+WebCryptoAPI/getRandomValues.any.js	Large length: Int8Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw obje
+WebCryptoAPI/getRandomValues.any.js	Large length: Int16Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw obj
+WebCryptoAPI/getRandomValues.any.js	Large length: Int32Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw obj
+WebCryptoAPI/getRandomValues.any.js	Large length: BigInt64Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw 
+WebCryptoAPI/getRandomValues.any.js	Large length: Uint8Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw obj
+WebCryptoAPI/getRandomValues.any.js	Large length: Uint8ClampedArray	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" th
+WebCryptoAPI/getRandomValues.any.js	Large length: Uint16Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw ob
+WebCryptoAPI/getRandomValues.any.js	Large length: Uint32Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw ob
+WebCryptoAPI/getRandomValues.any.js	Large length: BigUint64Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw

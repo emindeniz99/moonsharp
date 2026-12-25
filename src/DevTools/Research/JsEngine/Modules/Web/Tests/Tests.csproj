@@ -12,6 +12,7 @@
     <Compile Include="*.cs" />
     <None Include="../*.js" LinkBase="parts" CopyToOutputDirectory="PreserveNewest" />
     <None Include="harness.js" CopyToOutputDirectory="PreserveNewest" />
-    <ProjectReference Include="../../Package/JsEngine.Package.csproj" />
+    <ProjectReference Include="../JsEngine.Web.csproj" />
+    <ProjectReference Include="../../Atomics/JsEngine.Atomics.csproj" />
   </ItemGroup>
 </Project>

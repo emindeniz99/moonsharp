@@ -29,6 +29,8 @@ namespace JsEngine
 			return o;
 		}
 
+		public void Give(string name, Native native) { R.Define(m_Copies[R.Global], R.NameOf(name, true), Flags.Writable, R.MakeFunction(name, native)); }
+
 		void Take(JsObject o)
 		{
 			if (o == null || m_Copies.ContainsKey(o))

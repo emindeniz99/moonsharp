@@ -10,5 +10,6 @@
   <ItemGroup>
     <Compile Remove="Tests/**" />
     <ProjectReference Include="../../Engine/Engine.csproj" />
+    <InternalsVisibleTo Include="JsEngine.Web" />
   </ItemGroup>
 </Project>

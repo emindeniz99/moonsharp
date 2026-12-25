@@ -1,0 +1,20 @@
+{
+  "name": "JsEngine.Web",
+  "rootNamespace": "JsEngine",
+  "references": [
+    "JsEngine",
+    "JsEngine.Package"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "JSENGINE_PACKAGE",
+    "JSENGINE_WEB"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": true
+}

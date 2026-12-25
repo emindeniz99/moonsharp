@@ -17,5 +17,6 @@
     <InternalsVisibleTo Include="JsEngine.Atomics" />
     <InternalsVisibleTo Include="JsEngine.DeterministicMath" />
     <InternalsVisibleTo Include="JsEngine.Package" />
+    <InternalsVisibleTo Include="JsEngine.Web" />
   </ItemGroup>
 </Project>

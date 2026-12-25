@@ -50,6 +50,9 @@ namespace JsEngine
 			});
 		}
 
+		// A function of C# that the texts of packages see as a global of this name, and scripts do not.
+		internal static void Give(Runtime r, string name, Native native) { Originals.Of(r).Give(name, native); }
+
 		static void AddTo(Runtime r, string name, Func<string> text)
 		{
 			Originals originals = Originals.Of(r);

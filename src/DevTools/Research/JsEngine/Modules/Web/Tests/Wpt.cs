@@ -92,7 +92,13 @@ static class Wpt
 			engine.Run(text, test);
 
 			for (int k = 0; k < 2000 && report == null; k++)
+			{
+				// Those of the clock compare it with setTimeout.
+				if (test.StartsWith("hr-time/"))
+					System.Threading.Thread.Sleep(10);
+
 				engine.Tick(0.01);
+			}
 		}
 		catch (JsException e)
 		{

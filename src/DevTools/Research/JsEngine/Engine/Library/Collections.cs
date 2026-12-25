@@ -6,8 +6,8 @@ namespace JsEngine
 	// Map, Set, WeakMap, WeakSet.
 	sealed partial class Runtime
 	{
-		JsObject m_MapIteratorProto, m_SetIteratorProto;
-		Name m_NameSet, m_NameAdd;
+		JsObject m_MapIteratorProto, m_SetIteratorProto, m_MapProto, m_SetProto;
+		Name m_NameSet, m_NameAdd, m_NameHas;
 
 		void SetupCollections()
 		{
@@ -15,8 +15,10 @@ namespace JsEngine
 			m_NameAdd = NameOf("add", true);
 			m_MapIteratorProto = NewIteratorProto("Map Iterator");
 			m_SetIteratorProto = NewIteratorProto("Set Iterator");
-			SetupTable("Map", NewProto(), false);
-			SetupTable("Set", NewProto(), true);
+			m_NameHas = NameOf("has", true);
+			SetupTable("Map", m_MapProto = NewProto(), false);
+			SetupTable("Set", m_SetProto = NewProto(), true);
+			SetupSetMethods(m_SetProto);
 			SetupWeak("WeakMap", NewProto(), m_NameSet);
 			SetupWeak("WeakSet", NewProto(), m_NameAdd);
 		}
@@ -82,6 +84,9 @@ namespace JsEngine
 			JsFunction f = Constructor(name, 0, proto, (r, at, n, to) => r.NewCollection(at, n, to, name, new Table(!isSet), isSet ? r.m_NameAdd : r.m_NameSet));
 			Getter(f, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
 			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
+
+			if (!isSet)
+				SetupGroupBy(f);
 
 			if (isSet)
 				Method(proto, "add", 1, (r, at, n, to) =>

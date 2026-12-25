@@ -68,6 +68,9 @@ namespace JsEngine
 			SetupJson();
 			SetupDate();
 			SetupCollections();
+			SetupIteratorHelpers();
+			SetupWeakRef();
+			SetupUri();
 			SetupPromise();
 			SetupGlobal();
 		}
@@ -88,7 +91,9 @@ namespace JsEngine
 			for (int k = 0; k < m_OpenBuilders.Count; k++)
 				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)
 					meter.Count(2L * m_OpenBuilders.Items[k].Value.Capacity);
+
 			VisitJobs(meter);
+			VisitWeak(meter);
 			VisitModules(meter);
 		}
 

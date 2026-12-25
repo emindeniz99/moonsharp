@@ -247,8 +247,21 @@ namespace JsEngine
 			if (!Stack[at].HasProperties)
 				return FailType("Result of the Symbol.iterator method is not an object");
 
-			self = Stack[at];
-			return Get(ref self, NameNext, at + 1);
+			return ReadNext(at);
+		}
+
+		// The next of the iterator in Stack[at] goes behind it. A number there would mean an array, so one that a script gave becomes a text, which is as little a function.
+		bool ReadNext(int at)
+		{
+			Value self = Stack[at];
+
+			if (!Get(ref self, NameNext, at + 1))
+				return false;
+
+			if (Stack[at + 1].IsNumber)
+				Stack[at + 1] = Value.Of(NumberText(Stack[at + 1].Number));
+
+			return true;
 		}
 
 		void ForgetIterator(int at)

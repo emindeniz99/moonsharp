@@ -7,7 +7,7 @@ The list of the original project, brought up to date for this fork.
 * Support for metalua style anonymous functions (lambda-style), in Lua 5.2
 * **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code ([docs/debugging.md](debugging.md))
 * One library for `netstandard2.0` and `net45`: tested on .NET, Mono and NativeAOT, in browsers (WebAssembly), and as IL2CPP code
-  of Unity 2021.3, 2022.3 and 6000.0 on Linux ([where it runs](ROADMAP.md#where-it-runs)); no Unity editor and no iPhone has run this fork yet
+  of Unity 2021.3, 2022.3 and 6000.0 on Linux ([where it runs](ROADMAP.md#where-it-runs)); in a Unity editor and on a phone only the [reload of scripts](script-reload.md) was tried so far
 * No external dependencies, implemented in as few targets as possible
 * Interop with CLR objects, with code generated at run time where the platform allows it, and at compile time by the [source generator](source-generator.md)
 * Interop with methods, extension methods, overloads, fields, properties and indexers supported

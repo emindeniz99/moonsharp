@@ -12,10 +12,12 @@ The most important first. "Owner" is what nobody else can do.
 | 1 | **A Unity editor and a phone** ([steps](#3-the-phone-run)) | Owner | In an editor and on a phone only the reload of scripts was tried, on a Mac on 2026-12-25. The samples, the other menu items and the test app ran on a stub of Unity's API only |
 | 2 | **`next` on `master`** | Owner allows, we merge | A visitor reads `master`, 276 commits behind `next`: it has another engine, no reload, and a README whose first command took a package of `next` 1,293 commits old. That command is repaired on `next` |
 | 3 | **Names and version** ([table](#2-names-and-version)) | Owner | They are in the projects of users from the first day |
-| 4 | **Four names that are new since 2.0.0** and that we would regret ([1 to 4 of the list](research/2026-12-24-promised-api-regrets.md#for-the-owner-by-what-a-release-makes-dearer)) | Owner decides, we change: 1 hour | Afterwards each is a breaking change |
-| 5 | **`BinaryChunks` starts as `FromScriptLoader`**: keep it? ([question](ROADMAP.md#needs-the-owner)) | Owner | A change of a default breaks games |
-| 6 | **Issues and private vulnerability reporting** | Owner, 5 minutes | The README and `SECURITY.md` send people there, and both are off |
-| 7 | **The dry run** of `upm-release.yml` on GitHub | Owner starts it | It never ran there |
+| 4 | **Issues and private vulnerability reporting** | Owner, 5 minutes | The README and `SECURITY.md` send people there, and both are off |
+| 5 | **The dry run** of `upm-release.yml` on GitHub | Owner starts it | It never ran there |
+
+**Settled on 2026-12-25:** of the four names that are new since 2.0.0 two are obsolete and two stay
+([list](research/2026-12-24-promised-api-regrets.md#for-the-owner-by-what-a-release-makes-dearer)); bytecode that comes as text stays refused by default; the VS Code extension is not in
+the first release, and `upm-release.yml` leaves it out.
 
 `perf/script-cache` (a cache for scripts that come as text) is finished on its branch and not in `next`. It can wait: it only adds
 `ScriptOptions.ScriptCache`. If it comes before the release, its lines in CHANGELOG and [game-start.md](game-start.md) come with it.
@@ -33,7 +35,7 @@ The most important first. "Owner" is what nobody else can do.
 **It does not promise:** bytecode (made again with every version), instruction counts, speed, the other public types, and `ScriptOptions.RegisterVm`, which goes
 in a later 3.x.
 
-**`3.0.0-beta.1` promises nothing of this.** It is a prerelease on GitHub and NuGet, and people can try it before the four names and the phone are done.
+**`3.0.0-beta.1` promises nothing of this.** It is a prerelease on GitHub and NuGet, and people can try it before the phone run is done.
 
 `Script.VERSION` is a text in `Script.cs`, `3.0.0.0`: the tag does not change it. For 3.0.x it needs an edit by hand with every release, or it stays
 the number of the major version.
@@ -49,7 +51,7 @@ the number of the major version.
 | [unity-setup.md](unity-setup.md), `SECURITY.md`, the description on NuGet | Read | Repaired: they were from before the reload in Play mode, before bytecode was checked, and before the fork |
 | CHANGELOG | Lua 5.5, the end of the stack engine, reload, limits, the profiler | All are there. One section with everything since the fork; short enough for GitHub's release notes (81,000 characters, the limit in the workflow is 120,000) |
 | [MIGRATING.md](MIGRATING.md) | Lua 5.5, the end of the stack engine, reload, limits, and its index | All are there. The profiler is not: it changes nothing for who does not use it. Not read entry by entry |
-| `LICENSE` | Against the files of the repository | Two lines are out of date: the icons of the Eclipse project went with the Flash debugger, and "{organization}" was never filled in. Not changed: it is the original's licence ([question 6](#2-names-and-version)). `THIRD-PARTY-NOTICES.md` names what is in the packages |
+| `LICENSE` | Against the files of the repository | Two lines are out of date: the icons of the Eclipse project went with the Flash debugger, and "{organization}" was never filled in. Not changed: it is the original's licence ([proposal](licence-proposal.md)). `THIRD-PARTY-NOTICES.md` names what is in the packages |
 
 ## Only the owner
 
@@ -84,10 +86,12 @@ These are decisions; the advice is ours, nothing was changed.
 | Unity package ids | `org.moonsharp.moonsharp`, `org.moonsharp.debugger.vscode`: the original's | An id of the fork's own. A project stores it in `manifest.json`, so it cannot change later, and two projects under one id shut each other out of a registry |
 | NuGet ids | `MoonSharp`, `MoonSharp.Debugger.VsCode`: they belong to the original on nuget.org, so a push is refused | An id of its own. Keep the assembly name and the namespace, so that code moves without a change |
 | Version | The tag decides: MinVer for NuGet, `upm-release.yml` for Unity. `Script.VERSION` says `3.0.0.0` | `3.0.0-beta.1` first, then `3.0.0` when an editor and a phone have run it. It is what `Script.VERSION` and `_VERSION` say already, and it tells users of 2.0.0 that something breaks. The original has a tag `v3.0.0-beta.1` too: one more reason for ids of our own. (This page advised `0.1.0` before, when the API was not yet promised) |
-| VS Code extension | Publisher `xanathar`, id `moonsharp-debug`, version 1.8.2, with the original author's name and address | Leave it out of the first release, or give it a publisher of the fork. As it is, VS Code takes it for the original's extension |
-| `LICENSE` | The original's text, with two lines that are out of date (above) | Leave every copyright line. Add one for the fork's authors under the original's, take out the Eclipse line, and write "copyright holder" for "{organization}" |
+| VS Code extension | Publisher `xanathar`, id `moonsharp-debug`, version 1.8.2, with the original author's name and address: VS Code takes it for the original's | Not in the first release (settled). Until it has a publisher of the fork, a user builds it ([debugging.md](debugging.md)) |
+| `LICENSE` | The original's text, with two lines that are out of date | [The proposal](licence-proposal.md): three lines, every holder stays |
 
-After the decision we change the names in one commit (list below).
+**Where the names are set:** the two of Unity at the top of [upm-common.sh](../tools/upm/upm-common.sh), and in `PackageLinkXml.cs`, which `check-package.sh` compares
+with them; the two of NuGet as `PackageId` in the two `.csproj` files. The scripts and the workflow read them from there. The GUIDs of the files stay when a name changes, so
+no project loses a reference. Then the texts: `git grep -n "org\.moonsharp\.\(moonsharp\|debugger\)" -- '*.md' '*.json' '*.py' '*.yml'` (folders called `.upm-staging/org...` can stay).
 
 ### 3. The phone run
 
@@ -154,7 +158,7 @@ From 2026-12-24, `batch/2026-12-24-i` (308596a), before Lua 5.5 and register cod
 
 | What | Size | Waits for |
 |---|---|---|
-| The new names in `stage-local-package.sh`, `check-package.sh`, `upm-release.yml`, the two `.csproj`, README, `docs/upstream.md`; `Script.VERSION` and its test | 2 hours | Decision 2 |
+| The new names, where the table above says, and the texts | 1 hour | Decision 2 |
 | The README's step 1 without git, .NET and Node: a download from the release (text below) | 15 min | The release |
 | `upm-release.yml` with NuGet's trusted publishing | 1 hour | The first version on NuGet |
 | One dry run on GitHub, before the day | 20 min | The merge to `master`; it is a release workflow, so the owner starts it |

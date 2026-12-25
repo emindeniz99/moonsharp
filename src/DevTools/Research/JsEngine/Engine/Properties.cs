@@ -1570,6 +1570,28 @@ namespace JsEngine
 
 		bool InstanceOf(ref Value v, ref Value f, int to)
 		{
+			// A class asked before: that it has no Symbol.hasInstance of its own, and where its prototype is, is remembered for its shape.
+			if (f.IsFunction && !m_HasProxy && ((JsFunction)f.Object).Shape != null)
+			{
+				var type = (JsFunction)f.Object;
+				ref SecondCache known = ref SecondOf(type.Shape, SymbolHasInstance, CacheKind.Instance);
+
+				if (ReferenceEquals(known.First.Shape, type.Shape) && known.Kind == CacheKind.Instance && known.First.Epoch == Epoch)
+				{
+					JsObject proto = ObjectOf(ref type.Slot(known.First.Slot));
+
+					if (proto != null)
+					{
+						JsObject o = v.HasProperties ? ObjectOf(ref v) : null;
+
+						while (o != null && (o = Above(o)) != proto) { }
+
+						Stack[to].SetBoolean(o != null);
+						return true;
+					}
+				}
+			}
+
 			if (f.HasProperties)
 			{
 				int own;
@@ -1591,10 +1613,39 @@ namespace JsEngine
 				}
 			}
 
-			if (!f.IsFunction)
+			if (f.IsFunction)
+				RememberInstance((JsFunction)f.Object);
+			else
 				return FailType("Right-hand side of 'instanceof' is not " + (f.HasProperties ? "callable" : "an object"));
 
 			return IsInstance(ref v, ref f, to);
+		}
+
+		void RememberInstance(JsFunction f)
+		{
+			PropertiesOf(f);
+			int slot = f.Shape.Find(NamePrototype);
+
+			if (slot < 0 || f.Shape.IsOwn || (f.Shape.FlagsOf(slot) & Flags.Accessor) != 0 || f.Native != null && f.Native.Target is BoundFunction || m_HasProxy)
+				return;
+
+			// Only the stock function of Function.prototype, which is asked for nothing: neither the class nor its bases have one, not even one that calls it.
+			JsObject o = f;
+
+			while (o != null && o != FunctionProto)
+			{
+				if (o.Shape.Find(SymbolHasInstance) >= 0)
+					return;
+
+				o = o.Shape.Proto;
+			}
+
+			if (o == null)
+				return;
+
+			PropertyCache c = default(PropertyCache);
+			Remember(ref c, f.Shape, null, slot, null, Epoch);
+			RememberSecond(ref c, f.Shape, SymbolHasInstance, CacheKind.Instance);
 		}
 
 		// The same when the function has nothing to say about it.

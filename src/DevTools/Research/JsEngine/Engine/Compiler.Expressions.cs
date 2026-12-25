@@ -210,9 +210,21 @@ namespace JsEngine
 				Update((UnaryExpression)e, -1, true);
 				m_Position = position;
 			}
+			else if (e.Kind == NodeKind.AssignmentExpression)
+			{
+				int next = m_Next, position = m_Position;
+				Enter();
+				Assignment((AssignmentExpression)e, Unused);
+				m_Depth--;
+				m_Next = next;
+				m_Position = position;
+			}
 			else
 				Expr(e, -1);
 		}
+
+		// As the register for the value of an assignment: nobody wants it.
+		const int Unused = -2;
 
 		// With the name that a function or class without one gets from what it is assigned to. As Operand when to is -1.
 		int Named(Expression e, string name, int to)
@@ -269,7 +281,9 @@ namespace JsEngine
 				return r;
 			}
 
-			if (to < 0)
+			bool isNew = to < 0;
+
+			if (isNew)
 				to = Temporary();
 
 			int save = m_Next;
@@ -300,7 +314,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.BinaryExpression:
-					Binary((BinaryExpression)e, to);
+					Binary((BinaryExpression)e, to, isNew && IsWithoutCalls(e, 0));
 					break;
 				case NodeKind.UnaryExpression:
 					Unary((UnaryExpression)e, to);
@@ -611,7 +625,28 @@ namespace JsEngine
 			}
 		}
 
-		void Binary(BinaryExpression b, int to)
+		// Names, numbers, what objects have, and sums of these. A call has registers of its own, with references where others have numbers.
+		static bool IsWithoutCalls(Node e, int depth)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.Identifier:
+				case NodeKind.NumericLiteral:
+				case NodeKind.StringLiteral:
+				case NodeKind.ThisExpression:
+					return true;
+				case NodeKind.MemberExpression:
+					return depth < 6 && IsWithoutCalls(((MemberExpression)e).Object, depth + 1) && (!((MemberExpression)e).Computed || IsWithoutCalls(((MemberExpression)e).Property, depth + 1));
+				case NodeKind.BinaryExpression:
+					return depth < 6 && IsWithoutCalls(((BinaryExpression)e).Left, depth + 1) && IsWithoutCalls(((BinaryExpression)e).Right, depth + 1);
+				default:
+					return false;
+			}
+		}
+
+		// isNew: to is a register for this value only. Then the left operand can be in it too: what comes after a number there is a number, and a store of a number
+		// over an object, which costs a write barrier, is a rare thing.
+		void Binary(BinaryExpression b, int to, bool isNew)
 		{
 			m_Position = After(b.Left);
 			Operator o = b.Operator;
@@ -655,6 +690,9 @@ namespace JsEngine
 
 			if (o >= Operator.Equal && o <= Operator.GreaterEqual)
 			{
+				if (isNew)
+					m_Next = to;
+
 				int l = OperandBefore(b.Left, b.Right), r = Operand(b.Right);
 
 				switch (o)
@@ -681,6 +719,9 @@ namespace JsEngine
 				LongChain(b, to);
 				return;
 			}
+
+			if (isNew)
+				m_Next = to;
 
 			Compute(o, to, Bits(o) >= 0 ? OperandBefore(b.Left, b.Right) : RegisterBefore(b.Left, b.Right), b.Right);
 		}
@@ -953,7 +994,7 @@ namespace JsEngine
 				if (v == null || r != v.Slot)
 					Write(id, r, false);
 
-				return r < 0 ? Load(to < 0 ? Temporary() : to, r) : to >= 0 ? Move(to, r) : r;
+				return to == Unused ? r : r < 0 ? Load(to < 0 ? Temporary() : to, r) : to >= 0 ? Move(to, r) : r;
 			}
 
 			int value;
@@ -987,7 +1028,7 @@ namespace JsEngine
 				Assign(a.Left, value, false);
 			}
 
-			return value < 0 ? Load(to < 0 ? Temporary() : to, value) : to >= 0 ? Move(to, value) : value;
+			return to == Unused ? value : value < 0 ? Load(to < 0 ? Temporary() : to, value) : to >= 0 ? Move(to, value) : value;
 		}
 
 		// f() = 1, which is an error only when it runs.

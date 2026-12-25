@@ -253,7 +253,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - The library adds 228 KB less to the download of an IL2CPP game, 1.16 MB instead of 1.39 (compressed, ARM64, stripping level
   High): LINQ, `HashSet`, `BigInteger`, .NET's date parser and the code to start a process no longer come with it
   ([each step](docs/research/2026-12-25-binding-size.md#what-went)).
-- Generated bindings take about a third of the room: 72 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
+- Generated bindings take about a quarter of the room: 51 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
   as IL2CPP code for ARM64 ([what each kind of member costs](docs/research/2026-12-25-binding-size.md)). Build the project
   again for it.
 - Small tables are smaller: `{x = 1, y = 2}` takes 256 bytes in an IL2CPP player instead of 368, and making one 0.80 of the time. Programs that

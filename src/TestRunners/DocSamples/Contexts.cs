@@ -354,7 +354,7 @@ namespace DocSamples
 				After = "var script = new Script(); script.Globals[\"p\"] = new Player(); Console.WriteLine(script.DoString(\"return p:Twice(21)\"));",
 				Output = "42",
 			},
-			["source-generator.md csharp 3"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public int Add(int a, int b) { return a + b; } }" },
+			["source-generator.md csharp 3"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public int Add(int a, int b) { return a + b; } public void Reset() { } }" },
 			["source-generator.md csharp 4"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public void Each(System.Action<int> f) { f(1); } }" },
 			["registration.md csharp 2"] = new Context
 			{

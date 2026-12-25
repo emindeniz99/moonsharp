@@ -65,11 +65,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				.Where(t => typeof(DispatchingUserDataDescriptor).IsAssignableFrom(t)).ToArray();
 
 			Assert.IsTrue(generated.Length > 40, "found " + generated.Length);
+			object types = typeof(GeneratedUserData).GetMethod("Types", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
 
 			foreach (Type t in generated)
 			{
 				Assert.IsTrue(typeof(GeneratedUserDataDescriptor).IsAssignableFrom(t), t.Name);
-				Assert.AreEqual(all, find.Invoke(Activator.CreateInstance(t), null), t.Name);
+				Assert.AreEqual(all, find.Invoke(Activator.CreateInstance(t, types), null), t.Name);
 			}
 		}
 

@@ -96,7 +96,7 @@ namespace JsEngine
 				double k;
 				return (s = r.ThisText(at)) != null && r.WholeArgument(at, n, 0, 0, out k) && r.Return(to, k >= 0 && k < s.Length ? r.Character(s[(int)k]) : "");
 			});
-			Method(StringProto, "charCodeAt", 1, (r, at, n, to) =>
+			m_CharCodeAt = Method(StringProto, "charCodeAt", 1, (r, at, n, to) =>
 			{
 				string s;
 				double k;

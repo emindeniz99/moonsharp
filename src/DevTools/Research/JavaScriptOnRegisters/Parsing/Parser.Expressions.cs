@@ -309,7 +309,7 @@ namespace JsEngine.Parsing
 				}
 				else if (op == Operator.Delete && m_Strict && n.Argument.Kind == NodeKind.Identifier)
 					FailAt("Delete of an unqualified identifier in strict mode", at);
-				else if (op == Operator.Delete && n.Argument.Kind == NodeKind.MemberExpression && ((MemberExpression)n.Argument).Property != null && !((MemberExpression)n.Argument).Computed)
+				else if (op == Operator.Delete && (n.Argument is ChainExpression chain ? chain.Expression : n.Argument) is MemberExpression m && m.Property != null && !m.Computed)
 					FailAt("Private fields can not be deleted", at);
 
 				Finish(n, start);
@@ -572,7 +572,8 @@ namespace JsEngine.Parsing
 								m_ParenDepthForOptional++;
 
 							int typedAt = -1;
-							Expression[] arguments = maybeAsyncArrow ? ParseParenItems(out _, out _, out typedAt) : ParseArguments();
+							bool commaAtEnd = false;
+							Expression[] arguments = maybeAsyncArrow ? ParseParenItems(out commaAtEnd, out _, out typedAt, true) : ParseArguments();
 
 							if (maybeAsyncArrow)
 							{
@@ -584,6 +585,9 @@ namespace JsEngine.Parsing
 
 								if (L.Kind == T.Arrow && !L.NewlineBefore)
 								{
+									if (commaAtEnd && arguments.Length > 0 && arguments[arguments.Length - 1].Kind == NodeKind.RestElement)
+										Fail("Rest parameter must be last formal parameter");
+
 									m_RefCount = RemoveRef(name, refMark);
 									return ParseArrow(start, arguments, true, refMark, scopeMark);
 								}
@@ -591,10 +595,13 @@ namespace JsEngine.Parsing
 								if (typedAt >= 0)
 									FailTyped(typedAt);
 
-								foreach (Expression a in arguments)
+								for (int k = 0; k < arguments.Length; k++)
 								{
-									if (a.Kind == NodeKind.RestElement)
-										FailAt("Unexpected token '...'", a.Start);
+									if (arguments[k].Kind == NodeKind.RestElement)
+									{
+										var rest = (SpreadElement)arguments[k];
+										arguments[k] = new SpreadElement(NodeKind.SpreadElement) { Argument = rest.Argument, Start = rest.Start, End = rest.End };
+									}
 								}
 							}
 
@@ -1192,7 +1199,8 @@ namespace JsEngine.Parsing
 
 		// typedAt: the first ? or : after an item, which only a parameter can have.
 		// The items between ( and ), which may be the parameters of an arrow function: a rest and a comma at the end are let through.
-		Expression[] ParseParenItems(out bool trailingComma, out bool rest, out int typedAt)
+		// isCall: they can also be the arguments of a function with the name async, where anything may follow ...a.
+		Expression[] ParseParenItems(out bool trailingComma, out bool rest, out int typedAt, bool isCall = false)
 		{
 			int mark = m_Sp;
 			trailingComma = rest = false;
@@ -1207,11 +1215,21 @@ namespace JsEngine.Parsing
 					Expression target = ParseMaybeAssign(false);
 
 					if (m_TS && L.Kind == T.Colon)
+					{
+						if (typedAt < 0)
+							typedAt = L.Start;
+
 						SkipTypeAnnotation();
+					}
 
 					Push(Finish(new SpreadElement(NodeKind.RestElement) { Argument = target }, at));
 					rest = true;
-					break;
+
+					if (!isCall || !Eat(T.Comma))
+						break;
+
+					trailingComma = L.Kind == T.RParen;
+					continue;
 				}
 
 				Expression item = ParseMaybeAssign(false);
@@ -1367,6 +1385,9 @@ namespace JsEngine.Parsing
 				{
 					var restElement = (SpreadElement)item;
 					restElement.Argument = ToAssignable(restElement.Argument, true);
+
+					if (i < items.Length - 1)
+						FailAt("Rest parameter must be last formal parameter", item.Start);
 
 					if (restElement.Argument.Kind == NodeKind.AssignmentPattern)
 						FailAt("Rest parameter may not have a default initializer", item.Start);

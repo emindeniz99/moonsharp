@@ -1130,7 +1130,8 @@ namespace JsEngine
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
-			int f = Temporary(2), place;
+			// Before the arguments: behind them stand those that a ... has more of.
+			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place;
 			Op known;
 
 			if (callee.Kind == NodeKind.Super)
@@ -1172,6 +1173,22 @@ namespace JsEngine
 			Rows<int> chain = m_Chain;
 			var inner = callee as ChainExpression;
 			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
+
+			var math = m != null && inner == null && !m.Computed && !m.Optional && !optional && template == null ? m.Object as Identifier : null;
+			int kind = math != null && math.Name == "Math" && !math.Dynamic && Of(math) == null && !System.Array.Exists(arguments, a => a.Kind == NodeKind.SpreadElement) ? Runtime.KnownMath(m.Name, arguments.Length) : -1;
+
+			if (kind >= 0)
+			{
+				// The arguments come before the function is read, which only a script that changes Math in them could see.
+				int given = Arguments(arguments), over = Emit(Op.Math, f, to, 0, kind);
+				m_Position = math.Start;
+				Emit(Op.GetGlobal, f + 1, 0, Cache("Math"));
+				m_Position = m.NameStart;
+				Emit(Op.Self, f, f + 1, Cache(m_Runtime.NameOf(m.Name, true)));
+				Emit(Op.Call, f, to, 0, given);
+				Patch(over, Here);
+				return;
+			}
 
 			if (m != null)
 			{
@@ -1226,7 +1243,11 @@ namespace JsEngine
 				n++;
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
-			int done = eval != null ? DirectEval(eval, f, to, n) : -1;
+			int done = eval != null ? DirectEval(eval, f, special, to, n) : -1;
+
+			if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
+				Emit(Op.KnownCall, f, to, 0, m.Name == "push" ? 0 : 1);
+
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
 
 			if (done >= 0)

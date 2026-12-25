@@ -86,6 +86,7 @@ namespace JsEngine
 			Method(math, "min", 2, (r, at, n, to) => r.Extreme(at, n, to, true));
 			Method(math, "hypot", 2, Hypot);
 			Method(math, "random", 0, (r, at, n, to) => r.Return(to, r.NextRandom()));
+			NoteMath(math);
 			Define(math, SymbolToStringTag, Flags.Configurable, Value.Of("Math"));
 			Define(Global, NameOf("Math", true), Flags.Writable | Flags.Configurable, Value.Of(math));
 		}

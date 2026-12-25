@@ -95,12 +95,17 @@ static class App
 		runtime.Console = (level, text) => Console.WriteLine(text);
 		string port = Environment.GetEnvironmentVariable("JS_DEBUG_PORT");
 
-		// "0": a free one. The script waits for an editor.
-		if (port != null)
+		// "0": a free one. The script waits for an editor. An IL2CPP program does not end while a thread waits for a socket, so the server has to be disposed.
+		using JsEngine.Debugging.DebugServer server = port == null ? null : new JsEngine.Debugging.DebugServer(runtime, int.Parse(port)) { Log = text => Console.Error.WriteLine("debug server: " + text) };
+
+		if (server != null)
 		{
-			var server = new JsEngine.Debugging.DebugServer(runtime, int.Parse(port)) { Log = text => Console.Error.WriteLine("debug server: " + text) };
 			runtime.Console = (level, text) => { Console.WriteLine(text); server.Print(text); };
 			Console.Error.WriteLine("port " + server.Port);
+
+			// For debugger-fuzz.py, whose script runs until a file is there.
+			string end = Environment.GetEnvironmentVariable("JS_END");
+			runtime.Define("stopped", (r, at, n, to) => { r.Stack[to].SetBoolean(File.Exists(end)); return true; });
 
 			if (!server.WaitForClient(30000))
 				return 3;

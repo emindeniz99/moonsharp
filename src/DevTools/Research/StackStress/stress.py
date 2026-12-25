@@ -210,6 +210,23 @@ edit("Execution/VM/CallStack.cs",
 				m_Script.Charge(0);
 			}
 """, 1))
+# The end of an instruction goes back to the registers of its function. They had their room when the function began, so the stack
+# cannot grow there: it moves here, but nothing measures the memory. The results are in locals that the next instruction begins with.
+edit("Execution/VM/Processor/Processor_Registers.cs",
+("\n			m_ValueStack.Resize(top);\n", "\n			m_ValueStack.ResizeBack(top);\n", 2))
+edit("Execution/VM/ValueStack.cs",
+("			if (m_Script != null)\n				m_Script.Charge(", "			if (m_Script != null && !m_Back)\n				m_Script.Charge(", 1),
+("		private void Grow(int requiredCapacity)\n", """		bool m_Back;
+
+		public void ResizeBack(int count)
+		{
+			m_Back = true;
+			Resize(count);
+			m_Back = false;
+		}
+
+		private void Grow(int requiredCapacity)
+""", 1))
 # The two moves that are no push: the stack gives back what a message handler grew into, and it goes back to its old array when an
 # interrupt handler has called Lua in the middle of an instruction.
 edit("Execution/VM/ValueStack.cs",

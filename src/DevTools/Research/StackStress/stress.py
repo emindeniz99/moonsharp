@@ -114,7 +114,6 @@ edit("Execution/VM/ValueStack.cs",
 """, 1),
 ("if (head == Items.Length)", "if (head == Items.Length || MustMove(head + 1))", 2),
 ("if (head < Items.Length)", "if (!Stress && head < Items.Length)", 1),
-("if (head + 1 < Items.Length)", "if (!Stress && head + 1 < Items.Length)", 1),
 ("else if (count > Items.Length)", "else if (count > Items.Length || MustMove(count))", 1),
 ("			Move(newCapacity);\n", """			if (Stress)
 				StressMove(requiredCapacity > Items.Length ? newCapacity : requiredCapacity);
@@ -129,8 +128,8 @@ edit("Execution/VM/ValueStack.cs",
 
 """, 1))
 edit("Execution/VM/Processor/Processor.cs",
-("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script) { Stress = true };\n", 1),
-("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script) { Stress = true };\n", 1))
+("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, MAX_VALUES, script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, MAX_VALUES, script) { Stress = true };\n", 1),
+("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, MAX_VALUES, parentProcessor.m_Script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, MAX_VALUES, parentProcessor.m_Script) { Stress = true };\n", 1))
 edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
 ("		// Instructions between two calls of ScriptOptions.InterruptHandler", "		static readonly string[] s_RegisterOpNames = Enum.GetNames(typeof(ROp));\n\n		// Instructions between two calls of ScriptOptions.InterruptHandler", 1))
 edit("Execution/VM/Processor/Processor_Registers.cs",

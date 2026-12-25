@@ -225,9 +225,9 @@ static class Modes
 			return cut;
 		}
 
-		static FieldInfo s_Base, s_Function, s_Register, s_FrameSize;
+		static FieldInfo s_Base, s_Function, s_Code, s_FrameSize;
 
-		// With register code the registers of a caller can go on above the frame that runs.
+		// The registers of a caller can go on above the frame that runs.
 		static int Used(int count, Array frames, int depth)
 		{
 			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
@@ -237,17 +237,17 @@ static class Modes
 				Type frame = frames.GetType().GetElementType();
 				s_Base = frame.GetField("BasePointer", any);
 				s_Function = frame.GetField("Function", any);
-				s_Register = typeof(Closure).GetField("Register", any);
-				s_FrameSize = s_Register.FieldType.GetField("FrameSize", any);
+				s_Code = typeof(Closure).GetField("Code", any);
+				s_FrameSize = s_Code.FieldType.GetField("FrameSize", any);
 			}
 
 			for (int k = 0; k < depth; k++)
 			{
 				object frame = frames.GetValue(k), function = s_Function.GetValue(frame);
-				object register = function == null ? null : s_Register.GetValue(function);
+				object code = function == null ? null : s_Code.GetValue(function);
 
-				if (register != null)
-					count = Math.Max(count, (int)s_Base.GetValue(frame) + (int)s_FrameSize.GetValue(register));
+				if (code != null)
+					count = Math.Max(count, (int)s_Base.GetValue(frame) + (int)s_FrameSize.GetValue(code));
 			}
 
 			return count;

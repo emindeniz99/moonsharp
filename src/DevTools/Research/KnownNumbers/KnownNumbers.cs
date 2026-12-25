@@ -31,12 +31,12 @@ namespace MoonSharp.Interpreter
 		static readonly Dictionary<FunctionCode, Counts> s_Counts = new Dictionary<FunctionCode, Counts>();
 		static Counts s_Last;
 
-		internal static void Count(FunctionCode p, SymbolRef[][] symbols, int pc, LuaValue[] items, int bp)
+		internal static void Count(FunctionCode p, int pc, LuaValue[] items, int bp)
 		{
 			if (s_Last == null || s_Last.Proto != p)
 			{
 				if (!s_Counts.TryGetValue(p, out s_Last))
-					s_Counts[p] = s_Last = new Counts() { Proto = p, Symbols = symbols[p.SymbolList], Runs = new long[p.Code.Length], Seen = new long[4 * p.Code.Length] };
+					s_Counts[p] = s_Last = new Counts() { Proto = p, Symbols = p.Symbols, Runs = new long[p.Code.Length], Seen = new long[4 * p.Code.Length] };
 			}
 
 			s_Last.Runs[pc]++;

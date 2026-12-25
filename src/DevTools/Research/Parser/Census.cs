@@ -231,51 +231,37 @@ static class Census
 		{
 			object chunk = Get(f.Function, "Chunk");
 			object text = Get(chunk, "Text");
-			var registers = (Array)Get(chunk, "Functions"); // with up to 8 empty places at the end, as the other arrays
-			int count = (int)Get(chunk, "Count");
-			Count("stack instructions", count);
-			Count("functions with register code", registers.Cast<object>().Count(p => p != null));
-			Count("field sites", ((Array)Get(chunk, "Fields")).Length);
-			Count("symbols", ((Array)Get(chunk, "Symbols")).Length);
+			var code = (Array)Get(chunk, "Functions");
+			Count("functions", code.Length);
 			s_Seen.Add(chunk);
 			Add("the objects of a chunk", chunk);
 
 			// The order matters for an object that two parts hold: the first one gets it.
 			Walk("text: the source", Get(text, Has(text, "m_Code") ? "m_Code" : "Code"), true);
-			foreach (object p in registers.Cast<object>().Where(p => p != null))
+			foreach (object p in code)
 			{
-				Count("register instructions", ((Array)Get(p, "Code")).Length);
-				Count("register constants", ((Array)Get(p, "K")).Length);
-				Count("register caches", ((Array)Get(p, "Caches")).Length);
+				Count("instructions", ((Array)Get(p, "Code")).Length);
+				Count("constants", ((Array)Get(p, "K")).Length);
+				Count("caches", ((Array)Get(p, "Caches")).Length);
 				Count("statements", ((Array)Get(p, "Statements")).Length);
 				Count("empty arrays of functions", new[] { "Code", "Sources", "K", "Caches", "Statements", "Scopes", "Names" }.Count(f => ((Array)Get(p, f)).Length == 0));
 				s_Seen.Add(p);
-				Add("register: the FunctionCode objects", p);
-				foreach (string field in new[] { "Code", "Sources", "K", "Caches", "Keys", "Statements", "Scopes", "Names" })
-					Walk("register: " + field, Get(p, field), true);
+				Add("code: the FunctionCode objects", p);
+				foreach (string field in new[] { "Code", "Sources", "K", "Caches", "Keys", "Statements", "Scopes", "Names", "Symbols" })
+					Walk("code: " + field, Get(p, field), true);
 			}
 
-			Walk("register: the FunctionCode objects", registers, true);
-			Walk("stack: instructions", Get(chunk, "Code"), true);
-			Walk("stack: constants", Get(chunk, "Constants"), true);
-			Walk("both: the arrays of symbols", Get(chunk, "SymbolLists"), true);
-			Walk("both: the arrays of symbols", Get(chunk, "Symbols"), true);
-			Walk("stack: field sites and their keys", Get(chunk, "Fields"), true);
-			Walk("stack: names", Get(chunk, "m_Names"), true);
+			Walk("code: the array of the functions", code, true);
 
 			var positions = (IEnumerable)Get(chunk, "m_Sources");
-			var list = Get(text, "Refs");
 			Count("positions", positions.Cast<object>().Count(r => r != null));
-			Count("positions that a debugger can stop at", ((IEnumerable)list).Cast<object>().Count());
+			Count("positions that a debugger can stop at", positions.Cast<SourceRef>().Distinct().Count(r => r != null && !r.CannotBreakpoint));
 			Pack(positions.Cast<SourceRef>().Where(r => r != null).ToArray());
 			object array = positions;
 			s_Seen.Add(array);
 			Add("positions: the array of them", array);
 			foreach (object r in positions) Walk("positions: SourceRef objects", r, true);
-			Walk("positions: number for each stack instruction", Get(chunk, "m_SourceOf"), true);
-			foreach (object r in (IEnumerable)list) Walk("positions: SourceRef objects", r, true);
-			Walk("positions: the list for a debugger", list, true);
-			Walk("both: the list of all names", Get(chunk, "Names"), true);
+			Walk("the list of all names", Get(chunk, "Names"), true);
 			Walk("the objects of a chunk", chunk, true);
 		}
 

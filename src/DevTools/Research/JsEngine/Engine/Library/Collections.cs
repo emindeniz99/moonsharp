@@ -190,7 +190,7 @@ namespace JsEngine
 				return "[object Array]";
 
 			// The name of its class, without asking a getter.
-			for (JsObject o = ObjectOf(ref v); o != null; o = o.Shape.Proto)
+			for (JsObject o = ObjectOf(ref v); o != null; o = Above(o))
 			{
 				int slot = o.Shape.Find(NameConstructor);
 
@@ -225,7 +225,7 @@ namespace JsEngine
 			Stack[c].Set(ref made);
 
 			if (items.IsNullish)
-				return Return(to, made);
+				return HasPrototype(target, shape) && Return(to, made);
 
 			if (!Get(ref made, adds, c + 1))
 				return false;
@@ -258,7 +258,7 @@ namespace JsEngine
 				ok = ok && Call(add, c + 4, adds == m_NameSet ? 2 : 1, c + 4) && Work(1);
 			}
 
-			return ok ? Return(to, made) : CloseIterator(c + 2, true);
+			return ok ? HasPrototype(target, shape) && Return(to, made) : CloseIterator(c + 2, true);
 		}
 
 		// ---- weak ones ----

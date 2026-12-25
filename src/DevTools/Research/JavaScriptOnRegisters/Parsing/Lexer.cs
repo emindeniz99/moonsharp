@@ -71,7 +71,7 @@ namespace JsEngine.Parsing
 
 		static bool IsSame(string name, char[] text, int start, int length)
 		{
-			ReadOnlySpan<char> s = name;
+			string s = name; // not a ReadOnlySpan: Mono 6.8 has another indexer for it than netstandard2.1 says
 
 			if (s.Length != length)
 				return false;
@@ -271,6 +271,13 @@ namespace JsEngine.Parsing
 
 		public void Next()
 		{
+			// Also when the parser looked ahead, met the error there, and came back: what is wrong would be read again and again.
+			if (Error != null)
+			{
+				Fail(Error, ErrorAt);
+				return;
+			}
+
 			LastEnd = End;
 			NewlineBefore = false;
 			Escaped = false;

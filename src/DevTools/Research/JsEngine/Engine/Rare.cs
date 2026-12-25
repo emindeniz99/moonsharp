@@ -123,7 +123,7 @@ namespace JsEngine
 						Name name = function.Names[i.C];
 						bool found = m_ScriptVariables.ContainsKey(name.Text);
 
-						for (JsObject o = Global; o != null && !found; o = o.Shape.Proto)
+						for (JsObject o = Global; o != null && !found; o = Above(o))
 							found = o.Shape.Find(name) >= 0;
 
 						return found ? ReadGlobal(ref function.Caches[i.C], name, a) : Return(a, Value.Undefined);
@@ -150,6 +150,9 @@ namespace JsEngine
 
 						if (slot < 0 && Global.IsClosed || slot >= 0 && (flags & Flags.Configurable) == 0 && (flags & (Flags.Accessor | Flags.Writable | Flags.Enumerable)) != (Flags.Writable | Flags.Enumerable))
 							return FailType("Cannot declare global function '" + name + "'");
+
+						if (i.N == 2)
+							return true;
 
 						if ((flags & Flags.Configurable) != 0)
 							flags = function.Eval ? Flags.All : Flags.Writable | Flags.Enumerable;
@@ -324,7 +327,7 @@ namespace JsEngine
 				case Op.AsyncValue:
 					return ValueAsync(a, bp + i.B);
 				case Op.AsyncClose:
-					return CloseAsync(a, bp + i.B);
+					return i.C == 0 ? CloseAsync(a, bp + i.B) : CloseRejected(a, i.C == 2 ? bp + i.B + 1 : -1);
 				case Op.KeysIn:
 					return KeysIn(a);
 				case Op.Data:
@@ -339,8 +342,9 @@ namespace JsEngine
 						var from = (JsArray)Stack[bp + i.B].Object;
 						int count = from.Length;
 
+						// The holes of a literal stay holes; those of a list that was spread are undefined.
 						for (int k = 0; k < count; k++)
-							if (!SetItem(list, list.Length, ref Item(from, k)))
+							if (!SetItem(list, list.Length, ref i.N == 1 ? ref from.Items[k] : ref Item(from, k)))
 								return false;
 
 						return Work(count >> 2);
@@ -377,6 +381,39 @@ namespace JsEngine
 						AddError(d, b);
 						return true;
 					}
+				case Op.FindName:
+					return FindName(b, function.Names[i.C], a);
+				case Op.GetHeld:
+					return GetHeld(b, function.Names[i.C], i.N != 0, a);
+				case Op.SetHeld:
+					return SetHeld(Stack[a], function.Names[i.B], c);
+				case Op.HeldThis:
+					return Return(a, b.IsObject && ((PlainObject)b.Object).Data is EvalVariables ? Value.Undefined : b);
+				case Op.ToObject:
+					{
+						JsObject o;
+						return ToObject(Stack[a], out o) && Return(a, ValueOf(o));
+					}
+				case Op.EvalVariables:
+					Charge(PlainObject.Bytes);
+					return Return(a, Value.Of(new PlainObject(NewRoot(null)) { Data = new EvalVariables() }));
+				case Op.DeclareIn:
+					{
+						JsObject o = ObjectOf(ref Stack[a]);
+
+						if (i.N != 0 || o.Shape.Find(function.Names[i.B]) < 0)
+							Define(o, function.Names[i.B], Flags.All, i.N != 0 ? c : Value.Undefined);
+
+						return true;
+					}
+				case Op.IsEval:
+					return Return(a, Value.Of(b.IsFunction && b.Object == m_Eval));
+				case Op.DirectEval:
+					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, bp + i.C, a);
+				case Op.Site:
+					return true;
+				case Op.Steps:
+					return Work(i.A);
 				case Op.UsingEnd:
 					return EndUsing(a, bp + i.B, bp + i.C);
 				default: // Op.Power
@@ -468,7 +505,7 @@ namespace JsEngine
 					items.Add(Value.Of(NumberText(k)));
 			}
 
-			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
+			var far = elements != null ? elements.Data as Dictionary<int, Cell> : null;
 
 			if (far != null)
 			{

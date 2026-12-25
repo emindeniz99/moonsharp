@@ -96,7 +96,7 @@ namespace JsEngine
 			if (!list.HasProperties)
 				return FailType("CreateListFromArrayLike called on non-object");
 
-			if (list.IsArray && ((JsArray)list.Object).Odd == null)
+			if (list.IsArray && ((JsArray)list.Object).Odd == null && !HasProtoItems((JsArray)list.Object))
 			{
 				var o = (JsArray)list.Object;
 
@@ -237,6 +237,7 @@ namespace JsEngine
 			if (f.Native != null)
 			{
 				NewTarget = target;
+				m_ReadFor = null;
 				ok = f.Native(this, at, count, to) && (target == f || f.Native.Target is BoundFunction || f.Native.Target is ProxyTarget || Adopt(to, target)); // a bound one has seen to it
 			}
 			else
@@ -312,10 +313,11 @@ namespace JsEngine
 			}
 
 			m_HeldBytes = held;
-			string source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
+			// Inside, the name is not known: it is compiled without one, at the same places.
+			string source = "(" + start + "          (" + parameters + "\n) {\n" + body + "\n})";
 
 			// Each part has to be right alone: "*/) {" and "/*" are none.
-			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(" + start + " anonymous(" + parameters + "\n) {\n})") || !CanRead("(" + start + " anonymous(\n) {\n" + body + "\n})") || !CanRead(source))
+			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !IsFunction("(" + start + "(" + parameters + "\n) {\n})") || !IsFunction("(" + start + "(\n) {\n" + body + "\n})") || !IsFunction(source))
 				return false;
 
 			int c;
@@ -324,15 +326,28 @@ namespace JsEngine
 				return false;
 
 			var made = (JsFunction)Stack[c].Object;
+			made.Name = "anonymous";
+			made.Code.Source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
 			made.Code.Start = 1;
 			made.Code.End = source.Length - 1;
 			return Return(to, Value.Of(made));
 		}
 
-		bool CanRead(string source)
+		// And no more than one: "}); (function() {" would end it and begin another one.
+		bool IsFunction(string source)
 		{
+			if (!Room(TreeBytes(source)))
+				return false;
+
+			CountOnly((int)Math.Min(4L * source.Length, int.MaxValue / 2));
 			Parsing.ParseError error;
-			return Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error) != null || Fail("SyntaxError", error.Message);
+			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error);
+
+			if (program == null)
+				return Fail("SyntaxError", error.Message);
+
+			var all = program.Body.Length == 1 ? program.Body[0] as Parsing.ExpressionStatement : null;
+			return all != null && all.Expression is Parsing.FunctionNode || Fail("SyntaxError", "Unexpected token '}'");
 		}
 	}
 }

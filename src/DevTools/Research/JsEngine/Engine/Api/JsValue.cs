@@ -29,7 +29,7 @@ namespace JsEngine
 	/// A value of a script: a number, a text, an object .. It is a struct, so passing numbers makes no garbage. An object belongs to the engine that made
 	/// it, and lives as long as C# holds it; a big integer too. The memory limit does not count what only C# holds.
 	/// </summary>
-	public readonly struct JsValue : IEquatable<JsValue>
+	public readonly partial struct JsValue : IEquatable<JsValue>
 	{
 		// The owner of what is no object. Null means undefined, so that default(JsValue) is.
 		static readonly object s_Nobody = new object();

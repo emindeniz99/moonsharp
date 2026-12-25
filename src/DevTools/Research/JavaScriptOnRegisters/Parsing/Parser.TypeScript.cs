@@ -1171,11 +1171,18 @@ namespace JsEngine.Parsing
 			v.Captured = true;
 		}
 
+		// A namespace or an enum, and what it gives its other blocks.
+		sealed class HolderNames
+		{
+			public Statement Statement;
+			public List<string> Names;
+		}
+
 		// `export let x` of a namespace is no variable but a property of its object, inside too: both sides see each change. The same for the
 		// members of an enum. What another block of the same namespace or enum has can be used without its name.
 		void ResolveHolders()
 		{
-			var blocks = new Dictionary<string, List<KeyValuePair<Statement, List<string>>>>();
+			var blocks = new Dictionary<string, List<HolderNames>>();
 			var numbers = new Dictionary<Variable, int>();
 
 			foreach (Statement s in m_Holders)
@@ -1225,24 +1232,24 @@ namespace JsEngine.Parsing
 				}
 
 				string key = KeyOfHolder(s, numbers);
-				List<KeyValuePair<Statement, List<string>>> same;
+				List<HolderNames> same;
 
 				if (!blocks.TryGetValue(key, out same))
-					blocks.Add(key, same = new List<KeyValuePair<Statement, List<string>>>());
+					blocks.Add(key, same = new List<HolderNames>());
 
-				same.Add(new KeyValuePair<Statement, List<string>>(s, names));
+				same.Add(new HolderNames { Statement = s, Names = names });
 			}
 
-			foreach (List<KeyValuePair<Statement, List<string>>> same in blocks.Values)
-				foreach (KeyValuePair<Statement, List<string>> to in same)
+			foreach (List<HolderNames> same in blocks.Values)
+				foreach (HolderNames to in same)
 				{
-					var n = to.Key as TSModuleDeclaration;
-					Scope scope = n != null ? n.Scope : ((TSEnumDeclaration)to.Key).Scope;
+					var n = to.Statement as TSModuleDeclaration;
+					Scope scope = n != null ? n.Scope : ((TSEnumDeclaration)to.Statement).Scope;
 
-					foreach (KeyValuePair<Statement, List<string>> from in same)
-						foreach (string name in from.Value)
-							if (from.Key != to.Key && scope.FindHere(name) == null)
-								Hold(scope.Add(name, VariableKind.Let, 0), n != null ? n.Object : ((TSEnumDeclaration)to.Key).Object);
+					foreach (HolderNames from in same)
+						foreach (string name in from.Names)
+							if (from != to && scope.FindHere(name) == null)
+								Hold(scope.Add(name, VariableKind.Let, 0), n != null ? n.Object : ((TSEnumDeclaration)to.Statement).Object);
 				}
 		}
 

@@ -1,0 +1,21 @@
+CSC : error JSX002: 'System.Version' cannot be exported: Only names 'Nothing', which it does not declare itself
+CSC : error JSX002: 'object' cannot be exported: scripts have a Object of JavaScript; give it another name with [JsName] or JsExport's Name
+Refused.cs(11,14): warning JSX001: 'Refused.Ref(ref System.Action)' is not there for scripts: a task as an argument, or a function that C# gives to scripts, is not there yet; [JsHidden] says that this is meant
+Refused.cs(12,14): warning JSX001: 'Refused.Out(out int)' is not there for scripts: a task beside ref or out is not there yet; [JsHidden] says that this is meant
+Refused.cs(13,14): warning JSX001: 'Refused.Params(params int[])' is not there for scripts: params is not there yet; [JsHidden] says that this is meant
+Refused.cs(14,14): warning JSX001: 'Refused.Generic<T>(T)' is not there for scripts: generic methods are not there yet; [JsHidden] says that this is meant
+Refused.cs(15,29): warning JSX001: 'Refused.List()' is not there for scripts: a list of functions or tasks is not there yet; [JsHidden] says that this is meant
+Refused.cs(16,16): warning JSX001: 'Refused.Table()' is not there for scripts: int[*,*] is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(17,33): warning JSX001: 'Refused.Map()' is not there for scripts: System.Collections.Generic.Dictionary<string, int> is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(18,21): warning JSX001: 'Refused.Others()' is not there for scripts: Other is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(19,21): warning JSX001: 'Refused.Task()' is not there for scripts: Other is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(20,14): warning JSX001: 'Refused.Ready' is not there for scripts: a task as a property is not there yet; a method can give one; [JsHidden] says that this is meant
+Refused.cs(21,14): warning JSX001: 'Refused.Wait(System.Threading.Tasks.Task)' is not there for scripts: a task as an argument, or a function that C# gives to scripts, is not there yet; [JsHidden] says that this is meant
+Refused.cs(22,15): warning JSX001: 'Refused.Other' is not there for scripts: Other is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(23,13): warning JSX001: 'Refused.this[int]' is not there for scripts: indexers and results by reference are not there yet; [JsHidden] says that this is meant
+Refused.cs(24,23): warning JSX001: 'Refused.Result()' is not there for scripts: a delegate as a result is not there yet; [JsHidden] says that this is meant
+Refused.cs(25,17): warning JSX001: 'Refused.Money' is not there for scripts: decimal is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(26,13): warning JSX001: 'Refused.Same' is not there for scripts: there is something else with the name 'same' already; [JsHidden] says that this is meant
+Refused.cs(32,26): error JSX002: 'WithText' cannot be exported: WithText is a struct with something else than public fields of number types
+Refused.cs(33,25): error JSX002: 'OfT<T>' cannot be exported: generic types are not there yet
+Refused.cs(36,42): error JSX002: 'Twin.Twice' cannot be exported: Named.Twice has the same name for scripts; [JsName] gives it another one

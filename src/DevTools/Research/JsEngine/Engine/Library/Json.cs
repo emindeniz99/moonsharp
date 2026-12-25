@@ -374,6 +374,7 @@ namespace JsEngine
 					return false;
 			}
 
+			CountOnly(at - start >> 2);
 			d = Numerals.Read(s, start, at, out end);
 			return true;
 		}
@@ -511,11 +512,20 @@ namespace JsEngine
 
 				var level = new JsonLevel { Object = v, Holder = holder, Key = key };
 
-				if (v.IsArray)
-					level.Count = ((JsArray)v.Object).Length;
-				else if (!ReadKeys(level))
+				bool isList;
+
+				if (!R.IsList(v, out isList))
 					return false;
 
+				if (!isList)
+					return ReadKeys(level) && Push(level);
+
+				double length;
+
+				if (!R.GetLength(m_Value, R.NameLength, m_Call, out length))
+					return false;
+
+				level.Count = (int)Math.Min(length, int.MaxValue);
 				return Push(level);
 			}
 
@@ -589,35 +599,12 @@ namespace JsEngine
 
 				if (replacer.IsFunction)
 					m_Replacer = (JsFunction)replacer.Object;
-				else if (replacer.IsArray)
+				else
 				{
-					var names = new Rows<Value>();
-					var seen = new HashSet<string>();
-					var o = (JsArray)replacer.Object;
+					bool isList;
 
-					for (int k = 0; k < o.Length; k++)
-					{
-						Value item = R.Item(o, k);
-
-						if (!R.Room(48) || !R.Work(4))
-							return false;
-
-						Value inside = Unbox(item);
-						string text = null;
-
-						if ((inside.IsNumber || inside.IsText) && !R.ToText(ref item, out text))
-							return false;
-
-						if (text != null && seen.Add(text))
-						{
-							names.Add(Value.Of(text));
-
-							if (!R.HoldText(text))
-								return false;
-						}
-					}
-
-					m_Names = names.ToArray();
+					if (!R.IsList(replacer, out isList) || isList && !ReadNames(replacer))
+						return false;
 				}
 
 				R.Stack[m_Value] = space;
@@ -635,6 +622,42 @@ namespace JsEngine
 					m_Gap = m_Gap.Substring(0, Math.Min(m_Gap.Length, 10));
 				}
 
+				return true;
+			}
+
+			bool ReadNames(Value list)
+			{
+				var names = new Rows<Value>();
+				var seen = new HashSet<string>();
+				double length;
+				R.Stack[m_Value].Set(ref list);
+
+				if (!R.GetLength(m_Value, R.NameLength, m_Call, out length))
+					return false;
+
+				for (double k = 0; k < length; k++)
+				{
+					Value key = Value.Of(k);
+
+					if (!R.Room(48) || !R.Work(4) || !R.ReadElement(ref list, ref key, m_Call))
+						return false;
+
+					Value item = R.Stack[m_Call], inside = Unbox(item);
+					string text = null;
+
+					if ((inside.IsNumber || inside.IsText) && !R.ToText(ref item, out text))
+						return false;
+
+					if (text != null && seen.Add(text))
+					{
+						names.Add(Value.Of(text));
+
+						if (!R.HoldText(text))
+							return false;
+					}
+				}
+
+				m_Names = names.ToArray();
 				return true;
 			}
 

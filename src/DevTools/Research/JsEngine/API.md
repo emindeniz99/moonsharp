@@ -1,6 +1,6 @@
 # The public face of the JavaScript engine
 
-What a game sees of the engine, whole. Everything else in `JsEngine.dll` is internal. What is public can never be taken back, so this is small on purpose: twelve types.
+What a game sees of the engine, whole. Everything else in `JsEngine.dll` is internal. What is public can never be taken back, so this is small on purpose.
 The names are working names. The code is in [Engine/Api](Engine/Api), and [Tests/Api](Tests/Api) checks this page: the samples below are compiled and run, and the list at the end is compared with
 the DLL.
 
@@ -86,6 +86,47 @@ engine.Global.Set("playSound", engine.NewFunction("playSound", arguments =>
 
 An exception in it is an `Error` that the script can catch. If the script does not, C# gets a `JsException` with the first one as its `InnerException`.
 
+## Classes of a game
+
+```csharp
+[JsExport]
+public partial class Boss
+{
+	public int Hp { get; set; } = 100;
+	public string Name { get; set; } = "Ogre";
+	public event Action<int> Hurt;
+
+	public int Hit(int damage)
+	{
+		Hp -= damage;
+		Hurt?.Invoke(damage);
+		return Hp;
+	}
+
+	[JsHidden] public void Save() { }
+}
+
+[JsExport] public delegate int Damage(Boss target, int power);
+```
+
+```csharp
+JsExports.AddTo(engine); // everything with [JsExport] in this assembly
+var boss = new Boss();
+engine.Global.Set("boss", engine.Export(boss));
+
+engine.Run("boss.name = 'Troll'; boss.onHurt(n => { boss.name += n; }); const damage = (target, power) => target.hit(2 * power);");
+Damage damage = engine.Run("damage").To<Damage>(); // once
+int left = damage(boss, 5);
+Boss same = engine.Run("boss").To<Boss>();
+```
+
+A source generator in the package writes the calls, so nothing uses reflection and numbers make no garbage. [Interop](Interop/README.md) has the rules: names, overloads, structs, what is left out.
+
+What only generated code calls (`JsCall`, `JsClass` ..) has to be public for the compiler. It stands in the namespace `JsEngine.Generated`, which this page does not promise.
+
+For an object that C# has already, such as a component, `engine.Attach(o, type)` makes the script's object, with a class that extends the exported one; `value.To<Action<float>>("update")` is a method with its
+`this`, to call in every frame. `JsBehaviour` of the Unity package does that.
+
 ## Errors
 
 ```csharp
@@ -163,8 +204,8 @@ Read on 2026-12-25: Jint's README, guides and `Engine.cs` on its main branch (ve
 | | Jint | PuerTS | MoonSharp | Here |
 |---|---|---|---|---|
 | Run | `Evaluate`, `Execute` | `Eval`, `Eval<T>` | `DoString`, `LoadString` | `Run`, and `Compile` for later |
-| Functions | `Invoke("name", ..)` | `Eval<Action<int>>`, with `UsingAction<int>()` before it on some platforms | `script.Call(function, ..)` | the function is a value: `f.Call(..)`. No delegate types, which IL2CPP would have to know |
-| C# in scripts | `SetValue("name", delegate)`, by reflection | all of C#, by reflection or generated code | delegates and registered types | one delegate, `JsCallback`; classes come from a generator |
+| Functions | `Invoke("name", ..)` | `Eval<Action<int>>`, with `UsingAction<int>()` before it on some platforms | `script.Call(function, ..)` | the function is a value: `f.Call(..)`. Delegate types only with generated code |
+| C# in scripts | `SetValue("name", delegate)`, by reflection | all of C#, by reflection or generated code | delegates and registered types | one delegate, `JsCallback`; classes and delegate types from a source generator |
 | Frame loop | `Tasks.ProcessTasks()` | `Tick()` | none needed | `Tick(seconds)`, with timers |
 | Modules | `UseModules(folder or loader)` | `ExecuteModule`, `ILoader` | `ScriptLoader` | `Import`, a function as the loader: no folder, since a phone has none |
 | Limits | time, statements, memory | none in these two files | time, memory | time, memory |
@@ -179,7 +220,7 @@ Each can come later without a change to what is here; none can go once it is in.
 
 | | Until then |
 |---|---|
-| `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that |
+| `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that; `Attach` if the object is there |
 | `Task` and `Awaitable` for promises | `TryGetResult` in a coroutine |
 | `Delete`, `Has`, symbols as keys | `engine.Global.Get("Reflect").Invoke("deleteProperty", o, "name")` |
 | Sharing compiled scripts between engines | the code has names of its engine in it |
@@ -187,27 +228,18 @@ Each can come later without a change to what is here; none can go once it is in.
 | A `long` as a big integer, and back | `engine.Global.Get("BigInt").Call("9007199254740993")`, and `long.Parse(v.Invoke("toString").AsString())` |
 | How much memory is used | |
 
-## Room for the classes of a game
-
-`research/javascript-interop` (read at `4cafca6b`) writes the code that gives C# classes to scripts, with a stand-in for the engine that is called `JsScript` there. Joined, `Engine` takes its place.
-Nothing of this is public yet; proposed are three members and no more, beside the attributes `JsExport`, `JsHidden` and `JsName`:
-
-| There | Joined |
-|---|---|
-| `JsExports.AddTo(script)`, generated | `JsExports.AddTo(engine)`: what `engine.Register` was to be |
-| `script.Set("boss", boss)` | `engine.Global.Set("boss", engine.Export(boss))` |
-| `script.Function<Damage>("damage")` | `engine.Global.Get("damage").To<Damage>()`, and `To<Enemy>()` gives the C# object back |
-| `Run`, `RunJobs`, the limits, `JsException` | those of `Engine`; both have a `JsException` for the same thing, and one goes |
-
-What only generated code calls (`JsCall`, `JsInvoke`, `JsClass` ..) has to be public for the compiler. It should stand in a namespace of its own, `JsEngine.Generated`, that this page does not promise.
-
 ## In Unity
 
-[Unity](Unity) has the package: `Unity/stage.sh OUT` writes it with all sources, and a game names that folder in `Packages/manifest.json`. `Unity/check.sh` checks it without Unity.
+[Unity](Unity) is the package; its [README](Unity/README.md) is what a game's author reads. `Unity/stage.sh OUT ZIP` writes it, as a folder and as a zip for `Packages`. `Unity/check.sh` checks it,
+with `UNITY_DATA` also with Unity's own compilers and assemblies, which are never in the repository.
 
-- One assembly, `JsEngine`, that does not refer to the engine of Unity, and one for the editor, which imports `.ts`, `.mts`, `.mjs` and `.cjs` files as text assets. `.js` is only offered for single files.
-- No `link.xml`: the engine uses no reflection, so stripping may take whatever no code names.
-- The sample `FirstScript` turns a cube with a TypeScript file and the module that it imports.
+- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the four public types below, and `JsEngine.Editor` with the importer.
+- **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
+- **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
+- **`JsBehaviour`**, the component: one object of the file's default class for each. A class that extends it is the component for the script, by `Attach`. One loop calls them all.
+- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often.
+- **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
+- **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 
 ## What it costs
 
@@ -239,8 +271,10 @@ ConsoleLevel.Warn:  = 3
 ConsoleLevel: enum : int
 Engine..ctor(): public constructor
 Engine..ctor(EngineOptions options): public constructor
+Engine.Attach(object o, JsValue type): public JsValue
 Engine.Compile(string code, string fileName = "script.js"): public CompiledScript
 Engine.Dispose(): public void
+Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
 Engine.NewArray(): public JsValue
@@ -273,11 +307,24 @@ JsException.FileName: public string { get; }
 JsException.IsLimit: public bool { get; }
 JsException.Line: public int { get; }
 JsException.ScriptStack: public string { get; }
+JsException.StackTrace: public override string { get; }
 JsException.Value: public JsValue { get; }
 JsException: sealed class : Exception, ISerializable
+JsExportAttribute..ctor(): public constructor
+JsExportAttribute..ctor(params Type[] types): public constructor
+JsExportAttribute.Name: public string { get; set; }
+JsExportAttribute.Only: public string[] { get; set; }
+JsExportAttribute.TypeScript: public string { get; set; }
+JsExportAttribute.Types: public Type[] { get; }
+JsExportAttribute: sealed class : Attribute
+JsHiddenAttribute..ctor(): public constructor
+JsHiddenAttribute: sealed class : Attribute
 JsLibrary.BigIntegers: public static JsLibrary { get; }
 JsLibrary.TypedArrays: public static JsLibrary { get; }
 JsLibrary: sealed class
+JsNameAttribute..ctor(string name): public constructor
+JsNameAttribute.Name: public string { get; }
+JsNameAttribute: sealed class : Attribute
 JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }
@@ -320,6 +367,8 @@ JsValue.Keys(): public string[]
 JsValue.Null: public static JsValue { get; }
 JsValue.Set(int index, JsValue value): public void
 JsValue.Set(string name, JsValue value): public void
+JsValue.To<T>(): public T where T : class
+JsValue.To<T>(string method): public T where T : Delegate
 JsValue.ToString(): public override string
 JsValue.TryGetResult(out JsValue result): public bool
 JsValue.Type: public JsType { get; }

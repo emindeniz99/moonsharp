@@ -155,6 +155,7 @@ namespace JsEngine
 		readonly Shape m_Parent;
 		readonly Name m_Key;
 		readonly Flags m_Flags;
+		// A shape with one name more has the same three arrays, when this is the first one after this shape and there is room: who looks minds Count.
 		Name[] m_Keys;
 		Flags[] m_AllFlags;
 		int[] m_Index; // slot + 1 of a name at its Place, or at the next free one
@@ -219,29 +220,52 @@ namespace JsEngine
 				return own;
 			}
 
-			if (m_Next != null && m_Next.m_Key == key && m_Next.m_Flags == flags)
+			if (m_Next == null)
+				return m_Next = After(key, flags);
+
+			if (m_Next.m_Key == key && m_Next.m_Flags == flags)
 				return m_Next;
 
-			Shape first = null;
+			Shape first;
 
-			if (m_More != null)
-			{
-				m_More.TryGetValue(key, out first);
+			if (m_More == null)
+				m_More = new Dictionary<Name, Shape>(ByReference.Comparer) { { m_Next.m_Key, m_Next } };
 
-				for (Shape s = first; s != null; s = s.m_Other)
-					if (s.m_Flags == flags)
-						return m_Next = s;
-			}
-			else
-				m_More = new Dictionary<Name, Shape>(ByReference.Comparer);
+			m_More.TryGetValue(key, out first);
 
-			var next = new Shape(this, key, flags) { m_Other = first, IsNew = true };
+			for (Shape s = first; s != null; s = s.m_Other)
+				if (s.m_Flags == flags)
+					return m_Next = s;
+
+			Shape next = After(key, flags);
+			next.m_Other = first;
 
 			// So many names after this one are no layout that objects share: do not keep them all.
 			if (m_More.Count < MostNext || first != null)
 				m_More[key] = next;
 
 			return m_Next = next;
+		}
+
+		Shape After(Name key, Flags flags)
+		{
+			var next = new Shape(this, key, flags) { IsNew = true };
+
+			if (m_Keys != null && Count < m_Keys.Length && m_Keys[Count] == null)
+			{
+				m_Keys[Count] = key;
+				m_AllFlags[Count] = flags;
+				next.m_Keys = m_Keys;
+				next.m_AllFlags = m_AllFlags;
+
+				if (m_Index != null && m_Index.Length >= 2 * next.Count)
+				{
+					Index(Count);
+					next.m_Index = m_Index;
+				}
+			}
+
+			return next;
 		}
 
 		// The text name that an object with this shape got last, all flags set, or null: a guess at what comes next. This shape has no such name.
@@ -261,15 +285,15 @@ namespace JsEngine
 					meter.Add(s);
 		}
 
-		// Count of them; there can be room for more after them.
+		// Count of them; there can be more after them, or room.
 		Name[] Keys
 		{
 			get
 			{
 				if (m_Keys == null)
 				{
-					var keys = new Name[Count];
-					var flags = new Flags[Count];
+					var keys = new Name[Count + Count / 2 + 1];
+					var flags = new Flags[keys.Length];
 					Shape s = this;
 
 					for (int k = Count - 1; k >= 0; k--, s = s.m_Parent)
@@ -305,7 +329,7 @@ namespace JsEngine
 					int slot = index[at & (index.Length - 1)] - 1;
 
 					if (slot < 0 || keys[slot] == name)
-						return slot;
+						return slot < Count ? slot : -1;
 				}
 			}
 
@@ -632,26 +656,25 @@ namespace JsEngine
 
 		// The functions of the script as lines of a .NET stack trace, before those of C#. Debug.LogException of Unity shows Message and this, and its Console
 		// makes a link of each `(at path:line)`: give Evaluate and ModuleSource names such as Assets/Scripts/enemy.ts.
-		public override string StackTrace
+		public override string StackTrace { get { return LinesFor(ScriptStack) + base.StackTrace; } }
+
+		public static string LinesFor(string scriptStack)
 		{
-			get
-			{
-				var text = new System.Text.StringBuilder();
+			var text = new System.Text.StringBuilder();
 
-				if (ScriptStack != null)
-					foreach (string line in ScriptStack.Split('\n'))
-					{
-						string name;
-						int from, end;
+			if (scriptStack != null)
+				foreach (string line in scriptStack.Split('\n'))
+				{
+					string name;
+					int from, end;
 
-						if (Place(line, out name, out from, out end))
-							text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
-						else if (line.StartsWith("    at ", StringComparison.Ordinal))
-							text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
-					}
+					if (Place(line, out name, out from, out end))
+						text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
+					else if (line.StartsWith("    at ", StringComparison.Ordinal))
+						text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
+				}
 
-				return text.Append(base.StackTrace).ToString();
-			}
+			return text.ToString();
 		}
 
 		// A text with the stack of an error, such as console.error gets, with links for the Console of Unity's editor. Not for a player: there they are only text.

@@ -11,7 +11,7 @@ namespace JsEngine
 		public EvalPlace Place;
 		public Dictionary<string, Name> Private;
 		public string File; // of a module, for import()
-		public bool HasArguments, HasNewTarget;
+		public bool HasArguments;
 		public readonly Many<Variable> Variables = new Many<Variable>();
 		public readonly Rows<Capture> Cells = new Rows<Capture>(); // of each: Cell, a register, or Cells, one of the function
 
@@ -202,10 +202,10 @@ namespace JsEngine
 		}
 
 		// eval(..) with the function in f and the arguments after f + 1. If it is no longer the eval of the language it is a call like any other, which follows.
-		int DirectEval(EvalPlace place, int f, int to, int count)
+		int DirectEval(EvalPlace place, int f, int special, int to, int count)
 		{
 			var site = new EvalSite { Scope = m_Scope, Place = place, Private = m_Private, File = m_File };
-			int save = m_Next, special = Temporary(4);
+			int save = m_Next;
 			Emit(Op.IsEval, special, f, 0);
 			int other = Emit(Op.JmpF, special, 0, 0);
 
@@ -228,8 +228,6 @@ namespace JsEngine
 				site.HasArguments = true;
 				ReadArguments(special + 2);
 			}
-
-			site.HasNewTarget = place.NewTarget;
 
 			if (place.InClassField)
 				Emit(Op.LoadK, special + 3, Constant(Value.Undefined), 0);
@@ -405,11 +403,11 @@ namespace JsEngine
 
 		JsFunction m_Eval;
 
-		// this, arguments and new.target are in Stack[special] ..
-		bool DirectEval(EvalSite site, int bp, Value text, int special, int to)
+		// this, arguments and new.target are in Stack[special] .. isList: eval(...all), whose arguments begin at the register `argument`.
+		bool DirectEval(EvalSite site, int bp, Value text, bool isList, int argument, int special, int to)
 		{
-			if (text.IsArray)
-				text = ((JsArray)text.Object).Length > 0 ? Item((JsArray)text.Object, 0) : Value.Undefined; // the arguments after ...
+			if (isList && m_Frames[m_FrameCount - 1].Open <= m_Frames[m_FrameCount - 1].Base + argument)
+				text = Value.Undefined;
 
 			if (!text.IsText)
 				return Return(to, text);

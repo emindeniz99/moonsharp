@@ -1118,7 +1118,8 @@ namespace JsEngine
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
-			int f = Temporary(2), place;
+			// Before the arguments: behind them stand those that a ... has more of.
+			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place;
 			Op known;
 
 			if (callee.Kind == NodeKind.Super)
@@ -1212,7 +1213,7 @@ namespace JsEngine
 				n++;
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
-			int done = eval != null ? DirectEval(eval, f, to, n) : -1;
+			int done = eval != null ? DirectEval(eval, f, special, to, n) : -1;
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
 
 			if (done >= 0)

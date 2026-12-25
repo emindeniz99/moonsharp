@@ -649,7 +649,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem c = ref CompleteFrame(i);
 
 				ByteCode chunk = c.Function != null ? c.Function.Chunk : null;
-				string callname = chunk != null && chunk.Code[c.Debug_EntryPoint].OpCode == OpCode.Meta ? chunk.NameOf(ref chunk.Code[c.Debug_EntryPoint]) : null;
+				string callname;
+
+				// A function with register code says its name itself; the Meta of stack code has the others'.
+				if (chunk != null && c.Function.Register != null)
+					callname = chunk.NameOf(c.Function.Register);
+				else
+					callname = chunk != null && chunk.Code[c.Debug_EntryPoint].OpCode == OpCode.Meta ? chunk.NameOf(ref chunk.Code[c.Debug_EntryPoint]) : null;
 
 				if (c.ClrFunction != null)
 				{

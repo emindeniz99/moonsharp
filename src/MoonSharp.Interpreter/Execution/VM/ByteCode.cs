@@ -510,6 +510,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// The name of a function, as NameOf gives it for its Meta, from what its register code keeps of it.
+		/// </summary>
+		internal string NameOf(RegisterProto function)
+		{
+			return function.Name ?? (function.NameSource < 0 ? null : "<" + m_Sources[function.NameSource].FormatLocation(Script, true) + ">");
+		}
+
+		// What a RegisterProto keeps of the name in the Meta at an address: the name, or the position to make one from.
+		internal string NameAt(int meta, out int source)
+		{
+			int name = Code[meta].Ref;
+			source = name < -1 ? -2 - name : -1;
+			return name >= 0 ? m_Names[name] : null;
+		}
+
+		/// <summary>
 		/// Moves <paramref name="address"/> past the Nops there to the Meta of a function; false when it is not one's.
 		/// </summary>
 		internal bool FindMeta(ref int address)

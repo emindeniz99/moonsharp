@@ -105,6 +105,22 @@ compiler itself.
   (`P_InstructionLoop.cs`, the latter reads the `Copy` and `Swap` around a field read); `debug.getinfo`'s lines; the name of
   a function in a traceback.
 
+- C, on `feat/registers-own-frames` (2026-12-25): a `Closure` instruction has its record in the `RegisterProto`
+  (`RFunction`: the entry, the register code and the upvalues of the inner function) and no longer reads the stack
+  instruction; a call from C#, a coroutine and a loaded chunk enter register code by the function of the frame
+  (`Closure.Register`, set where a closure is made), not by the opcode at its entry; a traceback takes a function's own
+  name and `debug.getinfo` its lines, its kind and its parameters from the `RegisterProto` (`Name`, `NameSource`,
+  `FirstSource`, `LastSource`). Compared side by side with the old answers over the unit suite and 1,500 random
+  tracebacks: the same, once a chunk has no name (it is entered at the `Nop` before its `Meta`).
+- What C leaves: the entry address stays in the closure and the frame as a number that nothing reads for a function
+  with register code, except the stack loop when stack code calls it (`RegEnter`). `Closure.EntryPointByteCodeLocation`,
+  `WatchItem.Address` and `InterpreterException.InstructionPtr` are public and are numbers 7 to 9 of
+  [the names that may change](2026-12-24-promised-api-regrets.md); they keep their values until D, when a function can be
+  without stack code and they become -1 or a position in register code.
+- Found on the way, for A: `RegisterReturn` hands the stack `Ret` to `ExecRet` whenever C# or stack code called or the
+  call has handlers; `IsMethodCall` and the question "written with brackets?" of the members of C# objects read the
+  opcode of the stack instruction (`IndexN`, `IndexSetN`, `ThisCall`), so a site needs that bit beside its key.
+
 ## Order
 
 1. B: errors and names from register code, on `feat/errors-from-registers`. Needed whatever else happens, and its proof

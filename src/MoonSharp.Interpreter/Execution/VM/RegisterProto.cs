@@ -153,6 +153,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public RNames[] Names;
 		// What its Closure instructions make, or null.
 		public RFunction[] Functions;
+		// The name of the function for a traceback, or null and the number of the position that names it (ByteCode.NameOf).
+		public string Name;
+		public int NameSource;
+		// The numbers of the positions of 'function' and of its 'end', for debug.getinfo.
+		public int FirstSource, LastSource;
 		// The names of the locals, in ByteCode.SymbolLists.
 		public int SymbolList;
 		// Parameters and locals come first, temporaries after them.

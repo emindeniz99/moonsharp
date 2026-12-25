@@ -300,6 +300,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal FunctionSource GetFunctionSource(Closure closure)
 		{
+			RegisterProto p = closure.Register;
+
+			// A function with register code knows where it stands; the stack code of the others is read.
+			if (p != null)
+			{
+				if (closure.OwnerScript != m_Script)
+					throw FunctionOfAnotherScript();
+
+				SourceRef start = closure.Chunk.SourceAt(p.FirstSource);
+
+				return new FunctionSource()
+				{
+					What = p.IsChunk ? "main" : "Lua",
+					Name = start != null ? m_Script.GetSourceCode(start.SourceIdx).Name : "=?",
+					Begin = start,
+					FirstLine = p.IsChunk ? 0 : LineOf(start),
+					LastLine = p.IsChunk ? 0 : LineOf(closure.Chunk.SourceAt(p.LastSource)),
+				};
+			}
+
 			ByteCode chunk = closure.Chunk;
 			CodeInstruction[] code = chunk.Code;
 			int first = MetaAddress(closure);
@@ -330,6 +350,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal int GetParameterCount(Closure closure, out bool isVarArg)
 		{
+			if (closure.Register != null)
+			{
+				if (closure.OwnerScript != m_Script)
+					throw FunctionOfAnotherScript();
+
+				isVarArg = closure.Register.VarArgs >= 0;
+				return closure.Register.Parameters;
+			}
+
+
 			ByteCode chunk = closure.Chunk;
 			CodeInstruction[] code = chunk.Code;
 			int meta = MetaAddress(closure);

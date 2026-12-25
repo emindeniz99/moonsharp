@@ -192,8 +192,30 @@ namespace MoonSharp.Interpreter.Tree
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Keys.Count > short.MaxValue || m_Functions.Count > short.MaxValue)
 				throw new Unsupported("too long");
 
+			int nameSource;
+			string name = m_Bc.NameAt(c.Address, out nameSource);
+
+			// A chunk is entered before its Meta, and a traceback has no name for it.
+			if (c.IsChunk)
+			{
+				name = null;
+				nameSource = -1;
+			}
+			int first = c.Address;
+
+			// A chunk's own instructions have no position, those of its statements do.
+			while (first < m_Address && m_Bc.SourceOf(first) == null)
+				first++;
+
+			if (first == m_Address)
+				first = c.Address;
+
 			return new RegisterProto()
 			{
+				Name = name,
+				NameSource = nameSource,
+				FirstSource = m_Bc.SourceIndexOf(first),
+				LastSource = m_Bc.SourceIndexOf(m_Address),
 				Code = m_Code.ToArray(),
 				Stack = m_Stack.ToArray(),
 				Sources = m_Sources.ToArray(),

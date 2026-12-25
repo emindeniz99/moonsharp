@@ -3,4 +3,4 @@
 # 512 bytes larger or smaller than this number; size never fails CI.
 #
 # Update the number when the size moves, so the next change is measured from there.
-833536
+835072

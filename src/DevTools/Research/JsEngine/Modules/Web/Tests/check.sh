@@ -15,6 +15,7 @@ if [ $# = 0 ]; then
   set -- dotnet "$work/out/web-tests.dll"
   timeout 100 "$@" host || bad=1
   timeout 100 "$@" network || bad=1
+  timeout 100 "$@" hostile "${FROM:-1}" "${SCRIPTS:-500}" || bad=1
 fi
 export WEB_PARTS="$work/parts"; mkdir "$work/parts"; cp "$here"/../*.js "$here/harness.js" "$work/parts/"
 against_node() { # SCRIPT

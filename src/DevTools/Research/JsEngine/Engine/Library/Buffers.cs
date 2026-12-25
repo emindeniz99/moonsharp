@@ -209,6 +209,32 @@ namespace JsEngine
 				m_Buffers = new BufferLibrary(this);
 		}
 
+		// A Uint8Array over bytes of C#. False: this runtime has no typed arrays.
+		public bool ViewBytes(ArraySegment<byte> bytes, out Value view)
+		{
+			view = m_Buffers == null ? Value.Undefined : m_Buffers.ViewBytes(this, bytes);
+			return m_Buffers != null;
+		}
+
+		// The bytes behind an ArrayBuffer, a typed array or a DataView.
+		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
+		{
+			object data = v.IsObject ? ((PlainObject)v.Object).Data : null;
+			var buffer = data as ByteBuffer;
+			var array = data as TypedView;
+			var part = data as DataView;
+			bytes = default(ArraySegment<byte>);
+
+			if (buffer != null && !buffer.IsDetached)
+				bytes = new ArraySegment<byte>(buffer.Bytes);
+			else if (array != null && !array.IsOut)
+				bytes = new ArraySegment<byte>(array.Buffer.Bytes, array.Offset, array.Length << array.Shift);
+			else if (part != null && !part.IsOut)
+				bytes = new ArraySegment<byte>(part.Buffer.Bytes, part.Offset, part.Length);
+
+			return bytes.Array != null;
+		}
+
 		internal static int WholeOf(double d) { return ToInt32(d); }
 
 		// A nested class, so that nothing of it is in a Runtime without buffers.
@@ -367,6 +393,12 @@ namespace JsEngine
 				}
 
 				return Value.Of(buffer.Object);
+			}
+
+			public Value ViewBytes(Runtime r, ArraySegment<byte> bytes)
+			{
+				r.Charge(ByteBuffer.Size + bytes.Array.Length);
+				return Wrap(r, new TypedView(r, ElementType.Uint8, new ByteBuffer { Bytes = bytes.Array }, bytes.Offset, bytes.Count));
 			}
 
 			Value Wrap(Runtime r, TypedView view)

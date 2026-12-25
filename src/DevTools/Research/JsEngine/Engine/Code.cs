@@ -149,6 +149,16 @@ namespace JsEngine
 		public int Epoch;
 	}
 
+	enum CacheKind : byte { Read, Write, Define }
+
+	// What a place in a script that meets objects of several shapes finds without a search: see Runtime.SecondOf.
+	struct SecondCache
+	{
+		public PropertyCache First;
+		public Name Name;
+		public CacheKind Kind;
+	}
+
 	// An error between From and To (instructions, To not included) goes on at Target, with the error in Register. The innermost comes first.
 	struct Handler
 	{
@@ -192,6 +202,7 @@ namespace JsEngine
 		public int[] Functions;
 		public MemberKind[] Kinds;
 		public bool[] Statics;
+		public int Init = -1; // the function with its static fields and blocks
 		public Name[] Privates; // its private names and their brand, or null
 		public bool WasMade; // the next time these names are other ones
 
@@ -243,6 +254,9 @@ namespace JsEngine
 			return copy;
 		}
 
+		// For Reload.cs, else null: the functions with this code, and the variables behind their Cells and Values.
+		public Living Living;
+		public Parsing.Variable[] Captured, Taken;
 		public string Name;
 		public Instr[] Code;
 		public Value[] K;

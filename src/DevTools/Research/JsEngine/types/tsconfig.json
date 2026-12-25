@@ -11,7 +11,7 @@
 		// Each file is read alone: a type that is exported again needs `export type`.
 		"isolatedModules": true,
 
-		// The parts of the library that the engine has. Not "ES2023": that has Intl, SharedArrayBuffer and Atomics in it.
+		// The parts of the library that the engine has. Not "ES2023": that has Intl, SharedArrayBuffer and Atomics in it. The big integers of a game that adds JsLibrary.BigIntegers are in engine.d.ts.
 		"lib": [
 			"ES2015", "ES2016.Array.Include",
 			"ES2017.ArrayBuffer", "ES2017.Date", "ES2017.Object", "ES2017.String", "ES2017.TypedArrays",

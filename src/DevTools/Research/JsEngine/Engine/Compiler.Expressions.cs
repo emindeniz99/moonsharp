@@ -359,6 +359,10 @@ namespace JsEngine
 				case NodeKind.NewExpression:
 					{
 						int f = Temporary(2);
+
+						if (m_Reload != null && m_Parent == null)
+							m_Reload.News.Add(e.Start);
+
 						Expr(((CallExpression)e).Callee, f);
 						Emit(Op.New, f, to, 0, Arguments(((CallExpression)e).Arguments));
 					}
@@ -1179,6 +1183,8 @@ namespace JsEngine
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
 				{
+					// What is in no register yet goes where the call wants it.
+					m_Next = f + 1;
 					int o = Register(m.Object);
 					m_Position = m.Property != null ? m.Property.Start : m.NameStart;
 					Emit(Op.Self, f, o, Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
@@ -1524,6 +1530,13 @@ namespace JsEngine
 
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
 
+		// Of a class at the top of a module that gets another text: the one that its objects have already.
+		Name PrivateName(string ofClass, string text, int hash)
+		{
+			Name known;
+			return m_Reload != null && m_Parent == null && m_Reload.Privates.TryGetValue(ofClass + text, out known) ? known : new Name(null, text, hash, true);
+		}
+
 		void Class(ClassNode c, string name, int to)
 		{
 			RefuseDecorators(c.Decorators);
@@ -1561,12 +1574,12 @@ namespace JsEngine
 
 					// A getter and a setter are one.
 					if (!m_Private.TryGetValue(text, out known) || privates != null && privates.ContainsKey(text) && privates[text] == known)
-						own.Add(m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true));
+						own.Add(m_Private[text] = PrivateName(name, "#" + text, text.GetHashCode()));
 
 					if (m != null && !m.Static)
 					{
 						if (brand == null)
-							own.Add(brand = new Name(null, "a private method", c.Start, true));
+							own.Add(brand = PrivateName(name, "a private method", c.Start));
 
 						m_Private[text].Brand = brand;
 					}
@@ -1680,7 +1693,7 @@ namespace JsEngine
 			if (c.Scope != null && c.Scope.Count > 0)
 				WriteVariable(c.Scope.Variables[0], made, true);
 
-			int init = StaticFields(c);
+			int init = code.Init = StaticFields(c);
 
 			if (init >= 0)
 			{

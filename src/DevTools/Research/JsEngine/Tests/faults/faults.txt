@@ -59,8 +59,22 @@ test order.js
 == loop-missing-argument: an argument that is missing keeps what the register had
 file Engine/Runtime.cs
 test arguments.js
-- for (int k = count; k < code.Parameters; k++)
-+ for (int k = count + 1; k < code.Parameters; k++)
+- Stack[at + 1 + k].SetEmpty(Tag.Undefined);
+-
+- m_Frames[m_FrameCount - 1].Pc = m_Pc;
++ Stack[at + 1 + k].Set(ref Stack[at + 1 + k]);
++
++ m_Frames[m_FrameCount - 1].Pc = m_Pc;
+
+== loop-missing-argument-rare: the same for a function that is no plain one
+file Engine/Runtime.cs
+test arguments.js
+- Stack[at + 1 + k].SetEmpty(Tag.Undefined);
+-
+- if (!code.IsPlain && !Prepare(f, ref at, count))
++ Stack[at + 1 + k].Set(ref Stack[at + 1 + k]);
++
++ if (!code.IsPlain && !Prepare(f, ref at, count))
 
 == loop-constructor-result: new f() where f returns a function gives this
 file Engine/Runtime.cs

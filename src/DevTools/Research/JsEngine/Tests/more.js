@@ -32,5 +32,16 @@ add("text_label", 3000, function (n) { let c = 0; for (let i = 0; i < n; i++) c 
 add("small_calls", 10000, function (n) { function lerp(a, b, t) { return a + (b - a) * t; } function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; } const sq = x => x * x; let s = 0; for (let i = 0; i < n; i++) s = clamp(s + lerp(1, 3, 0.25) - sq(0.5), 0, 1000); return s; });
 add("regexp_scan", 100, function (n) { const l = "12:00:01 Bob took 12 damage from goblin#7; hp=88/100, pos=(12.5, 8.25)"; let c = 0; for (let i = 0; i < n; i++) c = c + l.match(/\d+/g).length + l.replace(/[a-z]+#\d/g, "x").length; return c; });
 add("regexp_test", 1000, function (n) { const r = /^\s*(\w+)\s*:\s*(\d+)\s*$/; let c = 0; for (let i = 0; i < n; i++) if (r.test("  health : 120 ")) c = c + 1; return c; });
+add("text_replace", 1000, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + "Hello {name}, welcome".replace("{name}", "Bob").length + String(i & 63).padStart(6, "0").length; return c; });
+add("number_text", 1000, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + ("" + i / 8).length + (i / 7).toFixed(2).length + Number("12.5") + parseInt("37em"); return c; });
+const save = { level: 3, name: "Dark Forest", size: [64, 48], open: true, boss: null, items: [] }; for (let i = 0; i < 40; i++) save.items.push({ id: i, name: "item " + i, price: i * 1.25, tags: ["a", "b"], pos: { x: i, y: i * 2 }, note: "say \"hi\"\n" }); const saved = JSON.stringify(save);
+add("json_read", 20, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + JSON.parse(saved).items.length; return c; });
+add("json_write", 20, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + JSON.stringify(save).length; return c; });
+class Being { constructor(x) { this.x = x; this.hp = 10; } move(d) { this.x += d; return this; } alive() { return this.hp > 0; } } class Orc extends Being { constructor(x) { super(x); this.rage = 1; } } class Elf extends Being { constructor(x) { super(x); this.bow = 2; } } class Rat extends Being { constructor(x) { super(x); this.tail = 3; this.quick = true; } move(d) { return super.move(d * 2); } }
+const beings = []; for (let i = 0; i < 12; i++) beings.push([new Orc(i), new Elf(i), new Rat(i)][i % 3]);
+add("classes_update", 300, function (n) { let c = 0; for (let i = 0; i < n; i++) for (let k = 0; k < beings.length; k++) { const e = beings[k]; e.move(1); if (e.alive()) c = c + 1; if (e.shield) c = c + 1; } return c; });
+add("classes_new", 300, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + new Orc(i).x + new Elf(i).x + new Rat(i).x; return c; });
+add("list_functions", 300, function (n) { let c = 0; for (let i = 0; i < n; i++) { beings.forEach(e => { c = c + e.hp; }); c = c + beings.filter(e => e.hp > 5).map(e => e.hp).length + beings.find(e => e.bow === 2).bow; } return c; });
+add("objects_copy", 300, function (n) { const o = { a: 1, b: 2, c: 3, d: 4 }; let c = 0; for (let i = 0; i < n; i++) { const p = { ...o, e: i }; for (const k in p) c = c + p[k]; c = c + Object.keys(p).length; } return c; });
 return games;
 })()

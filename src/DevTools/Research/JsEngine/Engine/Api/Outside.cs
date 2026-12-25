@@ -30,6 +30,8 @@ namespace JsEngine
 		// Something for the job runner: a job, or an object that is gone and that a FinalizationRegistry waits for.
 		public bool HasWork { get { return HasJobs || m_Registries != null && m_Registries.Count > 0; } }
 
+		public bool IsRunning { get { return m_NativeDepth > 0 || m_FrameCount > 0; } }
+
 		public bool IsStopped { get { return m_Stopped; } }
 
 		public Entry Open()

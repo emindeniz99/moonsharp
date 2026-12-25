@@ -180,6 +180,19 @@ double damage = main.Invoke("start").AsNumber();
 
 The engine opens no file. If a module waits for something at its top, `Import` gives the promise of its exports; `TryGetResult` serves both.
 
+### New code while the game runs
+
+With `EngineOptions.HotReload`, `engine.Reload(name)` asks the loader for a module again, between two frames, while its objects live. False: the text is as before. It is for the editor: each function
+that a script makes is on a list then, so to make one takes 0.5 µs in place of 0.1. Calls cost the same.
+
+- **Functions and methods** get the new code wherever they are held, also by an event or a delegate of C#. A closure keeps its variables. A class is the same object as before: its instances have the
+  methods that were added, lose those that were removed, and keep their fields and `#private` ones. A field that is new comes with the next `new`.
+- **What did not change at the top of a module does not run again**, so `const enemies = new Map()` keeps its enemies and a handler is not added twice. What changed runs: `const SPEED = 5` made 7 is 7
+  for everybody, also in the modules that import it, and `const FAST = SPEED * 2` follows, but `new Player(SPEED)` does not make another player. A changed static field runs, the others stay.
+- **A text that is wrong** is an exception and changes nothing. If code at the top throws, the functions are new already, and what had to run runs again at the next `Reload`.
+- **It stays as it was:** a generator or an async function that waits, until it ends; a closure whose new code wants a variable that the old one never saw; the objects of a class that got another parent or
+  other computed names, since that is another class. Scripts of `Run` have no `Reload`: run them again.
+
 ## Scripts that run often, and parts of the library
 
 ```csharp
@@ -194,8 +207,19 @@ double runs = script.Run().AsNumber();
 
 ## Threads
 
-One thread at a time. An engine may be made and filled on a loading thread and used on the main thread later. Using it while another thread is in a call is an `InvalidOperationException`, as a help
-and not as a lock: two threads that come at the same moment can both get in.
+An engine is for one thread at a time, and it does not care which. Two engines share nothing that changes, so two threads can each have their own.
+
+| From where | What a host may do |
+|---|---|
+| The main thread, between two scripts | Everything |
+| A loading thread that has the engine for itself | Everything: make it, `Run`, `Compile`, `Import`, hand it over when it is done. Not what Unity allows only on its main thread, if a script calls that |
+| A function of C# that a script calls | Everything but `Dispose` and `Reload`. A script that it calls in turn has the time and the memory of the outer one |
+| Another thread while a script runs | Nothing. It is an `InvalidOperationException`, as a help and not as a lock: two threads that come at the same moment can both get in. That holds for reading a `JsValue` that is an object too |
+| A thread that ends a download or a `Task` | Nothing of the engine. Keep the result, and call `JsPromise.Resolve` from the main thread, before `Tick`. A `Task` that an exported method gives needs nothing: `Tick` looks at it |
+| The debugger's own thread | It takes care of itself: a script answers it where it looks at its limits |
+
+Numbers, booleans and texts that came out of an engine belong to nobody and can go anywhere. A timer or an `await` goes on in `Tick`, or in `Import` and `Reload` for the top of a module: no script ever starts on another thread, or in the
+middle of a frame.
 
 ## What the others do, and what is taken from them
 
@@ -226,6 +250,21 @@ Each can come later without a change to what is here; none can go once it is in.
 | Sharing compiled scripts between engines | the code has names of its engine in it |
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
+
+## Bytes and big integers
+
+```cs
+var options = new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers } };
+handler.Call(engine.NewBytes(new ArraySegment<byte>(buffer, 0, length)));   // a packet for a script: a Uint8Array over the same memory
+socket.Send(script.Invoke("pack").AsBytes());                               // and what a script has packed
+```
+
+- **`NewBytes` takes an `ArraySegment<byte>`**, which a `byte[]` turns into by itself, since packets come in buffers that are longer than they are. The script gets a `Uint8Array`, whose elements it can read at once; for
+  other numbers `new DataView(b.buffer, b.byteOffset, b.byteLength)`.
+- **Nothing is copied**, in both directions. It is safe: the memory is an array of .NET, each access is checked, and a script cannot change its length. Who uses the buffer again for the next packet copies what
+  a script is to keep: `new Uint8Array(b)` there. `b.buffer` shows the whole array, not only the part.
+- **`AsBytes` and not `To<byte[]>()`**, because an array of its own would always be a copy. `AsBytes().ToArray()` makes one.
+- **A big integer has the type `JsType.BigInt`** and no conversion: an id of 64 bits goes as a text, `BigInt(text)` and `String(id)`. Both groups are off by default, because a game that does not name them does not contain them.
 
 ## A debugger
 
@@ -283,7 +322,9 @@ Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
+Engine.Reload(string name): public bool
 Engine.NewArray(): public JsValue
+Engine.NewBytes(ArraySegment<byte> bytes): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
@@ -296,6 +337,7 @@ EngineOptions..ctor(): public constructor
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }
 EngineOptions.Libraries: public IList<JsLibrary> { get; }
 EngineOptions.MemoryLimit: public long { get; set; }
+EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.ModuleLoader: public Func<string, string, JsSource> { get; set; }
 EngineOptions.RandomSeed: public long? { get; set; }
 EngineOptions.TimeLimitMs: public int { get; set; }
@@ -327,6 +369,7 @@ JsExportAttribute.Types: public Type[] { get; }
 JsExportAttribute: sealed class : Attribute
 JsHiddenAttribute..ctor(): public constructor
 JsHiddenAttribute: sealed class : Attribute
+JsLibrary.BigIntegers: public static JsLibrary { get; }
 JsLibrary.TypedArrays: public static JsLibrary { get; }
 JsLibrary: sealed class
 JsNameAttribute..ctor(string name): public constructor
@@ -340,6 +383,7 @@ JsSource..ctor(string name, string code): public constructor
 JsSource.Code: public string { get; }
 JsSource.Name: public string { get; }
 JsSource: sealed class
+JsType.BigInt:  = 8
 JsType.Boolean:  = 2
 JsType.Function:  = 7
 JsType.Null:  = 1
@@ -350,6 +394,7 @@ JsType.Symbol:  = 5
 JsType.Undefined:  = 0
 JsType: enum : int
 JsValue.AsBoolean(): public bool
+JsValue.AsBytes(): public ArraySegment<byte>
 JsValue.AsNumber(): public double
 JsValue.AsString(): public string
 JsValue.Call(): public JsValue

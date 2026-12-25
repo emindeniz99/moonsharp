@@ -437,7 +437,7 @@ namespace JsEngine
 
 			protected bool ReadKeys(JsonLevel level)
 			{
-				var keys = new List<Value>();
+				var keys = new Rows<Value>();
 
 				if (!R.OwnKeys(R.ObjectOf(ref level.Object), keys, null))
 					return false;
@@ -587,7 +587,7 @@ namespace JsEngine
 					m_Replacer = (JsFunction)replacer.Object;
 				else if (replacer.IsArray)
 				{
-					var names = new List<Value>();
+					var names = new Rows<Value>();
 					var seen = new HashSet<string>();
 					var o = (JsArray)replacer.Object;
 

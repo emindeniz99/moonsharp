@@ -86,8 +86,8 @@ namespace JsEngine
 			meter.Count(m_Matcher.Bytes);
 
 			for (int k = 0; k < m_OpenBuilders.Count; k++)
-				if (m_OpenBuilders[k].Key <= m_NativeDepth)
-					meter.Count(2L * m_OpenBuilders[k].Value.Capacity);
+				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)
+					meter.Count(2L * m_OpenBuilders.Items[k].Value.Capacity);
 			VisitJobs(meter);
 			VisitModules(meter);
 		}

@@ -11,7 +11,7 @@ namespace JsEngine
 	{
 		StringBuilder m_Builder; // for the next function that builds a text
 		// Those in use, for the memory limit, with the depth of C# calls they belong to: what is as deep as a new one has ended.
-		readonly List<KeyValuePair<int, StringBuilder>> m_OpenBuilders = new List<KeyValuePair<int, StringBuilder>>();
+		readonly Rows<KeyValuePair<int, StringBuilder>> m_OpenBuilders = new Rows<KeyValuePair<int, StringBuilder>>();
 		CharSet m_Cased, m_CaseIgnorable;
 
 		void SetupString()
@@ -363,8 +363,8 @@ namespace JsEngine
 
 		void CloseBuilders()
 		{
-			while (m_OpenBuilders.Count > 0 && m_OpenBuilders[m_OpenBuilders.Count - 1].Key >= m_NativeDepth)
-				m_OpenBuilders.RemoveAt(m_OpenBuilders.Count - 1);
+			while (m_OpenBuilders.Count > 0 && m_OpenBuilders.Items[m_OpenBuilders.Count - 1].Key >= m_NativeDepth)
+				m_OpenBuilders.Items[--m_OpenBuilders.Count] = default(KeyValuePair<int, StringBuilder>);
 		}
 
 		bool ReturnBuilt(StringBuilder b, int to)

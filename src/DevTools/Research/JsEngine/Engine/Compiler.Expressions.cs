@@ -563,7 +563,7 @@ namespace JsEngine
 				return;
 			}
 
-			if (o != Operator.Exponent && right < 0 && m_K[~right].IsNumber)
+			if (o != Operator.Exponent && right < 0 && m_K.Items[~right].IsNumber)
 			{
 				Emit((Op)((int)Op.AddRK + (o - Operator.Add)), to, left, ~right);
 				return;
@@ -1224,8 +1224,8 @@ namespace JsEngine
 			FunctionNode constructor = null;
 			var names = new List<Name>();
 			var functions = new List<int>();
-			var kinds = new List<MemberKind>();
-			var statics = new List<bool>();
+			var kinds = new Rows<MemberKind>();
+			var statics = new Rows<bool>();
 			var later = new List<MethodDefinition>();
 
 			foreach (Node n in c.Body)

@@ -380,7 +380,7 @@ namespace JsEngine
 		static string KindText(JsObject o) { return o.Kind == ObjectKind.Array ? "[object Array]" : o.Kind == ObjectKind.Function ? "[object Function]" : "#<Object>"; }
 
 		// All own keys in the order of the standard: places, texts, symbols.
-		bool OwnKeysOf(JsObject o, List<Value> keys, bool texts, bool symbols)
+		bool OwnKeysOf(JsObject o, Rows<Value> keys, bool texts, bool symbols)
 		{
 			int before = keys.Count;
 

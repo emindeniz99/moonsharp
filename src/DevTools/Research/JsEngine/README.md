@@ -73,8 +73,9 @@ ARM64 code of IL2CPP, `-Os`, stripping level High, compressed, what it adds to a
 | of it the methods of arrays | 20,274 | 33,692 |
 | of it `Map`, `Set` and the weak ones | 11,474 | 17,620 |
 
-One call of `Uri.IsHexDigit` for `0x` numbers had brought 90 KB of `System.Uri` with it. A `List` of a struct costs 13 to 15 KB of machine code for each struct; `Instr`, `Handler`, `Capture`, `Exit`, `Value`,
-`RegExpProgram.Node` and `MemberKind` are in one now.
+One call of `Uri.IsHexDigit` for `0x` numbers had brought 90 KB of `System.Uri` with it. A `List`, `Queue` or `Dictionary` of a struct costs 13 to 21 KB of machine code
+for each struct, since all its methods are compiled again for it. `Rows<T>` is the list and the queue here and has three methods: with it in place of nine lists, two queues and a dictionary the engine
+with the whole library is 66,152 bytes smaller to download and 209,940 in machine code.
 
 ## Writing a library function
 

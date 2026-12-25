@@ -127,7 +127,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						plain = code[instructionPtr];
 
 						// Register code listens for itself, where its statements start (RegisterCheckpoint).
-						if (plain.FusedOpCode != OpCode.RegEnter || StepsByInstruction())
+						if (plain.FusedOpCode != OpCode.RegEnter)
 							plain.FusedOpCode = plain.OpCode;
 
 						i = ref plain;
@@ -1236,7 +1236,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// Register code: straight into register code, without the instruction loop around it. Nearly every call from C# is
 				// one of a function that has run before. The function of the frame says whether it has register code, nothing
 				// of its stack code is read; a function of another script has none here (RegisterCodeOf).
-				RegisterProto start = called != null && address == called.EntryPointByteCodeLocation && !StepsByInstruction() ? RegisterCodeOf(called) : null;
+				RegisterProto start = called != null && address == called.EntryPointByteCodeLocation ? RegisterCodeOf(called) : null;
 
 				if (start != null)
 				{

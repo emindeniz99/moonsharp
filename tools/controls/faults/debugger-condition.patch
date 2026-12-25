@@ -5,8 +5,8 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs
 @@ -124,7 +124,7 @@ namespace MoonSharp.Interpreter.Execution.VM
- 
- 				return breakpoint.BreakpointCondition == null || breakpoint.BreakpointCondition.Evaluate().CastToBool();
+ 				DynamicExpression condition = BreakpointConditions.Get(breakpoint);
+ 				return condition == null || condition.Evaluate().CastToBool();
  			}
 -			catch (InterpreterException)
 +			catch (SyntaxErrorException)

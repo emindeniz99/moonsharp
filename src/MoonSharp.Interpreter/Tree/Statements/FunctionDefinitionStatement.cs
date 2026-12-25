@@ -98,7 +98,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 
 			m_FuncDef = new FunctionDefinitionExpression(lcontext, m_IsMethodCallingConvention, false);
-			lcontext.Source.Refs.Add(m_SourceRef);
+			lcontext.Refs.Add(m_SourceRef);
 		}
 
 		/// <summary>Null for 'function name'; else what follows the name, "." or ":".</summary>
@@ -142,11 +142,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			foreach (string str in m_TableAccessors)
 			{
-				bc.Emit_Index(DynValue.NewString(str), true);
+				bc.Emit_Index(str);
 				cnt += 1;
 			}
 
-			bc.Emit_IndexSet(0, 0, DynValue.NewString(m_MethodName), true);
+			bc.Emit_IndexSet(0, 0, m_MethodName);
 			bc.Emit_Pop();
 
 			return 2 + cnt;

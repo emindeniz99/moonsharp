@@ -133,6 +133,30 @@ Branch `feat/debugger-register-steps`, 2026-12-25, on step 1.
   1.008, 1.013, 1.048. Size +1,024 bytes.
 - [U] Not run: Unity, IL2CPP, `attached.sh`.
 
+## Step 3 as built
+
+Branch `feat/debugger-no-way-out`, 2026-12-25, on step 2.
+
+- [C] **One set of places for both kinds of code.** The `SourceRef` of an `else`, of `repeat` and of the `end` of an `if` or
+  `do` has `CannotBreakpoint` from the parser on (`IfStatement`, `RepeatStatement`, `ScopeBlockStatement`): stack code does not
+  stop there either, and no client is offered the line. Stack code ends a step where a statement starts (`IsStepDone` asks
+  for a new statement in every case), not in the rest of a line after a return. So a dump debugs as its source does
+  (`Debugger_ADumpHasThePlacesForBreakpointsOfItsSource` runs on the default engine again), and
+  `Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins` has one expectation for both engines, by line and by statement.
+- [C] **Stack code is not the same in every step yet.** The unit suite with stack code as the default (`REGISTER_VM=0`) and
+  without the line in `ScriptWith` and `DebuggedHost` that makes the debugger tests run register code fails 8 of them: one stop
+  more on the `end` line of a `for` loop that is left from its first line, a step out or over that lands on the line of the call
+  and not on the next one (`main:11` for `main:12`), by statement one stop more on the line where a function is made, and a pause
+  that lands one statement apart. The debugger tests therefore name the stops of register code and run it.
+- [C] **Deleted:** `LeaveRegisters`, `RegisterProto.StackOnly`, the question on every call whether a debugger looks, and the
+  planted fault `register-debugger-locals`, whose code is gone. A breakpoint at a place without a marked statement is not
+  hit in register code; by line there is none left (`Dap_BreakpointOnALineWhereNoStatementStartsMovesToTheNextStatement`),
+  by place it is the part of a statement where a function is made, which is hit when that function is called.
+- [C] **Steps by instruction** (`ByteCodeStepIn`, `-Over`, `-Out`) are steps by statement when the stop is in register code
+  (`WaitForAction`; `Debugger_AStepByInstruction_IsAStepByStatementInRegisterCode`).
+- [C] What a debugger still needs of the stack engine: nothing but what runs there anyway, chunks from bytecode and the
+  functions without register code.
+
 ## Steps to a debugger without the stack engine
 
 1. **Traps for good** (3 to 4 days; done, see above). The same trap in stack code (the fused opcode, step 1 of the earlier note [S]), so that a
@@ -143,7 +167,7 @@ Branch `feat/debugger-register-steps`, 2026-12-25, on step 1.
    the frame depth, the coroutine and "a new line", which `Statements` and `Stack` give. A flag per instruction ("starts a
    statement") replaces the search through `Statements`. Step out and step over need no instruction at all: a mark on the
    frame that the return sees. A debugger that attaches in the middle of a run then changes nothing: the next checkpoint asks.
-3. **The first stop and stack frames** (1 to 2 days). Today the chunk that runs when the debugger comes stays stack code. With
+3. **The first stop and stack frames** (1 to 2 days; done, see above). Today the chunk that runs when the debugger comes stays stack code. With
    step 2 nothing leaves register code for a debugger any more; delete `RegisterCheckpoint`'s way out and the `Watcher` tests on calls.
 4. **Views** (2 to 3 days). `VStack` for register frames (registers above the locals are temporaries: show the frame's
    `Temporaries` of the statement, or drop the list, which only the browser debugger shows). Check every list in a coroutine,

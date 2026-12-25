@@ -124,6 +124,7 @@ As of 2026-12-25, 04:00 UTC. The branch has the documents.
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
 | `feat/debugger-traps` | Breakpoints that cost nothing where there is none |
 | `feat/debugger-register-steps` | Steps and a pause in register code, where statements start: a step over a long call takes 3.4 times as long as the call, not 9.6 ([as built](research/2026-12-24-debugger-registers.md#step-2-as-built)) |
+| `feat/debugger-no-way-out` | No debugger takes a function out of register code; `else`, `repeat` and the `end` of an `if` or `do` are no places for a breakpoint in either kind of code ([as built](research/2026-12-24-debugger-registers.md#step-3-as-built)) |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
 
 ## Next: the engine
@@ -178,7 +179,9 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   entries for each site were measured and dropped ([note](research/2026-12-22-constants-and-method-caches.md)).
 - **Lua 5.5 against 5.2**: `string.format("%02d:%02d")` takes 1.14 of the instructions; `string.rep`, `table.unpack`, `assert` and
   `table.remove` 1.06 to 1.07.
-- **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)).
+- **Loading**: each name is hashed again for every block around it, 5% of a load on Mono ([parser](research/2026-12-24-parser.md#left)). More than half
+  of a load is memory. The two fields of `CodeInstruction` that only fused stack code uses are 4% of the garbage and about 1 KB of what a script holds for
+  each KB of source ([load time](research/2026-12-25-load-time.md#left)).
 - **Fusion of the stack code** gets no more work (upvalue operands, `repeat ... until`), because only functions without register code run
   it.
 - **Collections**: positions as numbers take a quarter off the scripts' part of a collection, but the debugger must keep breakpoints by
@@ -221,7 +224,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   of `ci.yml` would be one line, and a download from lua.org in each run.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
-  `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
+  `QueueOverGrowingIntegerKeysStaysSmall` failed twice as NativeAOT code on ARM64 macOS (2.4 MB); since then it asks the collector for its
+  live bytes, because `GC.GetTotalMemory` counts too much there. Whether that was all, the next run there shows. Dead code in the
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
@@ -315,7 +319,7 @@ answers most of this list.
   since it is from October 2026; `WasmEnableSIMD=false` when the Lua workloads change; a cached runtime for repeat visits; whether the exact
   rounding of `string.format` is worth the 25 KB of `System.Runtime.Numerics`.
 - **What a debugger that looks costs**, 6 times the time ([measured](research/2026-12-24-debugger-traps.md)); at rest it costs nothing since `perf/debugger-idle`, and a breakpoint only its function since `feat/debugger-traps`. During a step and from a pause to its stop it is asked at each statement of register code since `feat/debugger-register-steps`, 3 times the time. In this order ([design](research/2026-12-24-debugger-registers.md)):
-  1. No way out of register code for a debugger, 1 to 2 days, so that the debugger needs no stack engine. Two things still take it, and both need a decision: a breakpoint on a line where no statement starts (`else`, `repeat`, the `end` of an `if` or `do`; move it to the next statement and tell the client the line, as other debuggers do), and the `ByteCodeStep` actions of `DebuggerAction` (no server sends them; make them steps by statement, or take them away with the stack engine).
+  1. Done on `feat/debugger-no-way-out`: no way out of register code for a debugger. What it leaves: the check of a dump still asks that each statement of register code starts with the values of the stack code (`CheckHandOver` in `DumpCheck_Registers.cs`), which no debugger needs any more; and stack code still differs in four kinds of stops ([research](research/2026-12-24-debugger-registers.md#step-3-as-built)), so the debugger tests run register code. With the stack engine, `ListenDebugger` for stack code, the traps of stack code (`OpCode.Trap`, `ByteCode.Traps`) and the `ByteCodeStep` actions go too.
   2. While a debugger looks, every instruction of register code goes through the checkpoint to find the next statement: a flag per instruction, or a countdown to the next statement, would take most of the 3 times away.
   3. The condition of a breakpoint costs a microsecond each time: compile it once instead of walking its tree, when somebody has a conditional breakpoint in a hot loop.
   4. A stop that suspends a script that can wait and lets the game go on, 2 to 3 weeks, after a release.

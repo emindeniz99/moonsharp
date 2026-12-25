@@ -792,8 +792,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Greater(right, 70);
 		}
 
-		// A debugger that steps by statements looks at register code where it is. For one that steps by instructions, the stack
-		// code goes on where the register code stops: a block that ends there still closes its variables, once and in order.
+		// A debugger looks at register code where it is, from wherever it comes: a block that ends there still closes its
+		// variables, once and in order. Steps by instruction are steps by statement in register code.
 		[Test]
 		public void RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock()
 		{

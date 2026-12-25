@@ -371,7 +371,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Compare_StepInStopsOnTheSameLines()
 		{
 			// The same stops as without fusion: a debugger sees the unfused instructions.
-			Assert.AreEqual("1,2,3,4,2,3,4,2,5,6,7,8",
+			Assert.AreEqual("1,2,3,4,2,3,4,2,5,6,8",
 				StepLines("local i = 0\nwhile i < 2 do\n  i = i + 1\nend\nif i == 2 then\n  i = 3\nend\nreturn i"));
 		}
 

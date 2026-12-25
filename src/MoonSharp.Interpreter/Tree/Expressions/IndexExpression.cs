@@ -56,7 +56,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			if (m_Name != null)
 			{
-				bc.Emit_Index(DynValue.NewString(m_Name), true);
+				bc.Emit_Index(m_Name);
 			}
 			else if (m_IndexExp is LiteralExpression)
 			{
@@ -232,7 +232,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			if (m_Name != null)
 			{
-				bc.Emit_IndexSet(stackofs, tupleidx, DynValue.NewString(m_Name), isNameIndex: true);
+				bc.Emit_IndexSet(stackofs, tupleidx, m_Name);
 			}
 			else if (m_IndexExp is LiteralExpression)
 			{

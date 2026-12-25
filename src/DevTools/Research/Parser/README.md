@@ -45,7 +45,7 @@ compile for this program, mostly the allocator. "not attributed" is the stubs be
 ## Garbage of a reload
 
 `loads reload [loads]` is a hot reload: one Script loads the same 4.9 KB text again and again with `load()`
-and drops the function. It prints the bytes allocated per load (.NET) and the bytes that stay per load.
+and drops the function; `loads reload <loads> <file>` takes the text of a file. It prints the bytes allocated per load (.NET) and the bytes that stay per load.
 For the bytes by type and call site, Mono's profiler (the first three loads are the warm-up, so 203):
 
 ```sh

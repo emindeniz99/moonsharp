@@ -95,6 +95,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-25-binding-size.md](2026-12-25-binding-size.md) | What the library, a bound C# type and each kind of member add to an IL2CPP program, on x64 and ARM64, and how generated bindings became a third as large |
 | [2026-12-25-il2cpp-inlining.md](2026-12-25-il2cpp-inlining.md) | Which small methods the register loop calls as IL2CPP code, what inlining them gave, and two ideas that gave little |
 | [2026-12-25-kept-by-a-load.md](2026-12-25-kept-by-a-load.md) | The 22.6 KB that a script holds for each KB of its source, part by part, and five ways to a third of it |
+| [2026-12-25-load-time.md](2026-12-25-load-time.md) | What a load of source takes, phase by phase as IL2CPP code: more than half is memory; three changes that take it to 0.87 of the time, and one that was too costly |
 | [2026-12-25-il2cpp-generics.md](2026-12-25-il2cpp-generics.md) | Which generic classes cost how much in an IL2CPP program, and how 2 MB of machine code went |
 | [2026-12-25-sandbox-bindings.md](2026-12-25-sandbox-bindings.md) | What a hostile script reaches through reflection, generated and hardwired bindings, attributes, proxies, structs, automatic registration and Godot, and three gaps that were closed |
 | [2026-12-25-memory-limit-il2cpp.md](2026-12-25-memory-limit-il2cpp.md) | What `MemoryLimit` counts, what a script holds and how large the heap gets, in an IL2CPP player and on .NET, for nine shapes of data |

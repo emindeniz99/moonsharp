@@ -100,7 +100,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					continue;
 
 				if (attached != null)
-					BreakpointTraps.Set(chunk, attached.LineBased);
+					BreakpointTraps.Set(chunk);
 				else
 					BreakpointTraps.Clear(chunk);
 			}
@@ -317,7 +317,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (filter != null)
 					return filter(breakpoint);
 
-				return breakpoint.BreakpointCondition == null || breakpoint.BreakpointCondition.Evaluate().CastToBool();
+				DynamicExpression condition = BreakpointConditions.Get(breakpoint);
+				return condition == null || condition.Evaluate().CastToBool();
 			}
 			catch (InterpreterException)
 			{
@@ -338,13 +339,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return attached.ByteCodeTarget.Is(m_RunningChunk, instructionPtr);
 				case DebuggerAction.ActionType.ByteCodeStepOut:
 					return HasStepFrameReturned(attached);
+				// A step ends where a statement starts, in stack code as in register code: not in what is left of the
+				// statement that made a call, after the call has returned.
 				case DebuggerAction.ActionType.StepOut:
-					return inStatement && HasStepFrameReturned(attached);
+					return isNew && HasStepFrameReturned(attached);
 				case DebuggerAction.ActionType.StepIn:
-					return inStatement && (isNew || this != attached.StepProcessor || HasStepFrameReturned(attached));
+					return isNew;
 				case DebuggerAction.ActionType.StepOver:
-					return inStatement && (HasStepFrameReturned(attached)
-						|| (isNew && this == attached.StepProcessor && m_ExecutionStack.Count == attached.StepDepth));
+					return isNew && (HasStepFrameReturned(attached)
+						|| (this == attached.StepProcessor && m_ExecutionStack.Count == attached.StepDepth));
 				default:
 					// The first statement after a debugger was attached.
 					return inStatement;
@@ -382,23 +385,35 @@ namespace MoonSharp.Interpreter.Execution.VM
 			while (true)
 			{
 				var action = attached.Debugger.GetAction(instructionPtr, m_RunningChunk.SourceOf(instructionPtr));
+				DebuggerAction.ActionType step = action.Action;
 
-				switch (action.Action)
+				// Register code has no instructions of stack code to step through: its steps are statements.
+				if (m_ExecutionStack.Count > 0 && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) != 0)
+				{
+					if (step == DebuggerAction.ActionType.ByteCodeStepIn)
+						step = DebuggerAction.ActionType.StepIn;
+					else if (step == DebuggerAction.ActionType.ByteCodeStepOver)
+						step = DebuggerAction.ActionType.StepOver;
+					else if (step == DebuggerAction.ActionType.ByteCodeStepOut)
+						step = DebuggerAction.ActionType.StepOut;
+				}
+
+				switch (step)
 				{
 					case DebuggerAction.ActionType.StepIn:
 					case DebuggerAction.ActionType.StepOver:
 					case DebuggerAction.ActionType.StepOut:
 					case DebuggerAction.ActionType.ByteCodeStepOut:
-						attached.CurrentAction = action.Action;
+						attached.CurrentAction = step;
 						attached.StepProcessor = this;
 						attached.StepDepth = m_ExecutionStack.Count;
 						return;
 					case DebuggerAction.ActionType.ByteCodeStepIn:
 					case DebuggerAction.ActionType.Run:
-						attached.CurrentAction = action.Action;
+						attached.CurrentAction = step;
 						return;
 					case DebuggerAction.ActionType.ByteCodeStepOver:
-						attached.CurrentAction = action.Action;
+						attached.CurrentAction = step;
 						attached.ByteCodeTarget = new CodeAddress(m_RunningChunk, instructionPtr + 1);
 						return;
 					case DebuggerAction.ActionType.ToggleBreakpoint:
@@ -465,14 +480,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (lineBreakpoints.TryGetValue(srf.FromLine, out var condition))
 				{
 					srf.Breakpoint = true;
-					srf.BreakpointCondition = condition;
+					BreakpointConditions.Set(srf, condition);
 
 					result[srf.FromLine] = condition; // a line can have several statements
 				}
 				else
 				{
 					srf.Breakpoint = false;
-					srf.BreakpointCondition = null;
+					BreakpointConditions.Set(srf, null);
 				}
 			}
 

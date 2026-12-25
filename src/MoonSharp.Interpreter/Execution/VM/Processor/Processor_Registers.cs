@@ -285,14 +285,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (statement >= 0)
 			{
-				// What register code cannot do for a debugger: a breakpoint where none of its statements starts, and steps
-				// through the instructions, which are those of stack code.
-				if (p.StackOnly || StepsByInstruction(watcher))
-				{
-					m_ExecutionStack.Peek().Results = 0;
-					return LeaveRegisters(p, pc, statement);
-				}
-
 				// As at a trap: the views take the instruction before SavedPc for the place.
 				m_ExecutionStack.Peek().SavedPc = pc + 1;
 				m_Debug.Listened = true; // and its trap does not note it again: the loop takes this instruction from Code
@@ -300,20 +292,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// Statements without code start where the next one does.
 				for (; statement < statements.Length && statements[statement].Pc == pc; statement++)
-				{
 					AtStatement(p, statement);
-
-					// The answer of a stop here was a step by instructions: this statement runs as stack code, and its first
-					// instruction is the one that the debugger has just seen.
-					if (StepsByInstruction(watcher))
-					{
-						ref CallStackItem top = ref m_ExecutionStack.Peek();
-						top.SavedPc = pc;
-						top.Results = 0;
-						m_Debug.Rearm(2);
-						return LeaveRegisters(p, pc, statement);
-					}
-				}
 
 				m_ExecutionStack.Peek().SavedPc = pc;
 
@@ -335,67 +314,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// A step through the instructions of stack code is under way: every function runs as stack code.
-		/// </summary>
-		private bool StepsByInstruction()
-		{
-			AttachedDebugger watcher = m_Debug.Watcher;
-			return watcher != null && StepsByInstruction(watcher);
-		}
-
-		private static bool StepsByInstruction(AttachedDebugger attached)
-		{
-			DebuggerAction.ActionType action = attached.CurrentAction;
-
-			return action == DebuggerAction.ActionType.ByteCodeStepIn || action == DebuggerAction.ActionType.ByteCodeStepOver
-				|| action == DebuggerAction.ActionType.ByteCodeStepOut;
-		}
-
-		/// <summary>
-		/// Makes the frame of register code, which is at the start of a statement, a frame of stack code. Returns the
-		/// address of <paramref name="statement"/>, which starts at <paramref name="pc"/>, to go on at.
-		/// </summary>
-		private int LeaveRegisters(RegisterProto p, int pc, int statement)
-		{
-			RStatement s = p.Statements[statement];
-			AttachedDebugger attached = m_Debug.DebuggerAttached;
-
-			if (attached != null)
-				attached.InStatement = false;
-
-			ref CallStackItem frame = ref CompleteFrame(0);
-			frame.Flags &= ~(CallStackItemFlags.RegisterFrame | CallStackItemFlags.RegisterCall);
-			m_ValueStack.CropAtCount(frame.BasePointer + p.Locals + s.Temporaries);
-
-			for (int k = 0; k < p.Locals; k++)
-			{
-				if (IsInScope(p, k, pc, s.Address))
-					continue;
-
-				// A closure can still share a local of a block that has ended: register code closes it at the end of the
-				// loop, stack code at the end of the block.
-				CloseUpvalue(frame.BasePointer + k);
-				m_ValueStack.Items[frame.BasePointer + k].SetUndeclared();
-			}
-
-			return s.Address;
-		}
-
-		/// <summary>
 		/// A statement is about to start in register code of a function with a breakpoint. The debugger can stop
 		/// here: the frame stays a register frame, and the views read it as they read one for an error.
 		/// </summary>
-		private int RegisterTrap(RegisterProto p, int pc, int open)
+		private void RegisterTrap(RegisterProto p, int pc, int open)
 		{
-			int statement = p.StatementAt[pc];
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
-
-			// The breakpoint is one for stack code.
-			if (p.StackOnly)
-			{
-				frame.SavedPc = pc;
-				return LeaveRegisters(p, pc, statement);
-			}
 
 			// As in a call that this instruction makes: the views take the instruction before SavedPc for the place and
 			// for the locals that have a value (IsDeclared, StackAddress).
@@ -405,11 +329,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Statements without code start where the next one does. After a stop whose answer was a step, the debugger
 			// looks at the others here.
-			for (; statement < statements.Length && statements[statement].Pc == pc; statement++)
+			for (int statement = p.StatementAt[pc]; statement < statements.Length && statements[statement].Pc == pc; statement++)
 				AtStatement(p, statement);
 
 			m_ExecutionStack.Peek().Results = 0;
-			return NO_ADDRESS;
 		}
 
 		/// <summary>
@@ -2895,10 +2818,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (ins.Op != ROp.Trap)
 							throw new InternalErrorException("register opcode {0}", ins.Op);
 
-						address = RegisterTrap(p, pc - 1, open);
-
-						if (address != NO_ADDRESS)
-							return address;
+						RegisterTrap(p, pc - 1, open);
 
 						// The instruction that the trap stands for, from Code. The checkpoint after it gives the loop Run back.
 						items = m_ValueStack.Items;
@@ -3036,7 +2956,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					RegisterProto entered = m_ExecutionStack.Peek().Function.Chunk.RegisterCodeAt(address);
 
-					if (entered != null && !StepsByInstruction())
+					if (entered != null)
 					{
 						errorPtr = resume;
 						RegisterStart(entered);

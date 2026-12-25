@@ -151,8 +151,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int[] StatementAt;
 		// The first statement, where a breakpoint on the function's own line is hit.
 		public int FirstStatement;
-		// The function has a breakpoint that only stack code can stop at: it leaves register code at its next statement.
-		public bool StackOnly;
 		// For each instruction, the address of the stack instruction that does the same.
 		public int[] Stack;
 		// For each instruction, its position in the source: a number for ByteCode.SourceAt.

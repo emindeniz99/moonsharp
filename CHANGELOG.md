@@ -192,14 +192,16 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
   breakpoint slows only the function that it is in, and a step over a long call takes 3 times as long as the call
   alone, not 10. A step stops where a statement starts: no longer in the rest of a line after a call, at `repeat`, at
-  `else` or at the `end` of an `if` ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
+  `else` or at the `end` of an `if`, and a breakpoint on such a line moves to the next statement ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
   for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - An IL2CPP game is about 0.6 MB smaller to download (2 MB of machine code): the library no longer brings
   `System.Linq.Expressions` into it, nor a copy of `List` and `Dictionary` for each of its own structs
   ([measured](docs/research/2026-12-25-il2cpp-generics.md)).
 - An IL2CPP game reads and writes upvalues in 0.92 of the time, and scripts of whole games take 0.985 ([measured](docs/research/2026-12-25-il2cpp-inlining.md)).
 - A loaded script holds 5% less memory: its text, which only a debugger or a host asks for, is held as one byte for each character when it
-  is ASCII ([measured](docs/research/2026-12-25-kept-by-a-load.md)).
+  is ASCII ([measured](docs/research/2026-12-25-kept-by-a-load.md)). In an IL2CPP game it holds another 11% less.
+- A script loads in 0.87 of the time in an IL2CPP game and in 0.82 on .NET 10, with a fifth less garbage
+  ([measured](docs/research/2026-12-25-load-time.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
   A stack of numbers stays one: `t[#t] = nil` and `table.remove` take the last value and nothing else changes.

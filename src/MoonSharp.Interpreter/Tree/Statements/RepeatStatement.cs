@@ -16,7 +16,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			: base(lcontext)
 		{
 			Token opener = CheckTokenType(lcontext, TokenType.Repeat);
-			m_Repeat = opener.GetSourceRef();
+			m_Repeat = opener.GetSourceRef().SetNoBreakPoint(); // the first statement of the body is the place to stop
 
 			var block = lcontext.Scope.PushLoopBlock();
 			m_Block = new CompositeStatement(lcontext);
@@ -30,8 +30,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_Until = until.GetSourceRefUpTo(lcontext.Lexer.Current);
 
 			m_StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Source.Refs.Add(m_Repeat);
-			lcontext.Source.Refs.Add(m_Until);
+			lcontext.Refs.Add(m_Repeat);
+			lcontext.Refs.Add(m_Until);
 		}
 
 		public override void Compile(ByteCode bc)

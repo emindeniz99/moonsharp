@@ -3,3 +3,8 @@ using System.Runtime.CompilerServices;
 // The other two assemblies of the Unity package.
 [assembly: InternalsVisibleTo("JsEngine.Unity")]
 [assembly: InternalsVisibleTo("JsEngine.Editor")]
+
+// The modules (../Modules/README.md), each with the symbol that Unity compiles it with, so that a game without one has not even its name. Engine.csproj names them for .NET.
+#if JSENGINE_TEMPORAL
+[assembly: InternalsVisibleTo("JsEngine.Temporal")]
+#endif

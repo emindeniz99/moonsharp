@@ -1417,7 +1417,7 @@ namespace JsEngine
 		}
 
 		// A value into anything that can stand on the left of =, with its default. `declares`: it is the declaration of the variables in it.
-		void Assign(Node target, int from, bool declares, Reference place = default(Reference))
+		void Assign(Node target, int from, bool declares, Reference place = default(Reference), bool isKept = false)
 		{
 			int save = m_Next;
 
@@ -1452,7 +1452,7 @@ namespace JsEngine
 						if (from < 0)
 							from = Load(Temporary(), from);
 
-						PatternCode pattern = Unpack(properties, from, declares);
+						PatternCode pattern = isKept ? null : Unpack(properties, from, declares);
 						bool rest = properties.Length > 0 && properties[properties.Length - 1].Kind == NodeKind.RestElement;
 						bool isLong = properties.Length > sbyte.MaxValue; // then the number of keys is in a register before them
 						int keys = rest ? Temporary(properties.Length - (isLong ? 0 : 1)) + (isLong ? 1 : 0) : 0, next = m_Next;
@@ -1535,7 +1535,7 @@ namespace JsEngine
 				case NodeKind.ArrayPattern:
 					{
 						Node[] elements = ((ArrayPattern)target).Elements;
-						PatternCode pattern = UnpackItems(elements, from, declares);
+						PatternCode pattern = UnpackItems(elements, from, declares, isKept);
 						int list = Temporary(2);
 						Load(list, from);
 						int position = m_Position;
@@ -2003,7 +2003,8 @@ namespace JsEngine
 					if (isVar && from >= 0 && (one.Init.Kind == NodeKind.Identifier || one.Init.Kind == NodeKind.AssignmentExpression))
 						from = Move(Temporary(), from);
 
-					Assign(one.Id, from, true);
+					// In the register of a variable, whose slots are before `save`, it is still needed whole: let i = f(), { x } = i.
+					Assign(one.Id, from, true, default(Reference), from < save);
 				}
 				else if (one.Init == null)
 				{
@@ -2102,13 +2103,14 @@ namespace JsEngine
 
 		static bool IsCall(Op op) { return op >= Op.Call && op <= Op.CallValue; }
 
+		// isKept: somebody else needs the value too, as let { x } = i does after i = f(), whose call is then the last instruction.
 		// The same for [a, b], and not only after a call: any array has its items taken at once, and a loop gives the two of a pair without the pair.
-		PatternCode UnpackItems(Node[] elements, int from, bool declares)
+		PatternCode UnpackItems(Node[] elements, int from, bool declares, bool isKept)
 		{
 			if (elements.Length == 0 || from < 0)
 				return null;
 
-			bool isResult = m_Code.Count > 0 && IsCall(m_Code.Items[m_Code.Count - 1].Op) && m_Code.Items[m_Code.Count - 1].B == from;
+			bool isResult = !isKept && m_Code.Count > 0 && IsCall(m_Code.Items[m_Code.Count - 1].Op) && m_Code.Items[m_Code.Count - 1].B == from;
 
 			var pattern = new PatternCode { Registers = new int[elements.Length] };
 
@@ -2123,7 +2125,7 @@ namespace JsEngine
 			}
 
 			m_Patterns.Add(pattern);
-			Emit(Op.Unpack, from, m_Patterns.Count - 1, isResult ? 0 : 1);
+			Emit(Op.Unpack, from, m_Patterns.Count - 1, isResult ? 0 : isKept ? 2 : 1);
 			return pattern;
 		}
 

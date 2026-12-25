@@ -534,6 +534,9 @@ namespace JsEngine.Parsing
 
 			if (!Failed)
 				ResolveReferences();
+				program.Uses = m_Refs;
+				program.UsedIn = m_RefScopes;
+				program.UseCount = m_RefCount;
 
 			return program;
 		}

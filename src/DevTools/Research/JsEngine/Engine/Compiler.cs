@@ -47,6 +47,7 @@ namespace JsEngine
 			public readonly Rows<int> Positions = new Rows<int>();
 			public readonly Many<Identifier> ParameterFields = new Many<Identifier>();
 			public readonly Many<Variable> InRegisters = new Many<Variable>();
+			public readonly Many<Variable> Held = new Many<Variable>();
 			public Dictionary<string, int> Constants; // null until a function has more than Searched
 
 			public void Clear()
@@ -68,6 +69,7 @@ namespace JsEngine
 				Positions.Clear();
 				ParameterFields.Clear();
 				InRegisters.Clear();
+				Held.Clear();
 
 				if (Constants != null)
 					Constants.Clear();
@@ -134,9 +136,14 @@ namespace JsEngine
 		bool m_ThisIsThere = true; // false in a constructor of a class with extends until super() surely ran
 		int m_Next = 1, m_Max = 1;
 		readonly DebugNotes m_Notes; // for a debugger, else null
+		readonly Program m_Program;
+		// In a loop: what this function took by value and the loop uses, each in a register from before the loop.
+		const int MostHeld = 6;
+		readonly Many<Variable> m_Held;
+		int m_FirstHeld;
 		int m_Completion = -1; // of a program: the register with the value of the last statement
 
-		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, string file = null, bool isDebugged = false)
+		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, Program program = null, string file = null, bool isDebugged = false)
 		{
 			m_Free = parent != null ? parent.m_Free : new Stack<Lists>();
 			m_Lists = m_Free.Count > 0 ? m_Free.Pop() : new Lists();
@@ -157,11 +164,13 @@ namespace JsEngine
 			m_Positions = m_Lists.Positions;
 			m_ParameterFields = m_Lists.ParameterFields;
 			m_InRegisters = m_Lists.InRegisters;
+			m_Held = m_Lists.Held;
 			m_Notes = (parent != null ? parent.m_Notes != null : isDebugged) ? runtime.Debugger.NewNotes() : null;
 			m_File = parent != null ? parent.m_File : file;
 			m_Source = parent != null ? parent.m_Source : null;
 			m_SourceName = parent != null ? parent.m_SourceName : file;
 			m_Frame = parent != null ? parent.m_Frame : null;
+			m_Program = parent != null ? parent.m_Program : program;
 			m_Bindings = parent != null ? parent.m_Bindings : file == null ? new Dictionary<Variable, ScriptVariable>() : null;
 			m_Runtime = runtime;
 			m_Parent = parent;
@@ -190,7 +199,7 @@ namespace JsEngine
 				throw Refused(error, file);
 
 			RefuseForms(program, source, file);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null };
 			var added = new Many<ScriptVariable>();
 
 			for (int k = 0; k < program.Scope.Count; k++)
@@ -1035,6 +1044,11 @@ namespace JsEngine
 			if (v != null && !InCell(v) && IsOwn(v))
 				return to < 0 ? v.Slot : Move(to, v.Slot);
 
+			int held = v != null ? m_Held.IndexOf(v) : -1;
+
+			if (held >= 0)
+				return to < 0 ? m_FirstHeld + held : Move(to, m_FirstHeld + held);
+
 			if (v == null && id.Name == "arguments")
 			{
 				if (m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
@@ -1397,9 +1411,52 @@ namespace JsEngine
 			Leave(new Exit { Kind = isBreak ? ExitKind.Break : ExitKind.Continue, Loop = m_Loops[k] }, 0);
 		}
 
+		// Reads what a loop takes from the closure before the loop, once: each read is a store of a reference.
+		bool Hold(Statement loop)
+		{
+			if (m_Held.Count > 0 || m_Parent == null || m_Notes != null)
+				return false;
+
+			int low = 0, high = m_Program.UseCount;
+
+			while (low < high)
+			{
+				int middle = (low + high) >> 1;
+
+				if (m_Program.Uses[middle].Start < loop.Start)
+					low = middle + 1;
+				else
+					high = middle;
+			}
+
+			for (int k = low; k < m_Program.UseCount && m_Program.Uses[k].Start < loop.End && m_Held.Count < MostHeld; k++)
+			{
+				Identifier id = m_Program.Uses[k];
+				Variable v = id.Variable;
+
+				if (v == null || !v.Captured || v.IsExternal || !ByValue(v) || IsOwn(v) || m_Program.UsedIn[k].Function != m_Scope.Function || m_Held.IndexOf(v) >= 0)
+					continue;
+
+				if (id.End < m_Source.Length && m_Source[id.End] == '(')
+					continue; // CallValue needs no register
+
+				int r = Temporary();
+
+				if (m_Held.Count == 0)
+					m_FirstHeld = r;
+
+				Emit(Op.GetValue, r, ValueOf(v), 0);
+				m_Held.Add(v);
+			}
+
+			return m_Held.Count > 0;
+		}
+
 		void Statement(Statement n)
 		{
 			int save = m_Next;
+			bool holds = n.Kind >= NodeKind.WhileStatement && n.Kind <= NodeKind.ForOfStatement && Hold(n);
+			int after = m_Next;
 			Scope outer = m_Scope;
 			m_Position = n.Start;
 			Enter();
@@ -1539,7 +1596,7 @@ namespace JsEngine
 						var yes = new Rows<int>();
 						Note(w.Test.Start);
 						Condition(w.Test, false, loop.Breaks);
-						m_Next = save;
+						m_Next = after;
 						int body = Here;
 						Statement(w.Body);
 						Patch(loop.Continues, Here);
@@ -1585,6 +1642,9 @@ namespace JsEngine
 
 			if (m_Notes != null)
 				m_Notes.EndOfVariables(variables, Here);
+
+			if (holds)
+				m_Held.Clear();
 
 			m_Scope = outer;
 			m_Depth--;

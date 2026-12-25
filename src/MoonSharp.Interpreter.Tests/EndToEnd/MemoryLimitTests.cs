@@ -1228,6 +1228,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		[Test]
+		public void MemoryLimit_ARefusedMoveIntoAnotherListOverwritesNothing()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.DoString("function list(n) local t = {} for i = 1, n do t[i] = i end return t end");
+
+			foreach (string move in new[] { "{ -1, -2, 'x' }, 1, 3, 1", "{ -1, -2, 0.5 }, 1, 3, 1", "{ -1, -2 }, 1, 3, 5", "{ -1, -2, 'x' }, 1, 3, 49999", "{ [0] = -1, -2, 'x' }, 0, 2, 0", "list(10), 5, 11, 3" })
+			{
+				s.DoString("u = nil u = list(50000)");
+				DynValue run = s.DoString("local move, a, from, last, to = table.move, " + move + " return function() return (pcall(move, a, from, last, to, u)) end");
+				s.MemoryLimit = s.MeasureMemory() + 600000;
+				Assert.IsFalse(s.Call(run).Boolean, move);
+				s.MemoryLimit = 0;
+				Assert.AreEqual(0, s.DoString("if #u ~= 50000 then return #u end for i = 1, 50000 do if u[i] ~= i then return i end end return 0").Number, move);
+				Assert.IsTrue(s.Call(run).Boolean, move);
+			}
+		}
+
+		// Both keep the 8 bytes a value: nothing of another kind comes into the list.
+		[TestCase("table.move(t, #t + 2, #t + 4, #t + 1)")]
+		[TestCase("table.move(t, 1, #t, 1, u)")]
+		[TestCase("table.move({ 7, 8, 9 }, 1, 3, #t - 1, t)")]
+		public void MemoryLimit_AMoveOfNumbersKeepsAListSmall(string move)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			DynValue run = s.DoString("t, u = {}, {} for i = 1, 50000 do t[i], u[i] = i, -i end return function() " + move + " end");
+			long before = s.MeasureMemory();
+			s.Call(run);
+			Assert.Less(s.MeasureMemory() - before, 600000);
+		}
+
 		// The error came back as if the handler had been done with it.
 		[TestCase(false)]
 		[TestCase(true)]

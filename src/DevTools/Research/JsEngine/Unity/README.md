@@ -154,6 +154,18 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 **Android:** a new project builds with Mono for 32 bits. Choose in *Project Settings > Player > Android > Other Settings* the *Scripting Backend* **IL2CPP**, and under *Target Architectures* **ARM64**. Nothing else
 is needed: no `link.xml`, no plugin, no permission.
 
+## What it adds to a game
+
+C# of an Android game (ARM64, IL2CPP, `-Os`) in KB, against the same game without scripts. Download is with zip. The numbers were made with the C# of Unity's Linux player; `Unity/Size` in the repository measures it.
+
+| | code, stripping High | download | code, Minimal | download |
+|---|---:|---:|---:|---:|
+| the engine | 1,320 | 856 | 1,527 | 998 |
+| this package around it: components, Unity's types, new scripts | 265 | 170 | 203 | 121 |
+| `JsPhysics` and `JsPhysics2D` | 13 | 9 | 12 | 11 |
+
+Unity also keeps its native code for physics when C# of the game names a collision. That is why these two are assemblies of their own. How much that is was not measured.
+
 ## What was tried
 
 In the editor of Unity 2022.3.62 and on an Android phone, both samples. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run

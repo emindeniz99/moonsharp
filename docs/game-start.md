@@ -2,9 +2,9 @@
 
 What a game pays before its first frame of Lua, and what to do about it. Two things matter most:
 
-1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua load in 16 ms instead of 45, and take two thirds of
-   the memory. **The price: bytecode runs on the older engine for now,** which takes about 1.4 times as long for the work of a script
-   ([register-code.md](register-code.md)). A game whose Lua fills much of each frame ships source.
+1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua loaded in 16 ms instead of 45, and took two thirds of
+   the memory, when that was last measured (below). Bytecode holds the code of the [register engine](register-code.md) since then, so its scripts
+   run on the same engine as source.
 2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 5 ms instead of 17.
 
 Measured on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine. **Not measured on a phone**,

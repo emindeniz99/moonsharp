@@ -2,8 +2,9 @@
 
 MoonSharp compiles each function to a second form of bytecode, register code, and runs that. Nine game programs take 0.72 of the time
 that they take on the stack engine, the older one, with Unity's incremental collector on, and 0.65 with it off (IL2CPP code on Linux x64,
-[measured](research/2026-12-24-register-engine-plan.md#the-way-to-the-default); no phone was measured). Results, errors and error positions are the same. Calls between Lua and C# gain
-little: 0.95 ([measured](research/2026-12-24-register-vm-2.md#calls-between-c-and-lua)).
+[measured](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). On a phone, a Moto G Play (2024) with Android 14, they take 0.59
+of the time as Lua 5.5 and 0.63 as Lua 5.2 (Unity 6000.3, release, High stripping, 2026-12-25). Results, errors and error positions are the same. A script's calls into
+C# gain too: on the same phone a property takes 0.36 of the time, an instance method 0.72 and a method with a struct 0.83.
 
 One option turns it off, if a script behaves differently or its code must take less memory:
 

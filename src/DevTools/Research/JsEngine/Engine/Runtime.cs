@@ -162,6 +162,7 @@ namespace JsEngine
 			if (f.Native != null)
 			{
 				m_NativeTop = at + 1 + count;
+				NewTarget = null;
 				ok = f.Native(this, at, count, to);
 			}
 			else
@@ -661,7 +662,7 @@ namespace JsEngine
 							{
 								int at = (int)key.Number;
 
-								if (at == key.Number && (uint)at < (uint)o.Length)
+								if (at == key.Number && (uint)at < (uint)o.Length && o.Odd == null)
 								{
 									o.Items[at].Set(ref value);
 									continue;

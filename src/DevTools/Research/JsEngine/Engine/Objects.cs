@@ -391,8 +391,10 @@ namespace JsEngine
 		// Holes among them are Tag.Hole.
 		public Value[] Items;
 		public int Length;
+		// Null, or what is special about some elements or about the length. Then write only with SetElement, and an accessor is a hole in Items.
+		public OddItems Odd;
 
-		public const int Bytes = 56 + 24;
+		public const int Bytes = 64 + 24;
 
 		public JsArray(Shape shape, Value[] items, int length) : base(ObjectKind.Array, shape)
 		{
@@ -426,7 +428,7 @@ namespace JsEngine
 		public JsFunction() : base(ObjectKind.Function, null) { }
 	}
 
-	// C# objects of the library that a script object has as its Data and that hold memory of the script: the entries of a Map ..
+	// C# objects of the library that a script object has as its Data, or a library function as the target of its Native, and that hold memory of the script: the entries of a Map ..
 	interface IHeld
 	{
 		void Visit(MemoryMeter meter); // Add what it holds and Count its own bytes

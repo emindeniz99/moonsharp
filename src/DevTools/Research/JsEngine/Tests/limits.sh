@@ -36,6 +36,17 @@ stops "$M" 9000 10000000 'const o = {}; let i = 0; while (true) { i++; o["k" + i
 stops "$M" 9000 10000000 'let a = ["abcdefgh"]; while (true) { a = [a, a]; a.join(); }'
 stops "$M" 9000 10000000 'let a = []; for (let i = 0; i < 1000; i++) a.push(i); const b = []; while (true) b.push(a.slice());'
 stops "$M" 9000 10000000 'function f(a) { a.push(1); return f(a.slice()); } f([1]);'
+stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 3000; i++) o["k" + i] = i; while (true) Object.entries(o);'
+stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 3000; i++) o["k" + i] = i; while (true) Object.freeze(Object.assign({}, o));'
+stops "$T" 200 $all 'const o = { length: 3000000 }; while (true) (function () { }).apply(null, o);'
+stops "$T" 200 $all 'const a = []; a.length = 900000; while (true) Object.isFrozen(Object.seal(a));'
+stops "$M" 9000 10000000 'let f = function () { }; while (true) f = f.bind(f, 1, 2, 3);'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(Object.getOwnPropertyDescriptors({ x: 1, y: 2 }));'
+stops "$M" 9000 10000000 'const a = []; let i = 0; while (true) Object.defineProperty(a, i++, { value: 1 });'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(Object("abcdefghijkl"));'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return 1"));'
+stops "call stack" 9000 $all 'let f = function () { }; for (let i = 0; i < 1000; i++) f = f.bind(); f();'
+stops "call stack" 9000 $all 'function f() { Reflect.construct(f, []); } f();'
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 rm -f "$file"; exit $bad

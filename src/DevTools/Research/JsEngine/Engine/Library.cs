@@ -57,12 +57,14 @@ namespace JsEngine
 
 			SetupObject();
 			SetupFunction();
+			SetupReflect();
 			SetupError();
 			SetupArray();
 			SetupSymbol();
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
+			SetupBoolean();
 			SetupMath();
 			SetupJson();
 			SetupDate();

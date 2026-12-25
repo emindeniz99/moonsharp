@@ -130,6 +130,31 @@ compiler itself.
   call has handlers; `IsMethodCall` and the question "written with brackets?" of the members of C# objects read the
   opcode of the stack instruction (`IndexN`, `IndexSetN`, `ThisCall`), so a site needs that bit beside its key.
 
+## What C costs at a load
+
+C and A take reads away; they do not make a load shorter or a script smaller. Measured for C on 2026-12-25 [C]:
+`batch/2026-12-25-d` at `39478296` against the same commit with step C (`de6093cc`), the 45 sources of
+`src/DevTools/Research/Parser` that load (232 KB), x64 Linux, a virtual machine with 4 cores of a Xeon at 2.1 GHz.
+`loads kept` and `loads bytes` once, they do not vary; `loads time . sources.txt 40` three times in turn under the
+benchmark lock.
+
+| | Batch | With C |
+|---|---|---|
+| Bytes a script keeps per KB of source, .NET | 20,516 | 20,844 (+1.6%) |
+| The same, NativeAOT | 20,490 | 20,818 (+1.6%) |
+| The same with `REGISTER_VM=0`, .NET | 15,193 | 15,193 |
+| Bytes allocated by a load per KB, .NET | 54,648 | 55,058 (+0.8%) |
+| One load of all, NativeAOT, best of 40, three runs | 12.1, 12.1, 12.1 ms | 12.0, 12.1, 11.9 ms |
+| The same, .NET 8 with its JIT | 14.4, 12.7, 19.0 ms | 12.3, 12.6, 19.8 ms |
+
+The 328 bytes per KB are about 60 for each function: the record of a function inside another (24 bytes), the name
+and three positions (24), two references. The time on NativeAOT is the same within its 0.1 ms; the JIT's runs differ
+by more among themselves than the two builds do. A changes nothing that a load makes: a cache is made when its site
+first runs, as before. Register code is 5,323 of the 20,516 bytes; what the stack code is of the other 15,193 is not
+measured, because nothing can load without it yet. That, and the 17% (.NET) to 21% (Mono) of the instructions and 35%
+of the allocated bytes of a load that the stack compiler takes
+([measured before](2026-12-24-load-garbage.md#with-register-code)), is what D and the switch are for.
+
 ## Plan for A
 
 Written on 2026-12-25 from `Processor_Registers.cs` of `batch/2026-12-25-c` and `Processor_MethodCall.cs` of

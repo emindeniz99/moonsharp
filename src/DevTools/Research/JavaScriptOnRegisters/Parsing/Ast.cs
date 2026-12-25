@@ -431,6 +431,8 @@ namespace JsEngine.Parsing
 		public string Name;
 		/// <summary>After the parse: the variable that a use or a declaration names. Null: a global, a property name or a label.</summary>
 		public Variable Variable;
+		/// <summary>The parser's note that this use is the target of an assignment, until the variable is known.</summary>
+		internal bool Written;
 		public Identifier() : base(NodeKind.Identifier) { }
 	}
 
@@ -711,5 +713,66 @@ namespace JsEngine.Parsing
 		public Node Left;
 		public Expression Right;
 		public AssignmentPattern() : base(NodeKind.AssignmentPattern) { }
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// TypeScript: what has code. A type has no node.
+	// ---------------------------------------------------------------------------------------------------------------
+
+	/// <summary>enum E { A, B = 2 }. The members are constants of Scope, so that `B = A + 1` finds A.</summary>
+	public sealed class TSEnumDeclaration : Statement
+	{
+		public Identifier Id;
+		public TSEnumMember[] Members;
+		public bool Const;
+		public Scope Scope;
+		public TSEnumDeclaration() : base(NodeKind.TSEnumDeclaration) { }
+	}
+
+	public sealed class TSEnumMember : Node
+	{
+		/// <summary>Identifier or StringLiteral.</summary>
+		public Expression Key;
+		public Expression Initializer;
+		public TSEnumMember() : base(NodeKind.TSEnumMember) { }
+	}
+
+	/// <summary>
+	/// namespace N { … }. N.M { … } is a namespace N whose body is the exported namespace M. An export in the body is a
+	/// property of the namespace's object. Scope is a function's scope: the body runs as one.
+	/// </summary>
+	public sealed class TSModuleDeclaration : Statement
+	{
+		public Identifier Id;
+		public Statement[] Body;
+		public Scope Scope;
+		public TSModuleDeclaration() : base(NodeKind.TSModuleDeclaration) { }
+	}
+
+	/// <summary>constructor(private x: number): the parameter is a field of the object too.</summary>
+	public sealed class TSParameterProperty : Node
+	{
+		/// <summary>Identifier or AssignmentPattern.</summary>
+		public Node Parameter;
+		public TSParameterProperty() : base(NodeKind.TSParameterProperty) { }
+	}
+
+	/// <summary>import a = require("m") and import a = N.M.</summary>
+	public sealed class TSImportEqualsDeclaration : Statement
+	{
+		public Identifier Id;
+		/// <summary>The module of require(…), or null.</summary>
+		public StringLiteral Module;
+		/// <summary>Identifier or MemberExpression, or null.</summary>
+		public Expression Reference;
+		public bool Export;
+		public TSImportEqualsDeclaration() : base(NodeKind.TSImportEqualsDeclaration) { }
+	}
+
+	/// <summary>export = value</summary>
+	public sealed class TSExportAssignment : Statement
+	{
+		public Expression Expression;
+		public TSExportAssignment() : base(NodeKind.TSExportAssignment) { }
 	}
 }

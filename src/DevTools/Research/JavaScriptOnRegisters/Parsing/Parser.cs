@@ -1,0 +1,2052 @@
+// The parser: text to the tree of Ast.cs, with its scopes, in one pass and without exceptions.
+//
+// An error stops the lexer, which then gives EOF for ever; every loop here ends at EOF, so the parser falls out of
+// its recursion and Parse returns null with the first error. Nothing is thrown for a wrong script.
+using System;
+
+namespace JsEngine.Parsing
+{
+	public sealed class ParseError
+	{
+		public string Message;
+		/// <summary>The offset in the text, and the line and column that it is, both from 1.</summary>
+		public int Offset, Line, Column;
+
+		public override string ToString() { return "SyntaxError: " + Message + " (" + Line + ":" + Column + ")"; }
+	}
+
+	public sealed class ParserOptions
+	{
+		/// <summary>The file is a module: strict, with import and export, and await at the top.</summary>
+		public bool Module;
+		/// <summary>The file is TypeScript: types are read and dropped.</summary>
+		public bool TypeScript;
+		/// <summary>How deep statements and expressions may nest. An error beyond it, not a stack overflow.</summary>
+		public int MaxDepth = 200;
+		/// <summary>The engine's names. Without one the parse has its own.</summary>
+		public NameTable Names;
+	}
+
+	public sealed partial class Parser
+	{
+		readonly Lexer L;
+		readonly NameTable m_Names;
+		readonly bool m_TS, m_Module;
+		readonly int m_MaxDepth;
+		int m_Depth;
+
+		// the function that is being read
+		Scope m_Scope;
+		bool m_Strict, m_InFunction, m_Async, m_Generator, m_InClassField, m_InStaticBlock, m_ContainsYield, m_ContainsAwait;
+		bool m_AllowSuperCall, m_AllowSuperProperty, m_AllowNewTarget;
+		int m_Loops, m_Breakables;
+		string[] m_Labels = new string[4];
+		bool[] m_LabelIsLoop = new bool[4];
+		int m_LabelCount;
+
+		// uses of names, resolved when the whole text is read, because a declaration may follow its use
+		Identifier[] m_Refs = new Identifier[64];
+		Scope[] m_RefScopes = new Scope[64];
+		int m_RefCount;
+		// every scope in the order of its start, for the parameters of an arrow function, which are read as an expression first
+		Scope[] m_Scopes = new Scope[16];
+		int m_ScopeCount;
+
+		// lists under construction: the children of a node are pushed here and taken as an array of the exact size
+		Node[] m_Stack = new Node[32];
+		int m_Sp;
+
+		// where the expression starts that may be the parameters of an arrow function
+		int m_ArrowAt = -1;
+
+		readonly string n_let, n_static, n_async, n_await, n_yield, n_of, n_get, n_set, n_as, n_from, n_arguments, n_eval,
+			n_constructor, n_prototype, n_target, n_meta, n_accessor, n_using, n_new, n_import, n_default, n_useStrict;
+
+		Parser(string source, ParserOptions options)
+		{
+			m_Names = options.Names ?? new NameTable();
+			L = new Lexer(source, m_Names);
+			m_TS = options.TypeScript;
+			m_Module = options.Module;
+			m_MaxDepth = options.MaxDepth;
+			m_Strict = options.Module;
+
+			n_let = m_Names.Intern("let"); n_static = m_Names.Intern("static"); n_async = m_Names.Intern("async");
+			n_await = m_Names.Intern("await"); n_yield = m_Names.Intern("yield"); n_of = m_Names.Intern("of");
+			n_get = m_Names.Intern("get"); n_set = m_Names.Intern("set"); n_as = m_Names.Intern("as"); n_from = m_Names.Intern("from");
+			n_arguments = m_Names.Intern("arguments"); n_eval = m_Names.Intern("eval"); n_constructor = m_Names.Intern("constructor");
+			n_prototype = m_Names.Intern("prototype"); n_target = m_Names.Intern("target"); n_meta = m_Names.Intern("meta");
+			n_accessor = m_Names.Intern("accessor"); n_using = m_Names.Intern("using"); n_new = m_Names.Intern("new");
+			n_import = m_Names.Intern("import"); n_default = m_Names.Intern("default"); n_useStrict = "use strict";
+			InternTypeScriptNames();
+		}
+
+		/// <summary>The tree of a file, or null and the error.</summary>
+		public static Program Parse(string source, ParserOptions options, out ParseError error)
+		{
+			var p = new Parser(source, options ?? new ParserOptions());
+			Program program = p.ParseProgram();
+
+			if (p.L.Error == null)
+			{
+				error = null;
+				return program;
+			}
+
+			error = new ParseError { Message = p.L.Error, Offset = p.L.ErrorAt };
+			error.Line = SourceText.LineOf(source, error.Offset, out error.Column);
+			return null;
+		}
+
+		// ---- the basics --------------------------------------------------------------------------------------------
+
+		bool Failed { get { return L.Error != null; } }
+
+		void Fail(string message) { L.Fail(message, L.Start); }
+		void FailAt(string message, int at) { L.Fail(message, at); }
+
+		void Unexpected()
+		{
+			if (L.Kind == T.EOF)
+				Fail("Unexpected end of input");
+			else
+				Fail("Unexpected token '" + L.Source.Substring(L.Start, Math.Min(L.End, L.Start + 20) - L.Start) + "'");
+		}
+
+		bool Eat(T kind)
+		{
+			if (L.Kind != kind)
+				return false;
+
+			L.Next();
+			return true;
+		}
+
+		void Expect(T kind)
+		{
+			if (L.Kind == kind)
+				L.Next();
+			else
+				Unexpected();
+		}
+
+		/// <summary>The token is this word, written without an escape.</summary>
+		bool IsName(string name) { return L.Kind == T.Name && (object)L.Value == name && !L.Escaped; }
+
+		bool EatName(string name)
+		{
+			if (!IsName(name))
+				return false;
+
+			L.Next();
+			return true;
+		}
+
+		// A statement ends with ;, before } and the end, or at a line end.
+		void Semicolon()
+		{
+			if (L.Kind == T.Semicolon)
+				L.Next();
+			else if (L.Kind != T.RBrace && L.Kind != T.EOF && !L.NewlineBefore)
+				Unexpected();
+		}
+
+		bool Enter()
+		{
+			if (++m_Depth <= m_MaxDepth)
+				return true;
+
+			Fail("The script nests too deep (more than " + m_MaxDepth + " levels)");
+			return false;
+		}
+
+		T Peek()
+		{
+			LexerState s = L.Save();
+			L.Next();
+			T kind = L.Kind;
+			L.Restore(s);
+			return kind;
+		}
+
+		// The kind of the token after this one, if it stands on the same line; EOF otherwise.
+		T PeekSameLine()
+		{
+			LexerState s = L.Save();
+			L.Next();
+			T kind = L.NewlineBefore ? T.EOF : L.Kind;
+			L.Restore(s);
+			return kind;
+		}
+
+		void Push(Node n)
+		{
+			if (m_Sp == m_Stack.Length)
+				Array.Resize(ref m_Stack, m_Sp * 2);
+
+			m_Stack[m_Sp++] = n;
+		}
+
+		T[] Take<T>(int mark) where T : Node
+		{
+			int n = m_Sp - mark;
+			var result = new T[n];
+
+			for (int i = 0; i < n; i++)
+			{
+				result[i] = (T)m_Stack[mark + i];
+				m_Stack[mark + i] = null;
+			}
+
+			m_Sp = mark;
+			return result;
+		}
+
+		TNode Finish<TNode>(TNode node, int start) where TNode : Node
+		{
+			node.Start = start;
+			node.End = L.LastEnd;
+			return node;
+		}
+
+		Expression Bad()
+		{
+			var e = new ErrorNode();
+			e.Start = e.End = L.Start;
+			return e;
+		}
+
+		// ---- scopes ------------------------------------------------------------------------------------------------
+
+		Scope OpenScope(ScopeKind kind)
+		{
+			var s = new Scope { Kind = kind, Parent = m_Scope, Strict = m_Strict };
+			s.Function = kind <= ScopeKind.Arrow || kind == ScopeKind.ClassStaticBlock ? s : m_Scope.Function;
+
+			if (m_ScopeCount == m_Scopes.Length)
+				Array.Resize(ref m_Scopes, m_ScopeCount * 2);
+
+			m_Scopes[m_ScopeCount++] = s;
+			m_Scope = s;
+			return s;
+		}
+
+		// The scope of a block or a loop is kept on its node only when it declares something.
+		Scope CloseScope()
+		{
+			Scope s = m_Scope;
+			m_Scope = s.Parent;
+			return s.Count > 0 || s.Kind <= ScopeKind.Arrow || s.Kind == ScopeKind.Class || s.Kind == ScopeKind.ClassStaticBlock || s.Kind == ScopeKind.With ? s : null;
+		}
+
+		void AddRef(Identifier id)
+		{
+			if (m_RefCount == m_Refs.Length)
+			{
+				Array.Resize(ref m_Refs, m_RefCount * 2);
+				Array.Resize(ref m_RefScopes, m_RefCount * 2);
+			}
+
+			m_Refs[m_RefCount] = id;
+			m_RefScopes[m_RefCount++] = m_Scope;
+		}
+
+		Variable Declare(Identifier id, VariableKind kind)
+		{
+			string name = id.Name;
+			Scope scope = m_Scope;
+
+			if (m_Strict && ((object)name == n_eval || (object)name == n_arguments))
+				FailAt("Unexpected eval or arguments in strict mode", id.Start);
+
+			bool lexical = kind == VariableKind.Let || kind == VariableKind.Const || kind == VariableKind.Class;
+
+			if (lexical && (object)name == n_let)
+				FailAt("let is disallowed as a lexically bound name", id.Start);
+
+			// the parameter of a catch and the declarations of its block are one scope for this
+			if ((lexical || kind == VariableKind.Function) && scope.Kind == ScopeKind.Block && scope.Parent != null && scope.Parent.Kind == ScopeKind.Catch && scope.Parent.FindHere(name) != null)
+				FailAt("Identifier '" + name + "' has already been declared", id.Start);
+
+			if (kind == VariableKind.Var)
+			{
+				// a var passes the blocks around it, and none of them may have the name as let, const or class
+				for (; scope != scope.Function; scope = scope.Parent)
+				{
+					Variable inner = scope.FindHere(name);
+
+					if (inner != null && inner.Kind != VariableKind.Var && !(inner.Kind == VariableKind.CatchParameter))
+						FailAt("Identifier '" + name + "' has already been declared", id.Start);
+				}
+			}
+
+			Variable v = scope.FindHere(name);
+
+			if (v != null)
+			{
+				bool varLike = v.Kind == VariableKind.Var || v.Kind == VariableKind.Parameter || (v.Kind == VariableKind.Function && scope == scope.Function);
+				bool newVarLike = kind == VariableKind.Var || (kind == VariableKind.Function && scope == scope.Function) || (kind == VariableKind.Parameter && !m_Strict);
+
+				if (v.Kind == VariableKind.FunctionName || (v.Kind == VariableKind.Function && kind == VariableKind.Function && (m_TS || !m_Strict)))
+				{
+					v.Kind = kind;
+				}
+				else if (!(varLike && newVarLike))
+				{
+					FailAt("Identifier '" + name + "' has already been declared", id.Start);
+				}
+				else if (kind == VariableKind.Function)
+				{
+					v.Kind = kind;
+				}
+			}
+			else
+			{
+				v = scope.Add(name, kind, id.Start);
+			}
+
+			id.Variable = v;
+			return v;
+		}
+
+		// let, const and class can be read after their declarator: the variables that it added get its end.
+		void DeclaredUpTo(Scope scope, int from, int end)
+		{
+			for (int i = from; i < scope.Count; i++)
+				scope.Variables[i].Declared = end;
+		}
+
+		Scope FunctionOfThis()
+		{
+			Scope f = m_Scope.Function;
+
+			while (f.Kind == ScopeKind.Arrow && f.Parent != null)
+				f = f.Parent.Function;
+
+			return f;
+		}
+
+		void ResolveReferences()
+		{
+			for (int i = 0; i < m_RefCount; i++)
+			{
+				Identifier id = m_Refs[i];
+
+				if (id.Variable != null)
+					continue; // it turned out to be a parameter of an arrow function
+
+				Scope from = m_RefScopes[i];
+				string name = id.Name;
+
+				for (Scope s = from; s != null; s = s.Parent)
+				{
+					if (s.Kind == ScopeKind.With)
+						break; // only the running script knows
+
+					Variable v = s.FindHere(name);
+
+					if (v != null)
+					{
+						id.Variable = v;
+
+						if (v.Scope.Function != from.Function)
+							v.Captured = true;
+						else if (id.Start < v.Declared && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class))
+							v.UsedBeforeDeclared = true;
+
+						if (id.Written)
+							v.Assigned = true;
+
+						break;
+					}
+
+					if ((object)name == n_arguments && s.Kind == ScopeKind.Function)
+					{
+						s.UsesArguments = true;
+						break;
+					}
+				}
+			}
+		}
+
+		// ---- the program and the statements ------------------------------------------------------------------------
+
+		Program ParseProgram()
+		{
+			var program = new Program { Module = m_Module };
+			OpenScope(m_Module ? ScopeKind.Module : ScopeKind.Script);
+			L.Next();
+			int mark = m_Sp;
+			bool directives = true;
+
+			while (L.Kind != T.EOF)
+			{
+				Statement s = ParseStatementListItem();
+				directives = directives && Directive(s);
+				Push(s);
+			}
+
+			program.Body = Take<Statement>(mark);
+			program.Scope = m_Scope;
+			program.Scope.Strict = m_Strict;
+			m_Scope = null;
+			program.Start = 0;
+			program.End = L.Source.Length;
+
+			if (!Failed)
+				ResolveReferences();
+
+			return program;
+		}
+
+		// "use strict" at the start of a body. False when the statement ends the directives.
+		bool Directive(Statement s)
+		{
+			var e = s as ExpressionStatement;
+			var text = e == null ? null : e.Expression as StringLiteral;
+
+			if (text == null || text.Parenthesized)
+				return false;
+
+			e.Directive = L.Source.Substring(text.Start + 1, text.End - text.Start - 2);
+
+			if (e.Directive == n_useStrict)
+				m_Strict = true;
+
+			return true;
+		}
+
+		Statement ParseStatementListItem()
+		{
+			switch (L.Kind)
+			{
+				case T.Function:
+					return ParseFunctionDeclaration(L.Start, false);
+				case T.Class:
+					return new DeclarationStatement(ParseClass(NodeKind.ClassDeclaration, true));
+				case T.Const:
+					if (m_TS && Peek() == T.Enum)
+						return ParseTypeScriptStatement();
+
+					return ParseVariableStatement(DeclarationKind.Const);
+				case T.Import:
+					{
+						T next = Peek();
+
+						if (next != T.LParen && next != T.Dot)
+							return ParseImport();
+
+						break;
+					}
+				case T.Export:
+					return ParseExport();
+				case T.At:
+					return new DeclarationStatement(ParseClass(NodeKind.ClassDeclaration, true));
+				case T.Name:
+					if (IsName(n_let) && IsLetDeclaration())
+						return ParseVariableStatement(DeclarationKind.Let);
+
+					if (IsName(n_async) && PeekSameLine() == T.Function)
+					{
+						int start = L.Start;
+						L.Next();
+						return ParseFunctionDeclaration(start, true);
+					}
+
+					if (m_TS && IsTypeScriptStatement())
+						return ParseTypeScriptStatement();
+
+					break;
+				case T.Enum:
+					if (m_TS)
+						return ParseTypeScriptStatement();
+
+					break;
+			}
+
+			return ParseStatement();
+		}
+
+		// `let` is a declaration when a name, [ or { follows; otherwise it is a name itself (outside strict code).
+		bool IsLetDeclaration()
+		{
+			T next = Peek();
+			return next == T.Name || next == T.LBracket || next == T.LBrace || (next > T.RegExp && next < T.LBrace && m_Strict);
+		}
+
+		Statement ParseStatement()
+		{
+			if (!Enter())
+				return Finish(new EmptyStatement(), L.Start);
+
+			Statement s = ParseStatementInner();
+			m_Depth--;
+			return s;
+		}
+
+		Statement ParseStatementInner()
+		{
+			int start = L.Start;
+
+			switch (L.Kind)
+			{
+				case T.LBrace:
+					return ParseBlock(ScopeKind.Block);
+				case T.Semicolon:
+					L.Next();
+					return Finish(new EmptyStatement(), start);
+				case T.Var:
+					return ParseVariableStatement(DeclarationKind.Var);
+				case T.If:
+					{
+						var n = new IfStatement();
+						L.Next();
+						Expect(T.LParen);
+						n.Test = ParseExpression();
+						Expect(T.RParen);
+						n.Consequent = ParseSubStatement();
+
+						if (Eat(T.Else))
+							n.Alternate = ParseSubStatement();
+
+						return Finish(n, start);
+					}
+				case T.For:
+					return ParseFor();
+				case T.While:
+					{
+						var n = new WhileStatement(NodeKind.WhileStatement);
+						L.Next();
+						Expect(T.LParen);
+						n.Test = ParseExpression();
+						Expect(T.RParen);
+						n.Body = ParseLoopBody();
+						return Finish(n, start);
+					}
+				case T.Do:
+					{
+						var n = new WhileStatement(NodeKind.DoWhileStatement);
+						L.Next();
+						n.Body = ParseLoopBody();
+						Expect(T.While);
+						Expect(T.LParen);
+						n.Test = ParseExpression();
+						Expect(T.RParen);
+						Eat(T.Semicolon); // do x; while (y) z is two statements: the ; may be left out
+						return Finish(n, start);
+					}
+				case T.Return:
+					{
+						if (!m_InFunction)
+							Fail("Illegal return statement");
+
+						var n = new ReturnStatement();
+						L.Next();
+
+						if (L.Kind != T.Semicolon && L.Kind != T.RBrace && L.Kind != T.EOF && !L.NewlineBefore)
+							n.Argument = ParseExpression();
+
+						Semicolon();
+						return Finish(n, start);
+					}
+				case T.Break:
+				case T.Continue:
+					return ParseJump();
+				case T.Throw:
+					{
+						var n = new ThrowStatement();
+						L.Next();
+
+						if (L.NewlineBefore)
+							Fail("Illegal newline after throw");
+
+						n.Argument = ParseExpression();
+						Semicolon();
+						return Finish(n, start);
+					}
+				case T.Try:
+					return ParseTry();
+				case T.Switch:
+					return ParseSwitch();
+				case T.With:
+					{
+						if (m_Strict)
+							Fail("Strict mode code may not include a with statement");
+
+						var n = new WithStatement();
+						L.Next();
+						Expect(T.LParen);
+						n.Object = ParseExpression();
+						Expect(T.RParen);
+						OpenScope(ScopeKind.With);
+						n.Body = ParseSubStatement();
+						CloseScope();
+						return Finish(n, start);
+					}
+				case T.Debugger:
+					L.Next();
+					Semicolon();
+					return Finish(new DebuggerStatement(), start);
+				case T.Function:
+					Fail("In strict mode code, functions can only be declared at top level or inside a block");
+					return Finish(new EmptyStatement(), start);
+				case T.Class:
+					Unexpected();
+					return Finish(new EmptyStatement(), start);
+			}
+
+			// a label, or an expression
+			Expression e = ParseExpression();
+			var label = e as Identifier;
+
+			if (label != null && !label.Parenthesized && L.Kind == T.Colon)
+			{
+				L.Next();
+				m_RefCount--; // it is no use of a variable
+
+				for (int i = m_LabelBase; i < m_LabelCount; i++)
+				{
+					if ((object)m_Labels[i] == label.Name)
+						FailAt("Label '" + label.Name + "' has already been declared", label.Start);
+				}
+
+				if (m_LabelCount == m_Labels.Length)
+				{
+					Array.Resize(ref m_Labels, m_LabelCount * 2);
+					Array.Resize(ref m_LabelIsLoop, m_LabelCount * 2);
+				}
+
+				m_Labels[m_LabelCount] = label.Name;
+				m_LabelIsLoop[m_LabelCount++] = L.Kind == T.For || L.Kind == T.While || L.Kind == T.Do;
+				var n = new LabeledStatement { Label = label };
+				n.Body = L.Kind == T.Function && !m_Strict ? ParseFunctionDeclaration(L.Start, false) : ParseStatement();
+				m_LabelCount--;
+				return Finish(n, start);
+			}
+
+			CheckCover(start);
+			var statement = new ExpressionStatement { Expression = e };
+			Semicolon();
+			return Finish(statement, start);
+		}
+
+		// The body of an if, a loop or a with: a statement, and outside strict code a function declaration.
+		Statement ParseSubStatement()
+		{
+			if (L.Kind == T.Function && !m_Strict)
+			{
+				OpenScope(ScopeKind.Block);
+				var block = new BlockStatement { Start = L.Start };
+				block.Body = new Statement[] { ParseFunctionDeclaration(L.Start, false) };
+				block.End = L.LastEnd;
+				block.Scope = CloseScope();
+				return block;
+			}
+
+			return ParseStatement();
+		}
+
+		Statement ParseLoopBody()
+		{
+			m_Loops++;
+			m_Breakables++;
+			Statement s = ParseStatement();
+			m_Loops--;
+			m_Breakables--;
+			return s;
+		}
+
+		BlockStatement ParseBlock(ScopeKind kind)
+		{
+			var block = new BlockStatement();
+			int start = L.Start;
+			Expect(T.LBrace);
+
+			if (kind != ScopeKind.Function)
+				OpenScope(kind);
+
+			int mark = m_Sp;
+
+			while (L.Kind != T.RBrace && L.Kind != T.EOF)
+				Push(ParseStatementListItem());
+
+			block.Body = Take<Statement>(mark);
+
+			if (kind != ScopeKind.Function)
+				block.Scope = CloseScope();
+
+			Expect(T.RBrace);
+			return Finish(block, start);
+		}
+
+		Statement ParseJump()
+		{
+			int start = L.Start;
+			bool isBreak = L.Kind == T.Break;
+			var n = new JumpStatement(isBreak ? NodeKind.BreakStatement : NodeKind.ContinueStatement);
+			L.Next();
+
+			if (L.Kind == T.Name && !L.NewlineBefore)
+			{
+				n.Label = ParseIdentifierName();
+				bool found = false;
+
+				for (int i = m_LabelBase; i < m_LabelCount; i++)
+				{
+					if ((object)m_Labels[i] == n.Label.Name)
+					{
+						found = true;
+
+						if (!isBreak && !m_LabelIsLoop[i])
+							FailAt("Illegal continue statement: '" + n.Label.Name + "' does not denote an iteration statement", n.Label.Start);
+					}
+				}
+
+				if (!found)
+					FailAt("Undefined label '" + n.Label.Name + "'", n.Label.Start);
+			}
+			else if (isBreak ? m_Breakables == 0 : m_Loops == 0)
+			{
+				FailAt(isBreak ? "Illegal break statement" : "Illegal continue statement: no surrounding iteration statement", start);
+			}
+
+			Semicolon();
+			return Finish(n, start);
+		}
+
+		Statement ParseTry()
+		{
+			int start = L.Start;
+			var n = new TryStatement();
+			L.Next();
+			n.Block = ParseBlock(ScopeKind.Block);
+
+			if (L.Kind == T.Catch)
+			{
+				var c = new CatchClause();
+				int at = L.Start;
+				L.Next();
+				OpenScope(ScopeKind.Catch);
+
+				if (Eat(T.LParen))
+				{
+					c.Param = ParseBindingTarget(L.Kind == T.Name ? VariableKind.CatchParameter : VariableKind.Let);
+
+					if (m_TS && L.Kind == T.Colon)
+						SkipTypeAnnotation();
+
+					Expect(T.RParen);
+				}
+
+				c.Body = ParseBlock(ScopeKind.Block);
+				c.Scope = CloseScope();
+				n.Handler = Finish(c, at);
+			}
+
+			if (Eat(T.Finally))
+				n.Finalizer = ParseBlock(ScopeKind.Block);
+			else if (n.Handler == null)
+				Fail("Missing catch or finally after try");
+
+			return Finish(n, start);
+		}
+
+		Statement ParseSwitch()
+		{
+			int start = L.Start;
+			var n = new SwitchStatement();
+			L.Next();
+			Expect(T.LParen);
+			n.Discriminant = ParseExpression();
+			Expect(T.RParen);
+			Expect(T.LBrace);
+			OpenScope(ScopeKind.Switch);
+			m_Breakables++;
+			int mark = m_Sp;
+			bool hasDefault = false;
+
+			while (L.Kind != T.RBrace && L.Kind != T.EOF)
+			{
+				var c = new SwitchCase();
+				int at = L.Start;
+
+				if (Eat(T.Case))
+				{
+					c.Test = ParseExpression();
+				}
+				else
+				{
+					if (hasDefault)
+						Fail("More than one default clause in switch statement");
+
+					hasDefault = true;
+					Expect(T.Default);
+				}
+
+				Expect(T.Colon);
+				int inner = m_Sp;
+
+				while (L.Kind != T.Case && L.Kind != T.Default && L.Kind != T.RBrace && L.Kind != T.EOF)
+					Push(ParseStatementListItem());
+
+				c.Consequent = Take<Statement>(inner);
+				Push(Finish(c, at));
+			}
+
+			n.Cases = Take<SwitchCase>(mark);
+			m_Breakables--;
+			n.Scope = CloseScope();
+			Expect(T.RBrace);
+			return Finish(n, start);
+		}
+
+		Statement ParseVariableStatement(DeclarationKind kind)
+		{
+			VariableDeclaration d = ParseVariableDeclaration(kind, false);
+			Semicolon();
+			d.End = L.LastEnd;
+			return d;
+		}
+
+		// The token is var, let or const. In the head of a for statement `in` ends an initializer.
+		VariableDeclaration ParseVariableDeclaration(DeclarationKind kind, bool forHead)
+		{
+			var d = new VariableDeclaration { DeclarationKind = kind };
+			int start = L.Start;
+			L.Next();
+			int mark = m_Sp;
+			VariableKind variableKind = kind == DeclarationKind.Var ? VariableKind.Var : kind == DeclarationKind.Let ? VariableKind.Let : VariableKind.Const;
+
+			do
+			{
+				var v = new VariableDeclarator();
+				int at = L.Start;
+				Scope scope = m_Scope;
+				int declaredBefore = scope.Count;
+				v.Id = ParseBindingTarget(variableKind);
+
+				if (m_TS)
+				{
+					if (L.Kind == T.Bang)
+						L.Next();
+
+					if (L.Kind == T.Colon)
+						SkipTypeAnnotation();
+				}
+
+				if (Eat(T.Assign))
+				{
+					int valueAt = L.Start;
+					v.Init = ParseMaybeAssign(forHead);
+					CheckCover(valueAt);
+				}
+				else if (!forHead || !(L.Kind == T.In || IsName(n_of)))
+				{
+					if (kind == DeclarationKind.Const && !m_TS)
+						Fail("Missing initializer in const declaration");
+					else if (v.Id.Kind != NodeKind.Identifier)
+						Fail("Missing initializer in destructuring declaration");
+				}
+
+				Finish(v, at);
+
+				if (variableKind != VariableKind.Var)
+					DeclaredUpTo(scope, declaredBefore, v.End);
+
+				Push(v);
+			}
+			while (Eat(T.Comma));
+
+			d.Declarations = Take<VariableDeclarator>(mark);
+			return Finish(d, start);
+		}
+
+		Statement ParseFor()
+		{
+			int start = L.Start;
+			L.Next();
+			bool isAwait = false;
+
+			if (IsName(n_await))
+			{
+				if (!m_Async && !(m_Module && !m_InFunction))
+					Fail("for await is only valid in async functions and the top level bodies of modules");
+
+				isAwait = true;
+				m_ContainsAwait = true;
+				L.Next();
+			}
+
+			Expect(T.LParen);
+			OpenScope(ScopeKind.For);
+			Node init = null;
+			int initAt = L.Start;
+
+			if (L.Kind == T.Semicolon)
+			{
+			}
+			else if (L.Kind == T.Var || L.Kind == T.Const || (IsName(n_let) && IsLetDeclaration()))
+			{
+				init = ParseVariableDeclaration(L.Kind == T.Var ? DeclarationKind.Var : L.Kind == T.Const ? DeclarationKind.Const : DeclarationKind.Let, true);
+			}
+			else
+			{
+				Expression e = ParseExpressionNoIn();
+
+				if (L.Kind == T.In || IsName(n_of))
+					init = ToAssignable(e, false);
+				else
+					CheckCover(initAt);
+
+				if (init == null)
+					init = e;
+			}
+
+			if (L.Kind == T.In || IsName(n_of))
+			{
+				bool isOf = L.Kind != T.In;
+				var n = new ForEachStatement(isOf ? NodeKind.ForOfStatement : NodeKind.ForInStatement) { Left = init, Await = isAwait };
+				var declaration = init as VariableDeclaration;
+
+				if (declaration != null && (declaration.Declarations.Length != 1 || (declaration.Declarations[0].Init != null && (isOf || m_Strict || declaration.DeclarationKind != DeclarationKind.Var || declaration.Declarations[0].Id.Kind != NodeKind.Identifier))))
+					FailAt("Invalid left-hand side in for-" + (isOf ? "of" : "in") + " loop", initAt);
+
+				if (isAwait && !isOf)
+					Unexpected();
+
+				L.Next();
+				int rightAt = L.Start;
+				n.Right = isOf ? ParseMaybeAssign(false) : ParseExpression();
+				CheckCover(rightAt);
+				Expect(T.RParen);
+				n.Body = ParseLoopBody();
+				n.Scope = CloseScope();
+				return Finish(n, start);
+			}
+
+			if (isAwait)
+				Unexpected();
+
+			var f = new ForStatement { Init = init };
+			Expect(T.Semicolon);
+
+			if (L.Kind != T.Semicolon)
+				f.Test = ParseExpression();
+
+			Expect(T.Semicolon);
+
+			if (L.Kind != T.RParen)
+				f.Update = ParseExpression();
+
+			Expect(T.RParen);
+			f.Body = ParseLoopBody();
+			f.Scope = CloseScope();
+			return Finish(f, start);
+		}
+
+		// ---- binding targets: the left of a declaration, a parameter -----------------------------------------------
+
+		Identifier ParseBindingIdentifier(VariableKind kind)
+		{
+			var id = new Identifier { Name = L.Value ?? "" };
+			int start = L.Start;
+
+			if (L.Kind != T.Name)
+				Unexpected();
+			else
+				CheckBindingName(id.Name, start);
+
+			L.Next();
+			Finish(id, start);
+			Declare(id, kind);
+			return id;
+		}
+
+		void CheckBindingName(string name, int at)
+		{
+			if (L.Escaped && Lexer.ReservedWordOf(name) != T.Name)
+				FailAt("Keyword must not contain escaped characters", at);
+
+			if ((object)name == n_yield && (m_Generator || m_Strict) || (object)name == n_await && (m_Async || m_Module || m_InStaticBlock))
+				FailAt("Unexpected reserved word '" + name + "'", at);
+
+			if (m_Strict && ((object)name == n_let || (object)name == n_static || StrictReserved(name)))
+				FailAt("Unexpected strict mode reserved word", at);
+		}
+
+		static bool StrictReserved(string name)
+		{
+			switch (name.Length)
+			{
+				case 6: return name == "public";
+				case 7: return name == "package" || name == "private";
+				case 9: return name == "interface" || name == "protected";
+				case 10: return name == "implements";
+			}
+
+			return false;
+		}
+
+		Node ParseBindingTarget(VariableKind kind)
+		{
+			if (L.Kind == T.Name)
+				return ParseBindingIdentifier(kind);
+
+			if (!Enter())
+				return Bad();
+
+			int start = L.Start;
+			Node result;
+
+			if (Eat(T.LBracket))
+			{
+				int mark = m_Sp;
+
+				while (L.Kind != T.RBracket && L.Kind != T.EOF)
+				{
+					if (L.Kind == T.Comma)
+					{
+						L.Next();
+						Push(null);
+						continue;
+					}
+
+					if (L.Kind == T.Ellipsis)
+					{
+						int at = L.Start;
+						L.Next();
+						Push(Finish(new SpreadElement(NodeKind.RestElement) { Argument = ParseBindingTarget(kind) }, at));
+
+						if (L.Kind != T.RBracket)
+							Fail("Rest element must be last element");
+
+						break;
+					}
+
+					Push(ParseBindingElement(kind));
+
+					if (L.Kind != T.RBracket)
+						Expect(T.Comma);
+				}
+
+				var pattern = new ArrayPattern { Elements = Take<Node>(mark) };
+				Expect(T.RBracket);
+				result = Finish(pattern, start);
+			}
+			else if (Eat(T.LBrace))
+			{
+				int mark = m_Sp;
+
+				while (L.Kind != T.RBrace && L.Kind != T.EOF)
+				{
+					int at = L.Start;
+
+					if (Eat(T.Ellipsis))
+					{
+						Push(Finish(new SpreadElement(NodeKind.RestElement) { Argument = ParseBindingIdentifier(kind) }, at));
+
+						if (L.Kind != T.RBrace)
+							Fail("Rest element must be last element");
+
+						break;
+					}
+
+					var p = new Property();
+					bool wasName = L.Kind == T.Name;
+					bool escaped = L.Escaped;
+					p.Key = ParsePropertyName(out p.Computed);
+
+					if (Eat(T.Colon))
+					{
+						p.Value = ParseBindingElement(kind);
+					}
+					else
+					{
+						// {a} and {a = 1}: the name is the variable too
+						var key = p.Key as Identifier;
+
+						if (key == null || !wasName || p.Computed)
+						{
+							Unexpected();
+							break;
+						}
+
+						var id = new Identifier { Name = key.Name, Start = key.Start, End = key.End };
+						L.Escaped = escaped;
+						CheckBindingName(id.Name, id.Start);
+						Declare(id, kind);
+						p.Shorthand = true;
+						p.Value = id;
+
+						if (Eat(T.Assign))
+						{
+							int valueAt = L.Start;
+							var withDefault = new AssignmentPattern { Left = id, Right = ParseMaybeAssign(false) };
+							CheckCover(valueAt);
+							p.Value = Finish(withDefault, at);
+						}
+					}
+
+					Push(Finish(p, at));
+
+					if (L.Kind != T.RBrace)
+						Expect(T.Comma);
+				}
+
+				var pattern = new ObjectPattern { Properties = Take<Node>(mark) };
+				Expect(T.RBrace);
+				result = Finish(pattern, start);
+			}
+			else
+			{
+				Unexpected();
+				result = Bad();
+			}
+
+			m_Depth--;
+			return result;
+		}
+
+		// A target with an optional default: an element of a pattern, a parameter.
+		Node ParseBindingElement(VariableKind kind)
+		{
+			int start = L.Start;
+			Node target = ParseBindingTarget(kind);
+
+			if (m_TS)
+			{
+				if (L.Kind == T.Question)
+					L.Next();
+
+				if (L.Kind == T.Colon)
+					SkipTypeAnnotation();
+			}
+
+			if (!Eat(T.Assign))
+				return target;
+
+			int valueAt = L.Start;
+			var p = new AssignmentPattern { Left = target, Right = ParseMaybeAssign(false) };
+			CheckCover(valueAt);
+			return Finish(p, start);
+		}
+
+		// ---- functions ---------------------------------------------------------------------------------------------
+
+		// What a function saves of the function around it.
+		struct Outer
+		{
+			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget;
+			public int Loops, Breakables, LabelCount, LabelBase;
+		}
+
+		int m_LabelBase;
+
+		Outer EnterFunction(bool isAsync, bool generator, bool arrow)
+		{
+			var o = new Outer
+			{
+				Strict = m_Strict, InFunction = m_InFunction, Async = m_Async, Generator = m_Generator, InClassField = m_InClassField,
+				InStaticBlock = m_InStaticBlock, ContainsYield = m_ContainsYield, ContainsAwait = m_ContainsAwait,
+				SuperCall = m_AllowSuperCall, SuperProperty = m_AllowSuperProperty, NewTarget = m_AllowNewTarget,
+				Loops = m_Loops, Breakables = m_Breakables, LabelCount = m_LabelCount, LabelBase = m_LabelBase,
+			};
+
+			m_LabelBase = m_LabelCount;
+
+			m_InFunction = true;
+			m_Async = isAsync;
+			m_Generator = generator;
+			m_ContainsYield = m_ContainsAwait = false;
+			m_Loops = m_Breakables = 0;
+			m_InStaticBlock = false;
+
+			if (!arrow)
+			{
+				m_InClassField = false;
+				m_AllowSuperCall = m_AllowSuperProperty = false;
+				m_AllowNewTarget = true;
+			}
+
+			return o;
+		}
+
+		void LeaveFunction(in Outer o)
+		{
+			m_Strict = o.Strict; m_InFunction = o.InFunction; m_Async = o.Async; m_Generator = o.Generator; m_InClassField = o.InClassField;
+			m_InStaticBlock = o.InStaticBlock; m_ContainsYield = o.ContainsYield; m_ContainsAwait = o.ContainsAwait;
+			m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
+			m_Loops = o.Loops; m_Breakables = o.Breakables; m_LabelCount = o.LabelCount; m_LabelBase = o.LabelBase;
+		}
+
+		// The token is `function`; start is where `async` stood, if it did.
+		Statement ParseFunctionDeclaration(int start, bool isAsync)
+		{
+			FunctionNode f = ParseFunction(NodeKind.FunctionDeclaration, start, isAsync, true);
+			return f == null ? (Statement)Finish(new EmptyStatement(), start) : new DeclarationStatement(f);
+		}
+
+		// Null for an overload of TypeScript: a function without a body.
+		FunctionNode ParseFunction(NodeKind kind, int start, bool isAsync, bool nameRequired)
+		{
+			var f = new FunctionNode(kind) { Async = isAsync };
+			Expect(T.Function);
+			f.Generator = Eat(T.Star);
+			Identifier name = null;
+
+			if (kind == NodeKind.FunctionDeclaration)
+			{
+				if (L.Kind == T.Name)
+				{
+					// the name belongs to the scope around: there yield and await mean what they mean around
+					name = ParseBindingIdentifier(VariableKind.Function);
+				}
+				else if (nameRequired)
+				{
+					Unexpected();
+				}
+			}
+
+			Outer outer = EnterFunction(isAsync, f.Generator, false);
+			Scope scope = OpenScope(ScopeKind.Function);
+
+			if (kind == NodeKind.FunctionExpression && L.Kind == T.Name)
+			{
+				name = new Identifier { Name = L.Value };
+				CheckBindingName(name.Name, L.Start);
+				int at = L.Start;
+				L.Next();
+				Finish(name, at);
+				name.Variable = scope.Add(name.Name, VariableKind.FunctionName, 0);
+			}
+
+			f.Id = name;
+
+			if (m_TS && L.Kind == T.Less)
+				SkipTypeParameters();
+
+			bool hasBody = ParseParametersAndBody(f, false);
+			f.Scope = CloseScope();
+			LeaveFunction(outer);
+			Finish(f, start);
+
+			if (!hasBody)
+			{
+				// an overload: the declaration that follows has the body
+				Semicolon();
+				return null;
+			}
+
+			if (kind == NodeKind.FunctionDeclaration && name != null)
+				(m_Scope).AddFunction(f);
+
+			return f;
+		}
+
+		// From ( to the end of the body, in the function's scope. False for a signature of TypeScript without a body.
+		bool ParseParametersAndBody(FunctionNode f, bool method)
+		{
+			Expect(T.LParen);
+			int mark = m_Sp;
+			bool simple = true;
+
+			while (L.Kind != T.RParen && L.Kind != T.EOF)
+			{
+				int at = L.Start;
+
+				if (m_TS && L.Kind == T.This)
+				{
+					// a type for `this`: no parameter
+					L.Next();
+
+					if (L.Kind == T.Colon)
+						SkipTypeAnnotation();
+
+					if (L.Kind != T.RParen)
+						Expect(T.Comma);
+
+					continue;
+				}
+
+				if (Eat(T.Ellipsis))
+				{
+					Node target = ParseBindingTarget(VariableKind.Parameter);
+
+					if (m_TS && L.Kind == T.Colon)
+						SkipTypeAnnotation();
+
+					Push(Finish(new SpreadElement(NodeKind.RestElement) { Argument = target }, at));
+					simple = false;
+
+					if (L.Kind != T.RParen)
+						Fail("Rest parameter must be last formal parameter");
+
+					break;
+				}
+
+				Node p = m_TS ? ParseTypeScriptParameter() : ParseBindingElement(VariableKind.Parameter);
+				simple = simple && p.Kind == NodeKind.Identifier;
+				Push(p);
+
+				if (L.Kind != T.RParen)
+					Expect(T.Comma);
+			}
+
+			f.Params = Take<Node>(mark);
+			f.SimpleParameters = simple;
+			Expect(T.RParen);
+
+			if (m_TS)
+			{
+				if (L.Kind == T.Colon)
+					SkipReturnType();
+
+				if (L.Kind != T.LBrace)
+					return false;
+			}
+
+			f.Body = ParseFunctionBody(f);
+			return true;
+		}
+
+		BlockStatement ParseFunctionBody(FunctionNode f)
+		{
+			var block = new BlockStatement();
+			int start = L.Start;
+			bool strictBefore = m_Strict;
+			Expect(T.LBrace);
+			int mark = m_Sp;
+			bool directives = true;
+			int labels = m_LabelCount;
+
+			while (L.Kind != T.RBrace && L.Kind != T.EOF)
+			{
+				Statement s = ParseStatementListItem();
+				directives = directives && Directive(s);
+				Push(s);
+			}
+
+			m_LabelCount = labels;
+			block.Body = Take<Statement>(mark);
+
+			if (m_Strict && !strictBefore)
+			{
+				if (!f.SimpleParameters)
+					FailAt("Illegal 'use strict' directive in function with non-simple parameter list", start);
+
+				// the names of the function and of its parameters were read before the directive
+				CheckStrictNames(f);
+			}
+
+			f.Strict = m_Strict;
+			m_Scope.Strict = m_Strict;
+			f.ContainsYield = m_ContainsYield;
+			f.ContainsAwait = m_ContainsAwait;
+			Expect(T.RBrace);
+			return Finish(block, start);
+		}
+
+		void CheckStrictNames(FunctionNode f)
+		{
+			if (f.Id != null && ((object)f.Id.Name == n_eval || (object)f.Id.Name == n_arguments || StrictReserved(f.Id.Name)))
+				FailAt("Unexpected eval or arguments in strict mode", f.Id.Start);
+
+			for (int i = 0; i < f.Params.Length; i++)
+			{
+				var id = f.Params[i] as Identifier;
+
+				if (id == null)
+					continue;
+
+				if ((object)id.Name == n_eval || (object)id.Name == n_arguments || StrictReserved(id.Name))
+					FailAt("Unexpected eval or arguments in strict mode", id.Start);
+
+				for (int k = 0; k < i; k++)
+				{
+					var other = f.Params[k] as Identifier;
+
+					if (other != null && (object)other.Name == id.Name)
+						FailAt("Duplicate parameter name not allowed in this context", id.Start);
+				}
+			}
+		}
+
+		// A method of a class or of an object literal: from ( on.
+		FunctionNode ParseMethod(int start, bool isAsync, bool generator, bool constructor, bool derived)
+		{
+			var f = new FunctionNode(NodeKind.FunctionExpression) { Async = isAsync, Generator = generator };
+			Outer outer = EnterFunction(isAsync, generator, false);
+			m_AllowSuperProperty = true;
+			m_AllowSuperCall = constructor && derived;
+			OpenScope(ScopeKind.Function);
+
+			if (m_TS && L.Kind == T.Less)
+				SkipTypeParameters();
+
+			bool hasBody = ParseParametersAndBody(f, true);
+			f.Scope = CloseScope();
+			LeaveFunction(outer);
+			Finish(f, start);
+
+			if (!hasBody)
+			{
+				Semicolon();
+				return null;
+			}
+
+			return f;
+		}
+
+		// ---- classes -----------------------------------------------------------------------------------------------
+
+		ClassNode ParseClass(NodeKind kind, bool nameRequired)
+		{
+			int start = L.Start;
+			var c = new ClassNode(kind);
+
+			if (L.Kind == T.At)
+				c.Decorators = ParseDecorators();
+
+			Expect(T.Class);
+			bool strict = m_Strict;
+			m_Strict = true;
+			Identifier outerName = null;
+
+			if (L.Kind == T.Name && !(m_TS && IsName(n_implements)))
+			{
+				if (kind == NodeKind.ClassDeclaration)
+				{
+					outerName = ParseBindingIdentifier(VariableKind.Class);
+					outerName.Variable.Declared = int.MaxValue; // until the class is whole
+				}
+				else
+				{
+					outerName = new Identifier { Name = L.Value };
+					CheckBindingName(outerName.Name, L.Start);
+					int at = L.Start;
+					L.Next();
+					Finish(outerName, at);
+				}
+			}
+			else if (nameRequired && kind == NodeKind.ClassDeclaration)
+			{
+				Unexpected();
+			}
+
+			c.Id = outerName;
+			Scope scope = OpenScope(ScopeKind.Class);
+
+			if (outerName != null)
+			{
+				Variable inner = scope.Add(outerName.Name, VariableKind.Const, 0);
+
+				if (kind == NodeKind.ClassExpression)
+					outerName.Variable = inner;
+			}
+
+			if (m_TS && L.Kind == T.Less)
+				SkipTypeParameters();
+
+			if (Eat(T.Extends))
+			{
+				int at = L.Start;
+				c.SuperClass = ParseLeftHandSide();
+				CheckCover(at);
+
+				if (m_TS && L.Kind == T.Less)
+					SkipTypeArguments();
+			}
+
+			if (m_TS && EatName(n_implements))
+			{
+				do SkipType();
+				while (Eat(T.Comma));
+			}
+
+			Expect(T.LBrace);
+			int mark = m_Sp;
+			bool hasConstructor = false;
+
+			while (L.Kind != T.RBrace && L.Kind != T.EOF)
+			{
+				if (Eat(T.Semicolon))
+					continue;
+
+				Node member = ParseClassMember(c.SuperClass != null, ref hasConstructor);
+
+				if (member != null)
+					Push(member);
+			}
+
+			c.Body = Take<Node>(mark);
+			Expect(T.RBrace);
+			c.Scope = CloseScope();
+			m_Strict = strict;
+			Finish(c, start);
+
+			if (kind == NodeKind.ClassDeclaration && outerName != null && outerName.Variable != null)
+				outerName.Variable.Declared = c.End;
+
+			return c;
+		}
+
+		Decorator[] ParseDecorators()
+		{
+			int mark = m_Sp;
+
+			while (L.Kind == T.At)
+			{
+				int at = L.Start;
+				L.Next();
+				var d = new Decorator();
+
+				if (L.Kind == T.LParen)
+				{
+					L.Next();
+					d.Expression = ParseExpression();
+					Expect(T.RParen);
+				}
+				else
+				{
+					// a name, then .name as often as wanted, then one call
+					Expression e = ParseIdentifierReference();
+
+					while (L.Kind == T.Dot)
+					{
+						L.Next();
+						var m = new MemberExpression { Object = e };
+						m.Property = L.Kind == T.PrivateName ? ParsePrivateName() : (Expression)ParseIdentifierName();
+						e = Finish(m, at + 1);
+					}
+
+					if (L.Kind == T.LParen)
+					{
+						var call = new CallExpression(NodeKind.CallExpression) { Callee = e };
+						L.Next();
+						call.Arguments = ParseArguments();
+						e = Finish(call, at + 1);
+					}
+
+					d.Expression = e;
+				}
+
+				Push(Finish(d, at));
+			}
+
+			return Take<Decorator>(mark);
+		}
+
+		Node ParseClassMember(bool derived, ref bool hasConstructor)
+		{
+			int start = L.Start;
+			Decorator[] decorators = L.Kind == T.At ? ParseDecorators() : null;
+			bool isStatic = false, isAsync = false, generator = false, accessor = false;
+			PropertyKind kind = PropertyKind.Method;
+
+			bool ambient = m_TS && SkipTypeScriptModifiers();
+
+			// static, and then not ( = ; } which make it a member named static
+			if (IsName(n_static) && !EndsMemberName(Peek()))
+			{
+				L.Next();
+				isStatic = true;
+
+				if (L.Kind == T.LBrace)
+				{
+					var block = new StaticBlock();
+					Outer outer = EnterFunction(false, false, false);
+					m_AllowSuperProperty = true;
+					m_InStaticBlock = true;
+					OpenScope(ScopeKind.ClassStaticBlock);
+					L.Next();
+					int mark = m_Sp;
+
+					while (L.Kind != T.RBrace && L.Kind != T.EOF)
+						Push(ParseStatementListItem());
+
+					block.Body = Take<Statement>(mark);
+					block.Scope = CloseScope();
+					LeaveFunction(outer);
+					Expect(T.RBrace);
+					return Finish(block, start);
+				}
+
+				if (m_TS && SkipTypeScriptModifiers())
+					ambient = true;
+			}
+
+			if (IsName(n_accessor) && !EndsMemberName(PeekSameLine()) && PeekSameLine() != T.EOF)
+			{
+				L.Next();
+				accessor = true;
+			}
+
+			if (IsName(n_async) && !EndsMemberName(PeekSameLine()) && PeekSameLine() != T.EOF)
+			{
+				L.Next();
+				isAsync = true;
+			}
+
+			if (Eat(T.Star))
+				generator = true;
+
+			if (!isAsync && !generator && (IsName(n_get) || IsName(n_set)) && !EndsMemberName(Peek()))
+			{
+				kind = IsName(n_get) ? PropertyKind.Get : PropertyKind.Set;
+				L.Next();
+			}
+
+			if (m_TS && L.Kind == T.LBracket && IsIndexSignature())
+			{
+				SkipBalanced();
+				SkipTypeAnnotation();
+				Semicolon();
+				return null;
+			}
+
+			bool computed = false;
+			bool plainName = L.Kind == T.Name || L.Kind == T.String;
+			Expression key = L.Kind == T.PrivateName ? ParsePrivateName() : ParsePropertyName(out computed);
+			string keyName = computed || !plainName ? null : key.Kind == NodeKind.Identifier ? ((Identifier)key).Name : key.Kind == NodeKind.StringLiteral ? ((StringLiteral)key).Value : null;
+
+			if (m_TS && (L.Kind == T.Question || L.Kind == T.Bang))
+				L.Next();
+
+			if (L.Kind == T.LParen || (m_TS && L.Kind == T.Less))
+			{
+				bool constructor = !isStatic && keyName == "constructor";
+
+				if (constructor)
+				{
+					if (kind != PropertyKind.Method || isAsync || generator)
+						FailAt("Class constructor may not be an accessor, a generator or async", key.Start);
+
+					kind = PropertyKind.Constructor;
+				}
+				else if (isStatic && keyName == "prototype")
+				{
+					FailAt("Classes may not have a static property named 'prototype'", key.Start);
+				}
+				else if (key.Kind == NodeKind.PrivateIdentifier && ((PrivateIdentifier)key).Name == "constructor")
+				{
+					FailAt("Classes may not have a private field named '#constructor'", key.Start);
+				}
+
+				var m = new MethodDefinition { Key = key, Computed = computed, Static = isStatic, MethodKind = kind, Decorators = decorators };
+				m.Value = ParseMethod(L.Start, isAsync, generator, constructor, derived);
+
+				if (m.Value == null)
+					return null; // an overload or an abstract method
+
+				if (constructor)
+				{
+					if (hasConstructor)
+						FailAt("A class may only have one constructor", key.Start);
+
+					hasConstructor = true;
+				}
+
+				if (kind == PropertyKind.Get && m.Value.Params.Length != 0)
+					FailAt("Getter must not have any formal parameters", m.Value.Start);
+
+				if (kind == PropertyKind.Set && (m.Value.Params.Length != 1 || m.Value.Params[0].Kind == NodeKind.RestElement))
+					FailAt("Setter must have exactly one formal parameter", m.Value.Start);
+
+				return Finish(m, start);
+			}
+
+			if (isAsync || generator || kind != PropertyKind.Method)
+				Unexpected();
+
+			if (keyName == "constructor" || (isStatic && keyName == "prototype"))
+				FailAt("Classes may not have a field named '" + keyName + "'", key.Start);
+
+			if (key.Kind == NodeKind.PrivateIdentifier && ((PrivateIdentifier)key).Name == "constructor")
+				FailAt("Classes may not have a private field named '#constructor'", key.Start);
+
+			var field = new PropertyDefinition { Key = key, Computed = computed, Static = isStatic, Accessor = accessor, Decorators = decorators };
+
+			if (m_TS && L.Kind == T.Colon)
+				SkipTypeAnnotation();
+
+			if (Eat(T.Assign))
+			{
+				// the initializer runs as a method of its own, with this and without arguments
+				Outer outer = EnterFunction(false, false, false);
+				m_AllowSuperProperty = true;
+				m_InClassField = true;
+				OpenScope(ScopeKind.Function);
+				int at = L.Start;
+				field.Value = ParseMaybeAssign(false);
+				CheckCover(at);
+				field.Scope = CloseScope();
+				LeaveFunction(outer);
+			}
+
+			Semicolon();
+			return ambient ? null : Finish(field, start);
+		}
+
+		static bool EndsMemberName(T next)
+		{
+			return next == T.LParen || next == T.Assign || next == T.Semicolon || next == T.RBrace || next == T.EOF || next == T.Colon || next == T.Question || next == T.Bang || next == T.Less;
+		}
+
+		// ---- modules -----------------------------------------------------------------------------------------------
+
+		Node ParseModuleName()
+		{
+			if (L.Kind == T.String)
+				return ParseStringLiteral();
+
+			return ParseIdentifierName();
+		}
+
+		StringLiteral ParseStringLiteral()
+		{
+			var s = new StringLiteral { Value = L.Value ?? "" };
+			int start = L.Start;
+
+			if (L.Kind != T.String)
+				Unexpected();
+
+			if (L.LegacyOctal && m_Strict)
+				Fail("Octal escape sequences are not allowed in strict mode");
+
+			L.Next();
+			return Finish(s, start);
+		}
+
+		ImportAttribute[] ParseImportAttributes()
+		{
+			if (!(L.Kind == T.With && !L.NewlineBefore) )
+				return null;
+
+			L.Next();
+			Expect(T.LBrace);
+			int mark = m_Sp;
+
+			while (L.Kind != T.RBrace && L.Kind != T.EOF)
+			{
+				int at = L.Start;
+				var a = new ImportAttribute { Key = ParseModuleName() };
+				Expect(T.Colon);
+				a.Value = ParseStringLiteral();
+				Push(Finish(a, at));
+
+				if (L.Kind != T.RBrace)
+					Expect(T.Comma);
+			}
+
+			Expect(T.RBrace);
+			return Take<ImportAttribute>(mark);
+		}
+
+		Statement ParseImport()
+		{
+			int start = L.Start;
+
+			if (!m_Module && !m_TS)
+				Fail("Cannot use import statement outside a module");
+
+			L.Next();
+			var n = new ImportDeclaration();
+			int mark = m_Sp;
+
+			if (m_TS && TryTypeScriptImport(start, out Statement special))
+				return special;
+
+			if (L.Kind == T.String)
+			{
+				n.Specifiers = Take<ModuleSpecifier>(mark);
+				n.Source = ParseStringLiteral();
+				n.Attributes = ParseImportAttributes();
+				Semicolon();
+				return Finish(n, start);
+			}
+
+			if (L.Kind == T.Name)
+			{
+				int at = L.Start;
+				var s = new ModuleSpecifier(NodeKind.ImportDefaultSpecifier) { Local = ParseBindingIdentifier(VariableKind.Import) };
+				Push(Finish(s, at));
+
+				if (L.Kind != T.Comma)
+					goto from;
+
+				L.Next();
+			}
+
+			if (L.Kind == T.Star)
+			{
+				int at = L.Start;
+				L.Next();
+
+				if (!EatName(n_as))
+					Unexpected();
+
+				var s = new ModuleSpecifier(NodeKind.ImportNamespaceSpecifier) { Local = ParseBindingIdentifier(VariableKind.Import) };
+				Push(Finish(s, at));
+			}
+			else
+			{
+				Expect(T.LBrace);
+
+				while (L.Kind != T.RBrace && L.Kind != T.EOF)
+				{
+					int at = L.Start;
+
+					if (m_TS && SkipTypeOnlySpecifier())
+					{
+						if (L.Kind != T.RBrace)
+							Expect(T.Comma);
+
+						continue;
+					}
+
+					var s = new ModuleSpecifier(NodeKind.ImportSpecifier);
+					bool reserved = L.Kind != T.Name;
+					LexerState before = L.Save();
+					s.Imported = ParseModuleName();
+
+					if (EatName(n_as))
+					{
+						s.Local = ParseBindingIdentifier(VariableKind.Import);
+					}
+					else
+					{
+						if (reserved)
+							FailAt("Unexpected reserved word or string as an imported binding", s.Imported.Start);
+
+						var id = new Identifier { Name = ((Identifier)s.Imported).Name, Start = s.Imported.Start, End = s.Imported.End };
+						Declare(id, VariableKind.Import);
+						s.Local = id;
+					}
+
+					Push(Finish(s, at));
+
+					if (L.Kind != T.RBrace)
+						Expect(T.Comma);
+				}
+
+				Expect(T.RBrace);
+			}
+
+		from:
+			n.Specifiers = Take<ModuleSpecifier>(mark);
+
+			if (!EatName(n_from))
+				Unexpected();
+
+			n.Source = ParseStringLiteral();
+			n.Attributes = ParseImportAttributes();
+			Semicolon();
+			return Finish(n, start);
+		}
+
+		System.Collections.Generic.HashSet<string> m_Exports;
+
+		void AddExport(string name, int at)
+		{
+			if (m_Exports == null)
+				m_Exports = new System.Collections.Generic.HashSet<string>();
+
+			if (!m_Exports.Add(name))
+				FailAt("Duplicate export of '" + name + "'", at);
+		}
+
+		void AddExport(Node name)
+		{
+			if (name is Identifier id)
+				AddExport(id.Name, name.Start);
+			else if (name is StringLiteral text)
+				AddExport(text.Value, name.Start);
+		}
+
+		void AddExports(Node pattern)
+		{
+			if (pattern == null)
+				return;
+
+			switch (pattern.Kind)
+			{
+				case NodeKind.Identifier: AddExport(pattern); break;
+				case NodeKind.AssignmentPattern: AddExports(((AssignmentPattern)pattern).Left); break;
+				case NodeKind.RestElement: AddExports(((SpreadElement)pattern).Argument); break;
+				case NodeKind.ArrayPattern:
+					foreach (Node e in ((ArrayPattern)pattern).Elements)
+						AddExports(e);
+
+					break;
+				case NodeKind.ObjectPattern:
+					foreach (Node e in ((ObjectPattern)pattern).Properties)
+						AddExports(e.Kind == NodeKind.Property ? ((Property)e).Value : e);
+
+					break;
+			}
+		}
+
+		Statement ParseExport()
+		{
+			int start = L.Start;
+
+			if (!m_Module && !m_TS)
+				Fail("Unexpected token 'export'");
+
+			L.Next();
+
+			if (m_TS && TryTypeScriptExport(start, out Statement special))
+				return special;
+
+			if (Eat(T.Star))
+			{
+				var all = new ExportAllDeclaration();
+
+				if (EatName(n_as))
+				{
+					all.Exported = ParseModuleName();
+					AddExport(all.Exported);
+				}
+
+				if (!EatName(n_from))
+					Unexpected();
+
+				all.Source = ParseStringLiteral();
+				all.Attributes = ParseImportAttributes();
+				Semicolon();
+				return Finish(all, start);
+			}
+
+			if (Eat(T.Default))
+			{
+				var d = new ExportDefaultDeclaration();
+				AddExport("default", start);
+
+				if (L.Kind == T.Function || (IsName(n_async) && PeekSameLine() == T.Function))
+				{
+					int at = L.Start;
+					bool isAsync = L.Kind != T.Function;
+
+					if (isAsync)
+						L.Next();
+
+					d.Declaration = ParseFunction(NodeKind.FunctionDeclaration, at, isAsync, false);
+				}
+				else if (L.Kind == T.Class || L.Kind == T.At)
+				{
+					d.Declaration = ParseClass(NodeKind.ClassDeclaration, false);
+				}
+				else
+				{
+					int at = L.Start;
+					d.Declaration = ParseMaybeAssign(false);
+					CheckCover(at);
+					Semicolon();
+				}
+
+				return Finish(d, start);
+			}
+
+			var n = new ExportNamedDeclaration();
+
+			if (L.Kind == T.LBrace)
+			{
+				L.Next();
+				int mark = m_Sp;
+
+				while (L.Kind != T.RBrace && L.Kind != T.EOF)
+				{
+					int at = L.Start;
+
+					if (m_TS && SkipTypeOnlySpecifier())
+					{
+						if (L.Kind != T.RBrace)
+							Expect(T.Comma);
+
+						continue;
+					}
+
+					var s = new ModuleSpecifier(NodeKind.ExportSpecifier) { Local = ParseModuleName() };
+					s.Exported = EatName(n_as) ? ParseModuleName() : s.Local;
+					AddExport(s.Exported);
+					Push(Finish(s, at));
+
+					if (L.Kind != T.RBrace)
+						Expect(T.Comma);
+				}
+
+				Expect(T.RBrace);
+				n.Specifiers = Take<ModuleSpecifier>(mark);
+
+				if (EatName(n_from))
+				{
+					n.Source = ParseStringLiteral();
+					n.Attributes = ParseImportAttributes();
+				}
+				else
+				{
+					// the local names are uses of variables of the module
+					foreach (ModuleSpecifier s in n.Specifiers)
+					{
+						var id = s.Local as Identifier;
+
+						if (id == null)
+							FailAt("A string literal cannot be used as an exported binding without `from`", s.Local.Start);
+						else
+							AddRef(id);
+					}
+				}
+
+				Semicolon();
+				return Finish(n, start);
+			}
+
+			n.Declaration = ParseStatementListItem();
+
+			if (m_TS && n.Declaration.Kind == NodeKind.EmptyStatement)
+				return n.Declaration; // a type, an overload, a declare
+
+			if (n.Declaration is VariableDeclaration variables)
+			{
+				foreach (VariableDeclarator v in variables.Declarations)
+					AddExports(v.Id);
+			}
+			else if (n.Declaration is DeclarationStatement declaration && m_Scope.Kind == ScopeKind.Module)
+			{
+				AddExport(declaration.Declaration is FunctionNode f ? f.Id : ((ClassNode)declaration.Declaration).Id);
+			}
+
+			if (n.Declaration.Kind != NodeKind.VariableDeclaration && n.Declaration.Kind != NodeKind.FunctionDeclaration && n.Declaration.Kind != NodeKind.ClassDeclaration
+				&& !(n.Declaration.Kind >= NodeKind.TSEnumDeclaration))
+				FailAt("Unexpected token after export", n.Declaration.Start);
+
+			return Finish(n, start);
+		}
+	}
+
+	public static class SourceText
+	{
+		/// <summary>The line of an offset, from 1, and its column, from 1, in UTF-16 units.</summary>
+		public static int LineOf(string source, int offset, out int column)
+		{
+			int line = 1, lineStart = 0;
+
+			if (offset > source.Length)
+				offset = source.Length;
+
+			for (int i = 0; i < offset; i++)
+			{
+				char c = source[i];
+
+				if (c == '\n' || c == '\u2028' || c == '\u2029' || (c == '\r' && !(i + 1 < source.Length && source[i + 1] == '\n')))
+				{
+					line++;
+					lineStart = i + 1;
+				}
+			}
+
+			column = offset - lineStart + 1;
+			return line;
+		}
+	}
+}

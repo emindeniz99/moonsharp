@@ -432,6 +432,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The same at the end of the chunk that the host runs: the message and the first entry of CallStack had no position.
+		[Test]
+		public void Lua55_ACloseThatFailsAtTheEndOfTheMainChunkHasItsLine()
+		{
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.Options.UseLuaErrorLocations = true;
+
+			var e = Assert.Throws<ScriptRuntimeException>(() => script.DoString("print()\nlocal x <close> = setmetatable({}, {__close = 5})", null, "main"));
+
+			Assert.AreEqual("main:2: attempt to call a number value (metamethod 'close')", e.DecoratedMessage);
+			Assert.IsNotNull(e.CallStack[0].Location);
+			Assert.AreEqual(2, e.CallStack[0].Location.FromLine);
+		}
+
 		[Test]
 		public void LuaLocations_ADynamicExpressionHasNoSourceOfItsOwn()
 		{

@@ -236,6 +236,8 @@ jobs:
           for compiler in 3.8.0 4.3.0; do
             dotnet run --project src/TestRunners/UnityImporterCheck -c Release -v quiet -p:UnitySources=true -p:UnityCompiler="$compiler"
           done
+          # The package against the .NET Framework, as Unity's editor compiles editor code.
+          dotnet build src/TestRunners/UnityImporterCheck -c Release -clp:ErrorsOnly -p:UnitySources=true -p:NetFramework=true -p:OutputType=Library
 
       - name: Smoke test MoonSharp CLI from stdin
         run: |

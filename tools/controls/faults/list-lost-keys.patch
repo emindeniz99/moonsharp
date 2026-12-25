@@ -1,0 +1,16 @@
+Fault: next does not go on from the last key of a list of numbers that a loop has cleared
+Test: unit TableStorageTests.ListOfNumbers_IsLikeAnyOtherTableAfterRandomSteps
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+index 9ae113e3..5822b2ae 100644
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -2877,7 +2877,7 @@ namespace MoonSharp.Interpreter
+ 				int idx = GetIntegralKey(key.Number);
+ 
+ 				// The keys that it has lost are known until a new one comes, as dead keys are.
+-				if (idx > 0 && (idx <= m_Prefix || idx <= m_GrowSkip))
++				if (idx > 0 && idx <= m_Prefix)
+ 					return idx - 1;
+ 			}
+ 			else if (key.Type == DataType.Number && m_Array != null)

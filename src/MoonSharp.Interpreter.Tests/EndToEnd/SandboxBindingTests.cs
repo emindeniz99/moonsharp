@@ -209,10 +209,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		public class OldUnit : UnityEngine.MonoBehaviour { }
 
+		[MoonSharpShowMember("SendMessage")]
+		public class OldTalker : UnityEngine.MonoBehaviour { }
+
+		[MoonSharpHideMember("Named")]
+		public class OldBase
+		{
+			public int Named { get; set; }
+			[MoonSharpHidden] public event EventHandler Rang;
+			[MoonSharpHidden] public string this[int i] { get { return "hidden"; } }
+			private string this[string s] { get { return "private"; } }
+			public void Ring() { Rang(this, EventArgs.Empty); }
+		}
+
+		public class OldDerived : OldBase { }
+
 		[Test]
 		public void SandboxBindings_AnOldBindingThatShowsAHiddenMethodIsRefused()
 		{
-			using (new RegistrySnapshot(typeof(Old), typeof(NewOld), typeof(OldUnit)))
+			using (new RegistrySnapshot(typeof(Old), typeof(NewOld), typeof(OldUnit), typeof(OldTalker), typeof(OldBase), typeof(OldDerived)))
 			{
 				var refused = new Dictionary<IUserDataDescriptor, string>
 				{
@@ -221,6 +236,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					{ new OldGenerated(typeof(Old), "get_Item"), "get_Item" },
 					{ new OldGenerated(typeof(NewOld), "get_Base"), "get_Base" },
 					{ new OldHardwired(typeof(OldUnit), "SendMessage"), "SendMessage" },
+					{ new OldGenerated(typeof(OldDerived), "get_Named"), "get_Named" },
+					{ new OldGenerated(typeof(OldBase), "get_Item"), "get_Item" },
+					{ new OldHardwired(typeof(OldBase), "add_Rang"), "add_Rang" },
 				};
 
 				foreach (var pair in refused)
@@ -230,9 +248,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.IsFalse(UserData.IsTypeRegistered(pair.Key.Type));
 				}
 
+				// The indexer with a string, which is not hidden, without the one with a number, which is.
+				var visible = new OldGenerated(typeof(Old));
+				visible.AddMember("get_Item", new MethodMemberDescriptor(typeof(Old).GetMethod("get_Item", new[] { typeof(string) }), InteropAccessMode.Reflection));
+
 				// Nothing hidden in it, or hidden by whoever says that they know.
 				foreach (IUserDataDescriptor fine in new IUserDataDescriptor[] { new OldGenerated(typeof(Old), "get_Shown", "set_Shown", "get_Half", "get_Open"), new OldHardwired(typeof(Old), "ToString"),
-					new OldGenerated(1, typeof(Old), "get_Secret"), new OldHardwired(typeof(OldUnit), "GetComponent", "CancelInvoke") })
+					new OldGenerated(1, typeof(Old), "get_Secret"), new OldHardwired(typeof(OldUnit), "GetComponent", "CancelInvoke"),
+					new OldGenerated(typeof(OldTalker), "SendMessage"), visible })
 				{
 					Assert.AreSame(fine, UserData.RegisterType(fine));
 					UserData.UnregisterType(fine.Type);

@@ -59,7 +59,9 @@ corpus() { timeout 300 dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net1
 loops() { dotnet run -c Release -v quiet --project $runners/LibraryLoops; }
 inlining() { timeout 60 python3 src/DevTools/Research/VmLoops/inlining.py src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll; }
 api() { dotnet run -c Release -v quiet --project $runners/ApiCheck; }
-as_unity() { dotnet build -c Release -clp:ErrorsOnly $runners/UnityTestSources && dotnet run -c Release --project $runners/Il2cppInstructions; }
+# The package against the .NET Framework, as Unity's editor compiles it (CS0104 in Unity 6000.3).
+as_editor() { dotnet build -c Release -clp:ErrorsOnly -p:UnitySources=true -p:NetFramework=true -p:OutputType=Library $runners/UnityImporterCheck; }
+as_unity() { dotnet build -c Release -clp:ErrorsOnly $runners/UnityTestSources && as_editor && dotnet run -c Release --project $runners/Il2cppInstructions; }
 soak() { dotnet build -c Release -nologo -v quiet src/DevTools/Soak && timeout 300 dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll 100000 5000; }
 phone() { timeout 600 python3 $runners/PhoneCheck/check.py; }
 # Downloads the suite once (150 KB, checked against its SHA-256) into ~/.cache/moonsharp-lua-tests.

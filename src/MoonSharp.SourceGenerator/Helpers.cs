@@ -39,7 +39,8 @@ namespace MoonSharp.SourceGenerator
 		{
 			string name = Names.Of(t);
 			string a = "args, " + i;
-			string n = a + ", \"" + parameter + "\"";
+			string argument = parameter == null ? "name" : "\"" + parameter + "\""; // null: the code has the name in a variable
+			string n = a + ", " + argument;
 
 			switch (t.SpecialType)
 			{
@@ -82,7 +83,7 @@ namespace MoonSharp.SourceGenerator
 
 			// Dynamic, nullable, decimal, char, arrays, delegates: the general conversion. "dynamic" is no type to C#'s typeof.
 			NoConv(); // TypeOf is written with the first helper
-			return "((" + name + ")args.ToObject(" + i + ", " + prefix + "TypeOf<" + (t.TypeKind == TypeKind.Dynamic ? "object" : name) + ">.Value, \"" + parameter + "\"))";
+			return "((" + name + ")args.ToObject(" + i + ", " + prefix + "TypeOf<" + (t.TypeKind == TypeKind.Dynamic ? "object" : name) + ">.Value, " + argument + "))";
 		}
 
 		/// <summary>CLR -> script: an expression converting <paramref name="x"/> as ClrToScriptConversions.ObjectToDynValue does.</summary>

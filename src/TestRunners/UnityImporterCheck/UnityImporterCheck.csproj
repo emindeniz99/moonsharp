@@ -6,9 +6,13 @@
       Used as a DLL, that loader looks its types up by name in the assembly UnityEngine, so this program
       has that name. With UnitySources=true the interpreter is compiled in, as Unity compiles the package,
       and the program has another name, so a lookup by name finds nothing, as in a stripped player.
+      With NetFramework=true as well it is only compiled, against the .NET Framework 4.8. Unity's editors compile
+      editor code against that framework, and the code of a player too when its Api Compatibility Level says so. The
+      framework has names that .NET does not have: Unity 6000.3 stopped at the name Closure (CS0104).
     -->
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework Condition="'$(NetFramework)' == 'true'">net48</TargetFramework>
         <OutputType>Exe</OutputType>
         <AssemblyName>UnityEngine</AssemblyName>
         <AssemblyName Condition="'$(UnitySources)' == 'true'">UnityImporterCheck</AssemblyName>
@@ -20,6 +24,12 @@
     </PropertyGroup>
 
     <Import Project="..\UnityCompiler.props" />
+
+    <ItemGroup Condition="'$(NetFramework)' == 'true'">
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+        <!-- The checks themselves use newer .NET than the editor has. -->
+        <Compile Remove="Program.cs" />
+    </ItemGroup>
 
     <ItemGroup>
         <Compile Include="..\..\MoonSharp.UnityImporter\*.cs" />

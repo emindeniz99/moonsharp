@@ -89,12 +89,11 @@ C# method behind it, so its declarations do not change either.
 
 ## What is generated
 
-For each type, one class derived from `GeneratedUserDataDescriptor`, with
-one nested class for all its methods and one for all its fields and
-properties (a `HardwiredMemberDescriptor`). Each nested class picks the member with a `switch` on a member
-number, so a type costs three classes however many members it has. xlua-ng
-measured about 8% less IL2CPP output for one switch per type than for one
-class per member, the shape MoonSharp's Hardwire uses.
+For each type, one class derived from `GeneratedUserDataDescriptor`. Its constructor has a text that lists the
+members with their parameters, and the library makes the descriptors from it. Three methods call a method, read
+a value and write one, each with a `switch` on the number of the member. `get_Hp` and `set_Hp` use the code of `Hp`.
+A game with 50 types and 1,150 members pays about 72 KB of download for its bindings, as IL2CPP code for ARM64
+([what each kind of member costs](research/2026-12-25-binding-size.md)).
 
 A method body converts each argument with a typed helper, calls the member
 and converts the result:
@@ -134,8 +133,7 @@ bytes on 64-bit .NET):
 - more than five results of a method with `ref` and `out` parameters: the tuple
   that holds them.
 
-Members are added to the descriptor with `AddMember`, as
-`StandardUserDataDescriptor` adds them, so MoonSharp's own overload
+The members end up in the descriptor as `StandardUserDataDescriptor` adds them, so MoonSharp's own overload
 resolution chooses between overloads. A choice generated at compile time
 would copy MoonSharp's weights into the generator and go wrong as soon as a
 host registers a custom converter, which changes the weights at run time.
@@ -237,7 +235,8 @@ Take the generator and MoonSharp from the same release.
 
 `src/TestRunners/GeneratorCheck` tests both. `Previous.txt` there is the output
 of the generator before it read arguments where they lie (`TryGetInt32`, `TryGetInt64`,
-`TryGetDouble` and `TryGetObject` of `CallbackArguments`). Such code gives the same results, slower.
+`TryGetDouble` and `TryGetObject` of `CallbackArguments`) and before the list of members (`AddMembers`). Such code gives
+the same results, but it is slower and more than twice as large.
 
 ## Roslyn version
 

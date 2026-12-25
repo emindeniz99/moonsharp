@@ -100,6 +100,16 @@ of 2021.3. CI runs it; it needs nothing of Unity's. There are none today. A plan
 **When il2cpp itself crashes, run it again first.** With 6000.0.85f1 at High the converter ended once with a segmentation fault inside `memcmp` in the tool.
 The same command on the same files then worked [C], and it did not come back. Why is not known [U].
 
+## The rest of the exception filters (2026-12-25)
+
+[C] The next batch lost the method again: a new filter lay deeper than the loop that captures the trace. `Il2cppInstructions` now also counts the exception
+filters of the interpreter, compiled with `ENABLE_IL2CPP` and without `UNITY_6000_0_OR_NEWER`, against a list with reasons. A new one fails CI.
+
+[C] Of 39 ways through a script, 7 more lost the method on 2022.3.62f3, with both engines: a custom converter that throws (function and method), a C# function
+as the handler of `xpcall` (2), as `__close` after an error and in `coroutine.close`, and as `__tostring` in `string.format`. Before that, a coroutine whose body
+is a C# function did, in three forms. After the repair all 39 keep it. 27 filters are left; the list says why each takes no trace. Those around files,
+module loaders and awaited tasks were read, not measured [U].
+
 ## Functions of no size in libil2cpp
 
 A build of a probe ended the whole process in the middle of the suite, always in the same test: an exception that C# catches went through

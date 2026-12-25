@@ -106,9 +106,34 @@ such a version is tried once more at the next start, and then given up.
 
 An error later, while the game runs, does not bring the old version back: catch it where you call Lua, as the sample **Game rules** does.
 
-**Send source, not bytecode.** Bytecode belongs to one version of MoonSharp, so an old app could not load it, and it is not checked before
-it runs: damaged bytecode can end the app where source gives an error with a line. With `BinaryChunks.Refused`, as in the sample, no
+**Send source, not bytecode.** Bytecode belongs to one version of MoonSharp, so an app with another version refuses it, and its names
+and line numbers are whatever the file says, where source gives an error with its real line. With `BinaryChunks.Refused`, as in the sample, no
 download loads it. The scripts in the app itself may be bytecode ([game-start.md](game-start.md#compile-the-scripts-when-you-build)).
+
+**If you send bytecode all the same,** to old apps of one known version, the order is: the signature of the manifest, then the hash
+of the file against its line in the manifest, then the load. Every load checks the code of a dump before it runs
+([safe-scripts.md](safe-scripts.md), "Dumps are checked"), so `script.DoStream(stream)` after the two steps is safe and is what to use. Only
+when the load of your scripts is too slow, and only after both steps, `script.LoadVerifiedDump(stream)` loads the same bytes without that
+check: 12.5 ms instead of 20.3 for 836 KB of bytecode on a desktop (.NET 8, x64; no phone was measured), where the hash of the same
+bytes takes 0.8 ms. It trusts every byte. Bytes from a download are verified only after the check of the signature: a hash that came
+with them, in a manifest whose signature was not checked, proves nothing. One wrong byte in such a file can end the process, not only
+the script, or read what no script may. Never call it for a file of a player, a mod, or anything that the hash step did not cover.
+
+```csharp
+// Before this: the manifest's signature (the sample: ScriptUpdates). Then the file's hash from the signed manifest, then the load.
+static DynValue LoadVerified(Script script, string path, string hashFromTheSignedManifest)
+{
+	byte[] bytes = System.IO.File.ReadAllBytes(path);
+
+	using (var sha = System.Security.Cryptography.SHA256.Create())
+	{
+		if (BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant() != hashFromTheSignedManifest)
+			throw new System.IO.InvalidDataException(path);
+	}
+
+	return script.LoadVerifiedDump(new System.IO.MemoryStream(bytes), null, path);
+}
+```
 
 ## Platforms
 

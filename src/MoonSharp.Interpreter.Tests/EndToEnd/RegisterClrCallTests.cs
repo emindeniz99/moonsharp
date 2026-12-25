@@ -125,5 +125,87 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("6 6", script.DoString("local function f(n) return n * 2 end local a = forward(f, 3) local b, c = forward(f, 3) return a .. ' ' .. b").ToPrintString().Replace(".0", ""));
 		}
+
+		// The second Return is the one that counts, and its values lie above those of the first.
+		[Test]
+		public void ClrCall_TheLastOfTwoReturnsCounts()
+		{
+			Script script = NewScript();
+			script.Globals["twice"] = Direct((c, a) => { c.Return(1, 2); return c.Return("x", "y"); });
+
+			Assert.AreEqual("x y nil", script.DoString("local a, b, c = twice() return a .. ' ' .. b .. ' ' .. tostring(c)").String);
+			Assert.AreEqual("x", script.DoString("local a = twice() return a").String);
+		}
+
+		// A function of the library without a result, which the VM runs itself.
+		[Test]
+		public void ClrCall_NoResultOfTheLibraryIsNil()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua55, LuaVersion.Lua52 })
+				Assert.AreEqual("nil true 5", new Script(version).DoString(@"local t, function_with_results = {}, function() return 5 end
+					local insert = table.insert
+					local x = insert(t, function_with_results())
+					return type(x) .. ' ' .. tostring(x == nil) .. ' ' .. string.format('%d', t[1])").String, version.ToString());
+		}
+
+		// A function that belongs to an object converts its results for the script that it came from.
+		[Test]
+		public void ClrCall_AFunctionOfAnotherScriptKeepsItsOwn()
+		{
+			using (new RegistrySnapshot(typeof(Whole)))
+			{
+				UserData.RegisterType<Whole>();
+				Script old = new Script(LuaVersion.Lua52);
+				old.Globals["w"] = new Whole();
+				DynValue ask = old.DoString("return w.Ask");
+
+				foreach (bool registers in new[] { false, true })
+				{
+					Script script = new Script();
+					script.Options.RegisterVm = registers;
+					script.Globals["ask"] = ask;
+					Whole.Asked = null;
+					script.DoString("local x = ask()");
+					Assert.AreSame(old, Whole.Asked, registers.ToString());
+				}
+			}
+		}
+
+		public class Whole
+		{
+			internal static Script Asked;
+			public int Ask(Script script) { Asked = script; return 5; }
+		}
+
+		// Several results lie above the registers for a moment, and nothing keeps them there.
+		[Test]
+		public void ClrCall_LetsGoOfSeveralResults()
+		{
+			Script script = NewScript();
+			var made = new System.Collections.Generic.List<System.WeakReference>();
+			System.Func<Table> make = () => { var t = new Table(script); made.Add(new System.WeakReference(t)); return t; };
+			script.Globals["five"] = Direct((c, a) => c.Return(make(), make(), make(), make(), make()));
+			script.Globals["count"] = Direct((c, a) =>
+			{
+				System.GC.Collect(); System.GC.WaitForPendingFinalizers(); System.GC.Collect();
+				return c.Return(made.FindAll(w => w.IsAlive).Count);
+			});
+
+			// Up to 3, as in RegisterMembers_LetGoOfArgumentsAndResults: Mono looks for references on the native stack.
+			Assert.LessOrEqual(script.DoString("local function f(n) if n > 0 then f(n - 1) end local a, b, c, d, e = five() a, b, c, d, e = nil end f(20) local n = count() return n").Number, 3);
+		}
+
+		// Going over long results takes time that no instruction shows.
+		[Test]
+		public void ClrCall_LongResultsAreWork()
+		{
+			Script script = NewScript();
+			string text = new string('x', 1 << 20);
+			script.Globals["pair"] = Direct((c, a) => c.Return(text, text));
+			int asked = 0;
+			script.Options.InterruptHandler = n => { asked++; return false; };
+			script.DoString("local pair = pair for i = 1, 20 do local a, b = pair() end");
+			Assert.GreaterOrEqual(asked, 20);
+		}
 	}
 }

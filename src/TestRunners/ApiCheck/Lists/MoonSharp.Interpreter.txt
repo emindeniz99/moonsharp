@@ -664,9 +664,15 @@ MoonSharp.Interpreter.FuzzySymbolMatchingBehavior.UpperFirstLetter:  = 1
 MoonSharp.Interpreter.FuzzySymbolMatchingBehavior: enum : int
 MoonSharp.Interpreter.IO.BinDumpBinaryReader..ctor(Stream s): public constructor
 MoonSharp.Interpreter.IO.BinDumpBinaryReader..ctor(Stream s, Encoding e): public constructor
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt32(): public override int
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadString(): public override string
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt32(): public override uint
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadBoolean(): public sealed override bool
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadByte(): public sealed override byte
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadDouble(): public sealed override double
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt32(): public sealed override int
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt64(): public sealed override long
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadSByte(): public sealed override sbyte
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadString(): public sealed override string
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt32(): public sealed override uint
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt64(): public sealed override ulong
 MoonSharp.Interpreter.IO.BinDumpBinaryReader: class : BinaryReader, IDisposable
 MoonSharp.Interpreter.IO.BinDumpBinaryWriter..ctor(Stream s): public constructor
 MoonSharp.Interpreter.IO.BinDumpBinaryWriter..ctor(Stream s, Encoding e): public constructor
@@ -747,6 +753,12 @@ MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor.Upp
 MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor: abstract class : IOptimizableDescriptor, IUserDataDescriptor
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor..ctor(Type type): protected constructor
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor..ctor(Type type, int rules): protected constructor
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.AddMembers(string members, Type[] types): protected void
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.CallMember(int id, Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int j): public virtual DynValue
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.GetMember(int id, Script script, object obj, ScriptExecutionContext context): public virtual DynValue
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.LastMember: protected IMemberDescriptor { get; }
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.SetMember(int id, Script script, object obj, CallbackArguments args, int i, string name): public virtual void
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.WriteBy(IMemberDescriptor writer): protected void
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor: abstract class : DispatchingUserDataDescriptor, IOptimizableDescriptor, IUserDataDescriptor
 MoonSharp.Interpreter.Interop.BasicDescriptors.IMemberDescriptor.GetValue(Script script, object obj): public DynValue
 MoonSharp.Interpreter.Interop.BasicDescriptors.IMemberDescriptor.IsStatic: public bool { get; }
@@ -1375,6 +1387,7 @@ MoonSharp.Interpreter.Script.Call<T1, T2>(DynValue function, T1 arg1, T2 arg2): 
 MoonSharp.Interpreter.Script.Call<T1, T2>(object function, T1 arg1, T2 arg2): public DynValue
 MoonSharp.Interpreter.Script.Call<T1>(DynValue function, T1 arg1): public DynValue
 MoonSharp.Interpreter.Script.Call<T1>(object function, T1 arg1): public DynValue
+MoonSharp.Interpreter.Script.CanLoadDump(Stream stream): public bool
 MoonSharp.Interpreter.Script.CheckStream(Stream stream, string codeFriendlyName = null): public void
 MoonSharp.Interpreter.Script.CheckString(string code, string codeFriendlyName = null): public void
 MoonSharp.Interpreter.Script.CollectWeakTablesBlocking(): public int
@@ -1402,6 +1415,7 @@ MoonSharp.Interpreter.Script.LoadFile(string filename, Table globalContext = nul
 MoonSharp.Interpreter.Script.LoadFunction(string code, Table globalTable = null, string funcFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadStream(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadString(string code, Table globalTable = null, string codeFriendlyName = null): public DynValue
+MoonSharp.Interpreter.Script.LoadVerifiedDump(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.MakeLibrariesReadOnly(): public void
 MoonSharp.Interpreter.Script.MeasureMemory(): public long
 MoonSharp.Interpreter.Script.MemoryLimit: public long { get; set; }

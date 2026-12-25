@@ -1,6 +1,4 @@
-﻿#if !USE_DYNAMIC_STACKS
-
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace MoonSharp.Interpreter.DataStructs
@@ -217,5 +215,3 @@ namespace MoonSharp.Interpreter.DataStructs
 
 	}
 }
-
-#endif

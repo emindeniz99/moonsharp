@@ -32,6 +32,8 @@ namespace MoonSharp.SourceGenerator
 		/// <summary>The type the receiver is cast to (for <see cref="Receiver.Reference"/>).</summary>
 		public ITypeSymbol ReceiverType;
 		public int Id;
+		/// <summary>The property whose get_X or set_X this is, when the code for the property serves both.</summary>
+		public ValuePlan AccessorOf;
 		/// <summary>Position in the struct's generated interface switch, for <see cref="Receiver.StructAccess"/>.</summary>
 		public int StructId = -1;
 	}
@@ -306,21 +308,39 @@ namespace MoonSharp.SourceGenerator
 			{
 				foreach (MethodPlan m in m_Plan.Constructors.Concat(m_Plan.Methods))
 				{
+					if (m.Fallback != null)
+						continue;
+
+					m.AccessorOf = m_Plan.Properties.FirstOrDefault(v => IsAccessorOf(m, v));
+
+					if (m.AccessorOf != null)
+						continue;
+
 					m.Id = m_Plan.MethodCount++;
-					if (m.Fallback == null && m.Receiver == Receiver.StructAccess)
+					if (m.Receiver == Receiver.StructAccess)
 						m.StructId = m_Plan.StructMethodCount++;
 				}
 
 				foreach (ValuePlan v in m_Plan.Properties.Concat(m_Plan.Fields))
 				{
-					v.Id = m_Plan.ValueCount++;
 					if (v.Fallback != null)
 						continue;
+					v.Id = m_Plan.ValueCount++;
 					if (v.CanRead && v.GetReceiver == Receiver.StructAccess)
 						v.StructGetId = m_Plan.StructValueCount++;
 					if (v.CanWrite && v.SetFallback == null && v.SetReceiver == Receiver.StructAccess)
 						v.StructSetId = m_Plan.StructValueCount++;
 				}
+			}
+
+			static bool IsAccessorOf(MethodPlan m, ValuePlan v)
+			{
+				if (v.Fallback != null || !SymbolEqualityComparer.Default.Equals(m.Symbol.AssociatedSymbol, v.Symbol))
+					return false;
+
+				return m.Symbol.MethodKind == MethodKind.PropertyGet
+					? v.CanRead && m.Receiver == v.GetReceiver && m.Name == "get_" + v.Name
+					: m.Symbol.MethodKind == MethodKind.PropertySet && v.CanWrite && v.SetFallback == null && m.Receiver == v.SetReceiver && m.Name == "set_" + v.Name;
 			}
 
 			/// <summary>

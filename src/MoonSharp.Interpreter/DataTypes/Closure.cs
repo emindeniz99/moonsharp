@@ -59,7 +59,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal readonly Upvalue[] Upvalues;
 
-		// Register code: the function's register code, once it was entered through the stack loop.
+		// The register code of the function, or null: set where the closure is made, or when the stack loop enters it.
 		internal Execution.VM.RegisterProto Register;
 
 		// The upvalue symbols of the function prototype (a SymbolRef[]), shared by every closure made from it;

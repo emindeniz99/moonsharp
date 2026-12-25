@@ -124,7 +124,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			double descriptor = AllocationBudgetTests.BytesPerIteration(n =>
 			{
-				for (long i = 0; i < n; i++) new MethodMemberDescriptor(add.Method, InteropAccessMode.Reflection);
+				// All of it: the text that orders overloads is made when somebody asks for it.
+				for (long i = 0; i < n; i++) GC.KeepAlive(new MethodMemberDescriptor(add.Method, InteropAccessMode.Reflection).SortDiscriminant);
 			}, 200);
 			double conversion = AllocationBudgetTests.BytesPerIteration(n =>
 			{

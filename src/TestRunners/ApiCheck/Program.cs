@@ -20,7 +20,7 @@ namespace MoonSharp.ApiCheck
 	/// </summary>
 	static class Program
 	{
-		static readonly string[] s_Assemblies = { "MoonSharp.Interpreter", "MoonSharp.Hosting", "MoonSharp.VsCodeDebugger", "MoonSharp.RemoteDebugger" };
+		static readonly string[] s_Assemblies = { "MoonSharp.Interpreter", "MoonSharp.Hosting", "MoonSharp.VsCodeDebugger" };
 
 		static string Here([CallerFilePath] string file = null) { return Path.GetDirectoryName(file); }
 

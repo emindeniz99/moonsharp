@@ -6,6 +6,8 @@
     <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><field name="m_ValueStack" /></type>
     <type fullname="MoonSharp.Interpreter.Execution.VM.ValueStack" preserve="fields" />
     <type fullname="MoonSharp.Interpreter.Execution.VM.LuaValue" preserve="fields" />
+    <!-- TimeLimit_ANewOneIsNotForTheRunningCall -->
+    <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><field name="s_CallHadMore" /></type>
     <!-- ProcessorLoop_ClearResetsEveryFieldOfACallFrame -->
     <type fullname="MoonSharp.Interpreter.Execution.VM.CallStackItem" preserve="all" />
     <!-- TableStorageTests.LongestChain -->

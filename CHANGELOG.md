@@ -346,6 +346,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 ### Fixed
 
+- The exception of an endless recursion keeps 200 calls and 17 KB; it kept 131,072 calls and 10 to 20 MB, which no memory limit counted
+  ([MIGRATING](docs/MIGRATING.md#an-exception-keeps-200-calls-of-a-deep-stack)).
 - Two threads that load into one `Script` at the same time, or a call during a load, are refused with a clear message; the loads failed now and then with .NET exceptions.
 - A table that takes more than half of the memory limit can add and remove keys, and `Table.CollectDeadKeys` never raises "not enough memory".
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to

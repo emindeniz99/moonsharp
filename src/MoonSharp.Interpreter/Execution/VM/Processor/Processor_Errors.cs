@@ -101,7 +101,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// unwound. Building the list again at each of N nested levels costs O(N^2).
 			if (ex.CallStack == null)
 			{
-				ex.CallStack = Debugger_GetCallStack(sref);
+				ex.CallStack = Debugger_GetCallStack(sref, ScriptStackTrace.KEPT);
 
 				// Neither has a position in its message.
 				if (ex.ChunkName == null && (ex.ErrorObject != null || ex is ScriptInterruptedException))
@@ -116,9 +116,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
-				// An exception takes the time of a thousand instructions, more on Mono, and deep in a recursion
-				// this list takes a whole interval, so a script that catches such errors in a loop could run far
-				// past a time limit. The loop looks at this count when it goes on after a pcall.
+				// An exception takes the time of a thousand instructions, more on Mono, so a script that catches such
+				// errors in a loop could run far past a time limit. The loop looks at this count when it goes on after a pcall.
 				m_Debug.LibraryWork += 1000 + ex.CallStack.Count;
 			}
 		}

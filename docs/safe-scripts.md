@@ -114,7 +114,7 @@ run the same files.
   `string.format` for later calls in its context.
 - **What `print` writes in a plain `Script`.** It goes to `Options.DebugPrint`, call by call. The JSON hosts limit it.
 - **Text in errors.** A script chooses its messages, chunk names and function names, and how long they are. An
-  exception can hold 40,000 stack frames. Cut them before you log them.
+  exception holds at most 200 stack frames. Cut the texts before you log them.
 - **Load on the machine.** A script may use its whole time limit in every call. Limit how often it is called.
 - **The `debug` module and dumps.** Do not give either to a script that you do not trust.
 - **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 637 KB on Linux x64 and 705 KB on ARM64

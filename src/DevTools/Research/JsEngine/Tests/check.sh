@@ -13,7 +13,7 @@ for f in "$games" "$here/more.js"; do
   "${app[@]}" check "$f" > "$tmp/ours"; if cmp -s "$tmp/node" "$tmp/ours"; then echo "$(basename "$f"): $(wc -l < "$tmp/node") the same"; else echo "$(basename "$f"): differs"; diff "$tmp/node" "$tmp/ours" | head -4; bad=1; fi
 done
 for f in "$here"/*.js; do [ "$f" = "$here/more.js" ] || { lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; }; done
-for kind in programs regexp; do
+for kind in programs regexp numbers; do
   lines=0
   for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/fuzz.py" $kind 2000 "$seed" > "$tmp/f.js"; compare "$kind $seed" "$tmp/f.js"; done
   echo "random $kind: $lines lines the same"

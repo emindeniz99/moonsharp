@@ -213,6 +213,9 @@ namespace JsEngine
 			return m_Next = next;
 		}
 
+		// The text name that an object with this shape got last, all flags set, or null: a guess at what comes next. This shape has no such name.
+		public Name LastAdded { get { return m_Next != null && m_Next.m_Flags == Flags.All && m_Next.m_Key.Text != null ? m_Next.m_Key : null; } }
+
 		public Name KeyOf(int slot) { return Keys[slot]; }
 
 		public void Visit(MemoryMeter meter)

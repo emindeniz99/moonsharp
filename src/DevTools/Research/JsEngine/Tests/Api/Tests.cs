@@ -576,6 +576,12 @@ static partial class Tests
 		foreach (string name in new[] { "n", "b", "n", "b" })
 			Check.Throws<TimeoutException>(() => engine.Import(name));
 
+		// One that was in the middle of its text runs again.
+		files["half"] = "import('throws'); export const h = 1;";
+
+		for (int k = 0; k < 2; k++)
+			Check.Throws<TimeoutException>(() => engine.Import("half"));
+
 		files["missing"] = "export const x = 1;";
 		Check.Same(2.0, engine.Import("a").Get("a").AsNumber());
 		Check.Same(1.0, engine.Import("m").Get("m").AsNumber());

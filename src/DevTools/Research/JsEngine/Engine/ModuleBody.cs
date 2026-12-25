@@ -32,6 +32,8 @@ namespace JsEngine
 	{
 		static readonly Cell s_Later = new Cell { Value = Value.Of(Tag.Hole, null) }; // for what a ModuleBody may export: while modules are linked it did not run yet
 
+		internal PlainObject NewPlain() { return new PlainObject(ObjectShape); }
+
 		// For the body of a module that loads others itself.
 		public bool FindModule(string name, out Module m)
 		{

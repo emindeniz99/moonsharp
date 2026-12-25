@@ -229,7 +229,7 @@ namespace JsEngine
 					return r.FailType("Abstract class Iterator not directly constructable");
 
 				r.Charge(PlainObject.Bytes);
-				return r.Return(to, Value.Of(new PlainObject(r.RootOf(r.IteratorProto))));
+				return r.Return(to, new PlainObject(r.RootOf(r.IteratorProto)));
 			});
 			m_Iterator.Constructs = true;
 			Define(PropertiesOf(m_Iterator), NamePrototype, Flags.None, Value.Of(IteratorProto));
@@ -291,7 +291,7 @@ namespace JsEngine
 						return r.Return(to, r.Stack[c]);
 
 				r.Charge(PlainObject.Bytes + 56);
-				return r.Return(to, Value.Of(new PlainObject(r.RootOf(r.m_WrapProto)) { Data = new WrappedIterator { Source = r.Stack[c], Next = r.Stack[c + 1] } }));
+				return r.Return(to, new PlainObject(r.RootOf(r.m_WrapProto)) { Data = new WrappedIterator { Source = r.Stack[c], Next = r.Stack[c + 1] } });
 			});
 
 			Lazy("map", HelperKind.Map);
@@ -377,7 +377,7 @@ namespace JsEngine
 
 			Stack[c].Set(ref Stack[at]);
 
-			if (wantsFunction && !FunctionArgument(at, n, 0, out f))
+			if (wantsFunction && (f = FunctionArgument(at, n, 0)) == null)
 				return CloseIterator(c, true);
 
 			return ReadNext(c);

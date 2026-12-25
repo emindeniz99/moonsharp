@@ -26,7 +26,7 @@ namespace JsEngine
 						return false;
 				}
 
-				return boxed ? r.Room(PlainObject.Bytes + 40) && r.Return(to, Value.Of(r.Box(Value.Of(d), r.NumberProto))) : r.Return(to, Value.Of(d));
+				return boxed ? r.Room(PlainObject.Bytes + 40) && r.Return(to, r.Box(Value.Of(d), r.NumberProto)) : r.Return(to, d);
 			}));
 			NumberProto.Data = new Boxed { Value = Value.Of(0.0) }; // the prototype is itself the number 0
 			const double MaxSafe = 9007199254740991;
@@ -40,20 +40,20 @@ namespace JsEngine
 			Define(number, NameOf("NEGATIVE_INFINITY", true), Flags.None, Value.Of(double.NegativeInfinity));
 
 			// Those of Number look at numbers only, the global ones make a number first.
-			Method(number, "isNaN", 1, (r, at, n, to) => r.Return(to, Value.Of(n > 0 && r.Stack[at + 1].IsNumber && double.IsNaN(r.Stack[at + 1].Number))));
-			Method(number, "isFinite", 1, (r, at, n, to) => r.Return(to, Value.Of(n > 0 && r.Stack[at + 1].IsNumber && IsFinite(r.Stack[at + 1].Number))));
-			Method(number, "isInteger", 1, (r, at, n, to) => r.Return(to, Value.Of(n > 0 && r.Stack[at + 1].IsNumber && IsWhole(r.Stack[at + 1].Number))));
+			Method(number, "isNaN", 1, (r, at, n, to) => r.Return(to, n > 0 && r.Stack[at + 1].IsNumber && double.IsNaN(r.Stack[at + 1].Number)));
+			Method(number, "isFinite", 1, (r, at, n, to) => r.Return(to, n > 0 && r.Stack[at + 1].IsNumber && IsFinite(r.Stack[at + 1].Number)));
+			Method(number, "isInteger", 1, (r, at, n, to) => r.Return(to, n > 0 && r.Stack[at + 1].IsNumber && IsWhole(r.Stack[at + 1].Number)));
 			Method(number, "isSafeInteger", 1, (r, at, n, to) =>
-				r.Return(to, Value.Of(n > 0 && r.Stack[at + 1].IsNumber && IsWhole(r.Stack[at + 1].Number) && Math.Abs(r.Stack[at + 1].Number) <= MaxSafe)));
+				r.Return(to, n > 0 && r.Stack[at + 1].IsNumber && IsWhole(r.Stack[at + 1].Number) && Math.Abs(r.Stack[at + 1].Number) <= MaxSafe));
 			Method(Global, "isNaN", 1, (r, at, n, to) =>
 			{
 				double d;
-				return r.NumberArgument(at, n, 0, out d) && r.Return(to, Value.Of(double.IsNaN(d)));
+				return r.NumberArgument(at, n, 0, out d) && r.Return(to, double.IsNaN(d));
 			});
 			Method(Global, "isFinite", 1, (r, at, n, to) =>
 			{
 				double d;
-				return r.NumberArgument(at, n, 0, out d) && r.Return(to, Value.Of(IsFinite(d)));
+				return r.NumberArgument(at, n, 0, out d) && r.Return(to, IsFinite(d));
 			});
 
 			const Flags hidden = Flags.Writable | Flags.Configurable;
@@ -75,7 +75,7 @@ namespace JsEngine
 
 				string text = (int)radix == 10 || !IsFinite(d) ? r.NumberText(d) : Numerals.InRadix(d, (int)radix);
 				r.Charge(24 + 2 * text.Length);
-				return r.Work(text.Length) && r.Return(to, Value.Of(text));
+				return r.Work(text.Length) && r.Return(to, text);
 			});
 			Method(NumberProto, "toFixed", 1, (r, at, n, to) =>
 			{
@@ -101,7 +101,7 @@ namespace JsEngine
 				double d = r.Stack[at].Number;
 
 				if (!IsFinite(d))
-					return r.Return(to, Value.Of(r.NumberText(d)));
+					return r.Return(to, r.NumberText(d));
 
 				if (digits <= -1 || digits >= 101)
 					return r.Fail("RangeError", "toExponential() argument must be between 0 and 100");
@@ -118,13 +118,13 @@ namespace JsEngine
 				double d = r.Stack[at].Number;
 
 				if (n == 0 || r.Stack[at + 1].IsUndefined)
-					return r.Return(to, Value.Of(r.NumberText(d)));
+					return r.Return(to, r.NumberText(d));
 
 				if (!r.ToNumber(ref r.Stack[at + 1], out digits))
 					return false;
 
 				if (!IsFinite(d))
-					return r.Return(to, Value.Of(r.NumberText(d)));
+					return r.Return(to, r.NumberText(d));
 
 				if (!(digits >= 1 && digits < 101))
 					return r.Fail("RangeError", "toPrecision() argument must be between 1 and 100");
@@ -151,7 +151,7 @@ namespace JsEngine
 		bool ReturnDigits(int to, string text)
 		{
 			Charge(24 + 2 * text.Length);
-			return Work(text.Length) && Return(to, Value.Of(text));
+			return Work(text.Length) && Return(to, text);
 		}
 
 		static bool ParseFloat(Runtime r, int at, int n, int to)
@@ -159,9 +159,9 @@ namespace JsEngine
 			string s = "undefined";
 
 			if (n > 0 && r.Stack[at + 1].IsNumber)
-				return r.Return(to, Value.Of(r.Stack[at + 1].Number + 0)); // "-0" is read from no number
+				return r.Return(to, r.Stack[at + 1].Number + 0); // "-0" is read from no number
 
-			if (n > 0 && !r.ToText(ref r.Stack[at + 1], out s))
+			if (n > 0 && (s = r.ToText(ref r.Stack[at + 1])) == null)
 				return false;
 
 			int from = 0, end;
@@ -170,7 +170,7 @@ namespace JsEngine
 				from++;
 
 			double d = Numerals.Read(s, from, s.Length, out end);
-			return r.Work(end >> 2) && r.Return(to, Value.Of(d));
+			return r.Work(end >> 2) && r.Return(to, d);
 		}
 
 		static bool ParseInt(Runtime r, int at, int n, int to)
@@ -178,7 +178,7 @@ namespace JsEngine
 			string s = "undefined";
 			double given = 0;
 
-			if (n > 0 && !r.ToText(ref r.Stack[at + 1], out s) || n > 1 && !r.ToNumber(ref r.Stack[at + 2], out given))
+			if (n > 0 && (s = r.ToText(ref r.Stack[at + 1])) == null || n > 1 && !r.ToNumber(ref r.Stack[at + 2], out given))
 				return false;
 
 			int from = 0, end, radix = ToInt32(given);
@@ -201,10 +201,10 @@ namespace JsEngine
 				radix = 10;
 
 			if (radix < 2 || radix > 36)
-				return r.Return(to, Value.Of(double.NaN));
+				return r.Return(to, double.NaN);
 
 			double d = Numerals.Whole(s, from, s.Length, radix, out end);
-			return r.Work(end >> 2) && r.Return(to, Value.Of(negative ? -d : d));
+			return r.Work(end >> 2) && r.Return(to, negative ? -d : d);
 		}
 
 		// As American English writes it, 1,234.568, whatever language is asked for: there is no Intl. Of the options minimumFractionDigits and maximumFractionDigits count.
@@ -238,7 +238,7 @@ namespace JsEngine
 			double d = r.Stack[at].Number;
 
 			if (!IsFinite(d))
-				return r.Return(to, Value.Of(double.IsNaN(d) ? "NaN" : d > 0 ? "∞" : "-∞"));
+				return r.Return(to, double.IsNaN(d) ? "NaN" : d > 0 ? "∞" : "-∞");
 
 			return r.ReturnDigits(to, Numerals.Grouped(d, (int)least, (int)most));
 		}

@@ -12,12 +12,12 @@ namespace JsEngine
 				if (r.NewTarget == null)
 					return r.Return(to, v);
 
-				return r.Room(PlainObject.Bytes + 40) && r.Return(to, Value.Of(r.Box(v, r.BooleanProto)));
+				return r.Room(PlainObject.Bytes + 40) && r.Return(to, r.Box(v, r.BooleanProto));
 			});
 			Method(BooleanProto, "toString", 0, (r, at, n, to) =>
 			{
 				Value v = Unbox(r.Stack[at]);
-				return v.IsBoolean ? r.Return(to, Value.Of(v.IsTrue ? "true" : "false")) : r.FailType("Boolean.prototype.toString requires that 'this' be a Boolean");
+				return v.IsBoolean ? r.Return(to, v.IsTrue ? "true" : "false") : r.FailType("Boolean.prototype.toString requires that 'this' be a Boolean");
 			});
 			Method(BooleanProto, "valueOf", 0, (r, at, n, to) =>
 			{

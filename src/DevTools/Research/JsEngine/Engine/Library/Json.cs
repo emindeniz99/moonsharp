@@ -18,7 +18,7 @@ namespace JsEngine
 				int own;
 
 				// Registers: what is read, then for the reviver the call.
-				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out s) || !r.Reserve(6, out own) || !r.ReadJson(s, own))
+				if (n > 0 && (s = r.ToText(ref r.Stack[at + 1])) == null || !r.Reserve(6, out own) || !r.ReadJson(s, own))
 					return false;
 
 				if (n > 1 && r.Stack[at + 2].IsFunction && !new JsonReviver(r, (JsFunction)r.Stack[at + 2].Object, own).Run())
@@ -644,7 +644,7 @@ namespace JsEngine
 					Value item = R.Stack[m_Call], inside = Unbox(item);
 					string text = null;
 
-					if ((inside.IsNumber || inside.IsText) && !R.ToText(ref item, out text))
+					if ((inside.IsNumber || inside.IsText) && (text = R.ToText(ref item)) == null)
 						return false;
 
 					if (text != null && seen.Add(text))
@@ -677,7 +677,7 @@ namespace JsEngine
 					if (!Step())
 						return false;
 
-				return R.RoomForText(m_Length) && R.Return(to, Value.Of(new string(m_Text, 0, m_Length)));
+				return R.RoomForText(m_Length) && R.Return(to, new string(m_Text, 0, m_Length));
 			}
 
 			// The next property or element of the innermost object, or its end.
@@ -782,7 +782,7 @@ namespace JsEngine
 				if (!v.IsObject || !inside.IsNumber && !inside.IsText && !inside.IsBoolean && !inside.Is(Tag.BigInt))
 					return true;
 
-				if (inside.IsNumber ? !R.ToNumber(ref self, out d) : inside.IsText && !R.ToText(ref self, out s))
+				if (inside.IsNumber ? !R.ToNumber(ref self, out d) : inside.IsText && (s = R.ToText(ref self)) == null)
 					return false;
 
 				R.Stack[m_Value] = inside.IsNumber ? Value.Of(d) : inside.IsText ? Value.Of(s) : inside;

@@ -67,7 +67,7 @@ namespace JsEngine
 			return Method(proto, name, 0, (r, at, n, to) =>
 			{
 				Table t;
-				return r.ThisTable(at, isSet, name, out t) && r.Return(to, r.MakeIterator(isSet ? r.m_SetIteratorProto : r.m_MapIteratorProto, new TableIterator { Of = t, Place = new TablePlace(t), Kind = kind }));
+				return (t = r.ThisTable(at, isSet, name)) != null && r.Return(to, r.MakeIterator(isSet ? r.m_SetIteratorProto : r.m_MapIteratorProto, new TableIterator { Of = t, Place = new TablePlace(t), Kind = kind }));
 			});
 		}
 
@@ -93,7 +93,7 @@ namespace JsEngine
 				{
 					Table t;
 					Value key = r.Argument(at, n, 0), none = default(Value);
-					return r.ThisTable(at, true, "add", out t) && t.Set(r, ref key, ref none) && r.Return(to, r.Stack[at]);
+					return (t = r.ThisTable(at, true, "add")) != null && t.Set(r, ref key, ref none) && r.Return(to, r.Stack[at]);
 				});
 			else
 			{
@@ -101,7 +101,7 @@ namespace JsEngine
 				{
 					Table t;
 
-					if (!r.ThisTable(at, false, "get", out t))
+					if ((t = r.ThisTable(at, false, "get")) == null)
 						return false;
 
 					Value none = Value.Undefined;
@@ -118,7 +118,7 @@ namespace JsEngine
 				{
 					Table t;
 
-					if (!r.ThisTable(at, false, "set", out t))
+					if ((t = r.ThisTable(at, false, "set")) == null)
 						return false;
 
 					if (n >= 2)
@@ -143,19 +143,19 @@ namespace JsEngine
 			{
 				Table t;
 				Value key = r.Argument(at, n, 0);
-				return r.ThisTable(at, isSet, "has", out t) && r.Return(to, Value.Of(t.Find(r, ref key) >= 0));
+				return (t = r.ThisTable(at, isSet, "has")) != null && r.Return(to, t.Find(r, ref key) >= 0);
 			});
 			Method(proto, "delete", 1, (r, at, n, to) =>
 			{
 				Table t;
 				Value key = r.Argument(at, n, 0);
-				return r.ThisTable(at, isSet, "delete", out t) && r.Return(to, Value.Of(t.Remove(r, ref key)));
+				return (t = r.ThisTable(at, isSet, "delete")) != null && r.Return(to, t.Remove(r, ref key));
 			});
 			Method(proto, "clear", 0, (r, at, n, to) =>
 			{
 				Table t;
 
-				if (!r.ThisTable(at, isSet, "clear", out t))
+				if ((t = r.ThisTable(at, isSet, "clear")) == null)
 					return false;
 
 				t.Clear();
@@ -164,7 +164,7 @@ namespace JsEngine
 			Getter(proto, "size", (r, at, n, to) =>
 			{
 				Table t;
-				return r.ThisTable(at, isSet, "size", out t) && r.Return(to, Value.Of((double)t.Count));
+				return (t = r.ThisTable(at, isSet, "size")) != null && r.Return(to, (double)t.Count);
 			});
 			Method(proto, "forEach", 1, (r, at, n, to) =>
 			{
@@ -172,7 +172,7 @@ namespace JsEngine
 				JsFunction each;
 				int c;
 
-				if (!r.ThisTable(at, isSet, "forEach", out t) || !r.FunctionArgument(at, n, 0, out each) || !r.Reserve(4, out c))
+				if ((t = r.ThisTable(at, isSet, "forEach")) == null || (each = r.FunctionArgument(at, n, 0)) == null || !r.Reserve(4, out c))
 					return false;
 
 				Value self = r.Argument(at, n, 1);
@@ -193,15 +193,16 @@ namespace JsEngine
 			});
 		}
 
-		bool ThisTable(int at, bool isSet, string method, out Table t)
+		Table ThisTable(int at, bool isSet, string method)
 		{
-			t = Stack[at].IsObject ? ((JsObject)Stack[at].Object).Data as Table : null;
+			Table t = Stack[at].IsObject ? ((JsObject)Stack[at].Object).Data as Table : null;
 
 			if (t != null && t.IsMap == !isSet)
-				return true;
+				return t;
 
 			string name = isSet ? "Set" : "Map";
-			return FailType("Method " + (method == "size" ? "get " : "") + name + ".prototype." + method + " called on incompatible receiver " + ReceiverText(Stack[at]));
+			FailType("Method " + (method == "size" ? "get " : "") + name + ".prototype." + method + " called on incompatible receiver " + ReceiverText(Stack[at]));
+			return null;
 		}
 
 		string ReceiverText(Value v)
@@ -311,7 +312,7 @@ namespace JsEngine
 			{
 				JsObject key;
 				int slot;
-				return r.FindWeak(at, n, name, "has", out key, out slot) && r.Return(to, Value.Of(slot >= 0));
+				return r.FindWeak(at, n, name, "has", out key, out slot) && r.Return(to, slot >= 0);
 			});
 			Method(proto, "delete", 1, (r, at, n, to) =>
 			{
@@ -325,7 +326,7 @@ namespace JsEngine
 				if (slot >= 0)
 					key.Slot(slot).SetEmpty(Tag.Hole);
 
-				return r.Return(to, Value.Of(slot >= 0));
+				return r.Return(to, slot >= 0);
 			});
 			Method(proto, adds.Text, isSet ? 1 : 2, (r, at, n, to) =>
 			{

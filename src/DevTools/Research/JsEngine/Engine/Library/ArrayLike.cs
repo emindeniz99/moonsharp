@@ -25,7 +25,7 @@ namespace JsEngine
 			if (Stack[at].HasProperties)
 				return true;
 
-			return Stack[at].IsNullish ? FailType("Array.prototype method called on null or undefined") : ToObject(Stack[at], out o) && Return(at, Value.Of(o));
+			return Stack[at].IsNullish ? FailType("Array.prototype method called on null or undefined") : ToObject(Stack[at], out o) && Return(at, o);
 		}
 
 		bool HasAt(int at, double k, int c, out bool there)
@@ -101,7 +101,7 @@ namespace JsEngine
 				if (!r.PutAt(at, length + k, r.Stack[at + 1 + k]))
 					return false;
 
-			return r.PutLength(at, length + n) && r.Return(to, Value.Of(length + n));
+			return r.PutLength(at, length + n) && r.Return(to, length + n);
 		}
 
 		static bool LikePop(Runtime r, int at, int n, int to)
@@ -152,7 +152,7 @@ namespace JsEngine
 				if (!r.PutAt(at, k, r.Stack[at + 1 + k]))
 					return false;
 
-			return r.PutLength(at, length + n) && r.Return(to, Value.Of(length + n));
+			return r.PutLength(at, length + n) && r.Return(to, length + n);
 		}
 
 		static bool LikeReverse(Runtime r, int at, int n, int to)
@@ -442,7 +442,7 @@ namespace JsEngine
 		bool FillSpecies(int made, JsArray result, bool setsLength, int to)
 		{
 			if (Stack[made].IsUndefined)
-				return Return(to, Value.Of(result));
+				return Return(to, result);
 
 			JsObject o = ObjectOf(ref Stack[made]);
 

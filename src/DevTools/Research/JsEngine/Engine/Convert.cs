@@ -144,41 +144,30 @@ namespace JsEngine
 			return true;
 		}
 
-		public bool ToText(ref Value v, out string text)
+		// null: the error is there. (No out: IL2CPP makes a write barrier for each reference that goes through one.)
+		public string ToText(ref Value v)
 		{
+			string text;
+
 			switch (v.Type)
 			{
-				case Tag.String:
-					text = (string)v.Object;
-					return true;
+				case Tag.String: return (string)v.Object;
 				case Tag.Rope:
 					text = ((Rope)v.Object).Text;
 					v.SetObject(Tag.String, text);
-					return true;
-				case Tag.Number:
-					text = NumberText(v.Number);
-					return true;
-				case Tag.Boolean:
-					text = v.IsTrue ? "true" : "false";
-					return true;
-				case Tag.Undefined:
-					text = "undefined";
-					return true;
-				case Tag.Null:
-					text = "null";
-					return true;
+					return text;
+				case Tag.Number: return NumberText(v.Number);
+				case Tag.Boolean: return v.IsTrue ? "true" : "false";
+				case Tag.Undefined: return "undefined";
+				case Tag.Null: return "null";
 				case Tag.Symbol:
-					text = null;
-					return FailType("Cannot convert a Symbol value to a string");
-				case Tag.Hole:
-					text = "undefined"; // the element that is not there
-					return true;
-				case Tag.BigInt:
-					return BigInts.ToText((BigInt)v.Object, 10, out text);
+					FailType("Cannot convert a Symbol value to a string");
+					return null;
+				case Tag.Hole: return "undefined"; // the element that is not there
+				case Tag.BigInt: return BigInts.ToText((BigInt)v.Object, 10, out text) ? text : null;
 				default:
 					Value simple;
-					text = null;
-					return ToPrimitive(ref v, true, out simple) && ToText(ref simple, out text);
+					return ToPrimitive(ref v, true, out simple) ? ToText(ref simple) : null;
 			}
 		}
 
@@ -422,7 +411,7 @@ namespace JsEngine
 		{
 			string a = null, b = null;
 
-			if (!l.IsText && !ToText(ref l, out a) || !r.IsText && !ToText(ref r, out b))
+			if (!l.IsText && (a = ToText(ref l)) == null || !r.IsText && (b = ToText(ref r)) == null)
 				return false;
 
 			object left = a ?? l.Object, right = b ?? r.Object;
@@ -477,7 +466,7 @@ namespace JsEngine
 				{
 					string digits;
 
-					if (!ToText(ref Stack[at + k], out digits))
+					if ((digits = ToText(ref Stack[at + k])) == null)
 						return false;
 
 					Stack[at + k].SetObject(Tag.String, digits); // it can be a long one
@@ -497,14 +486,14 @@ namespace JsEngine
 
 			string a, b, c, s;
 
-			if (!ToText(ref Stack[at], out a) || !ToText(ref Stack[at + 1], out b))
+			if ((a = ToText(ref Stack[at])) == null || (b = ToText(ref Stack[at + 1])) == null)
 				return false;
 
 			if (count == 2)
 				s = string.Concat(a, b);
 			else if (count == 3)
 			{
-				if (!ToText(ref Stack[at + 2], out c))
+				if ((c = ToText(ref Stack[at + 2])) == null)
 					return false;
 
 				s = string.Concat(a, b, c);
@@ -514,7 +503,7 @@ namespace JsEngine
 				var parts = new string[count];
 
 				for (int k = 0; k < count; k++)
-					if (!ToText(ref Stack[at + k], out parts[k]))
+					if ((parts[k] = ToText(ref Stack[at + k])) == null)
 						return false;
 
 				s = string.Concat(parts);

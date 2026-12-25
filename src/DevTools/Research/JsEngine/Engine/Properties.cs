@@ -345,7 +345,10 @@ namespace JsEngine
 				return true;
 
 			Shape shape = MakeInstance(target, usual);
-			NewTarget = target;
+
+			if (!ReferenceEquals(NewTarget, target))
+				NewTarget = target;
+
 			return shape != null && HasPrototype(target, shape);
 		}
 
@@ -739,7 +742,7 @@ namespace JsEngine
 			if (key.HasProperties)
 				return ToPrimitive(ref key, true, out simple) && KeyOf(ref simple, add, out at, out name);
 
-			if (!ToText(ref key, out text))
+			if ((text = ToText(ref key)) == null)
 				return false;
 
 			at = IndexOf(text);
@@ -881,7 +884,7 @@ namespace JsEngine
 			if (v.IsNullish)
 			{
 				string text;
-				return ToText(ref key, out text) && StartOf(ref v, NameOf(text, true), "read") != null;
+				return (text = ToText(ref key)) != null && StartOf(ref v, NameOf(text, true), "read") != null;
 			}
 
 			// An object as a map: the same as below, without the ways that it does not need.
@@ -966,7 +969,7 @@ namespace JsEngine
 			if (o == null)
 			{
 				string text = "", other = "";
-				return ToText(ref key, out text) && ToText(ref v, out other) && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
+				return (text = ToText(ref key)) != null && (other = ToText(ref v)) != null && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
 			}
 
 			bool isArray = v.IsArray;
@@ -979,7 +982,7 @@ namespace JsEngine
 			if (name != null && name.IsPrivate)
 			{
 				JsObject holder = PrivateHolder(o, name);
-				return Return(to, Value.Of(holder != null && holder.Shape.Find(name) >= 0));
+				return Return(to, holder != null && holder.Shape.Find(name) >= 0);
 			}
 
 			bool found = name == NameLength && ArrayAbove(o) != null;
@@ -993,7 +996,7 @@ namespace JsEngine
 			}
 
 			if (!found && EndsAtProxy(o))
-				return HasKey(o, at, name, out found) && Return(to, Value.Of(found));
+				return HasKey(o, at, name, out found) && Return(to, found);
 
 			for (; o != null && !found; o = o.Shape.Proto)
 			{
@@ -1344,7 +1347,7 @@ namespace JsEngine
 			if (m_HasProxy && ProxyOf(o) != null)
 			{
 				bool done;
-				return DeleteKey(o, at, name, out done) && Return(to, Value.Of(done)) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
+				return DeleteKey(o, at, name, out done) && Return(to, done) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
 			}
 
 			if (o == null)
@@ -1450,7 +1453,7 @@ namespace JsEngine
 			}
 
 			if (!v.HasProperties)
-				return Return(to, Value.Of(false));
+				return Return(to, false);
 
 			Value self = v;
 			int at = Top();

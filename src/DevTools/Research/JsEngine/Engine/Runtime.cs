@@ -315,7 +315,10 @@ namespace JsEngine
 		bool CallLibrary(JsFunction f, JsFunction target, int at, int count, int to)
 		{
 			m_NativeTop = at + 1 + count;
-			NewTarget = target;
+
+			if (!ReferenceEquals(NewTarget, target))
+				NewTarget = target;
+
 			bool ok = f.Native(this, at, count, to);
 			m_NativeTop = 0;
 			return ok;

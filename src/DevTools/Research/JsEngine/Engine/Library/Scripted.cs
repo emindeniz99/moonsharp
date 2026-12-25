@@ -56,11 +56,11 @@ namespace JsEngine
 				var d = new Descriptor { Value = r.Stack[at + 3], Flags = Flags.All, Has = Parts.Value | Parts.Writable | Parts.Enumerable | Parts.Configurable };
 				return r.KeyOf(ref r.Stack[at + 2], true, out place, out name) && r.DefineOwn((JsObject)r.Stack[at + 1].Object, place, name, ref d, true, out done) && r.Return(to, Value.Undefined);
 			},
-			(r, at, n, to) => r.Return(to, Value.Of(r.Stack[at + 1].IsFunction && ((JsFunction)r.Stack[at + 1].Object).IsConstructor)),
+			(r, at, n, to) => r.Return(to, r.Stack[at + 1].IsFunction && ((JsFunction)r.Stack[at + 1].Object).IsConstructor),
 			(r, at, n, to) => r.FailType(r.TextOf(r.Stack[at + 1])),
-			(r, at, n, to) => { JsObject o; return r.ToObject(r.Stack[at + 1], out o) && r.Return(to, Value.Of(o)); },
-			(r, at, n, to) => { double length; return r.LengthOf(at + 1, out length) && r.Return(to, Value.Of(length)); },
-			(r, at, n, to) => { JsArray o; return r.Holes(r.Stack[at + 1].Number, out o) && r.Return(to, Value.Of(o)); },
+			(r, at, n, to) => { JsObject o; return r.ToObject(r.Stack[at + 1], out o) && r.Return(to, o); },
+			(r, at, n, to) => { double length; return r.LengthOf(at + 1, out length) && r.Return(to, length); },
+			(r, at, n, to) => { JsArray o; return r.Holes(r.Stack[at + 1].Number, out o) && r.Return(to, o); },
 		};
 
 		const string FromAsync = @"async function (C, items, map, self) {

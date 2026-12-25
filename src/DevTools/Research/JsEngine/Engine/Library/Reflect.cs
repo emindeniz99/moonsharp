@@ -16,7 +16,7 @@ namespace JsEngine
 				int c, count;
 				Value self = r.Argument(at, n, 1), list = r.Argument(at, n, 2);
 
-				if (!r.FunctionArgument(at, n, 0, out f) || !r.Reserve(1, out c))
+				if ((f = r.FunctionArgument(at, n, 0)) == null || !r.Reserve(1, out c))
 					return false;
 
 				r.Stack[c] = self;
@@ -44,7 +44,7 @@ namespace JsEngine
 				Descriptor d;
 				bool done;
 				return r.ReflectTarget(at, n, "defineProperty", out x) && r.KeyOf(ref key, true, out place, out name) && r.ReadDescriptor(r.Argument(at, n, 2), out d)
-					&& r.DefineOwn(x, place, name, ref d, false, out done) && r.Return(to, Value.Of(done));
+					&& r.DefineOwn(x, place, name, ref d, false, out done) && r.Return(to, done);
 			});
 			Method(o, "deleteProperty", 2, (r, at, n, to) =>
 			{
@@ -53,7 +53,7 @@ namespace JsEngine
 				int place;
 				Name name;
 				bool done;
-				return r.ReflectTarget(at, n, "deleteProperty", out x) && r.KeyOf(ref key, true, out place, out name) && r.DeleteKey(x, place, name, out done) && r.Return(to, Value.Of(done));
+				return r.ReflectTarget(at, n, "deleteProperty", out x) && r.KeyOf(ref key, true, out place, out name) && r.DeleteKey(x, place, name, out done) && r.Return(to, done);
 			});
 			Method(o, "get", 2, (r, at, n, to) =>
 			{
@@ -72,7 +72,7 @@ namespace JsEngine
 				Name name;
 				bool done;
 				return r.ReflectTarget(at, n, "set", out x) && r.KeyOf(ref key, true, out place, out name)
-					&& r.SetWithReceiver(x, place, name, r.Argument(at, n, 2), n > 3 ? r.Argument(at, n, 3) : r.Argument(at, n, 0), out done) && r.Return(to, Value.Of(done));
+					&& r.SetWithReceiver(x, place, name, r.Argument(at, n, 2), n > 3 ? r.Argument(at, n, 3) : r.Argument(at, n, 0), out done) && r.Return(to, done);
 			});
 			Method(o, "getOwnPropertyDescriptor", 2, (r, at, n, to) =>
 			{
@@ -102,7 +102,7 @@ namespace JsEngine
 					return r.FailType("Object prototype may only be an Object or null: " + r.TextOf(v));
 
 				bool done;
-				return r.ChangePrototype(x, r.ObjectOf(ref v), out done) && r.Return(to, Value.Of(done));
+				return r.ChangePrototype(x, r.ObjectOf(ref v), out done) && r.Return(to, done);
 			});
 			Method(o, "has", 2, (r, at, n, to) =>
 			{
@@ -114,13 +114,13 @@ namespace JsEngine
 			{
 				JsObject x;
 				bool open;
-				return r.ReflectTarget(at, n, "isExtensible", out x) && r.IsExtensible(x, out open) && r.Return(to, Value.Of(open));
+				return r.ReflectTarget(at, n, "isExtensible", out x) && r.IsExtensible(x, out open) && r.Return(to, open);
 			});
 			Method(o, "preventExtensions", 1, (r, at, n, to) =>
 			{
 				JsObject x;
 				bool done;
-				return r.ReflectTarget(at, n, "preventExtensions", out x) && r.PreventExtensions(x, out done) && r.Return(to, Value.Of(done));
+				return r.ReflectTarget(at, n, "preventExtensions", out x) && r.PreventExtensions(x, out done) && r.Return(to, done);
 			});
 			Method(o, "ownKeys", 1, (r, at, n, to) =>
 			{

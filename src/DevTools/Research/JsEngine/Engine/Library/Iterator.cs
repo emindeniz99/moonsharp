@@ -169,7 +169,7 @@ namespace JsEngine
 			m_TextIterate = Method(StringProto, SymbolIterator, "[Symbol.iterator]", 0, (r, at, n, to) =>
 			{
 				string s;
-				return r.ThisText(at, out s) && r.Return(to, r.MakeIterator(r.TextIteratorProto, new TextIterator { Text = s }));
+				return (s = r.ThisText(at)) != null && r.Return(to, r.MakeIterator(r.TextIteratorProto, new TextIterator { Text = s }));
 			});
 
 			m_ArgumentsIterator = Value.Of(m_ArrayValues);
@@ -449,7 +449,7 @@ namespace JsEngine
 				}
 
 			m_NativeTop = before;
-			return step == 0 && Return(at, Value.Of(items));
+			return step == 0 && Return(at, items);
 		}
 
 		// What is left of the iterator at `at` as an array in Stack[to].
@@ -472,7 +472,7 @@ namespace JsEngine
 				}
 
 			m_NativeTop = before;
-			return step == 0 && Return(to, Value.Of(items));
+			return step == 0 && Return(to, items);
 		}
 
 		// ---- for await: at + 2 is true for an iterator that is not async ----

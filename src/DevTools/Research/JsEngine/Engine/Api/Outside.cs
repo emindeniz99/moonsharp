@@ -221,7 +221,7 @@ namespace JsEngine
 			JsFunction f;
 			double delay = 0;
 
-			if (!FunctionArgument(at, count, 0, out f) || count > 1 && !ToNumber(ref Stack[at + 2], out delay))
+			if ((f = FunctionArgument(at, count, 0)) == null || count > 1 && !ToNumber(ref Stack[at + 2], out delay))
 				return false;
 
 			var timer = new TimerData { Id = ++m_LastTimer, Function = f, Arguments = new Value[Math.Max(0, count - 2)] };

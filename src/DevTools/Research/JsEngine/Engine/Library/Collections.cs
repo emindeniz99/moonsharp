@@ -415,7 +415,7 @@ namespace JsEngine
 				return ((string)v.Object).GetHashCode();
 
 			if (v.Object != null)
-				return RuntimeHelpers.GetHashCode(v.Object);
+				return v.Is(Tag.BigInt) ? ((BigInt)v.Object).Hash() : RuntimeHelpers.GetHashCode(v.Object);
 
 			return v.IsBoolean && v.IsTrue ? 1 : (int)v.Type + 1;
 		}

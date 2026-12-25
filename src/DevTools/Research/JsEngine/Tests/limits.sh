@@ -178,6 +178,10 @@ stops "$M" 9000 10000000 'let s = " "; while (true) s = encodeURIComponent(s + s
 stops "$T" 200 $all '[].indexOf.call({ length: 1e15 }, 1);'
 stops "$T" 200 $all '[].reverse.call({ length: 1e15 });'
 stops "$T" 200 $all '[].fill.call({ length: 1e15, set 0(v) { } }, 1, -1e14, -1e14 + 1); [].shift.call({ length: 1e15 });'
+# A long literal is one instruction.
+L="$(python3 -c 'print("[" + "1,[2,{a:3}]," * 5000 + "]")')"
+stops "$T" 200 $all "while (true) $L;"
+stops "$M" 9000 10000000 "const a = []; while (true) a.push($L);"
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'
@@ -185,4 +189,50 @@ stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n +=
 printf '%s' 'let n = 0; const r = new FinalizationRegistry(x => n += x); function f() { for (let i = 0; i < 1000; i++) r.register({ i }, 1); } f();
 let p = Promise.resolve(); for (let i = 0; i < 300; i++) p = p.then(() => { let a = []; for (let k = 0; k < 20000; k++) a.push({ k }); }); () => n > 900 && n <= 1000;' > "$file"
 got=$("${program[@]}" run "$file" 2>&1); [ "$got" = true ] && echo "ok: finalizers ran" || { echo "WRONG finalizers: $got"; bad=1; }
+# Big integers: the size of a result is asked for before it is made, and long arithmetic, texts and comparisons count for the time.
+stops "$M" 9000 10000000 '2n ** 100000000n;'
+stops "$M" 9000 10000000 '3n ** 60000000n;'
+stops "$M" 9000 10000000 '1n << 1000000000n;'
+stops "$M" 9000 10000000 'BigInt.asUintN(1000000000, -1n);'
+stops "$M" 9000 10000000 'let a = 1n, n = 1n; while (true) { n = n + n; a = a << n; }'
+stops "$M" 9000 10000000 'let a = (1n << 3000000n) - 1n; while (true) a = a << 3000000n | a;'
+stops "$M" 9000 10000000 'let i = 0n; const a = []; while (true) a.push(i++);'
+stops "$M" 9000 10000000 'const m = new Map(); let i = 0n; while (true) m.set(i++, i);'
+stops "$M" 9000 10000000 'const a = [], b = 7n ** 5000n; while (true) a.push(b.toString());'
+stops "$M" 9000 10000000 'const b = 1n << 20000000n; `${b}${b}`; b.toString(2);'
+stops "$M" 9000 10000000 'const b = 1n << 1000000n; let s = `x${b.toString(2)}`; while (true) s = `${s}${b.toString(2)}`;'
+stops "Maximum BigInt size" 9000 $all '2n ** 10000000000000n;'
+stops "Maximum BigInt size" 9000 $all '3n ** 4294967295n;'
+stops "Invalid string length" 9000 1000000000 '(1n << 1000000000n).toString(2);'
+stops "$T" 200 $all '3n ** 60000000n;'
+stops "$T" 200 $all 'let a = 7n ** 2000000n; a * a;'
+stops "$T" 200 $all 'let a = (1n << 8000000n) - 1n, b = (1n << 4000000n) - 1n; a / b;'
+stops "$T" 200 $all 'let a = (1n << 8000000n) - 1n, b = (1n << 4000000n) - 1n; a % b;'
+stops "$T" 200 $all '(1n << 3400000n).toString();'
+stops "$T" 200 $all '(1n << 3400000n).toString(7);'
+stops "$T" 200 $all 'const a = (1n << 3400000n) + 1n; `${a}`;'
+stops "$T" 200 $all '"x" + (1n << 3400000n);'
+stops "$T" 200 $all 'const o = {}; o[1n << 3400000n] = 1;'
+stops "$T" 200 $all 'console.log(1n << 3400000n);'
+stops "$T" 200 $all 'BigInt("7".repeat(3000000));'
+stops "$T" 200 $all '1n < "7".repeat(3000000);'
+stops "$T" 200 $all 'new Function("return " + "7".repeat(3000000) + "n");'
+stops "$T" 200 $all 'try { (0, eval)("7".repeat(3000000) + "n"); } catch (e) { "caught"; }'
+stops "$T" 200 $all 'const s = "f".repeat(3000000); while (true) BigInt("0x" + s);'
+stops "$T" 200 $all 'const s = " ".repeat(3000000); while (true) try { BigInt(s + "x"); } catch (e) { }'
+stops "$T" 200 $all 'const a = 1n << 80000000n; while (true) -a;'
+stops "$T" 200 $all 'const a = 1n << 80000000n; while (true) a + 1n;'
+stops "$T" 200 $all 'const a = 1n << 80000000n; while (true) a & a;'
+stops "$T" 200 $all 'const a = 1n << 80000000n; while (true) a >> 1n;'
+stops "$T" 200 $all 'const a = 1n << 80000000n; while (true) a / 3n;'
+stops "$T" 200 $all 'const a = -(1n << 400000000n); while (true) a >> 399999999n;'
+stops "$T" 200 $all 'const a = 1n << 80000000n; while (true) BigInt.asIntN(79999999, a);'
+stops "$T" 200 $all 'const a = 1n << 80000000n; while (true) a.toString(16);'
+stops "$T" 200 $all 'const a = 1n << 80000000n, b = 1n << 80000000n; while (a === b) { }'
+stops "$T" 200 $all 'const a = 1n << 80000000n, b = 1n << 80000000n; while (a <= b) { }'
+stops "$T" 200 $all 'const a = 1n << 80000000n, b = 1n << 80000000n; while (a == b) { }'
+stops "$T" 200 $all 'const a = 1n << 80000000n, m = new Map([[a, 1]]); while (true) m.get(a);'
+stops "$T" 200 $all 'const a = 1n << 80000000n; while (Object.is(a, (1n << 80000000n) + 0n)) { }'
+stops "$T" 200 $all 'const a = 1n << 80000000n, l = [1n << 80000000n, 1n << 80000000n]; while (l.includes(a)) { }'
+stops "300000" 9000 10000000 'let n = 0n, x = 1n; for (let i = 0; i < 300000; i++) { x = (x * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; n++; } n;'
 rm -f "$file"; exit $bad

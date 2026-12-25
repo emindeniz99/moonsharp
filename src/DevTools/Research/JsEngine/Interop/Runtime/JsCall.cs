@@ -278,6 +278,9 @@ namespace JsEngine.Generated
 			if (v.IsText)
 				return "a text";
 
+			if (v.Is(Tag.BigInt))
+				return "a big integer";
+
 			if (v.IsObject && ((JsObject)v.Object).Shape.Proto != null)
 			{
 				JsObject proto = ((JsObject)v.Object).Shape.Proto;

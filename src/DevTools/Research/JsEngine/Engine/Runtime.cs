@@ -82,6 +82,19 @@ namespace JsEngine
 			return (m_Countdown -= units) > 0 || Interrupt();
 		}
 
+		// The same for what cannot stop itself: the next jump back or call asks.
+		public void CountOnly(int units) { m_Countdown -= units; }
+
+		// The time for what C# asks for begins now, if it does not ask from inside a script.
+		public void StartClock()
+		{
+			if (m_NativeDepth > 0)
+				return;
+
+			m_Stopped = false;
+			m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+		}
+
 		// True: go on.
 		bool Interrupt()
 		{
@@ -1154,21 +1167,18 @@ namespace JsEngine
 					case Op.ToNumber:
 						{
 							ref Value v = ref stack[bp + i.B];
-							double x;
 
 							if (v.IsNumber)
-								x = v.Number;
+								stack[bp + i.A].SetNumber(i.Op == Op.Neg ? -v.Number : v.Number);
 							else
 							{
 								m_Pc = pc;
 
-								if (!ToNumber(ref v, out x))
+								if (!Unary(i.Op, i.N, ref v, bp + i.A))
 									goto raise;
 
 								stack = Stack;
 							}
-
-							stack[bp + i.A].SetNumber(i.Op == Op.Neg ? -x : x);
 						}
 						continue;
 					case Op.Not:
@@ -1182,15 +1192,12 @@ namespace JsEngine
 								v.Number += i.N;
 							else
 							{
-								double x;
-
 								m_Pc = pc;
 
-								if (!ToNumber(ref v, out x))
+								if (!Step(ref v, i.N, bp + i.A))
 									goto raise;
 
 								stack = Stack;
-								stack[bp + i.A].SetNumber(x + i.N);
 							}
 						}
 						continue;
@@ -1397,15 +1404,12 @@ namespace JsEngine
 								continue;
 							}
 
-							double x;
-
 							m_Pc = pc;
 
-							if (!ToNumber(ref l, out x))
+							if (!Step(ref l, 1, bp + i.A))
 								goto raise;
 
 							stack = Stack;
-							stack[bp + i.A].SetNumber(x + 1);
 							int less = Compare(ref stack[bp + i.A], ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]), false, false);
 
 							if (less < 0)
@@ -1600,7 +1604,7 @@ namespace JsEngine
 					case Op.Class:
 						m_Pc = pc;
 
-						if (!MakeClass(function, function.Classes[i.B], bp, cells, i.C, bp + i.A))
+						if (!MakeClass(function, function.Classes[i.B], bp, cells, i.C, bp + i.A, i.N != 0))
 							goto raise;
 
 						stack = Stack;

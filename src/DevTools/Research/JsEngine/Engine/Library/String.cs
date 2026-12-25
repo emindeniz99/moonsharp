@@ -336,15 +336,7 @@ namespace JsEngine
 		bool WholeArgument(int at, int count, int k, double missing, out double d)
 		{
 			d = missing;
-
-			if (k >= count || Stack[at + 1 + k].IsUndefined)
-				return true;
-
-			if (!ToNumber(ref Stack[at + 1 + k], out d))
-				return false;
-
-			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
-			return true;
+			return k >= count || Stack[at + 1 + k].IsUndefined || WholeArgument(at, count, k, out d);
 		}
 
 		// A text that must not be a regular expression.

@@ -81,6 +81,8 @@ namespace JsEngine
 					return NumberProto;
 				case Tag.Boolean:
 					return BooleanProto;
+				case Tag.BigInt:
+					return m_BigIntProto;
 				default:
 					{
 						FunctionCode code;
@@ -407,7 +409,7 @@ namespace JsEngine
 			if (IsRemembered(ref v, ref c))
 				return CallGetter((Accessor)c.Holder.At(c.Slot).Object, v, to);
 
-			JsObject start = StartOf(ref v, name, "read");
+			JsObject start = v.IsString ? StringProto : StartOf(ref v, name, "read");
 
 			if (start == null)
 				return false;
@@ -415,8 +417,19 @@ namespace JsEngine
 			// The cache of a method of a text or a function: the loop looks at objects only.
 			if (start.Shape == c.Shape && c.Epoch == Epoch && c.Slot >= 0)
 			{
-				Stack[to].Set(ref (c.Holder ?? start).Slot(c.Slot));
+				Stack[to].Set(ref (c.Holder != null ? ref c.Holder.At(c.Slot) : ref start.Slot(c.Slot)));
 				return true;
+			}
+
+			if (name.IsPrivate)
+			{
+				JsObject at = PrivateHolder(start, name);
+				int slot = at != null ? at.Shape.Find(name) : -1;
+
+				if (slot >= 0 && (at.Shape.FlagsOf(slot) & Flags.Accessor) == 0 && (at == start || !start.Shape.IsOwn && at is PlainObject))
+					Remember(ref c, start.Shape, at == start ? null : (PlainObject)at, slot, null, Epoch);
+
+				return ReadPrivate(start, v, name, to);
 			}
 
 			if (ReadLength(ref v, name, to))
@@ -454,9 +467,6 @@ namespace JsEngine
 				return true;
 			}
 
-			if (name.IsPrivate)
-				return FailType("Cannot read private member " + name + " from an object whose class did not declare it");
-
 			if (EndsAtProxy(start))
 				return GetKey(start, -1, name, v, to);
 
@@ -464,6 +474,55 @@ namespace JsEngine
 				Remember(ref c, start.Shape, null, -1, null, Epoch);
 
 			Stack[to].SetEmpty(Tag.Undefined);
+			return true;
+		}
+
+		// Where a private name of an object is: in itself, or for a method in the prototype that its brand holds. Null: the class did not make it. The prototypes that
+		// it has now do not matter.
+		JsObject PrivateHolder(JsObject o, Name name)
+		{
+			int slot = name.Brand == null ? -1 : o.Shape.Find(name.Brand);
+			return name.Brand == null ? o : slot >= 0 ? ObjectOf(ref o.Slot(slot)) : null;
+		}
+
+		bool ReadPrivate(JsObject o, Value self, Name name, int to)
+		{
+			JsObject holder = PrivateHolder(o, name);
+			int slot = holder != null ? holder.Shape.Find(name) : -1;
+
+			if (slot < 0)
+				return FailType("Cannot read private member " + name + " from an object whose class did not declare it");
+
+			if ((holder.Shape.FlagsOf(slot) & Flags.Accessor) == 0)
+			{
+				Stack[to].Set(ref holder.Slot(slot));
+				return true;
+			}
+
+			var pair = (Accessor)holder.Slot(slot).Object;
+			return pair.Getter != null ? CallGetter(pair, self, to) : FailType("'" + name + "' was defined without a getter");
+		}
+
+		bool WritePrivate(JsObject o, Value self, Name name, ref Value value)
+		{
+			JsObject holder = PrivateHolder(o, name);
+			int slot = holder != null ? holder.Shape.Find(name) : -1;
+
+			if (slot < 0)
+				return FailType("Cannot write private member " + name + " to an object whose class did not declare it");
+
+			Flags flags = holder.Shape.FlagsOf(slot);
+
+			if ((flags & Flags.Accessor) != 0)
+			{
+				var pair = (Accessor)holder.Slot(slot).Object;
+				return pair.Setter != null ? CallWith(pair.Setter, self, 1, value, Top()) : FailType("'" + name + "' was defined without a setter");
+			}
+
+			if ((flags & Flags.Writable) == 0)
+				return FailType("Private method '" + name + "' is not writable");
+
+			holder.Slot(slot).Set(ref value);
 			return true;
 		}
 
@@ -512,6 +571,9 @@ namespace JsEngine
 		// The property of start or its prototypes; a getter gets self.
 		bool GetFrom(JsObject start, Value self, Name name, int to)
 		{
+			if (name != null && name.IsPrivate)
+				return ReadPrivate(start, self, name, to);
+
 			if (name != null)
 			{
 				for (JsObject o = start; o != null; o = o.Shape.Proto)
@@ -528,7 +590,7 @@ namespace JsEngine
 					return true;
 				}
 
-				if (EndsAtProxy(start) && !name.IsPrivate)
+				if (EndsAtProxy(start))
 					return GetKey(start, -1, name, self, to);
 			}
 
@@ -804,6 +866,12 @@ namespace JsEngine
 			if (!KeyOf(ref key, m_HasProxy, out at, out name))
 				return false;
 
+			if (name != null && name.IsPrivate)
+			{
+				JsObject holder = PrivateHolder(o, name);
+				return Return(to, Value.Of(holder != null && holder.Shape.Find(name) >= 0));
+			}
+
 			bool found = isArray && name == NameLength;
 			JsObject view = ViewFor(o, at, name);
 
@@ -922,10 +990,13 @@ namespace JsEngine
 			if (start == null)
 				return false;
 
+			if (name.IsPrivate)
+				return WritePrivate(start, v, name, ref value);
+
 			if (v.IsArray && name == NameLength)
 				return SetLength((JsArray)start, ref value);
 
-			if (EndsAtProxy(start) && !name.IsPrivate)
+			if (EndsAtProxy(start))
 				return PutThrough(start, -1, name, value, v);
 
 			for (JsObject o = start; o != null; o = o.Shape.Proto)
@@ -950,19 +1021,13 @@ namespace JsEngine
 				if ((flags & Flags.Writable) == 0)
 					return Refuse(ReadOnly(name, ref v));
 
-				if (o != start && !name.IsPrivate)
-					break;
-
 				if (o != start)
-					return FailType("Private method " + name + " is not writable");
+					break;
 
 				o.Slot(slot).Set(ref value);
 				Forget(o, name);
 				return true;
 			}
-
-			if (name.IsPrivate)
-				return FailType("Cannot write private member " + name + " to an object whose class did not declare it");
 
 			if (!v.HasProperties)
 			{

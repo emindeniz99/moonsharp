@@ -21,6 +21,10 @@ namespace JsEngine
 			public int Kind;
 			public List<int> Entries = new List<int>();
 			public List<Exit> Exits = new List<Exit>();
+
+			// For for-of: the register of the iterator, which has to be closed when the loop is left early.
+			public int Iterator = -1;
+			public bool IsAsync;
 		}
 
 		enum ExitKind { Break, Continue, Return }
@@ -61,17 +65,23 @@ namespace JsEngine
 		readonly List<Loop> m_Loops = new List<Loop>();
 		readonly List<Handler> m_Handlers = new List<Handler>();
 		readonly List<int> m_Positions = new List<int>();
+		readonly List<Identifier> m_ParameterFields = new List<Identifier>();
 		readonly List<Variable> m_InRegisters = new List<Variable>();
 		List<string> m_Labels; // before the next statement
 		List<int> m_Chain; // the jumps of the ?. of the chain that is compiled now
 		string m_NameHint; // for a function without a name: let f = function () { }
-		int m_Position, m_Try, m_Length, m_Arguments = -1;
+		int m_Position, m_Try, m_Length, m_Arguments = -1, m_Generator = -1;
+		bool m_IsAsync, m_IsGenerator;
+		Variable m_Rest; // a rest parameter that needs no array as long as it is only spread
+		bool m_RestIsRead;
 		bool m_ThisIsThere = true; // false in a constructor of a class with extends until super() surely ran
 		int m_Next = 1, m_Max = 1;
 		int m_Completion = -1; // of a program: the register with the value of the last statement
 
-		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind)
+		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, HashSet<Variable> external = null, string file = "")
 		{
+			m_External = parent != null ? parent.m_External : external;
+			m_File = parent != null ? parent.m_File : file;
 			m_Runtime = runtime;
 			m_Parent = parent;
 			m_Kind = kind;
@@ -121,10 +131,7 @@ namespace JsEngine
 
 		int Function(FunctionNode f, string name, ClassNode c = null)
 		{
-			if (f.Async || f.Generator)
-				throw NotYet("an async function or a generator");
-
-			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c };
+			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c, m_IsAsync = f.Async, m_IsGenerator = f.Generator };
 			m_Functions.Add(inner.Body(f, name));
 			return m_Functions.Count - 1;
 		}
@@ -134,6 +141,15 @@ namespace JsEngine
 			m_Position = f.Start;
 			m_ThisIsThere = m_Kind != FunctionKind.DerivedConstructor;
 			int count = f.Params.Length;
+
+			// constructor(private x): a parameter that becomes a field.
+			for (int k = 0; k < count; k++)
+				if (f.Params[k].Kind == NodeKind.TSParameterProperty)
+				{
+					f.Params[k] = ((TSParameterProperty)f.Params[k]).Parameter;
+					m_ParameterFields.Add((Identifier)Target(f.Params[k]));
+				}
+
 			bool rest = count > 0 && f.Params[count - 1].Kind == NodeKind.RestElement;
 			int first = Temporary(count);
 
@@ -145,6 +161,17 @@ namespace JsEngine
 
 			if (f.Scope.UsesArguments && m_Kind != FunctionKind.Arrow)
 				m_Arguments = Temporary();
+
+			if (m_IsAsync || m_IsGenerator)
+				m_Generator = Temporary();
+
+			// An error in an async function, also one in its parameters, is one of its promise.
+			bool answers = m_IsAsync && !m_IsGenerator;
+
+			if (answers)
+				Emit(Op.StartAsync, 0, 0, 0);
+
+			int start = Here;
 
 			for (int k = 0; k < count; k++)
 			{
@@ -160,6 +187,16 @@ namespace JsEngine
 
 				if (!InCell(v))
 					m_InRegisters.Add(v);
+			}
+
+			if (rest && m_Arguments < 0)
+			{
+				Node p = Target(f.Params[count - 1]);
+				Variable v = p.Kind == NodeKind.Identifier ? ((Identifier)p).Variable : null;
+
+				// LastVar: a var of the same name writes it.
+				if (v != null && v.Kind == VariableKind.Parameter && !InCell(v) && !v.Assigned && v.LastVar < 0)
+					m_Rest = m_IsAsync || m_IsGenerator ? null : v; // a frame that is saved has its arguments in itself
 			}
 
 			// With defaults and patterns a parameter can be read by a function that was made before it has its value.
@@ -198,6 +235,9 @@ namespace JsEngine
 			if (m_Kind == FunctionKind.Constructor)
 				Fields();
 
+			if (m_IsGenerator)
+				Emit(Op.StartGenerator, 0, 0, 0);
+
 			var block = f.Body as BlockStatement;
 
 			if (block != null)
@@ -212,10 +252,17 @@ namespace JsEngine
 						m_ThisIsThere = true;
 				}
 
-				Emit(Op.Ret, ~Constant(Value.Undefined), 0, 0);
+				Emit(answers ? Op.AsyncReturn : Op.Ret, ~Constant(Value.Undefined), 0, 0);
 			}
 			else
-				Emit(Op.Ret, Operand((Expression)f.Body), 0, 0);
+				Emit(answers ? Op.AsyncReturn : Op.Ret, Operand((Expression)f.Body), 0, 0);
+
+			if (answers)
+			{
+				int error = Temporary();
+				m_Handlers.Add(new Handler { From = start, To = Here, Target = Here, Register = error });
+				Emit(Op.AsyncFail, error, 0, 0);
+			}
 
 			FunctionCode code = Finish(name, rest ? count - 1 : count, rest);
 			code.Start = f.Start;
@@ -226,9 +273,6 @@ namespace JsEngine
 		// What a parameter is without its default.
 		static Node Target(Node p)
 		{
-			if (p.Kind == NodeKind.TSParameterProperty)
-				throw NotYet("a parameter that is a field");
-
 			return p.Kind == NodeKind.AssignmentPattern ? ((AssignmentPattern)p).Left : p.Kind == NodeKind.RestElement ? ((SpreadElement)p).Argument : p;
 		}
 
@@ -305,6 +349,13 @@ namespace JsEngine
 			if (m_Class == null)
 				return;
 
+			foreach (Identifier id in m_ParameterFields)
+			{
+				int save = m_Next;
+				Emit(Op.SetField, 0, Cache(id.Name), Read(id, -1), 1);
+				m_Next = save;
+			}
+
 			foreach (Node n in m_Class.Body)
 			{
 				var p = n as PropertyDefinition;
@@ -349,11 +400,14 @@ namespace JsEngine
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue)
 				throw new NotSupportedException("a function as long as this");
 
+			bool onStack = rest && m_Rest != null && !m_RestIsRead;
+
 			return new FunctionCode
 			{
 				Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
 				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(),
-				Parameters = parameters, HasRest = rest, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
+				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
+				Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 			};
 		}
 
@@ -502,14 +556,17 @@ namespace JsEngine
 		// ---- variables ----
 
 		// For the error when it is used too early.
-		int NameFor(Variable v) { return v.NeedsCheck ? Constant(Value.Of(v.Name)) : 0; }
+		int NameFor(Variable v) { return v.NeedsCheck || m_External != null && m_External.Contains(v) ? Constant(Value.Of(v.Name)) : 0; }
 
 		static bool InCell(Variable v) { return v.Captured || v.NeedsCheck; }
 
-		bool IsOwn(Variable v) { return m_Scopes.Contains(v.Scope.Function); }
+		bool IsOwn(Variable v) { return (m_External == null || !m_External.Contains(v)) && m_Scopes.Contains(v.Scope.Function); }
 
 		void NewVariable(Variable v)
 		{
+			if (m_External != null && m_External.Contains(v))
+				return; // its cell is there
+
 			v.Slot = Temporary();
 
 			if (InCell(v))
@@ -543,7 +600,7 @@ namespace JsEngine
 				Emit(Op.Closure, r, code, 0);
 
 				if (InCell(v))
-					Emit(Op.SetCell, v.Slot, 0, r);
+					WriteVariable(v, r, true);
 
 				m_Next = save;
 			}
@@ -555,6 +612,13 @@ namespace JsEngine
 
 			if (k >= 0)
 				return k;
+
+			if (m_Parent == null)
+			{
+				// A module: its linker gives the cells in this order.
+				m_Captured.Add(v);
+				return m_Captured.Count - 1;
+			}
 
 			var capture = new Capture();
 
@@ -604,6 +668,9 @@ namespace JsEngine
 
 			if (id.Dynamic)
 				throw NotYet("a name inside with or eval");
+
+			if (v != null && v == m_Rest)
+				m_RestIsRead = true;
 
 			if (v != null && !InCell(v) && IsOwn(v))
 				return to < 0 ? v.Slot : Move(to, v.Slot);
@@ -668,9 +735,9 @@ namespace JsEngine
 				return;
 			}
 
-			if ((v.Kind == VariableKind.Const || v.Kind == VariableKind.FunctionName) && !declares)
+			if ((v.Kind == VariableKind.Const || v.Kind == VariableKind.Import || v.Kind == VariableKind.FunctionName) && !declares)
 			{
-				if (v.Kind == VariableKind.Const || m_Strict)
+				if (v.Kind != VariableKind.FunctionName || m_Strict)
 					Emit(Op.Fail, Constant(Value.Of("Assignment to constant variable.")), 0, 0);
 
 				return;
@@ -682,7 +749,7 @@ namespace JsEngine
 		void WriteVariable(Variable v, int rk, bool declares)
 		{
 			if (!IsOwn(v))
-				Emit(Op.SetUp, CaptureOf(v), NameFor(v), rk);
+				Emit(Op.SetUp, CaptureOf(v), NameFor(v), rk, declares ? 1 : 0);
 			else if (InCell(v))
 				Emit(Op.SetCell, v.Slot, NameFor(v), rk, declares ? 0 : 1);
 			else
@@ -778,31 +845,26 @@ namespace JsEngine
 				case NodeKind.ArrayPattern:
 					{
 						Node[] elements = ((ArrayPattern)target).Elements;
-						int list = Temporary();
+						int list = Temporary(2);
 						Load(list, from);
-						Emit(Op.ToList, list, 0, 0);
-						int next = m_Next;
+						Emit(Op.ForOfPrep, list, 0, 0);
+						int next = m_Next, start = Here;
 
-						for (int k = 0; k < elements.Length; k++)
+						foreach (Node one in elements)
 						{
-							if (elements[k] == null)
-								continue;
-
 							int value = Temporary();
+							bool rest = one != null && one.Kind == NodeKind.RestElement;
+							Emit(rest ? Op.IteratorRest : Op.IteratorNext, list, value, 0);
 
-							if (elements[k].Kind == NodeKind.RestElement)
-							{
-								Emit(Op.RestItems, value, list, ~Constant(k));
-								Assign(((SpreadElement)elements[k]).Argument, value, declares);
-							}
-							else
-							{
-								Emit(Op.GetElem, value, list, ~Constant(k));
-								Assign(elements[k], value, declares);
-							}
+							if (one != null)
+								Assign(rest ? ((SpreadElement)one).Argument : one, value, declares);
 
 							m_Next = next;
 						}
+
+						int end = Here;
+						Emit(Op.IteratorClose, list, 0, 0);
+						CloseOnError(list, start, end, false);
 					}
 					break;
 				default:
@@ -883,8 +945,15 @@ namespace JsEngine
 						Expression e = ((ReturnStatement)n).Argument;
 						int value = e == null ? ~Constant(Value.Undefined) : Operand(e);
 
-						if (value >= 0 && m_Loops.Exists(l => l.IsFinally) && VariableIn(value) != null)
+						if (value >= 0 && m_Loops.Exists(l => l.IsFinally || l.Iterator >= 0) && VariableIn(value) != null)
 							value = Move(Temporary(), value); // the finally can change the variable
+
+						if (m_IsAsync && m_IsGenerator && e != null)
+						{
+							int waits = Temporary();
+							Emit(Op.Await, waits, Load(Temporary(), value), 0);
+							value = waits;
+						}
 
 						Leave(new Exit { Kind = ExitKind.Return }, value);
 					}
@@ -1000,6 +1069,12 @@ namespace JsEngine
 						Leave(new Exit { Kind = isBreak ? ExitKind.Break : ExitKind.Continue, Loop = loop }, 0);
 					}
 					break;
+				case NodeKind.TSEnumDeclaration:
+					Enum((TSEnumDeclaration)n);
+					break;
+				case NodeKind.TSModuleDeclaration:
+					Namespace((TSModuleDeclaration)n);
+					break;
 				default:
 					throw NotYet("a statement of the kind " + n.Kind);
 			}
@@ -1062,6 +1137,22 @@ namespace JsEngine
 					return;
 				}
 
+				if (l.Iterator >= 0 && (l != exit.Loop || exit.Kind == ExitKind.Break))
+				{
+					int save = m_Next;
+
+					if (l.IsAsync)
+					{
+						int waits = Temporary();
+						Emit(Op.AsyncClose, l.Iterator, waits, 0);
+						Emit(Op.Await, waits, waits, 0);
+					}
+					else
+						Emit(Op.IteratorClose, l.Iterator, 0, 0);
+
+					m_Next = save;
+				}
+
 				if (l == exit.Loop)
 				{
 					(exit.Kind == ExitKind.Break ? l.Breaks : l.Continues).Add(Emit(Op.Jmp, 0, 0, 0));
@@ -1069,7 +1160,7 @@ namespace JsEngine
 				}
 			}
 
-			Emit(Op.Ret, value, 0, 0);
+			Emit(m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
 		}
 
 		void Try(TryStatement t)
@@ -1232,19 +1323,42 @@ namespace JsEngine
 			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
 		}
 
+		// After a loop over an iterator, or a pattern: what an error between start and end does.
+		void CloseOnError(int iterator, int start, int end, bool isAsync)
+		{
+			int save = m_Next, over = Emit(Op.Jmp, 0, 0, 0), error = Temporary();
+
+			if (end > start)
+				m_Handlers.Add(new Handler { From = start, To = end, Target = Here, Register = error });
+
+			if (isAsync)
+			{
+				int waits = Temporary(), from = Here;
+				Emit(Op.AsyncClose, iterator, waits, 0);
+				Emit(Op.Await, waits, waits, 0);
+				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here, Register = waits });
+				Emit(Op.Throw, error, 0, 0, 1);
+			}
+			else
+				Emit(Op.IteratorClose, iterator, error, 0, 1);
+
+			Patch(over, Here);
+			m_Next = save;
+		}
+
 		void ForEach(ForEachStatement f)
 		{
-			if (f.Await)
-				throw NotYet("for await");
-
-			int state = Temporary(2);
+			int state = Temporary(f.Await ? 4 : 2);
 			Expr(f.Right, state);
+			bool isIn = f.Kind == NodeKind.ForInStatement;
 
-			if (f.Kind == NodeKind.ForInStatement)
+			if (isIn)
 				Emit(Op.KeysIn, state, 0, 0);
 
-			Emit(Op.ForOfPrep, state, 0, 0);
+			Emit(f.Await ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0, isIn ? 1 : 0);
 			Loop loop = Open(true, false);
+			loop.Iterator = isIn ? -1 : state;
+			loop.IsAsync = f.Await;
 			int begin = Here;
 			EnterScope(f.Scope); // each iteration has its own variables
 			var declaration = f.Left as VariableDeclaration;
@@ -1253,15 +1367,35 @@ namespace JsEngine
 			var id = target as Identifier;
 			bool direct = id != null && id.Variable != null && !InCell(id.Variable) && IsOwn(id.Variable) && (declaration != null || InRegister(id) != null);
 			int to = direct ? id.Variable.Slot : Temporary();
-			loop.Breaks.Add(Emit(Op.ForOf, state, to, 0));
+
+			if (f.Await)
+			{
+				int value = Temporary();
+				Emit(Op.AsyncNext, state, value, 0);
+				Emit(Op.Await, value, value, 0);
+				Emit(Op.AsyncValue, state, value, 0);
+				loop.Breaks.Add(Emit(Op.JmpT, state + 3, 0, 0));
+				Move(to, value);
+			}
+			else
+				loop.Breaks.Add(Emit(Op.ForOf, state, to, 0));
+
+			int start = Here;
 
 			if (!direct)
 				Assign(target, to, declaration != null);
 
 			m_Next = save;
 			Statement(f.Body);
+			int end = Here;
 			Patch(loop.Continues, Here);
 			Emit(Op.Jmp, 0, 0, begin);
+
+			if (!isIn)
+			{
+				CloseOnError(state, start, end, f.Await);
+			}
+
 			Close(loop);
 		}
 	}

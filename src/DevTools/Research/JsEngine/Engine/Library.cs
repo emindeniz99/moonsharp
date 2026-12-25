@@ -25,6 +25,7 @@ namespace JsEngine
 			NameValueOf = NameOf("valueOf", true);
 			NameMessage = NameOf("message", true);
 			NameName = NameOf("name", true);
+			NameValue = NameOf("value", true);
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
@@ -61,6 +62,7 @@ namespace JsEngine
 			SetupError();
 			SetupArray();
 			SetupSymbol();
+			SetupIterator();
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
@@ -84,6 +86,8 @@ namespace JsEngine
 				meter.Add(m_Frames[k].Function);
 
 			m_Names.Visit(meter);
+			VisitJobs(meter);
+			VisitModules(meter);
 		}
 
 		// ---- for C# outside ----
@@ -235,6 +239,24 @@ namespace JsEngine
 				s = s.With(key);
 
 			return literal.Shape = s;
+		}
+
+		// The first argument of a tag: the same object each time that place in the source runs.
+		public Value TemplateObject(string[] cooked, string[] raw)
+		{
+			var a = new Value[cooked.Length];
+			var b = new Value[raw.Length];
+
+			for (int k = 0; k < a.Length; k++)
+			{
+				a[k] = cooked[k] == null ? Value.Undefined : Value.Of(cooked[k]);
+				b[k] = Value.Of(raw[k]);
+			}
+
+			JsArray made = MakeArray(a, a.Length), written = MakeArray(b, b.Length);
+			Define(made, NameOf("raw", true), Flags.None, Value.Of(written));
+			made.IsClosed = written.IsClosed = true;
+			return Value.Of(made);
 		}
 
 		JsArray MakeArray(Value[] items, int count)

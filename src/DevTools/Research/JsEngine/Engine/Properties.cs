@@ -33,7 +33,12 @@ namespace JsEngine
 				AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)(f.Code != null ? f.Code.Length : f.Length)));
 				AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name ?? ""));
 
-				if (f.Code != null && f.IsConstructor)
+				if (f.Code != null && f.Code.IsGenerator)
+				{
+					Charge(PlainObject.Bytes);
+					AddProperty(f, NamePrototype, Flags.Writable, Value.Of(new PlainObject(NewRoot(f.Code.IsAsync ? AsyncGeneratorProto : GeneratorProto))));
+				}
+				else if (f.Code != null && f.IsConstructor)
 				{
 					Charge(PlainObject.Bytes + 100);
 					var proto = new PlainObject(ObjectShape);
@@ -478,6 +483,22 @@ namespace JsEngine
 				return ToText(ref key, out text) && StartOf(ref v, NameOf(text, true), "read") != null;
 			}
 
+			// An object as a map: the same as below, without the ways that it does not need.
+			if (v.IsObject && key.IsString && IndexOf((string)key.Object) < 0)
+			{
+				var o = (PlainObject)v.Object;
+				name = NameOf((string)key.Object, false);
+				int slot = name != null ? o.Shape.Find(name) : -1;
+
+				if (slot >= 0 && (o.Shape.FlagsOf(slot) & Flags.Accessor) == 0)
+				{
+					Stack[to].Set(ref o.Slot(slot));
+					return true;
+				}
+
+				return GetFrom(o, v, name, to);
+			}
+
 			Value self = v;
 
 			if (!KeyOf(ref key, false, out at, out name))
@@ -764,6 +785,21 @@ namespace JsEngine
 		{
 			int at;
 			Name name;
+
+			if (v.IsObject && key.IsString && IndexOf((string)key.Object) < 0)
+			{
+				var o = (PlainObject)v.Object;
+				name = NameOf((string)key.Object, true);
+				int slot = o.Shape.Find(name);
+
+				if (slot >= 0 && (o.Shape.FlagsOf(slot) & (Flags.Accessor | Flags.Writable)) == Flags.Writable)
+				{
+					o.Slot(slot).Set(ref value);
+					Forget(o, name);
+					return true;
+				}
+			}
+
 			Value self = v, copy = value; // the key can call a script, and the stack can move
 
 			if (!KeyOf(ref key, true, out at, out name))

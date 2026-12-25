@@ -43,6 +43,9 @@ namespace JsEngine
 	sealed class Names
 	{
 		readonly Name[] m_Recent = new Name[64];
+		// The last key that a script made, and its name: o[k] = o[k] + 1 asks twice.
+		string m_LastText;
+		Name m_LastName;
 		Name[] m_Buckets = new Name[256];
 		int m_Count;
 
@@ -55,12 +58,24 @@ namespace JsEngine
 			if (recent != null && ReferenceEquals(recent.Text, text))
 				return recent;
 
+			if (ReferenceEquals(m_LastText, text))
+				return m_LastName;
+
 			int hash = text.GetHashCode();
 
 			for (Name n = m_Buckets[hash & (m_Buckets.Length - 1)]; n != null; n = n.Next)
 				if (n.Hash == hash && string.Equals(n.Text, text))
 				{
-					recent = n;
+					if (ReferenceEquals(n.Text, text))
+						recent = n;
+					else
+					{
+						m_LastText = text;
+
+						if (!ReferenceEquals(m_LastName, n))
+							m_LastName = n;
+					}
+
 					return n;
 				}
 
@@ -423,7 +438,7 @@ namespace JsEngine
 
 		public const int Bytes = 112;
 
-		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
+		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
 	}

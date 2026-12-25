@@ -5,7 +5,7 @@ namespace JsEngine
 {
 	sealed partial class Runtime
 	{
-		Name NameWritable, NameEnumerable, NameConfigurable, NameValue, NameGet, NameSet;
+		Name NameWritable, NameEnumerable, NameConfigurable, NameGet, NameSet;
 		Shape m_DataDescriptorShape, m_AccessorDescriptorShape;
 
 		void SetupObject()
@@ -13,7 +13,6 @@ namespace JsEngine
 			NameWritable = NameOf("writable", true);
 			NameEnumerable = NameOf("enumerable", true);
 			NameConfigurable = NameOf("configurable", true);
-			NameValue = NameOf("value", true);
 			NameGet = NameOf("get", true);
 			NameSet = NameOf("set", true);
 			m_DataDescriptorShape = ObjectShape.With(NameValue).With(NameWritable).With(NameEnumerable).With(NameConfigurable);
@@ -63,7 +62,7 @@ namespace JsEngine
 				if (r.Argument(at, n, 0).IsNullish)
 					return r.FailType(r.TextOf(r.Argument(at, n, 0)) + " is not iterable");
 
-				if (!r.Reserve(4, out c))
+				if (!r.Reserve(5, out c))
 					return false;
 
 				r.Charge(PlainObject.Bytes);
@@ -71,20 +70,19 @@ namespace JsEngine
 				r.Stack[c] = Value.Of(made);
 				r.Stack[c + 1] = r.Stack[at + 1];
 
-				if (!r.ToList(c + 1))
+				if (!r.OpenIterator(c + 1))
 					return false;
 
-				var list = (JsArray)r.Stack[c + 1].Object;
-
-				for (int k = 0; k < list.Length; k++)
+				for (int more; (more = r.StepIterator(c + 1, c + 3)) != 0;)
 				{
-					Value entry = r.Item(list, k), zero = Value.Of(0.0), one = Value.Of(1.0);
-
-					if (!entry.HasProperties)
-						return r.FailType("Iterator value " + r.TextOf(entry) + " is not an entry object");
-
-					if (!r.ReadElement(ref entry, ref zero, c + 2) || !r.ReadElement(ref entry, ref one, c + 3) || !r.CreateProperty(made, r.Stack[c + 2], r.Stack[c + 3]) || !r.Work(8))
+					if (more < 0)
 						return false;
+
+					Value entry = r.Stack[c + 3], zero = Value.Of(0.0), one = Value.Of(1.0);
+					bool ok = entry.HasProperties || r.FailType("Iterator value " + r.TextOf(entry) + " is not an entry object");
+
+					if (!ok || !r.ReadElement(ref entry, ref zero, c + 3) || !r.ReadElement(ref entry, ref one, c + 4) || !r.CreateProperty(made, r.Stack[c + 3], r.Stack[c + 4]) || !r.Work(8))
+						return r.CloseIterator(c + 1, true);
 				}
 
 				return r.Return(to, Value.Of(made));
@@ -98,7 +96,7 @@ namespace JsEngine
 				if (r.Argument(at, n, 0).IsNullish)
 					return r.FailType(r.TextOf(r.Argument(at, n, 0)) + " is not iterable");
 
-				if (!r.FunctionArgument(at, n, 1, out f) || !r.Reserve(6, out c))
+				if (!r.FunctionArgument(at, n, 1, out f) || !r.Reserve(7, out c))
 					return false;
 
 				r.Charge(PlainObject.Bytes + 100);
@@ -106,20 +104,23 @@ namespace JsEngine
 				r.Stack[c] = Value.Of(made);
 				r.Stack[c + 1] = r.Stack[at + 1];
 
-				if (!r.ToList(c + 1))
+				if (!r.OpenIterator(c + 1))
 					return false;
 
-				var list = (JsArray)r.Stack[c + 1].Object;
+				int more;
 
-				for (int k = 0; k < list.Length; k++)
+				for (int k = 0; (more = r.StepIterator(c + 1, c + 3)) != 0; k++)
 				{
-					Value item = r.Item(list, k);
-					r.Stack[c + 2].SetEmpty(Tag.Undefined);
-					r.Stack[c + 3] = item;
-					r.Stack[c + 4].SetNumber(k);
-
-					if (!r.Call(f, c + 2, 2, c + 2) || !r.KeyOf(ref r.Stack[c + 2], true, out place, out name))
+					if (more < 0)
 						return false;
+
+					Value item = r.Stack[c + 3];
+					r.Stack[c + 4].SetEmpty(Tag.Undefined);
+					r.Stack[c + 5] = item;
+					r.Stack[c + 6].SetNumber(k);
+
+					if (!r.Call(f, c + 4, 2, c + 4) || !r.KeyOf(ref r.Stack[c + 4], true, out place, out name))
+						return r.CloseIterator(c + 1, true);
 
 					Descriptor d;
 					JsArray group;

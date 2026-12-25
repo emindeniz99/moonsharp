@@ -144,14 +144,11 @@ namespace JsEngine
 					m_IsWanted = true;
 				}
 
-				// The script counts down at the same time, and the 0 can be lost.
+				// The script counts down at the same time, and the 0 can be lost. Only its answer says that it was not: this thread reads its own 0 before the script's number is there.
 				for (int k = 0; k < 100 && m_IsWanted; k++)
 				{
-					Volatile.Write(ref m_Runtime.m_Countdown, 0);
+					Interlocked.Exchange(ref m_Runtime.m_Countdown, 0);
 					Thread.SpinWait(20);
-
-					if (Volatile.Read(ref m_Runtime.m_Countdown) <= 0)
-						break;
 				}
 			}
 
@@ -231,6 +228,12 @@ namespace JsEngine
 
 				if (!m_HasThread)
 					r.m_Countdown = 1 + (int)(Random() % (2 * Turns - 1));
+				else if (m_Script > 2 * s_Pause && !m_IsWanted)
+				{
+					// Thread.Sleep of IL2CPP starts anew after each collection of the garbage: when these come more than once in a millisecond, the thread sleeps on.
+					m_Asked = m_AskedLast = m_Mark;
+					m_IsWanted = true;
+				}
 
 				if (!isPlace && (m_IsWanted || !m_HasThread || m_IsGarbageWanted))
 					r.m_Countdown = 1;

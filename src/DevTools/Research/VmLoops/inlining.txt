@@ -1,7 +1,8 @@
 ByteCode:RegisterCodeAt 1
 CallStack:Push 1
 CallStack:RemoveRegisterCall 2
-FieldCache:TryGet 3
+FieldCache:Follow 1
+FieldCache:TryGet 2
 Processor:BitsOf 1
 Processor:ChargeStack 1
 Processor:CloseUpvalues 3
@@ -30,6 +31,7 @@ Processor:RegisterCache 4
 Processor:RegisterCallable 1
 Processor:RegisterCheckpoint 1
 Processor:RegisterClosure 1
+Processor:RegisterClrFunction 1
 Processor:RegisterConcat 1
 Processor:RegisterEquals 2
 Processor:RegisterFinish 1
@@ -68,8 +70,6 @@ Processor:SelectVarArgs 1
 Processor:StackArithmetic 1
 Processor:StackArithmeticOfIntegers 1
 Processor:ToFloat 2
-Processor:TryFastCall 1
-Processor:TryFastCall55 1
 Processor:UseResults 1
 Table:CheckOwnership 1
 Table:FindBorder 2

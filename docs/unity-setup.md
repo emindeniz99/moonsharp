@@ -89,6 +89,22 @@ MoonSharp has them too ([measured](research/2026-12-24-il2cpp-older-unity.md)):
   throws `ExecutionEngineException` when it is called, from a script or from C#. One over reference types works. Write the
   function in C# instead.
 
+## Scripts on a thread with a small stack
+
+A script that calls itself through C# (`string.gsub` or `table.sort` with a Lua function, a delegate) stops with "C stack overflow" after 200
+levels, and on a thread with a small stack earlier. Mono on ARM64, such as the Editor on an Apple machine, counts the levels by the size
+of the stack ([why](research/2026-12-25-mono-arm64-stack.md)):
+
+| Stack of the thread | Levels on Mono for ARM64 |
+|---|---:|
+| 256 KB | 13 |
+| 512 KB, and every thread that Mono did not start and that is not the main thread | 50 |
+| 1 MB | 123 |
+| 2 MB and more, the main thread, `new Thread(...)` without a size | 200 |
+
+In an IL2CPP player nothing protects a small stack but the 200 levels. They need up to 705 KB on ARM64, so give a thread that runs scripts 1 MB or
+more there.
+
 ## Players for 32-bit devices
 
 A value in a table or on the stack takes 24 bytes on a 32-bit device (ARMv7), because its fields are placed for

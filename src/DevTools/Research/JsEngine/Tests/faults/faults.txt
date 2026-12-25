@@ -1029,10 +1029,22 @@ test unity
 # ---- arrays of big integers ----
 
 == view-big-loop: a number is written into a BigInt64Array
-file Engine/Runtime.cs
+file Engine/Objects.cs
 test buffers-big.js
-- else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View && ((ElementView)((PlainObject)v.Object).Data).Big == null)
-+ else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+- else if (Big != null)
+- return false;
+- else
++ else
+
+== view-big-loop-end: a number beyond the end of a BigInt64Array is no error
+file Engine/Objects.cs
+test buffers-big.js
+- return Big == null;
+-
+- if (Type == ElementType.Uint8)
++ return true;
++
++ if (Type == ElementType.Uint8)
 
 == view-big-unsigned: sort() of a BigUint64Array puts those from 2n ** 63n on first
 file Engine/Library/Buffers.cs

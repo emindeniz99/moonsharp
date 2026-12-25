@@ -577,19 +577,23 @@ namespace JsEngine
 			return true;
 		}
 
-		// Set, if there is such an element. Not for big integers.
-		public void TrySet(int at, double value)
+		// Set, if there is such an element. False: it wants a big integer.
+		public bool TrySet(int at, double value)
 		{
 			byte[] bytes = Buffer.Bytes;
 			int there = bytes.Length - Offset >> Shift;
 
 			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
-				return;
+				return Big == null;
 
 			if (Type == ElementType.Uint8)
 				bytes[Offset + at] = unchecked((byte)Runtime.ToInt32(value));
+			else if (Big != null)
+				return false;
 			else
 				Set(at, value);
+
+			return true;
 		}
 
 		public abstract int Length { get; } // 0 when the buffer is gone or too short now

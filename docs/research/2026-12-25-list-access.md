@@ -82,8 +82,10 @@ Two candidates on top of it, not timed as IL2CPP code yet. Machine instructions,
 
 ## Found on the way
 
-- `StackStress/stress.py` no longer fitted the engine, and stopped after half of its changes. Nothing runs it but people. Repaired.
-- On that build the tests of the memory limit do not end: each push measures the whole heap. Skip those whose name has `Memory`.
+- `StackStress/stress.py` no longer fitted the engine, and stopped after half of its changes. Nothing ran it but people. Repaired, and `tools/check-devtools.py` runs it now.
+- Since `f48431b5` a stack that grows measures the memory, and the build that moves the stack did so at the end of an instruction too, where the results of a call are in locals that nothing has begun to use:
+  `pcall` lost its message. The engine cannot grow there, because a function gets its room when it starts [C]; an assertion for it never fired in the 2,639 tests of a normal build [S]. Repaired in the tool.
+- On that build the tests of the memory limit do not end: each push measures the whole heap. Skip those whose name has `Memory`. Tests that count bytes, time or objects in free slots fail there.
 
 ## Again
 

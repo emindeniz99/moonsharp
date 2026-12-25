@@ -52,6 +52,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		int[][] m_Seen;         // per instruction that a jump can reach: the way before it, null when none has come
 		bool[] m_IsTarget, m_Dirty;
+		bool[] m_ForNumbers;    // per register: one of the three numbers of some numeric for
 		int[] m_ScopeOf;        // per local: its scope, or -1
 		int[] m_ScopeTop;       // per instruction: the innermost scope that holds it, or -1
 		int[] m_ScopeBelow;     // per scope: the scope around it
@@ -70,35 +71,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return RBad(pc, op.ToString().ToUpperInvariant() + ": " + message);
 		}
 
-		// The work and the memory for a function are limited by its length. A script can reach that too: 40 terms with 'or'.
-		sealed class TooMuch : Exception
+		// The work and the memory for a function are limited by its length. A function that needs more is refused, with
+		// these words: it is never run unchecked, and never without a word as other code than the dump holds.
+		Exception TooMuch(int pc)
 		{
+			return RBad(pc, "too costly to check");
 		}
 
 		void RWork(int pc, long units)
 		{
 			if ((m_RWork -= units) < 0)
-				throw new TooMuch();
+				throw TooMuch(pc);
 		}
 
 		/// <summary>
-		/// Checks the register code that a dump has for the function at <paramref name="meta"/>. False when that takes too much: the
-		/// function runs as stack code then, which has been checked.
+		/// Checks the register code that a dump has for the function at <paramref name="meta"/>.
 		/// </summary>
-		internal bool CheckRegisterCode(int meta, RegisterProto p)
-		{
-			try
-			{
-				CheckFunction(meta, p);
-				return true;
-			}
-			catch (TooMuch)
-			{
-				return false;
-			}
-		}
-
-		void CheckFunction(int meta, RegisterProto p)
+		internal void CheckRegisterCode(int meta, RegisterProto p)
 		{
 			m_F = FunctionAt(meta);
 			m_P = p;
@@ -127,7 +116,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// What is held at one time, in ints. The most that 234,000 compiled functions needed is 12 for an instruction
 			// (long chains of 'or' with calls, where a third of the instructions are the target of a jump).
 			m_RSaved = 32L * n + 1024;
-			m_ByteCode.Script.ChargeLoad(24L * (n + 1) + 8L * p.Scopes.Length + 4L * (p.Locals + p.Caches.Length));
+			m_ByteCode.Script.ChargeLoad(24L * (n + 1) + 8L * p.Scopes.Length + 4L * (p.Locals + p.Caches.Length) + p.FrameSize);
 
 			m_Seen = new int[n][];
 			m_IsTarget = new bool[n];
@@ -151,6 +140,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (!keys.Add(key))
 						throw RBad(0, "a name twice in a constructor");
 			}
+
+			// Which registers a for has its three numbers in. Only there is it kept that a constant is a number: a
+			// constructor of 6,000 numbers with a condition between them was 6,000 marks at every target of a jump, and
+			// its check took 0.7 s where the compiler takes 0.04.
+			m_ForNumbers = new bool[m_RFrame + 3];
+
+			foreach (RInstr i in m_R)
+				if ((i.Op == ROp.ForPrep || i.Op == ROp.ForLoop || i.Op == ROp.ForLoopI) && i.A >= 0 && i.A < m_RFrame)
+					m_ForNumbers[i.A] = m_ForNumbers[i.A + 1] = m_ForNumbers[i.A + 2] = true;
 
 			CheckRegisterJumps(ref fn, n);
 			CheckRegisterScopes(n);
@@ -439,7 +437,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int[] Save(int pc)
 		{
 			if ((m_RSaved -= SavedHeader + m_MarkCount) < 0)
-				throw new TooMuch();
+				throw TooMuch(pc);
 
 			m_ByteCode.Script.ChargeLoad(24 + 4L * (SavedHeader + m_MarkCount));
 			int[] saved = new int[SavedHeader + m_MarkCount];
@@ -892,8 +890,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.LoadN:
 					Constant(pc, i.B, true);
 
-					// The limit, the step or the first value of a for: a temporary. A local is just a value.
-					Write(pc, i.A, i.A >= m_RLocals ? RNum : 0);
+					// The limit, the step or the first value of a for: a temporary. Anywhere else, and in a local, it is
+					// just a value.
+					Write(pc, i.A, i.A >= m_RLocals && i.A < m_ForNumbers.Length && m_ForNumbers[i.A] ? RNum : 0);
 					return true;
 				case ROp.LoadNil:
 					Write(pc, i.A);

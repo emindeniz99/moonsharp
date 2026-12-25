@@ -102,6 +102,18 @@ namespace JsEngine
 		}
 	}
 
+	// The elements of an object whose Data is something else, a Date or an error, as a property that nobody sees.
+	static class HiddenItems
+	{
+		public static readonly Name Name = new Name(null, "#elements", 0x23, true);
+
+		public static JsArray Of(JsObject o)
+		{
+			int slot = o.Shape != null ? o.Shape.Find(Name) : -1;
+			return slot >= 0 ? (JsArray)o.Slot(slot).Object : null;
+		}
+	}
+
 	// Properties with all that the standard says of them: own ones, their descriptors, their order. What the loop and Properties.cs do in a hurry is the same for
 	// plain ones.
 	sealed partial class Runtime
@@ -318,7 +330,9 @@ namespace JsEngine
 			JsArray elements = ElementsOf(o);
 
 			if (elements == null)
-				elements = MakeElements(o);
+			{
+				elements = AddElements(o);
+			}
 
 			if (at < elements.Length)
 			{
@@ -332,14 +346,14 @@ namespace JsEngine
 				return true;
 			}
 
-			var far = elements.Data as Dictionary<int, Value>;
+			var far = elements.Data as Dictionary<int, Cell>;
 
 			if (far != null && far.ContainsKey(at))
 			{
 				if (value.IsHole)
 					far.Remove(at);
 				else
-					far[at] = value;
+					far[at].Value.Set(ref value);
 
 				return true;
 			}
@@ -417,7 +431,7 @@ namespace JsEngine
 		{
 			handled = true;
 
-			for (JsObject x = o; x != null && x.Kind != ObjectKind.View; x = x.Shape.Proto)
+			for (JsObject x = o; x != null && x.Kind != ObjectKind.View; x = Above(x))
 			{
 				Descriptor d;
 
@@ -517,7 +531,7 @@ namespace JsEngine
 				if (!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null)
 					places.Add(k);
 
-			var far = elements.Data as Dictionary<int, Value>;
+			var far = elements.Data as Dictionary<int, Cell>;
 
 			if (far != null)
 			{
@@ -562,6 +576,19 @@ namespace JsEngine
 
 			if (elements != null)
 			{
+				// An element of `arguments` that cannot be written any more keeps what the parameter has now.
+				if ((keep & Flags.Writable) == 0)
+					foreach (int at in new List<int>(elements.Odd.Accessors))
+					{
+						Accessor pair = elements.Odd.AccessorAt(at);
+
+						if (pair.Cell == null)
+							continue;
+
+						elements.Items[at] = pair.Cell.Value;
+						elements.Odd.Set(at, elements.Odd.FlagsOf(at), null);
+					}
+
 				elements.Odd.Restrict(keep);
 
 				if (elements == o && (keep & Flags.Writable) == 0)

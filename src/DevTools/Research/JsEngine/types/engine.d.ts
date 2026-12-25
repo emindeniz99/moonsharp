@@ -21,6 +21,21 @@ interface Console {
 }
 declare var console: Console;
 
+// Without BigInt64Array and its like, which "ES2020.BigInt" has too. Only there if the host calls Library.BigInts.Install.
+interface BigInt {
+	toString(radix?: number): string;
+	toLocaleString(): string;
+	valueOf(): bigint;
+	readonly [Symbol.toStringTag]: "BigInt";
+}
+interface BigIntConstructor {
+	(value: bigint | boolean | number | string): bigint;
+	readonly prototype: BigInt;
+	asIntN(bits: number, value: bigint): bigint;
+	asUintN(bits: number, value: bigint): bigint;
+}
+declare var BigInt: BigIntConstructor;
+
 declare function queueMicrotask(callback: () => void): void;
 
 interface ErrorConstructor {

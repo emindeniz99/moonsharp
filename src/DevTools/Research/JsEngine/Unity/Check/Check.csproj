@@ -1,29 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The staged package (../stage.sh) without Unity. check.sh runs all of it.
-       As it is: a program with the sources, the sample and the importer on stubs of Unity, which plays the sample.
-       Runtime=true: the sources alone, as Unity compiles Runtime/JsEngine.asmdef: netstandard2.1, C# 9, IL2CPP, and with UnityCompiler=3.8.0 or 4.3.0 a compiler
-       as old as Unity's. A warning is an error there: it would be a line in the Console of everybody who installs the package. -->
+  <!-- Plays the samples of the staged package without Unity: ../check.sh. -->
   <PropertyGroup>
-    <OutputType Condition="'$(Runtime)' != 'true'">Exe</OutputType>
-    <TargetFramework Condition="'$(Runtime)' != 'true'">net10.0</TargetFramework>
-    <TargetFramework Condition="'$(Runtime)' == 'true'">netstandard2.1</TargetFramework>
-    <AssemblyName Condition="'$(Runtime)' == 'true'">JsEngine</AssemblyName>
-    <LangVersion>9.0</LangVersion>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <IsPackable>false</IsPackable>
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER</DefineConstants>
-    <DefineConstants Condition="'$(Runtime)' == 'true'">$(DefineConstants);ENABLE_IL2CPP</DefineConstants>
-    <TreatWarningsAsErrors Condition="'$(Runtime)' == 'true'">true</TreatWarningsAsErrors>
-    <NoWarn Condition="'$(Runtime)' != 'true'">$(NoWarn);0436;0649;0067;0618</NoWarn>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>JsEngine.Editor</AssemblyName>
+    <NoWarn>$(NoWarn);0649</NoWarn>
   </PropertyGroup>
-  <Import Project="../../../../../TestRunners/UnityCompiler.props" />
   <ItemGroup>
-    <Compile Include="$(Package)/Runtime/**/*.cs" LinkBase="Runtime" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(Runtime)' != 'true'">
-    <Compile Include="Program.cs;EditorStub.cs" />
-    <Compile Include="$(Package)/Editor/**/*.cs;$(Package)/Samples~/**/*.cs" LinkBase="Package" />
-    <Compile Include="../../../../../TestRunners/PhoneCheck/UnityStub.cs" LinkBase="Stub" />
+    <Compile Include="Program.cs;Editor.cs;UnityTests.cs;$(Package)/Editor/**/*.cs;$(Package)/Samples~/**/*.cs" />
+    <Analyzer Include="$(Package)/Runtime/Analyzers/JsEngine.Generator.dll" />
+    <ProjectReference Include="Components.csproj" />
+    <ProjectReference Include="Physics.csproj" />
+    <ProjectReference Include="Physics2D.csproj" />
   </ItemGroup>
 </Project>

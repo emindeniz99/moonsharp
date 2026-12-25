@@ -32,6 +32,7 @@ namespace JsEngine
 		AddRR, SubRR, MulRR, DivRR, ModRR,  // R(A) = R(B) op R(C)
 		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
 		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
+		BitsK,      // R(A) = R(B) op the whole number C, of 16 bits: for & without a sign
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
 		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one
 		Inc,        // R(A) = the number R(A) + N, 1 or -1
@@ -82,7 +83,7 @@ namespace JsEngine
 		CheckThis,  // an error if super() has not made R(0) yet
 		SetThis,    // R(0) = R(B), what super() made; N = 1: and the cell R(C); N = 2: only the variable C of the closure
 		ThisBack,   // R(0) = what is in the cell R(B)
-		DeclareGlobal, // the global B = undefined if it is not there; N = 1: = the function R(C)
+		DeclareGlobal, // the global B = undefined if it is not there; N = 1: = the function R(C); N = 2: an error if there cannot be such a function
 		SetHome,    // super in the function R(A) starts at the prototype of R(B)
 		GetSuper,   // R(A) = super[RK(C)] for the object R(B)
 		SetSuper,   // super[RK(B)] = RK(C) for the object R(A)
@@ -105,7 +106,7 @@ namespace JsEngine
 		StartAsync, // makes the promise of this async function
 		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
 		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
-		Delegate,   // a step of yield* over the iterator R(A) with R(B), R(B + 1) as Yield left them; R(B + 2) = whether it has ended
+		Delegate,   // a step of yield* over the iterator R(A) with R(B), R(B + 1) as Yield left them; R(B + 2) = whether it has ended, or undefined: R(B) is the object of the iterator, for a Yield with N = 1
 		AsyncOpen,  // R(A) to R(A + 3) = an iterator for `for await`
 		AsyncNext,  // R(B) = what to await for the next value of R(A)
 		AsyncValue, // R(B), awaited, = the value; R(A + 3) = whether that was the end
@@ -127,6 +128,7 @@ namespace JsEngine
 		DirectEval, // R(A) = eval(R(B)) with this, arguments and new.target in R(C) ..; N = 1: R(B) is a list. The next instruction, Site, says which EvalSite
 		Site,
 		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally
+		Steps,      // here begins a round of a long loop or a long function, which counts as A calls for the limits
 	}
 
 	struct Instr
@@ -145,6 +147,16 @@ namespace JsEngine
 		public PlainObject Holder;
 		public int Slot;
 		public int Epoch;
+	}
+
+	enum CacheKind : byte { Read, Write, Define }
+
+	// What a place in a script that meets objects of several shapes finds without a search: see Runtime.SecondOf.
+	struct SecondCache
+	{
+		public PropertyCache First;
+		public Name Name;
+		public CacheKind Kind;
 	}
 
 	// An error between From and To (instructions, To not included) goes on at Target, with the error in Register. The innermost comes first.
@@ -190,6 +202,7 @@ namespace JsEngine
 		public int[] Functions;
 		public MemberKind[] Kinds;
 		public bool[] Statics;
+		public int Init = -1; // the function with its static fields and blocks
 		public Name[] Privates; // its private names and their brand, or null
 		public bool WasMade; // the next time these names are other ones
 
@@ -241,6 +254,9 @@ namespace JsEngine
 			return copy;
 		}
 
+		// For Reload.cs, else null: the functions with this code, and the variables behind their Cells and Values.
+		public Living Living;
+		public Parsing.Variable[] Captured, Taken;
 		public string Name;
 		public Instr[] Code;
 		public Value[] K;

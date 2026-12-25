@@ -97,6 +97,7 @@ namespace JavaScriptRegExp
 			IntList edges = set.Edges;
 			if (edges.Count == 2 && edges.Items[0] == 0 && edges.Items[1] == CharSet.End)
 				return Op.AnyCharacter;
+			Cost.Add(m_Sets.Count + edges.Count);
 			for (int i = 0; i < m_Sets.Count; i++)
 			{
 				IntList other = m_Sets[i].Edges;
@@ -427,6 +428,7 @@ namespace JavaScriptRegExp
 			foreach (CharSet[] s in strings.Strings)
 			{
 				Branch at = root;
+				Cost.Add(40 * s.Length);
 				for (int i = 0; i < s.Length; i++)
 					at = Child(index, at, s[m_Behind ? s.Length - 1 - i : i]);
 				at.Ends = true;

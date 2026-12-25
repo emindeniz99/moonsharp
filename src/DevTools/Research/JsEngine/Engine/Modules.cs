@@ -20,19 +20,49 @@ namespace JsEngine
 	{
 		public string Name;
 		public FunctionCode Code;
-		public readonly List<string> Requests = new List<string>(); // as the source has them
-		public readonly List<string> Types = new List<string>(); // of each: with { type: "json" }, or null
+		public List<string> Requests = new List<string>(); // as the source has them
+		public List<string> Types = new List<string>(); // of each: with { type: "json" }, or null
 		public Module[] Imported;
 		public ModuleImport[] Cells;
-		public readonly List<ModuleImport> Checks = new List<ModuleImport>();
-		public readonly Dictionary<string, ModuleImport> Exports = new Dictionary<string, ModuleImport>();
-		public readonly List<int> Stars = new List<int>(); // export * from
-		public readonly Dictionary<string, Cell> Own = new Dictionary<string, Cell>();
+		public List<ModuleImport> Checks = new List<ModuleImport>();
+		public Dictionary<string, ModuleImport> Exports = new Dictionary<string, ModuleImport>();
+		public List<int> Stars = new List<int>(); // export * from
+		public Dictionary<string, Cell> Own = new Dictionary<string, Cell>();
 		public JsFunction Function;
 		public JsObject Namespace;
 		public ModuleState State;
 		public Value Error;
 		public JsObject Promise; // while it waits for an await at its top
+		public HashSet<string> Unfinished; // after a new text of it failed (Reload.cs): what has to run again
+		public Cell Meta;
+
+		public void Take(Module next)
+		{
+			Code = next.Code;
+			Requests = next.Requests;
+			Types = next.Types;
+			Imported = next.Imported;
+			Cells = next.Cells;
+			Checks = next.Checks;
+			Exports = next.Exports;
+			Stars = next.Stars;
+			Own = next.Own;
+		}
+
+		// A new text that fails leaves the module as it is, with the functions that work.
+		public void Fail(Value error)
+		{
+			State = Unfinished != null ? ModuleState.Done : ModuleState.Failed;
+			Error = error;
+			Promise = null;
+		}
+
+		public void Finish()
+		{
+			State = ModuleState.Done;
+			Unfinished = null;
+			Promise = null;
+		}
 
 		public int Request(string specifier, string type)
 		{
@@ -63,7 +93,8 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		readonly Dictionary<string, Module> m_Modules = new Dictionary<string, Module>();
+		Dictionary<string, Module> m_Modules; // null until there is one
+		const int MostModulesDeep = 400; // each that imports the next one nests C# calls, and the last one has to be compiled there
 
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
 		public Func<string, string, ModuleSource> ModuleLoader;
@@ -83,6 +114,9 @@ namespace JsEngine
 
 		void VisitModules(MemoryMeter meter)
 		{
+			if (m_Modules == null)
+				return;
+
 			foreach (Module m in m_Modules.Values)
 			{
 				meter.Count(200);
@@ -101,7 +135,23 @@ namespace JsEngine
 		{
 			JsObject promise = NewPromise();
 			Module m = null;
-			bool ok = Load(specifier, type, referrer, out m) && Link(m);
+			var added = new List<string>();
+			bool ok = false;
+
+			try
+			{
+				ok = Load(specifier, type, referrer, added, 0, out m);
+			}
+			finally
+			{
+				// One that is there without all that it imports would be found by the next import. Nothing older knows these. An exception of the host's
+				// loader comes by here too.
+				if (!ok)
+					foreach (string name in added)
+						m_Modules.Remove(name);
+			}
+
+			ok = ok && Link(m);
 
 			if (ok)
 			{
@@ -118,7 +168,7 @@ namespace JsEngine
 				RejectPromise(promise, Error);
 			}
 
-			return Return(to, Value.Of(promise));
+			return Return(to, promise);
 		}
 
 		// The type that import(x, options) asks for. What is wrong with the options is a rejection.
@@ -187,9 +237,13 @@ namespace JsEngine
 			return wrong == null || FailType("Import attribute '" + wrong + "' is not supported");
 		}
 
-		bool Load(string specifier, string type, string referrer, out Module m)
+		// added: the names of the modules that were not there before.
+		bool Load(string specifier, string type, string referrer, List<string> added, int depth, out Module m)
 		{
 			m = null;
+
+			if (depth > MostModulesDeep)
+				return Fail("RangeError", "More than " + MostModulesDeep + " modules import one another in a row");
 
 			if (type != null && type != "json" && type != "text")
 				return FailType("Import attribute type '" + type + "' is not supported");
@@ -201,10 +255,12 @@ namespace JsEngine
 
 			string key = type == null ? source.Name : source.Name + " as " + type;
 
+			m_Modules = m_Modules ?? new Dictionary<string, Module>();
+
 			if (m_Modules.TryGetValue(key, out m))
 				return true;
 
-			if (!Room(20L * source.Text.Length))
+			if (!Room(TreeBytes(source.Text)))
 				return false;
 
 			m = new Module { Name = source.Name };
@@ -230,7 +286,10 @@ namespace JsEngine
 				m_NativeTop = before;
 
 				if (ok)
+				{
 					m_Modules[key] = m;
+					added.Add(key);
+				}
 
 				return ok;
 			}
@@ -249,14 +308,12 @@ namespace JsEngine
 			}
 
 			m_Modules[m.Name] = m;
+			added.Add(m.Name);
 			m.Imported = new Module[m.Requests.Count];
 
 			for (int k = 0; k < m.Imported.Length; k++)
-				if (!Load(m.Requests[k], m.Types[k], m.Name, out m.Imported[k]))
-				{
-					m_Modules.Remove(m.Name);
+				if (!Load(m.Requests[k], m.Types[k], m.Name, added, depth + 1, out m.Imported[k]))
 					return false;
-				}
 
 			return true;
 		}
@@ -318,9 +375,14 @@ namespace JsEngine
 
 				if (c.IsMeta)
 				{
-					var meta = new PlainObject(NewRoot(null));
-					AddProperty(meta, NameOf("url", true), Flags.All, Value.Of(m.Name));
-					cells[k] = new Cell { Value = Value.Of(meta) };
+					if (m.Meta == null)
+					{
+						var meta = new PlainObject(NewRoot(null));
+						AddProperty(meta, NameOf("url", true), Flags.All, Value.Of(m.Name));
+						m.Meta = new Cell { Value = Value.Of(meta) };
+					}
+
+					cells[k] = m.Meta;
 				}
 				else if (!CellOf(m, c, out cells[k]))
 					return false;
@@ -389,7 +451,7 @@ namespace JsEngine
 			return twice ? null : found;
 		}
 
-		void NamesOf(Module m, SortedSet<string> names, HashSet<Module> seen, bool withDefault)
+		void NamesOf(Module m, HashSet<string> names, HashSet<Module> seen, bool withDefault)
 		{
 			if (!seen.Add(m))
 				return;
@@ -412,8 +474,10 @@ namespace JsEngine
 			var data = new NamespaceCells { Own = new Cell { Value = Value.Of(o) } };
 			m.Namespace = o;
 			o.Data = data;
-			var names = new SortedSet<string>(StringComparer.Ordinal);
-			NamesOf(m, names, new HashSet<Module>(), true);
+			var all = new HashSet<string>();
+			NamesOf(m, all, new HashSet<Module>(), true);
+			var names = new List<string>(all);
+			names.Sort(string.CompareOrdinal);
 			Value on = Value.Of(o), none = Value.Undefined;
 
 			foreach (string name in names)
@@ -479,15 +543,14 @@ namespace JsEngine
 
 					if (!ok)
 					{
-						one.State = ModuleState.Failed;
-						one.Error = Error;
+						one.Fail(Error);
 						return false;
 					}
 
 					if (one.Code.IsAsync)
 						one.Promise = (JsObject)result.Object;
 					else
-						one.State = ModuleState.Done;
+						one.Finish();
 				}
 
 				if (one.State != ModuleState.Running || one.Promise == null)
@@ -500,8 +563,7 @@ namespace JsEngine
 					{
 						Name = "", Data = promise, Native = (r, at, n, to) =>
 						{
-							one.State = ModuleState.Done;
-							one.Promise = null;
+							one.Finish();
 
 							if (!r.RunModules(order, next, m, promise))
 							{
@@ -518,9 +580,7 @@ namespace JsEngine
 					{
 						Name = "", Data = promise, Native = (r, at, n, to) =>
 						{
-							one.State = ModuleState.Failed;
-							one.Error = r.Argument(at, n, 0);
-							one.Promise = null;
+							one.Fail(r.Argument(at, n, 0));
 							r.RejectPromise(promise, one.Error);
 							return r.Return(to, Value.Undefined);
 						}

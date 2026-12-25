@@ -44,6 +44,10 @@ namespace JsEngine
 
 		bool Payload { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return Number != 0; } }
 
+		// true or false itself, not what counts as that in a condition.
+		public bool IsJustTrue { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Type == Tag.Boolean && Number != 0; } }
+		public bool IsJustFalse { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Type == Tag.Boolean && Number == 0; } }
+
 		static bool SameBits(ref Value a, ref Value b) { return a.m_Type == b.m_Type && a.Number == b.Number; }
 #else
 		[FieldOffset(0)] public double Number;
@@ -70,6 +74,10 @@ namespace JsEngine
 		void SetNumberOnly(double number) { Number = number; }
 
 		bool Payload { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return (m_Bits & 1) != 0; } }
+
+		// true or false itself, not what counts as that in a condition.
+		public bool IsJustTrue { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Bits == (Tags | (ulong)Tag.Boolean << 32 | 1); } }
+		public bool IsJustFalse { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Bits == (Tags | (ulong)Tag.Boolean << 32); } }
 
 		static bool SameBits(ref Value a, ref Value b) { return a.m_Bits == b.m_Bits; }
 #endif
@@ -166,7 +174,7 @@ namespace JsEngine
 				case Tag.Number: return Number != 0 && !double.IsNaN(Number);
 				case Tag.Boolean: return Payload;
 				case Tag.String: return ((string)Object).Length > 0;
-				case Tag.BigInt: return ((BigInt)Object).Digits.Length > 0;
+				case Tag.BigInt: return !((BigInt)Object).IsZero;
 				case Tag.Rope:
 				case Tag.Symbol: return true;
 				default: return false;
@@ -241,25 +249,41 @@ namespace JsEngine
 				m_Runtime.Charge(24 + 2 * Length);
 				var characters = new char[Length];
 				int end = Length;
-				var open = new Stack<object>();
-				open.Push(this);
+				Stack<object> open = null;
+				object part = this;
 
-				// From the end: the left side is the long one, and stays a small stack that way.
-				while (open.Count > 0)
+				// From the end: the left side is the long one, and what is on the right is nearly always a text.
+				while (true)
 				{
-					object part = open.Pop();
 					var rope = part as Rope;
 
 					if (rope != null && rope.m_Right != null)
 					{
-						open.Push(rope.m_Left);
-						open.Push(rope.m_Right);
+						if (rope.m_Right is string)
+						{
+							var last = (string)rope.m_Right;
+							end -= last.Length;
+							last.CopyTo(0, characters, end, last.Length);
+							part = rope.m_Left;
+						}
+						else
+						{
+							open = open ?? new Stack<object>();
+							open.Push(rope.m_Left);
+							part = rope.m_Right;
+						}
+
 						continue;
 					}
 
 					string s = rope != null ? (string)rope.m_Left : (string)part;
 					end -= s.Length;
 					s.CopyTo(0, characters, end, s.Length);
+
+					if (open == null || open.Count == 0)
+						break;
+
+					part = open.Pop();
 				}
 
 				m_Left = new string(characters);

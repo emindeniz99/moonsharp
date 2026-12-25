@@ -72,7 +72,7 @@ namespace JsEngine
 
 					return true;
 				case Op.Callee:
-					return Return(a, Value.Of(self));
+					return Return(a, self);
 				case Op.CheckThis:
 					return !Stack[bp].IsHole || Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 				case Op.SetHome:
@@ -123,7 +123,7 @@ namespace JsEngine
 						Name name = function.Names[i.C];
 						bool found = m_ScriptVariables.ContainsKey(name.Text);
 
-						for (JsObject o = Global; o != null && !found; o = o.Shape.Proto)
+						for (JsObject o = Global; o != null && !found; o = Above(o))
 							found = o.Shape.Find(name) >= 0;
 
 						return found ? ReadGlobal(ref function.Caches[i.C], name, a) : Return(a, Value.Undefined);
@@ -150,6 +150,9 @@ namespace JsEngine
 
 						if (slot < 0 && Global.IsClosed || slot >= 0 && (flags & Flags.Configurable) == 0 && (flags & (Flags.Accessor | Flags.Writable | Flags.Enumerable)) != (Flags.Writable | Flags.Enumerable))
 							return FailType("Cannot declare global function '" + name + "'");
+
+						if (i.N == 2)
+							return true;
 
 						if ((flags & Flags.Configurable) != 0)
 							flags = function.Eval ? Flags.All : Flags.Writable | Flags.Enumerable;
@@ -313,7 +316,7 @@ namespace JsEngine
 					Stack[a].SetObject(Tag.Function, MakeClosure(CodeFor(function.Functions[i.B], c.Object as Dictionary<Name, Name>), bp, self.Cells, self));
 					return true;
 				case Op.StartAsync:
-					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self, State = GeneratorState.Running, Promise = NewPromise() });
+					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self.ForLater(), State = GeneratorState.Running, Promise = NewPromise() });
 					return true;
 				case Op.Delegate:
 					return Delegate(a, bp + i.B);
@@ -324,7 +327,7 @@ namespace JsEngine
 				case Op.AsyncValue:
 					return ValueAsync(a, bp + i.B);
 				case Op.AsyncClose:
-					return CloseAsync(a, bp + i.B);
+					return i.C == 0 ? CloseAsync(a, bp + i.B) : CloseRejected(a, i.C == 2 ? bp + i.B + 1 : -1);
 				case Op.KeysIn:
 					return KeysIn(a);
 				case Op.Data:
@@ -339,8 +342,9 @@ namespace JsEngine
 						var from = (JsArray)Stack[bp + i.B].Object;
 						int count = from.Length;
 
+						// The holes of a literal stay holes; those of a list that was spread are undefined.
 						for (int k = 0; k < count; k++)
-							if (!SetItem(list, list.Length, ref Item(from, k)))
+							if (!SetItem(list, list.Length, ref i.N == 1 ? ref from.Items[k] : ref Item(from, k)))
 								return false;
 
 						return Work(count >> 2);
@@ -349,14 +353,14 @@ namespace JsEngine
 					{
 						string specifier, type = null;
 
-						if (!ToText(ref b, out specifier) || !TypeOf(ref Stack[bp + i.B + 1], out type))
+						if ((specifier = ToText(ref b)) == null || !TypeOf(ref Stack[bp + i.B + 1], out type))
 						{
 							if (m_Stopped)
 								return false;
 
 							JsObject failed = NewPromise();
 							RejectPromise(failed, Error);
-							return Return(a, Value.Of(failed));
+							return Return(a, failed);
 						}
 
 						return Import(specifier, type, (string)c.Object, a);
@@ -366,7 +370,7 @@ namespace JsEngine
 						if (i.N == 0)
 						{
 							Charge(PlainObject.Bytes + 100);
-							return Return(a, Value.Of(new PlainObject(m_DisposerShape) { Data = new Disposer() }));
+							return Return(a, new PlainObject(m_DisposerShape) { Data = new Disposer() });
 						}
 
 						var d = (Disposer)((PlainObject)Stack[a].Object).Data;
@@ -392,7 +396,7 @@ namespace JsEngine
 					}
 				case Op.EvalVariables:
 					Charge(PlainObject.Bytes);
-					return Return(a, Value.Of(new PlainObject(NewRoot(null)) { Data = new EvalVariables() }));
+					return Return(a, new PlainObject(NewRoot(null)) { Data = new EvalVariables() });
 				case Op.DeclareIn:
 					{
 						JsObject o = ObjectOf(ref Stack[a]);
@@ -403,11 +407,13 @@ namespace JsEngine
 						return true;
 					}
 				case Op.IsEval:
-					return Return(a, Value.Of(b.IsFunction && b.Object == m_Eval));
+					return Return(a, b.IsFunction && b.Object == m_Eval);
 				case Op.DirectEval:
 					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, bp + i.C, a);
 				case Op.Site:
 					return true;
+				case Op.Steps:
+					return Work(i.A);
 				case Op.UsingEnd:
 					return EndUsing(a, bp + i.B, bp + i.C);
 				default: // Op.Power
@@ -499,7 +505,7 @@ namespace JsEngine
 					items.Add(Value.Of(NumberText(k)));
 			}
 
-			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
+			var far = elements != null ? elements.Data as Dictionary<int, Cell> : null;
 
 			if (far != null)
 			{
@@ -548,6 +554,48 @@ namespace JsEngine
 			return true;
 		}
 
+		JsObject m_QuietProto;
+		int m_QuietEpoch;
+
+		// Whether for-in finds nothing on the prototypes, as is usual: then no name can come twice.
+		bool HasQuietProtos(JsObject o)
+		{
+			if (o.Shape == null || m_HasProxy)
+				return false;
+
+			JsObject proto = o.Shape.Proto;
+			bool isKnown = proto != null && ReferenceEquals(proto, m_QuietProto) && m_QuietEpoch == Epoch;
+
+			for (JsObject p = proto; p != null; p = p.Shape.Proto)
+			{
+				if (p.Data != null || p.Kind != ObjectKind.Plain)
+					return false;
+
+				for (int k = 0; k < p.Shape.Count && !isKnown; k++)
+					if ((p.Shape.FlagsOf(k) & Flags.Enumerable) != 0 && p.Shape.KeyOf(k).Text != null)
+						return false;
+			}
+
+			if (!isKnown)
+				m_QuietProto = proto;
+
+			m_QuietEpoch = Epoch;
+			return true;
+		}
+
+		// Only names, each with a value: no elements, no getters, nothing of the library.
+		static bool IsRecord(JsObject o)
+		{
+			if (o.Data != null || o.Kind != ObjectKind.Plain)
+				return false;
+
+			for (int k = 0; k < o.Shape.Count; k++)
+				if ((o.Shape.FlagsOf(k) & Flags.Accessor) != 0)
+					return false;
+
+			return true;
+		}
+
 		bool KeysIn(int at)
 		{
 			var items = new Rows<Value>();
@@ -561,6 +609,11 @@ namespace JsEngine
 
 				for (int k = 0; k < length; k++)
 					items.Add(Value.Of(NumberText(k)));
+			}
+			else if (Stack[at].HasProperties && HasQuietProtos(ObjectOf(ref Stack[at])))
+			{
+				if (!Work(1) || !OwnKeys(ObjectOf(ref Stack[at]), items, null))
+					return false;
 			}
 			else if (Stack[at].HasProperties)
 			{
@@ -645,6 +698,43 @@ namespace JsEngine
 
 			if (o == null)
 				return true;
+
+			if (but == null && to.Data == null && to.Kind == ObjectKind.Plain && !to.IsProto && IsRecord(o))
+			{
+				bool isSame = to.Shape.Count == 0 && to.Shape == o.Shape.Root && !o.Shape.IsOwn;
+
+				for (int k = 0; k < o.Shape.Count && isSame; k++)
+					isSame = o.Shape.FlagsOf(k) == Flags.All && !o.Shape.KeyOf(k).IsPrivate;
+
+				if (isSame)
+				{
+					// A copy has the shape of the one it comes from.
+					if (o.Shape.Count > to.Places)
+					{
+						Charge(16 * o.Slots.Length + 24);
+						to.Slots = new Value[o.Slots.Length];
+					}
+
+					for (int k = 0; k < o.Shape.Count; k++)
+						to.Slot(k).Set(ref o.Slot(k));
+
+					to.Shape = o.Shape;
+				}
+				else
+				{
+					// Symbols last, as if they were read from a list of keys.
+					for (int symbols = 0; symbols < 2; symbols++)
+						for (int k = 0; k < o.Shape.Count; k++)
+						{
+							Name name = o.Shape.KeyOf(k);
+
+							if ((name.Text == null) == (symbols == 1) && !name.IsPrivate && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+								Define(to, name, Flags.All, o.Slot(k));
+						}
+				}
+
+				return Work(o.Shape.Count);
+			}
 
 			var keys = new Rows<Value>();
 

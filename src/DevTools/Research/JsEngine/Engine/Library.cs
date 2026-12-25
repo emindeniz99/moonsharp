@@ -8,11 +8,12 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		readonly Name NameLength, NamePrototype, NameConstructor, NameToString, NameValueOf, NameMessage, NameName;
-		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, StringProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
+		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
+		public readonly PlainObject StringProto;
 		public readonly PlainObject Global;
 		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
-		readonly List<JsArray> m_Joining = new List<JsArray>();
+		readonly Many<JsObject> m_Joining = new Many<JsObject>();
 		readonly string[] m_Numbers = new string[1024];
 		readonly string[] m_Characters = new string[128];
 
@@ -29,10 +30,10 @@ namespace JsEngine
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
-			FunctionProto = NewProto();
+			FunctionProto = new JsFunction { Name = "", Native = (r, at, n, to) => r.Return(to, Value.Undefined), Shape = ObjectShape, IsProto = true };
 			FunctionShape = new Shape(FunctionProto);
-			ArrayProto = NewProto();
-			StringProto = NewProto();
+			ArrayProto = new JsArray(ObjectShape, new Value[0], 0) { IsProto = true };
+			StringProto = (PlainObject)NewProto();
 			SymbolProto = NewProto();
 			NumberProto = NewProto();
 			BooleanProto = NewProto();
@@ -56,6 +57,8 @@ namespace JsEngine
 			SymbolSearch = NewSymbol("Symbol.search");
 			SymbolSplit = NewSymbol("Symbol.split");
 
+			Define(FunctionProto, NameLength, Flags.Configurable, Value.Of(0.0));
+			Define(FunctionProto, NameName, Flags.Configurable, Value.Of(""));
 			SetupObject();
 			SetupFunction();
 			SetupReflect();
@@ -105,14 +108,17 @@ namespace JsEngine
 			VisitTimers(meter);
 			meter.Count(m_HeldBytes);
 
-			foreach (Name symbol in m_SymbolsByKey.Values)
-				meter.Add(symbol);
+			if (m_SymbolsByKey != null)
+				foreach (Name symbol in m_SymbolsByKey.Values)
+					meter.Add(symbol);
 
-			foreach (string label in m_Timers.Keys)
-				meter.Add(label);
+			if (m_Timers != null)
+				foreach (string label in m_Timers.Keys)
+					meter.Add(label);
 
-			foreach (string label in m_Counters.Keys)
-				meter.Add(label);
+			if (m_Counters != null)
+				foreach (string label in m_Counters.Keys)
+					meter.Add(label);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);
@@ -136,11 +142,12 @@ namespace JsEngine
 		{
 			JsFunction f;
 
-			if (!Room(20L * source.Length))
+			if (!Room(TreeBytes(source)))
 				return false;
 
 			try
 			{
+				CountOnly((int)Math.Min(8L * source.Length, int.MaxValue / 2));
 				f = Compiler.CompileScript(this, source, false, true);
 			}
 			catch (JsError e)
@@ -155,12 +162,31 @@ namespace JsEngine
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
 
+		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
+		static long TreeBytes(string source)
+		{
+			long bytes = 20L * source.Length;
+			bool inWord = false;
+
+			foreach (char c in source)
+			{
+				bool isWord = c >= '0' && c <= '9' || (c | 32) >= 'a' && (c | 32) <= 'z';
+
+				if (c > ' ' && !(isWord && inWord))
+					bytes += 80;
+
+				inWord = isWord;
+			}
+
+			return bytes;
+		}
+
 		// The text of a value, for C#; "[object]" if a script's toString fails.
 		public string TextOf(Value v)
 		{
 			string text;
 			StartClock();
-			return ToText(ref v, out text) ? text : "[object]";
+			return (text = ToText(ref v)) != null ? text : "[object]";
 		}
 
 		// ---- what the instructions make ----
@@ -203,6 +229,9 @@ namespace JsEngine
 			Charge(JsFunction.Bytes + 32 + 8 * code.Captures.Length);
 			var f = new JsFunction { Code = code };
 			Capture[] captures = code.Captures;
+
+			if (code.Living != null)
+				code.Living.Add(f);
 
 			if (captures.Length > 0)
 			{
@@ -435,6 +464,31 @@ namespace JsEngine
 			return true;
 		}
 
+		// Without a Value in between, whose reference would be one store more.
+		bool Return(int to, string s)
+		{
+			Stack[to].SetObject(Tag.String, s);
+			return true;
+		}
+
+		bool Return(int to, JsObject o)
+		{
+			Stack[to].SetObject(o.Kind == ObjectKind.Array ? Tag.Array : o.Kind == ObjectKind.Function ? Tag.Function : Tag.Object, o);
+			return true;
+		}
+
+		bool Return(int to, double d)
+		{
+			Stack[to].SetNumber(d);
+			return true;
+		}
+
+		bool Return(int to, bool b)
+		{
+			Stack[to].SetBoolean(b);
+			return true;
+		}
+
 		bool NumberArgument(int at, int count, int k, out double d)
 		{
 			d = double.NaN;
@@ -506,24 +560,38 @@ namespace JsEngine
 			return o != null || FailType("the methods of arrays are there for arrays only");
 		}
 
-		bool ThisText(int at, out string s)
+		// These give null when the error is there.
+		string ThisText(int at)
 		{
 			ref Value v = ref Stack[at];
-			s = v.IsString ? (string)v.Object : null;
 
-			return s != null || (v.IsNullish ? FailType("String.prototype." + NativeName(at) + " called on null or undefined") : ToText(ref v, out s));
+			if (v.IsString)
+				return (string)v.Object;
+
+			if (!v.IsNullish)
+				return ToText(ref v);
+
+			FailType("String.prototype." + NativeName(at) + " called on null or undefined");
+			return null;
 		}
 
-		bool FunctionArgument(int at, int count, int k, out JsFunction f)
+		JsFunction FunctionArgument(int at, int count, int k)
 		{
-			f = k < count && Stack[at + 1 + k].IsFunction ? (JsFunction)Stack[at + 1 + k].Object : null;
-			return f != null || FailType((k >= count ? "undefined" : Described(ref Stack[at + 1 + k])) + " is not a function");
+			if (k < count && Stack[at + 1 + k].IsFunction)
+				return (JsFunction)Stack[at + 1 + k].Object;
+
+			FailType((k >= count ? "undefined" : Described(ref Stack[at + 1 + k])) + " is not a function");
+			return null;
 		}
 
-		bool ObjectArgument(int at, int count, int k, out JsObject o)
+		JsObject ObjectArgument(int at, int count, int k)
 		{
-			o = k < count ? ObjectOf(ref Stack[at + 1 + k]) : null;
-			return o != null || FailType(k >= count || Stack[at + 1 + k].IsNullish ? "Cannot convert undefined or null to object" : NativeName(at) + " called on non-object");
+			JsObject o = k < count ? ObjectOf(ref Stack[at + 1 + k]) : null;
+
+			if (o == null)
+				FailType(k >= count || Stack[at + 1 + k].IsNullish ? "Cannot convert undefined or null to object" : NativeName(at) + " called on non-object");
+
+			return o;
 		}
 	}
 }

@@ -8,8 +8,8 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		// What a job has seen alive stays until the next one: deref() gives the same all the time.
-		readonly HashSet<object> m_Kept = new HashSet<object>(ByReference.Comparer);
-		readonly List<Registry> m_Registries = new List<Registry>(); // those that wait for something
+		HashSet<object> m_Kept; // null until there is a WeakRef
+		List<Registry> m_Registries; // those that wait for something; null until there is one
 		int m_Collections = -1;
 
 		sealed class Reference
@@ -46,31 +46,35 @@ namespace JsEngine
 				return true;
 
 			Name known;
-			return v.Is(Tag.Symbol) && !(((Name)v.Object).Description is string text && m_SymbolsByKey.TryGetValue(text, out known) && known == v.Object);
+			return v.Is(Tag.Symbol) && !(((Name)v.Object).Description is string text && m_SymbolsByKey != null && m_SymbolsByKey.TryGetValue(text, out known) && known == v.Object);
 		}
 
 		bool Keep(object o)
 		{
+			m_Kept = m_Kept ?? new HashSet<object>(ByReference.Comparer);
 			return !m_Kept.Add(o) || Room(40);
 		}
 
 		void VisitWeak(MemoryMeter meter)
 		{
-			meter.Count(40L * m_Kept.Count);
+			if (m_Kept != null)
+			{
+				meter.Count(40L * m_Kept.Count);
 
-			foreach (object o in m_Kept)
-				meter.Add(o);
+				foreach (object o in m_Kept)
+					meter.Add(o);
+			}
 
-			foreach (Registry one in m_Registries)
-				one.Visit(meter);
+			for (int k = 0; m_Registries != null && k < m_Registries.Count; k++)
+				m_Registries[k].Visit(meter);
 		}
 
 		// False: there was nothing to do. Asked when no job is left.
 		bool AddCleanups()
 		{
-			m_Kept.Clear();
+			m_Kept?.Clear();
 
-			if (m_Registries.Count == 0 || GC.CollectionCount(0) == m_Collections)
+			if (m_Registries == null || m_Registries.Count == 0 || GC.CollectionCount(0) == m_Collections)
 				return false;
 
 			m_Collections = GC.CollectionCount(0);
@@ -119,7 +123,7 @@ namespace JsEngine
 					return r.FailType("WeakRef: invalid target");
 
 				r.Charge(PlainObject.Bytes + 80);
-				return r.Keep(v.Object) && r.Return(to, Value.Of(new PlainObject(r.RootOf(proto)) { Data = new Reference { Target = new WeakReference<object>(v.Object), Tag = v.Type } }));
+				return r.Keep(v.Object) && r.Return(to, new PlainObject(r.RootOf(proto)) { Data = new Reference { Target = new WeakReference<object>(v.Object), Tag = v.Type } });
 			});
 			Method(proto, "deref", 0, (r, at, n, to) =>
 			{
@@ -144,7 +148,7 @@ namespace JsEngine
 					return r.FailType("FinalizationRegistry: cleanup must be callable");
 
 				r.Charge(PlainObject.Bytes + 100);
-				return r.Return(to, Value.Of(new PlainObject(r.RootOf(registry)) { Data = new Registry { Cleanup = (JsFunction)f.Object } }));
+				return r.Return(to, new PlainObject(r.RootOf(registry)) { Data = new Registry { Cleanup = (JsFunction)f.Object } });
 			});
 			Method(registry, "register", 2, (r, at, n, to) =>
 			{
@@ -167,7 +171,7 @@ namespace JsEngine
 					return false;
 
 				if (x.All.Count == 0)
-					r.m_Registries.Add(x);
+					(r.m_Registries = r.m_Registries ?? new List<Registry>()).Add(x);
 
 				x.All.Add(new Registration { Target = new WeakReference<object>(target.Object), Token = token.IsUndefined ? null : new WeakReference<object>(token.Object), Holds = holds });
 				return r.Return(to, Value.Undefined);
@@ -196,9 +200,9 @@ namespace JsEngine
 				x.All.RemoveRange(left, all - left);
 
 				if (left == 0)
-					r.m_Registries.Remove(x);
+					r.m_Registries?.Remove(x);
 
-				return r.Work(all) && r.Return(to, Value.Of(left < all));
+				return r.Work(all) && r.Return(to, left < all);
 			});
 			Define(registry, SymbolToStringTag, Flags.Configurable, Value.Of("FinalizationRegistry"));
 		}

@@ -28,7 +28,8 @@ namespace JsEngine
 				return d > 0 ? "Infinity" : "-Infinity";
 
 			Span<char> text = stackalloc char[Longest];
-			return text.Slice(0, Write(d, text)).ToString();
+			// Not ToString of the span: it asks IL2CPP for the type of its characters, 600 instructions.
+			return new string(text.Slice(0, Write(d, text)));
 		}
 
 		public const int Longest = 32;
@@ -380,7 +381,7 @@ namespace JsEngine
 				for (int k = 0; k < length; k++, scaled /= 10)
 					text[at + length - 1 - k - (k >= decimals && decimals > 0 ? 1 : 0)] = (char)('0' + (int)(scaled % 10));
 
-				return text.Slice(0, at + length).ToString();
+				return new string(text.Slice(0, at + length));
 			}
 
 			if (d != 0)
@@ -393,7 +394,7 @@ namespace JsEngine
 			if (count == 0)
 				point = 0;
 
-			return text.Slice(0, Plain(digits, count, point, decimals, text, at)).ToString();
+			return new string(text.Slice(0, Plain(digits, count, point, decimals, text, at)));
 		}
 
 		// 1,234.568 with least to most decimals (100 at most). The shortest digits are rounded, as ICU does it, and not the exact ones.
@@ -438,11 +439,11 @@ namespace JsEngine
 			if (decimals < 0 && d != 0)
 			{
 				count = Shortest(Math.Abs(d), shortest, out point);
-				return text.Slice(0, Scientific(shortest, count, count, point - 1, text, at)).ToString();
+				return new string(text.Slice(0, Scientific(shortest, count, count, point - 1, text, at)));
 			}
 
 			char[] digits = Rounded(d, decimals + 1, out count, out point);
-			return text.Slice(0, Scientific(digits, count, Math.Max(decimals, 0) + 1, point - 1, text, at)).ToString();
+			return new string(text.Slice(0, Scientific(digits, count, Math.Max(decimals, 0) + 1, point - 1, text, at)));
 		}
 
 		static char[] Rounded(double d, int keep, out int count, out int point)
@@ -469,7 +470,7 @@ namespace JsEngine
 				text[at++] = '-';
 
 			at = point < -5 || point > length ? Scientific(digits, count, length, point - 1, text, at) : Plain(digits, count, point, length - point, text, at);
-			return text.Slice(0, at).ToString();
+			return new string(text.Slice(0, at));
 		}
 
 		// Number.prototype.toString(radix) of a finite number. The language leaves the digits after the point open; these are V8's: as many as tell the number
@@ -543,8 +544,9 @@ namespace JsEngine
 		}
 
 		// StringToNumber.
-		public static double ToNumber(string s)
+		public static double ToNumber(string text)
 		{
+			ReadOnlySpan<char> s = text; // the indexer of a string is a call in IL2CPP code
 			int from = 0, to = s.Length, end;
 
 			while (from < to && IsSpace(s[from])) from++;
@@ -559,25 +561,26 @@ namespace JsEngine
 
 				if (radix > 0)
 				{
-					double whole = Whole(s, from + 2, to, radix, out end);
+					double whole = Whole(text, from + 2, to, radix, out end);
 					return end == to ? whole : double.NaN;
 				}
 			}
 
-			double d = Read(s, from, to, out end);
+			double d = Read(text, from, to, out end);
 			return end == to ? d : double.NaN;
 		}
 
 		// The longest decimal number at from. If there is none end is from, and the result NaN.
-		public static double Read(string s, int from, int to, out int end)
+		public static double Read(string text, int from, int to, out int end)
 		{
+			ReadOnlySpan<char> s = text;
 			int at = from;
 			bool negative = at < to && s[at] == '-';
 
 			if (at < to && (s[at] == '-' || s[at] == '+'))
 				at++;
 
-			if (string.CompareOrdinal(s, at, "Infinity", 0, 8) == 0 && at + 8 <= to)
+			if (at < to && s[at] == 'I' && string.CompareOrdinal(text, at, "Infinity", 0, 8) == 0 && at + 8 <= to)
 			{
 				end = at + 8;
 				return negative ? double.NegativeInfinity : double.PositiveInfinity;
@@ -645,7 +648,7 @@ namespace JsEngine
 				exponent += down ? -given : given;
 			}
 
-			double d = Nearest(n, exponent, more, s, start);
+			double d = Nearest(n, exponent, more, text, start);
 			return negative ? -d : d;
 		}
 

@@ -44,12 +44,13 @@ namespace JavaScriptRegExp
 		/// <summary>RegExpBuiltinExec without lastIndex: the first match from <paramref name="index"/> on, or with the flag y at it.</summary>
 		public RegExpResult Execute(RegExpProgram program, string input, int index)
 		{
+			ReadOnlySpan<char> text = input; // its indexer is no call in IL2CPP code, that of a string is one
 			if (m_Registers.Length < program.Registers)
 				m_Registers = new int[program.Registers + 16];
 			if (index > input.Length)
 				return RegExpResult.NoMatch;
 			bool unicode = program.Unicode;
-			if (unicode && index > 0 && index < input.Length && char.IsLowSurrogate(input[index]) && char.IsHighSurrogate(input[index - 1]))
+			if (unicode && index > 0 && index < input.Length && char.IsLowSurrogate(text[index]) && char.IsHighSurrogate(text[index - 1]))
 				index--;
 			bool once = (program.Flags & RegExpFlags.Sticky) != 0;
 			if (program.Anchored)
@@ -67,11 +68,11 @@ namespace JavaScriptRegExp
 					{
 						index = input.IndexOf((char)program.StartChar, index);
 						if (program.SecondChar >= 0)
-							while (index >= 0 && (index + 1 >= input.Length || input[index + 1] != program.SecondChar))
+							while (index >= 0 && (index + 1 >= input.Length || text[index + 1] != program.SecondChar))
 								index = input.IndexOf((char)program.StartChar, index + 1);
 					}
 					else if (program.StartSet >= 0)
-						index = Find(program.Data, program.StartSet, input, index, unicode);
+						index = Find(program.Data, program.StartSet, text, index, unicode);
 					if (index < 0)
 						index = input.Length + 1;
 					Steps -= (index - from) >> 3;
@@ -80,7 +81,7 @@ namespace JavaScriptRegExp
 				}
 				for (int i = 0; i < program.Registers; i++)
 					m_Registers[i] = -1;
-				RegExpResult result = Run(program, input, index);
+				RegExpResult result = Run(program, text, index);
 				if (result != RegExpResult.NoMatch)
 				{
 					m_Registers[0] = index;
@@ -88,13 +89,13 @@ namespace JavaScriptRegExp
 				}
 				if (program.SkipsRun && !once)
 				{
-					int end = Scan(program.Data, program.Code[program.Code[0] == Op.Save ? 3 : 1], input, index, 0, int.MaxValue, unicode);
+					int end = Scan(program.Data, program.Code[program.Code[0] == Op.Save ? 3 : 1], text, index, 0, int.MaxValue, unicode);
 					Steps -= (end - index) >> 3;
 					index = Math.Max(index, end - 1);
 				}
 				if (once || ++index > input.Length)
 					return RegExpResult.NoMatch;
-				if (unicode && index < input.Length && char.IsLowSurrogate(input[index]) && char.IsHighSurrogate(input[index - 1]))
+				if (unicode && index < input.Length && char.IsLowSurrogate(text[index]) && char.IsHighSurrogate(text[index - 1]))
 					index++;
 			}
 		}
@@ -118,7 +119,7 @@ namespace JavaScriptRegExp
 			return c < 256 ? ((data[set + (c >> 5)] >> (c & 31)) & 1) != 0 : High(data, set, c);
 		}
 
-		static int Find(int[] data, int set, string input, int at, bool unicode)
+		static int Find(int[] data, int set, ReadOnlySpan<char> input, int at, bool unicode)
 		{
 			if (!unicode)
 			{
@@ -143,7 +144,7 @@ namespace JavaScriptRegExp
 		}
 
 		// The code point at a place, with u and v
-		static int Whole(string input, int at, out int size)
+		static int Whole(ReadOnlySpan<char> input, int at, out int size)
 		{
 			int c = input[at];
 			size = 1;
@@ -155,7 +156,7 @@ namespace JavaScriptRegExp
 			return c;
 		}
 
-		static int WholeBefore(string input, int at, out int size)
+		static int WholeBefore(ReadOnlySpan<char> input, int at, out int size)
 		{
 			int c = input[at - 1];
 			size = 1;
@@ -168,7 +169,7 @@ namespace JavaScriptRegExp
 		}
 
 		// The end of up to max characters of a set, or ~end when there are fewer than min
-		static int Scan(int[] data, int set, string input, int at, int min, int max, bool unicode)
+		static int Scan(int[] data, int set, ReadOnlySpan<char> input, int at, int min, int max, bool unicode)
 		{
 			int left = max;
 			if (!unicode)
@@ -200,7 +201,7 @@ namespace JavaScriptRegExp
 		}
 
 		// Whether what follows a loop can begin here. hint: a character, or -2 - the place of a set
-		static bool Fits(int[] data, int hint, string input, int at, bool unicode)
+		static bool Fits(int[] data, int hint, ReadOnlySpan<char> input, int at, bool unicode)
 		{
 			if (at >= input.Length)
 				return hint < 0 && High(data, -2 - hint, CharSet.End);
@@ -212,7 +213,7 @@ namespace JavaScriptRegExp
 			return Has(data, -2 - hint, c);
 		}
 
-		static bool IsWord(string input, int at, bool folded)
+		static bool IsWord(ReadOnlySpan<char> input, int at, bool folded)
 		{
 			if (at < 0 || at >= input.Length)
 				return false;
@@ -243,7 +244,7 @@ namespace JavaScriptRegExp
 		}
 
 		// Where the text of a group ends (or begins, behind) when it stands here, or -1
-		static int Repeats(string input, int at, int start, int end, bool ignoreCase, bool behind, bool unicode)
+		static int Repeats(ReadOnlySpan<char> input, int at, int start, int end, bool ignoreCase, bool behind, bool unicode)
 		{
 			int length = end - start, from = behind ? at - length : at;
 			if (from < 0 || from + length > input.Length)
@@ -275,7 +276,7 @@ namespace JavaScriptRegExp
 			return behind ? from : from + length;
 		}
 
-		RegExpResult Run(RegExpProgram program, string input, int at)
+		RegExpResult Run(RegExpProgram program, ReadOnlySpan<char> input, int at)
 		{
 			int[] code = program.Code, data = program.Data, registers = m_Registers, stack = m_Stack;
 			bool unicode = program.Unicode;

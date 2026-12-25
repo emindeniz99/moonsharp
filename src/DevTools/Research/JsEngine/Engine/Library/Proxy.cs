@@ -48,7 +48,7 @@ namespace JsEngine
 						return x.Return(t, Value.Undefined);
 					}
 				}));
-				return r.Return(to, Value.Of(o));
+				return r.Return(to, o);
 			});
 		}
 
@@ -76,7 +76,7 @@ namespace JsEngine
 				return false;
 
 			while (o.Shape.Proto != null)
-				o = o.Shape.Proto;
+				o = Above(o);
 
 			return ProxyOf(o) != null;
 		}
@@ -145,7 +145,7 @@ namespace JsEngine
 		// start[key], where a getter gets the receiver.
 		bool GetKey(JsObject start, int at, Name name, Value receiver, int to)
 		{
-			for (JsObject o = start; o != null; o = o.Shape.Proto)
+			for (JsObject o = start; o != null; o = Above(o))
 			{
 				Descriptor d;
 
@@ -227,7 +227,7 @@ namespace JsEngine
 		{
 			found = false;
 
-			for (JsObject o = start; o != null && !found; o = o.Shape.Proto)
+			for (JsObject o = start; o != null && !found; o = Above(o))
 			{
 				Descriptor d;
 
@@ -736,7 +736,7 @@ namespace JsEngine
 
 			JsObject o = (JsObject)v.Object;
 
-			for (ProxyTarget p; (p = ProxyOf(o)) != null; o = p.Target)
+			for (ProxyTarget p; (p = ProxyOf(o)) != null; o = p.Target, m_Countdown--)
 				if (p.Target == null)
 					return FailType("Cannot perform 'IsArray' on a proxy that has been revoked");
 

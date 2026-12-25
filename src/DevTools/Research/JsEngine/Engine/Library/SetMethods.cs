@@ -25,7 +25,7 @@ namespace JsEngine
 			double size;
 
 			// The result, has, the walk over the second one, and a call.
-			if (!ThisTable(at, true, method, out t) || !Reserve(7, out c))
+			if ((t = ThisTable(at, true, method)) == null || !Reserve(7, out c))
 				return false;
 
 			Value other = Argument(at, count, 0);
@@ -52,7 +52,7 @@ namespace JsEngine
 			size = Math.Truncate(size);
 
 			if (small < 0 && t.Count > size || small > 0 && t.Count < size)
-				return Return(to, Value.Of(false));
+				return Return(to, false);
 
 			bool asks = small < 0 || small == 0 && method != "union" && method != "symmetricDifference" && t.Count <= size, isTest = small != 0 || method == "isDisjointFrom";
 
@@ -107,7 +107,7 @@ namespace JsEngine
 				if (isTest)
 				{
 					if (found == (small == 0))
-						return CloseIterator(c + 2, false) && Return(to, Value.Of(false));
+						return CloseIterator(c + 2, false) && Return(to, false);
 
 					continue;
 				}
@@ -134,7 +134,7 @@ namespace JsEngine
 				if (r.Argument(at, n, 0).IsNullish)
 					return r.FailType("Map.groupBy called on null or undefined");
 
-				if (!r.FunctionArgument(at, n, 1, out f) || !r.Reserve(8, out c))
+				if ((f = r.FunctionArgument(at, n, 1)) == null || !r.Reserve(8, out c))
 					return false;
 
 				r.Charge(PlainObject.Bytes + Table.Bytes);

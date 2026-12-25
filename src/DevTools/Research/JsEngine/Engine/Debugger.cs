@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using JsEngine.Parsing;
+#pragma warning disable 0649 // DebugServer, in an assembly of its own, sets these fields
+
+// The program with the debug server sets these fields; the Unity package has none, where a warning would be a line in the Console of every game.
+#pragma warning disable 0649
 
 namespace JsEngine
 {
@@ -25,7 +29,7 @@ namespace JsEngine
 
 	delegate bool SetValue(Value v);
 
-	struct DebugVariable
+	sealed class DebugVariable
 	{
 		public string Name;
 		public Value Value;
@@ -59,7 +63,7 @@ namespace JsEngine
 		}
 
 		// A register, from one instruction to another.
-		struct Local
+		sealed class Local
 		{
 			public Variable Variable;
 			public int Slot, From, To;
@@ -69,7 +73,7 @@ namespace JsEngine
 		sealed class Notes : DebugNotes
 		{
 			readonly List<int> m_Pcs = new List<int>(), m_Positions = new List<int>(), m_Catches = new List<int>();
-			readonly List<bool> m_IsDebugger = new List<bool>();
+			readonly Rows<bool> m_IsDebugger = new Rows<bool>();
 			readonly List<Local> m_Locals = new List<Local>();
 
 			public override int Variables { get { return m_Locals.Count; } }
@@ -83,7 +87,7 @@ namespace JsEngine
 				{
 					m_Pcs.RemoveAt(last);
 					m_Positions.RemoveAt(last);
-					m_IsDebugger.RemoveAt(last);
+					m_IsDebugger.Count--;
 				}
 
 				m_Pcs.Add(pc);
@@ -100,16 +104,12 @@ namespace JsEngine
 			public override void EndOfVariables(int from, int pc)
 			{
 				for (int k = from; k < m_Locals.Count; k++)
-				{
-					Local v = m_Locals[k];
-					v.To = Math.Min(v.To, pc);
-					m_Locals[k] = v;
-				}
+					m_Locals[k].To = Math.Min(m_Locals[k].To, pc);
 			}
 
 			public override void Catch(int target) { m_Catches.Add(target); }
 
-			public override DebugInfo Finish(Rows<Instr> code, List<int> positions, Rows<Handler> handlers, List<Variable> cells, List<Variable> values)
+			public override DebugInfo Finish(Rows<Instr> code, Rows<int> positions, Rows<Handler> handlers, Many<Variable> cells, Many<Variable> values)
 			{
 				int count = m_Pcs.Count;
 
@@ -123,7 +123,7 @@ namespace JsEngine
 
 				var info = new Info
 				{
-					Pcs = m_Pcs.GetRange(0, count).ToArray(), Positions = m_Positions.GetRange(0, count).ToArray(), IsDebugger = m_IsDebugger.GetRange(0, count).ToArray(), Ops = new Op[count],
+					Pcs = m_Pcs.GetRange(0, count).ToArray(), Positions = m_Positions.GetRange(0, count).ToArray(), IsDebugger = m_IsDebugger.ToArray(), Ops = new Op[count],
 					Locals = m_Locals.ToArray(), Cells = cells.ToArray(), Values = values.ToArray(), Catches = m_Catches.ToArray(), Islands = code.Count
 				};
 
@@ -131,8 +131,8 @@ namespace JsEngine
 				{
 					Instr i = code.Items[info.Pcs[k]];
 					info.Ops[k] = i.Op;
-					positions.Add(positions[info.Pcs[k]]);
-					positions.Add(positions[info.Pcs[k]]);
+					positions.Add(positions.Items[info.Pcs[k]]);
+					positions.Add(positions.Items[info.Pcs[k]]);
 					code.Add(i);
 					code.Add(new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) });
 				}
@@ -181,6 +181,9 @@ namespace JsEngine
 			// A file was compiled, or some of its breakpoints found their places. On the thread of the script.
 			public Action<string> FileLoaded;
 			public volatile bool StopsAtAll, StopsAtUncaught;
+			// Another thread works on a request: the script waits for it, up to 20 ms at each Look. With IL2CPP a thread that finds the lock of the collector taken sleeps up to 17 ms, and
+			// each collection wakes it while the lock is still taken: a script that allocates without a pause kept the thread with the request from running for more than 20 seconds.
+			public volatile bool GivesWay;
 
 			public ScriptDebugger(Runtime runtime)
 			{
@@ -310,6 +313,9 @@ namespace JsEngine
 			{
 				if (m_IsBusy)
 					return;
+
+				for (int k = 0; k < 20 && GivesWay; k++)
+					System.Threading.Thread.Sleep(1);
 
 				if (isCall)
 				{

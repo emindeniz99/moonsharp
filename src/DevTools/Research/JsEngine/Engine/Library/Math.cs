@@ -37,34 +37,34 @@ namespace JsEngine
 			for (int k = 0; k < names.Length; k++)
 				Define(math, NameOf(names[k], true), Flags.None, Value.Of(values[k]));
 
-			Method(math, "floor", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Floor(d)); });
-			Method(math, "ceil", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Ceiling(d)); });
-			Method(math, "round", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Round(d)); });
-			Method(math, "trunc", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, d < 0 ? Math.Ceiling(d) : Math.Floor(d)); });
-			Method(math, "abs", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Abs(d)); });
-			Method(math, "sign", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, d > 0 ? 1 : d < 0 ? -1 : d); });
-			Method(math, "sqrt", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Sqrt(d)); });
-			Method(math, "cbrt", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, CubeRoot(d)); });
-			Method(math, "exp", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Exp(d)); });
-			Method(math, "expm1", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, ExpLess1(d)); });
-			Method(math, "log", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Log(d)); });
-			Method(math, "log1p", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, LogOf1And(d)); });
-			Method(math, "log2", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Log2(d)); });
-			Method(math, "log10", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Log10(d)); });
-			Method(math, "sin", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Sin(d)); });
-			Method(math, "cos", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Cos(d)); });
-			Method(math, "tan", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Tan(d)); });
-			Method(math, "asin", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Asin(d)); });
-			Method(math, "acos", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Acos(d)); });
-			Method(math, "atan", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Atan(d)); });
-			Method(math, "sinh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Sinh(d)); });
-			Method(math, "cosh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Cosh(d)); });
-			Method(math, "tanh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Tanh(d)); });
-			Method(math, "asinh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, d == 0 ? d : Math.Asinh(d)); });
-			Method(math, "acosh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Acosh(d)); });
-			Method(math, "atanh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, d == 0 ? d : Math.Atanh(d)); });
-			Method(math, "fround", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, (float)d); });
-			Method(math, "f16round", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, ToHalf(d)); });
+			Method(math, "floor", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Floor(d)); });
+			Method(math, "ceil", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Ceiling(d)); });
+			Method(math, "round", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Round(d)); });
+			Method(math, "trunc", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, d < 0 ? Math.Ceiling(d) : Math.Floor(d)); });
+			Method(math, "abs", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Abs(d)); });
+			Method(math, "sign", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, d > 0 ? 1 : d < 0 ? -1 : d); });
+			Method(math, "sqrt", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Sqrt(d)); });
+			Method(math, "cbrt", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, CubeRoot(d)); });
+			Method(math, "exp", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Exp(d)); });
+			Method(math, "expm1", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, ExpLess1(d)); });
+			Method(math, "log", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Log(d)); });
+			Method(math, "log1p", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, LogOf1And(d)); });
+			Method(math, "log2", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Log2(d)); });
+			Method(math, "log10", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Log10(d)); });
+			Method(math, "sin", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Sin(d)); });
+			Method(math, "cos", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Cos(d)); });
+			Method(math, "tan", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Tan(d)); });
+			Method(math, "asin", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Asin(d)); });
+			Method(math, "acos", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Acos(d)); });
+			Method(math, "atan", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Atan(d)); });
+			Method(math, "sinh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Sinh(d)); });
+			Method(math, "cosh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Cosh(d)); });
+			Method(math, "tanh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Tanh(d)); });
+			Method(math, "asinh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, d == 0 ? d : Math.Asinh(d)); });
+			Method(math, "acosh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, Math.Acosh(d)); });
+			Method(math, "atanh", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, d == 0 ? d : Math.Atanh(d)); });
+			Method(math, "fround", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, (float)d); });
+			Method(math, "f16round", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.Return(to, ToHalf(d)); });
 			Method(math, "clz32", 1, (r, at, n, to) =>
 			{
 				double d;
@@ -77,23 +77,17 @@ namespace JsEngine
 				for (uint bits = (uint)ToInt32(d); zeros < 32 && bits >> 31 == 0; bits <<= 1)
 					zeros++;
 
-				return r.ReturnNumber(to, zeros);
+				return r.Return(to, zeros);
 			});
-			Method(math, "atan2", 2, (r, at, n, to) => { double y, x; return r.NumberArgument(at, n, 0, out y) && r.NumberArgument(at, n, 1, out x) && r.ReturnNumber(to, Math.Atan2(y, x)); });
-			Method(math, "pow", 2, (r, at, n, to) => { double x, y; return r.NumberArgument(at, n, 0, out x) && r.NumberArgument(at, n, 1, out y) && r.ReturnNumber(to, Power(x, y)); });
-			Method(math, "imul", 2, (r, at, n, to) => { double x, y; return r.NumberArgument(at, n, 0, out x) && r.NumberArgument(at, n, 1, out y) && r.ReturnNumber(to, unchecked(ToInt32(x) * ToInt32(y))); });
+			Method(math, "atan2", 2, (r, at, n, to) => { double y, x; return r.NumberArgument(at, n, 0, out y) && r.NumberArgument(at, n, 1, out x) && r.Return(to, Math.Atan2(y, x)); });
+			Method(math, "pow", 2, (r, at, n, to) => { double x, y; return r.NumberArgument(at, n, 0, out x) && r.NumberArgument(at, n, 1, out y) && r.Return(to, Power(x, y)); });
+			Method(math, "imul", 2, (r, at, n, to) => { double x, y; return r.NumberArgument(at, n, 0, out x) && r.NumberArgument(at, n, 1, out y) && r.Return(to, unchecked(ToInt32(x) * ToInt32(y))); });
 			Method(math, "max", 2, (r, at, n, to) => r.Extreme(at, n, to, false));
 			Method(math, "min", 2, (r, at, n, to) => r.Extreme(at, n, to, true));
 			Method(math, "hypot", 2, Hypot);
-			Method(math, "random", 0, (r, at, n, to) => r.ReturnNumber(to, r.NextRandom()));
+			Method(math, "random", 0, (r, at, n, to) => r.Return(to, r.NextRandom()));
 			Define(math, SymbolToStringTag, Flags.Configurable, Value.Of("Math"));
 			Define(Global, NameOf("Math", true), Flags.Writable | Flags.Configurable, Value.Of(math));
-		}
-
-		bool ReturnNumber(int to, double d)
-		{
-			Stack[to].SetNumber(d);
-			return true;
 		}
 
 		double NextRandom()
@@ -204,7 +198,7 @@ namespace JsEngine
 					best = double.IsNaN(best) ? best : d;
 			}
 
-			return ReturnNumber(to, best) && Work(count);
+			return Return(to, best) && Work(count);
 		}
 
 		static bool Hypot(Runtime r, int at, int count, int to)
@@ -235,7 +229,7 @@ namespace JsEngine
 				sum = total;
 			}
 
-			return r.ReturnNumber(to, isInfinite ? double.PositiveInfinity : isNaN ? double.NaN : Math.Sqrt(sum) * most) && r.Work(2 * count);
+			return r.Return(to, isInfinite ? double.PositiveInfinity : isNaN ? double.NaN : Math.Sqrt(sum) * most) && r.Work(2 * count);
 		}
 	}
 }

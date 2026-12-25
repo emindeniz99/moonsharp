@@ -61,7 +61,8 @@ namespace JsEngine
 		public Name Find(string text, bool add)
 		{
 			// Most keys are literals of the program, which are the very texts of their names.
-			ref Name recent = ref m_Recent[text.Length == 0 ? 0 : 7 * text.Length + text[0] + 3 * text[text.Length - 1] & (m_Recent.Length - 1)];
+			ReadOnlySpan<char> s = text; // the indexer of a text is a call
+			ref Name recent = ref m_Recent[s.Length == 0 ? 0 : 7 * s.Length + s[0] + 3 * s[s.Length - 1] & (m_Recent.Length - 1)];
 
 			if (recent != null && ReferenceEquals(recent.Text, text))
 				return recent;
@@ -150,11 +151,14 @@ namespace JsEngine
 		public int Count { get; private set; }
 		public readonly bool IsOwn;
 		public bool IsNew; // its memory is not charged yet
+		public readonly int Place = s_Places += 3; // in Runtime.m_Seconds; that two have the same does no harm
+		static int s_Places;
 		public const int MostShared = 64, Bytes = 128;
 		const int MostNext = 256;
 		readonly Shape m_Parent;
 		readonly Name m_Key;
 		readonly Flags m_Flags;
+		// A shape with one name more has the same three arrays, when this is the first one after this shape and there is room: who looks minds Count.
 		Name[] m_Keys;
 		Flags[] m_AllFlags;
 		int[] m_Index; // slot + 1 of a name at its Place, or at the next free one
@@ -219,29 +223,52 @@ namespace JsEngine
 				return own;
 			}
 
-			if (m_Next != null && m_Next.m_Key == key && m_Next.m_Flags == flags)
+			if (m_Next == null)
+				return m_Next = After(key, flags);
+
+			if (m_Next.m_Key == key && m_Next.m_Flags == flags)
 				return m_Next;
 
-			Shape first = null;
+			Shape first;
 
-			if (m_More != null)
-			{
-				m_More.TryGetValue(key, out first);
+			if (m_More == null)
+				m_More = new Dictionary<Name, Shape>(ByReference.Comparer) { { m_Next.m_Key, m_Next } };
 
-				for (Shape s = first; s != null; s = s.m_Other)
-					if (s.m_Flags == flags)
-						return m_Next = s;
-			}
-			else
-				m_More = new Dictionary<Name, Shape>(ByReference.Comparer);
+			m_More.TryGetValue(key, out first);
 
-			var next = new Shape(this, key, flags) { m_Other = first, IsNew = true };
+			for (Shape s = first; s != null; s = s.m_Other)
+				if (s.m_Flags == flags)
+					return m_Next = s;
+
+			Shape next = After(key, flags);
+			next.m_Other = first;
 
 			// So many names after this one are no layout that objects share: do not keep them all.
 			if (m_More.Count < MostNext || first != null)
 				m_More[key] = next;
 
 			return m_Next = next;
+		}
+
+		Shape After(Name key, Flags flags)
+		{
+			var next = new Shape(this, key, flags) { IsNew = true };
+
+			if (m_Keys != null && Count < m_Keys.Length && m_Keys[Count] == null)
+			{
+				m_Keys[Count] = key;
+				m_AllFlags[Count] = flags;
+				next.m_Keys = m_Keys;
+				next.m_AllFlags = m_AllFlags;
+
+				if (m_Index != null && m_Index.Length >= 2 * next.Count)
+				{
+					Index(Count);
+					next.m_Index = m_Index;
+				}
+			}
+
+			return next;
 		}
 
 		// The text name that an object with this shape got last, all flags set, or null: a guess at what comes next. This shape has no such name.
@@ -261,40 +288,37 @@ namespace JsEngine
 					meter.Add(s);
 		}
 
-		// Count of them; there can be room for more after them.
-		Name[] Keys
+		// Count of them; there can be more after them, or room.
+		Name[] Keys { get { return m_Keys ?? MakeKeys(); } }
+
+		// And the flags.
+		Name[] MakeKeys()
 		{
-			get
+			var keys = new Name[Count + Count / 2 + 1];
+			var flags = new Flags[keys.Length];
+			Shape s = this;
+
+			for (int k = Count - 1; k >= 0; k--, s = s.m_Parent)
 			{
-				if (m_Keys == null)
-				{
-					var keys = new Name[Count];
-					var flags = new Flags[Count];
-					Shape s = this;
-
-					for (int k = Count - 1; k >= 0; k--, s = s.m_Parent)
-					{
-						keys[k] = s.m_Key;
-						flags[k] = s.m_Flags;
-					}
-
-					m_AllFlags = flags;
-					m_Keys = keys;
-				}
-
-				return m_Keys;
+				keys[k] = s.m_Key;
+				flags[k] = s.m_Flags;
 			}
+
+			m_AllFlags = flags;
+			return m_Keys = keys;
 		}
 
 		public Flags FlagsOf(int slot)
 		{
-			Name[] keys = Keys; // makes both
+			if (m_AllFlags == null)
+				MakeKeys();
+
 			return m_AllFlags[slot];
 		}
 
 		public int Find(Name name)
 		{
-			Name[] keys = m_Keys ?? Keys;
+			Name[] keys = m_Keys ?? MakeKeys();
 
 			if (Count > 8)
 			{
@@ -305,7 +329,7 @@ namespace JsEngine
 					int slot = index[at & (index.Length - 1)] - 1;
 
 					if (slot < 0 || keys[slot] == name)
-						return slot;
+						return slot < Count ? slot : -1;
 				}
 			}
 
@@ -479,6 +503,9 @@ namespace JsEngine
 		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
+
+		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
+		public JsFunction ForLater() { return Code.Living == null ? this : new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name }; }
 	}
 
 	// C# objects of the library that a script object has as its Data, or a library function as the target of its Native, and that hold memory of the script: the entries of a Map ..
@@ -491,6 +518,66 @@ namespace JsEngine
 	// not in a program that does not install it.
 	abstract class ElementView : IHeld
 	{
+		public readonly ElementType Type;
+		public readonly ByteBuffer Buffer;
+		public readonly int Offset, Shift;
+		public readonly int Count; // -1: as many as the buffer has room for
+
+		protected ElementView(ElementType type, ByteBuffer buffer, int offset, int shift, int count)
+		{
+			Type = type;
+			Buffer = buffer;
+			Offset = offset;
+			Shift = shift;
+			Count = count;
+		}
+
+		// What Length and Get do, without calls for the usual types. False: there is no such element.
+		public bool TryGet(int at, out double d)
+		{
+			byte[] bytes = Buffer.Bytes;
+			int there = bytes.Length - Offset >> Shift;
+
+			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
+			{
+				d = 0;
+				return false;
+			}
+
+			int place = Offset + (at << Shift);
+
+			switch (Type)
+			{
+				case ElementType.Uint8:
+				case ElementType.Uint8Clamped: d = bytes[place]; return true;
+				case ElementType.Int32: d = BitConverter.ToInt32(bytes, place); return true;
+				case ElementType.Float32: d = BitConverter.ToSingle(bytes, place); break;
+				case ElementType.Float64: d = BitConverter.ToDouble(bytes, place); break;
+				default: d = Get(at); return true;
+			}
+
+			// The tag of a Value is in the bits of a NaN, and a script can write any bits.
+			if (double.IsNaN(d))
+				d = double.NaN;
+
+			return true;
+		}
+
+		// Set, if there is such an element.
+		public void TrySet(int at, double value)
+		{
+			byte[] bytes = Buffer.Bytes;
+			int there = bytes.Length - Offset >> Shift;
+
+			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
+				return;
+
+			if (Type == ElementType.Uint8)
+				bytes[Offset + at] = unchecked((byte)Runtime.ToInt32(value));
+			else
+				Set(at, value);
+		}
+
 		public abstract int Length { get; } // 0 when the buffer is gone or too short now
 		public abstract bool IsOut { get; } // that one: iterators end with an error
 		public abstract double Get(int at);
@@ -498,32 +585,74 @@ namespace JsEngine
 		public abstract void Visit(MemoryMeter meter);
 	}
 
-	// A big integer: its digits of 32 bits, the lowest first and the highest one not 0, so that 0 has none. It never changes. The core knows only this class and
-	// BigIntRules: the rest, in Library/BigInt.cs, is not in a program that does not install it.
+	// A big integer: a sign and a size, whose lowest 128 bits are in High and Low. Those are all of it as long as Long is null, as in nearly every program. It never changes.
+	// The core knows only this class and BigIntRules: the rest, in Library/BigInt.cs, is not in a program that does not install it.
 	sealed class BigInt : IHeld
 	{
-		public readonly uint[] Digits;
+		public readonly ulong Low, High;
+		public readonly LongDigits Long;
 		public readonly bool IsNegative; // 0 is not
-		readonly Runtime m_Runtime; // whose time it takes to compare two of them
 
-		public BigInt(Runtime runtime, uint[] digits, bool isNegative)
+		public const int Bytes = 48;
+
+		public BigInt(ulong high, ulong low, bool isNegative)
 		{
-			m_Runtime = runtime;
-			Digits = digits;
-			IsNegative = isNegative && digits.Length > 0;
+			High = high;
+			Low = low;
+			IsNegative = isNegative && (high | low) != 0;
 		}
 
-		// With the array.
-		public static int BytesOf(int digits) { return 64 + 4 * digits; }
+		public BigInt(LongDigits digits, bool isNegative)
+		{
+			Long = digits;
+			High = (ulong)digits.Items[3] << 32 | digits.Items[2];
+			Low = (ulong)digits.Items[1] << 32 | digits.Items[0];
+			IsNegative = isNegative;
+		}
+
+		public bool IsZero { get { return (High | Low) == 0 && Long == null; } }
+
+		// The lowest 64 bits as two's complement: what goes into 64 bits of memory.
+		public long Bits { get { return IsNegative ? -(long)Low : (long)Low; } }
 
 		public static bool Same(BigInt a, BigInt b)
 		{
-			uint[] x = a.Digits, y = b.Digits;
+			return a.Low == b.Low && a.High == b.High && a.IsNegative == b.IsNegative && (a.Long == b.Long || a.Long != null && b.Long != null && a.Long.IsSame(b.Long));
+		}
 
-			if (x.Length != y.Length || a.IsNegative != b.IsNegative)
+		// For a table: equal ones have the same.
+		public int Hash()
+		{
+			ulong hash = Low * 0x9E3779B97F4A7C15 ^ High * 0xC2B2AE3D27D4EB4F ^ (IsNegative ? 1u : 0);
+			return (int)(hash ^ hash >> 32) ^ (Long != null ? Long.Hash() : 0);
+		}
+
+		public void Visit(MemoryMeter meter) { meter.Count(Bytes + (Long != null ? LongDigits.BytesOf(Long.Items.Length) : 0)); }
+	}
+
+	// All digits of a big integer of more than 128 bits, 32 bits each, the lowest first and the highest one not 0.
+	sealed class LongDigits
+	{
+		public readonly uint[] Items;
+		readonly Runtime m_Runtime; // whose time it takes to compare two of them
+
+		public LongDigits(Runtime runtime, uint[] items)
+		{
+			m_Runtime = runtime;
+			Items = items;
+		}
+
+		// With the array.
+		public static int BytesOf(int count) { return 56 + 4 * count; }
+
+		public bool IsSame(LongDigits other)
+		{
+			uint[] x = Items, y = other.Items;
+
+			if (x.Length != y.Length)
 				return false;
 
-			a.m_Runtime.CountOnly(x.Length >> 3);
+			m_Runtime.CountOnly(x.Length >> 3);
 
 			for (int k = 0; k < x.Length; k++)
 				if (x[k] != y[k])
@@ -532,19 +661,16 @@ namespace JsEngine
 			return true;
 		}
 
-		// For a table: equal ones have the same.
 		public int Hash()
 		{
-			uint hash = IsNegative ? 1u : 0;
-			m_Runtime.CountOnly(Digits.Length >> 3);
+			uint hash = 0;
+			m_Runtime.CountOnly(Items.Length >> 3);
 
-			foreach (uint digit in Digits)
+			foreach (uint digit in Items)
 				hash = (hash ^ digit) * 2654435769;
 
 			return (int)hash;
 		}
-
-		public void Visit(MemoryMeter meter) { meter.Count(BytesOf(Digits.Length)); }
 	}
 
 	// What the core asks when a value is a big integer: Runtime.BigInts, null without Library.BigInts.Install. false: an error.
@@ -562,6 +688,9 @@ namespace JsEngine
 		public abstract double ToNumber(BigInt n);
 		// A literal without its n; null is an error.
 		public abstract BigInt Read(string literal);
+		// Where the language wants a big integer: a number is none.
+		public abstract bool ToBigInt(Value v, out BigInt n);
+		public abstract BigInt FromBits(long bits, bool isSigned);
 	}
 
 	// For C# outside: what a script did not catch.
@@ -576,26 +705,25 @@ namespace JsEngine
 
 		// The functions of the script as lines of a .NET stack trace, before those of C#. Debug.LogException of Unity shows Message and this, and its Console
 		// makes a link of each `(at path:line)`: give Evaluate and ModuleSource names such as Assets/Scripts/enemy.ts.
-		public override string StackTrace
+		public override string StackTrace { get { return LinesFor(ScriptStack) + base.StackTrace; } }
+
+		public static string LinesFor(string scriptStack)
 		{
-			get
-			{
-				var text = new System.Text.StringBuilder();
+			var text = new System.Text.StringBuilder();
 
-				if (ScriptStack != null)
-					foreach (string line in ScriptStack.Split('\n'))
-					{
-						string name;
-						int from, end;
+			if (scriptStack != null)
+				foreach (string line in scriptStack.Split('\n'))
+				{
+					string name;
+					int from, end;
 
-						if (Place(line, out name, out from, out end))
-							text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
-						else if (line.StartsWith("    at ", StringComparison.Ordinal))
-							text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
-					}
+					if (Place(line, out name, out from, out end))
+						text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
+					else if (line.StartsWith("    at ", StringComparison.Ordinal))
+						text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
+				}
 
-				return text.Append(base.StackTrace).ToString();
-			}
+			return text.ToString();
 		}
 
 		// A text with the stack of an error, such as console.error gets, with links for the Console of Unity's editor. Not for a player: there they are only text.

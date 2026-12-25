@@ -54,7 +54,7 @@ namespace JsEngine
 			string s;
 			Value v = Argument(at, count, 0);
 
-			if (!ToText(ref v, out s))
+			if ((s = ToText(ref v)) == null)
 				return false;
 
 			StringBuilder b = null;
@@ -106,7 +106,7 @@ namespace JsEngine
 			}
 
 			if (b == null)
-				return Return(to, Value.Of(s));
+				return Return(to, s);
 
 			b.Append(s, from, s.Length - from);
 			return ReturnBuilt(b, to);
@@ -118,7 +118,7 @@ namespace JsEngine
 			string s;
 			Value v = Argument(at, count, 0);
 
-			if (!ToText(ref v, out s) || !Work(s.Length >> 2))
+			if ((s = ToText(ref v)) == null || !Work(s.Length >> 2))
 				return false;
 
 			StringBuilder b = null;
@@ -186,7 +186,7 @@ namespace JsEngine
 			}
 
 			if (b == null)
-				return Return(to, Value.Of(s));
+				return Return(to, s);
 
 			b.Append(s, from, s.Length - from);
 			return ReturnBuilt(b, to);

@@ -14,8 +14,9 @@ namespace JsEngine
 		// How many characters one call prints before the rest becomes "...", how many of an object, and how deep the objects in it are shown.
 		public int ConsoleLength = 100000, ConsoleObjectLength = 10000, ConsoleDepth = 2;
 
-		readonly Dictionary<string, long> m_Timers = new Dictionary<string, long>();
-		readonly Dictionary<string, int> m_Counters = new Dictionary<string, int>();
+		// Null until a script counts or times: the first Dictionary of two types costs IL2CPP more than the whole console.
+		Dictionary<string, System.Diagnostics.Stopwatch> m_Timers;
+		Dictionary<string, int> m_Counters;
 		string m_Indentation = "";
 
 		const int MostLabels = 1000;
@@ -25,8 +26,11 @@ namespace JsEngine
 			var o = new PlainObject(ObjectShape);
 			Define(Global, NameOf("console", true), Flags.Writable | Flags.Configurable, Value.Of(o));
 
-			foreach (ConsoleLevel level in new[] { ConsoleLevel.Log, ConsoleLevel.Info, ConsoleLevel.Warn, ConsoleLevel.Error, ConsoleLevel.Debug })
-				Method(o, level.ToString().ToLowerInvariant(), 0, (r, at, n, to) => r.Print(level, at, 0, n, "", to));
+			Method(o, "log", 0, (r, at, n, to) => r.Print(ConsoleLevel.Log, at, 0, n, "", to));
+			Method(o, "info", 0, (r, at, n, to) => r.Print(ConsoleLevel.Info, at, 0, n, "", to));
+			Method(o, "warn", 0, (r, at, n, to) => r.Print(ConsoleLevel.Warn, at, 0, n, "", to));
+			Method(o, "error", 0, (r, at, n, to) => r.Print(ConsoleLevel.Error, at, 0, n, "", to));
+			Method(o, "debug", 0, (r, at, n, to) => r.Print(ConsoleLevel.Debug, at, 0, n, "", to));
 
 			Method(o, "trace", 0, (r, at, n, to) =>
 			{
@@ -57,6 +61,7 @@ namespace JsEngine
 				if (!r.LabelArgument(at, n, out label))
 					return false;
 
+				r.m_Counters = r.m_Counters ?? new Dictionary<string, int>();
 				r.m_Counters.TryGetValue(label, out count);
 
 				if (r.m_Counters.Count >= MostLabels)
@@ -72,7 +77,7 @@ namespace JsEngine
 			Method(o, "countReset", 0, (r, at, n, to) =>
 			{
 				string label;
-				return r.LabelArgument(at, n, out label) && (r.m_Counters.Remove(label) ? r.Return(to, Value.Undefined) : r.Print(ConsoleLevel.Warn, "Warning: Count for '" + label + "' does not exist", to));
+				return r.LabelArgument(at, n, out label) && (r.m_Counters != null && r.m_Counters.Remove(label) ? r.Return(to, Value.Undefined) : r.Print(ConsoleLevel.Warn, "Warning: Count for '" + label + "' does not exist", to));
 			});
 			Method(o, "time", 0, (r, at, n, to) =>
 			{
@@ -81,13 +86,15 @@ namespace JsEngine
 				if (!r.LabelArgument(at, n, out label))
 					return false;
 
+				r.m_Timers = r.m_Timers ?? new Dictionary<string, System.Diagnostics.Stopwatch>();
+
 				if (r.m_Timers.ContainsKey(label))
 					return r.Print(ConsoleLevel.Warn, "Warning: Label '" + label + "' already exists for console.time()", to);
 
 				if (r.m_Timers.Count >= MostLabels)
 					r.m_Timers.Clear();
 
-				r.m_Timers[label] = System.Diagnostics.Stopwatch.GetTimestamp();
+				r.m_Timers[label] = System.Diagnostics.Stopwatch.StartNew();
 				return r.Return(to, Value.Undefined);
 			});
 			Method(o, "timeEnd", 0, (r, at, n, to) => r.PrintTime(at, n, to, "timeEnd"));
@@ -138,13 +145,13 @@ namespace JsEngine
 		bool LabelArgument(int at, int count, out string label)
 		{
 			label = "default";
-			return count == 0 || Stack[at + 1].IsUndefined || ToText(ref Stack[at + 1], out label);
+			return count == 0 || Stack[at + 1].IsUndefined || (label = ToText(ref Stack[at + 1])) != null;
 		}
 
 		bool PrintTime(int at, int count, int to, string method)
 		{
 			string label, text = "";
-			long start;
+			System.Diagnostics.Stopwatch since;
 
 			if (!LabelArgument(at, count, out label))
 				return false;
@@ -152,18 +159,18 @@ namespace JsEngine
 			if (Console == null)
 			{
 				if (method == "timeEnd")
-					m_Timers.Remove(label);
+					m_Timers?.Remove(label);
 
 				return Return(to, Value.Undefined);
 			}
 
-			if (!m_Timers.TryGetValue(label, out start))
+			if (m_Timers == null || !m_Timers.TryGetValue(label, out since))
 				return Print(ConsoleLevel.Warn, "Warning: No such label '" + label + "' for console." + method + "()", to);
 
-			double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+			double ms = since.Elapsed.TotalMilliseconds;
 
 			if (method == "timeEnd")
-				m_Timers.Remove(label);
+				m_Timers?.Remove(label);
 			else if (count > 1 && !Format(at, 1, count, out text))
 				return false;
 
@@ -269,7 +276,7 @@ namespace JsEngine
 
 						if (v.Is(Tag.Symbol))
 							text = v.Object.ToString();
-						else if (!ToText(ref self, out text))
+						else if ((text = ToText(ref self)) == null)
 							return false;
 
 						Append(b, text, 0, text.Length);
@@ -316,7 +323,7 @@ namespace JsEngine
 
 		bool HasOwnText(JsObject o)
 		{
-			for (; o != null; o = o.Shape.Proto)
+			for (; o != null; o = Above(o))
 			{
 				int slot = (o.Kind == ObjectKind.Function ? PropertiesOf((JsFunction)o) : o).Shape.Find(NameToString);
 
@@ -371,8 +378,8 @@ namespace JsEngine
 					case Tag.Number: text = Number(v.Number); break;
 					case Tag.String: case Tag.Rope: text = Text(Rope.TextOf(v.Object)); break;
 					case Tag.Object: case Tag.Array: case Tag.Function: return Object((JsObject)v.Object, depth);
-					case Tag.Symbol: text = v.Object.ToString(); break;
-					case Tag.BigInt: text = R.TextOf(v) + "n"; break;
+					case Tag.Symbol: text = Cut(v.Object.ToString()); break;
+					case Tag.BigInt: text = Cut(R.TextOf(v) + "n"); break;
 					default: text = R.TextOf(v); break;
 				}
 
@@ -380,13 +387,18 @@ namespace JsEngine
 				return text;
 			}
 
+			// Everything around a text copies it again.
+			static string Cut(string s) { return s.Length <= MostCharacters ? s : s.Substring(0, MostCharacters) + More(s); }
+
+			static string More(string s) { return "... " + (s.Length - MostCharacters) + " more character" + (s.Length - MostCharacters > 1 ? "s" : ""); }
+
 			string Text(string s)
 			{
 				string more = "";
 
 				if (s.Length > MostCharacters)
 				{
-					more = "... " + (s.Length - MostCharacters) + " more character" + (s.Length - MostCharacters > 1 ? "s" : "");
+					more = More(s);
 					s = s.Substring(0, MostCharacters);
 				}
 
@@ -700,7 +712,7 @@ namespace JsEngine
 					if (!a.Items[k].IsHole)
 						output.Add("'" + k + "': " + Show(ref a.Items[k], depth + 1));
 
-				var far = a.Data as Dictionary<int, Value>;
+				var far = a.Data as Dictionary<int, Cell>;
 
 				if (far != null)
 				{
@@ -712,8 +724,7 @@ namespace JsEngine
 						if (IsFull)
 							break;
 
-						Value v = far[k];
-						output.Add("'" + k + "': " + Show(ref v, depth + 1));
+						output.Add("'" + k + "': " + Show(ref far[k].Value, depth + 1));
 					}
 				}
 
@@ -788,6 +799,7 @@ namespace JsEngine
 
 			static string KeyOf(string name)
 			{
+				name = Cut(name);
 				bool plain = name.Length > 0 && !(name[0] >= '0' && name[0] <= '9');
 
 				foreach (char c in name)
@@ -796,10 +808,12 @@ namespace JsEngine
 				return plain ? name : Quoted(name);
 			}
 
-			// The first constructor on the way up; null without any.
+			// The first constructor on the way up; null without any, or when the way is too long.
 			string ClassName(JsObject o)
 			{
-				for (JsObject p = o; p != null; p = p.Shape.Proto)
+				int left = 10000;
+
+				for (JsObject p = o; p != null && left > 0; p = p.Shape.Proto, left--)
 				{
 					if (p is JsFunction)
 						R.PropertiesOf((JsFunction)p);
@@ -816,9 +830,9 @@ namespace JsEngine
 					if (string.IsNullOrEmpty(f.Name) || proto < 0)
 						continue;
 
-					for (JsObject q = o.Shape.Proto; q != null; q = q.Shape.Proto)
+					for (JsObject q = o.Shape.Proto; q != null && left > 0; q = q.Shape.Proto, left--)
 						if (made.Slot(proto).Object == q)
-							return f.Name;
+							return Cut(f.Name);
 				}
 
 				return null;
@@ -827,18 +841,18 @@ namespace JsEngine
 			string Tagged(JsObject o, string name)
 			{
 				var view = o.Data as TypedView;
-				string tag = view != null ? view.Type + "Array" : PlainText(o, R.SymbolToStringTag, "");
-				return tag.Length > 0 && tag != name ? " [" + tag + "]" : "";
+				string tag = view != null ? view.Type + "Array" : R.PlainText(o, R.SymbolToStringTag, "");
+				return tag.Length > 0 && tag != name ? " [" + Cut(tag) + "]" : "";
 			}
 
 			string Function(JsFunction f, string name)
 			{
-				string called = string.IsNullOrEmpty(f.Name) ? "(anonymous)" : f.Name;
+				string called = string.IsNullOrEmpty(f.Name) ? "(anonymous)" : Cut(f.Name);
 
 				if (f.IsClass)
 				{
 					string parent = f.Shape.Proto is JsFunction ? ((JsFunction)f.Shape.Proto).Name : "";
-					return "[class " + called + (parent.Length > 0 ? " extends " + parent : "") + "]";
+					return "[class " + called + (parent.Length > 0 ? " extends " + Cut(parent) : "") + "]";
 				}
 
 				string kind = f.Code == null ? "Function" : (f.Code.IsAsync ? "Async" : "") + (f.Code.IsGenerator ? "Generator" : "") + "Function";
@@ -872,7 +886,10 @@ namespace JsEngine
 				if (cause >= 0 && !keys.Contains(cause))
 					keys.Add(cause);
 
-				if (text.IndexOf("\n    at ", StringComparison.Ordinal) < 0)
+				bool hasStack = text.IndexOf("\n    at ", StringComparison.Ordinal) >= 0;
+				text = Cut(text);
+
+				if (!hasStack)
 					text = "[" + text + "]";
 
 				return m_Indentation > 0 ? text.Replace("\n", "\n" + new string(' ', m_Indentation)) : text;
@@ -928,7 +945,7 @@ namespace JsEngine
 							Add(names, row, j.ToString(), Cell(ref items.Items[j]), columns != null);
 
 					foreach (int slot in Keys(inner))
-						if (names.Count <= MostItems)
+						if (names.Count <= MostItems && !IsFull)
 							Add(names, row, inner.Shape.KeyOf(slot).ToString(), (inner.Shape.FlagsOf(slot) & Flags.Accessor) != 0 ? "[Getter]" : Cell(ref inner.Slot(slot)), columns != null);
 				}
 
@@ -938,6 +955,7 @@ namespace JsEngine
 					names.Add("");
 
 				var widths = new int[names.Count];
+				long width = 0;
 
 				for (int c = 0; c < widths.Length; c++)
 				{
@@ -945,7 +963,12 @@ namespace JsEngine
 
 					foreach (var row in rows)
 						widths[c] = Math.Max(widths[c], row.ContainsKey(names[c]) ? row[names[c]].Length : 0);
+
+					width += widths[c] + 3;
 				}
+
+				if (width * (rows.Count + 4) > R.ConsoleLength)
+					return null;
 
 				Border(b, widths, "┌┬┐\n");
 				Row(b, widths, c => names[c].Length == 0 ? "Values" : names[c]);
@@ -958,8 +981,10 @@ namespace JsEngine
 				return b.ToString();
 			}
 
-			static void Add(List<string> names, Dictionary<string, string> row, string name, string value, bool isFixed)
+			void Add(List<string> names, Dictionary<string, string> row, string name, string value, bool isFixed)
 			{
+				m_Length += name.Length;
+
 				if (!names.Contains(name))
 				{
 					if (isFixed)

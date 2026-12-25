@@ -316,7 +316,7 @@ with s as c:
 
 # ---- pause ----
 
-for text in ("while (true) { }", "for (;;) ;", "let i = 0;\ndo { i++; } while (i >= 0)", "function f() { return 1; } while (f()) { f(); }", "for (;;) [3, 2, 1].sort((a, b) => a - b)", "const f = async () => {\nfor (;;) await 1; }; f()"):
+for text in ("while (true) { }", "for (;;) ;", "let i = 0;\ndo { i++; } while (i >= 0)", "function f() { return 1; } while (f()) { f(); }", "for (;;) [3, 2, 1].sort((a, b) => a - b)", "const f = async () => {\nfor (;;) await 1; }; f()", "for (;;) [{}]"):
     s = Script(text)
     with s as c:
         time.sleep(0.2)
@@ -454,6 +454,13 @@ with s as c:
     c.evaluate("n = 5")
     c.get("disconnect")
     check("and the script ends", s.end(), "5")
+
+# ---- a program that forgets to dispose the server, with a client that stays: IL2CPP waited for its threads for ever ----
+
+os.environ["JS_LEAVE"] = "1"
+s = Script("'left'")
+with s as c:
+    check("it ends", s.end(), "left")
 
 shutil.rmtree(FOLDER)
 print(f"debugger: {count} checks, " + ("some failed" if bad else "all as expected"))

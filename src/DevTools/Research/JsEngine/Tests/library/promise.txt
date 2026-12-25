@@ -1,0 +1,14 @@
+< unhandled: TypeError: The .constructor property is not an object
+< props: [1,["all","allSettled","any","length","name","prototype","race","reject","resolve","withResolvers"],["constructor","then","catch","finally"],"Promise",["resolve",1],["reject",1],undefined,["withResolvers",0],["all",1],["allSettled",1],["any",1],["race",1]]
+> unhandled: TypeError: the constructor of an object is not an object
+> props: [1,["all","allSettled","any","length","name","prototype","race","reject","resolve","try","withResolvers"],["constructor","then","catch","finally"],"Promise",["resolve",1],["reject",1],["try",1],["withResolvers",0],["all",1],["allSettled",1],["any",1],["race",1]]
+< try: threw TypeError
+> try: [1,["rej",2],["a","b"],3,["rej","TypeError"],true]
+< async from sync: [1,"",1,"","Hit","","Hit","","TypeError",""]
+> async from sync: [1,"ret",1,"","Hit","","Hit","","TypeError",""]
+< async from sync no throw: ["RangeError"]
+< throw rejects closes: [5]
+< async gen: [["constructor","next","return","throw"],"AsyncGenerator",false,1,"next",true,"TypeError",true,"TypeError",true,"TypeError",1,"return",true,"TypeError",true,"TypeError",true,"TypeError",1,"throw",true,"TypeError",true,"TypeError",true,"TypeError"]
+> async from sync no throw: ["ret","TypeError"]
+> throw rejects closes: ["ret",5]
+> async gen: [["next","return","throw","constructor"],"AsyncGenerator",false,1,"next",true,"TypeError",true,"TypeError",true,"TypeError",1,"return",true,"TypeError",true,"TypeError",true,"TypeError",1,"throw",true,"TypeError",true,"TypeError",true,"TypeError"]

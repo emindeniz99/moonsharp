@@ -240,6 +240,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   time it took, writing one 0.42 and calling a method 0.68 as IL2CPP code. Bindings then also read their arguments where
   they lie, which takes another eighth of the instructions of a method with two numbers; build the project again for
   that, bindings of an older generator keep working ([measurements](docs/research/2026-12-24-clr-calls.md#from-register-code)).
+- Generated bindings take about a third of the room: 72 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
+  as IL2CPP code for ARM64 ([what each kind of member costs](docs/research/2026-12-25-binding-size.md)). Build the project
+  again for it.
 - Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
   time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).

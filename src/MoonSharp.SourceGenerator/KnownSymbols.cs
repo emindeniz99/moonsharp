@@ -16,7 +16,8 @@ namespace MoonSharp.SourceGenerator
 		/// <summary>
 		/// Whether the library has what generated code uses: the members that generated properties and fields override,
 		/// <c>ScriptExecutionContext.Return</c> for several results, the constructor of events, and
-		/// <c>CallbackArguments.TryGetObject</c> for arguments read where they lie, the last that was added.
+		/// <c>CallbackArguments.TryGetObject</c> for arguments read where they lie, and
+		/// <c>GeneratedUserDataDescriptor.AddMembers</c>, the last that was added.
 		/// </summary>
 		public bool LibraryIsNewEnough;
 
@@ -49,6 +50,9 @@ namespace MoonSharp.SourceGenerator
 
 			INamedTypeSymbol member = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor");
 			k.LibraryIsNewEnough = member != null && k.CallbackArguments != null && k.CallbackArguments.GetMembers("TryGetObject").Length > 0;
+
+			INamedTypeSymbol descriptor = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor");
+			k.LibraryIsNewEnough &= descriptor != null && descriptor.GetMembers("AddMembers").Length > 0;
 
 			INamedTypeSymbol events = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.EventMemberDescriptor");
 			k.LibraryIsNewEnough &= events != null && events.Constructors.Any(m => m.Parameters.Length == 6);

@@ -55,7 +55,7 @@ Temporal both ways: our [C# module](../Temporal/README.md) and `temporal-polyfil
 
 | | C# module | package |
 |---|---:|---:|
-| in the app | being measured on the newest core | being measured, and the text, 57 KB, 20 with gzip |
+| in the app | 105 to 116 KB more to download | 22 to 35 KB, and the text: 57 KB, 20 with gzip |
 | can come later, or be repaired without the store | no | yes |
 | first use | 0.03 ms, 1.1 in a program that has run nothing yet | 8 ms, 18 in a program that has run nothing yet |
 | test262, 9,242 runs | 9,242 | 9,180 |

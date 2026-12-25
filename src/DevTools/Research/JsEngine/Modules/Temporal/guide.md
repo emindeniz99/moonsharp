@@ -107,6 +107,6 @@ extern "C" char* PlayerZoneName() { return strdup([NSTimeZone localTimeZone].nam
 A name that `zones.txt` does not know is an `ArgumentException`, for example when the phone has a newer list than the game. Then use the offset of today, which only is wrong when the clock changes: without a name
 `Temporal.Now` has the offset `EngineOptions.TimeZoneMinutes`, and `(int)System.TimeZoneInfo.Local.GetUtcOffset(System.DateTime.UtcNow).TotalMinutes` is one.
 
-**What it costs:** [so much](../README.md#what-it-costs) more to download, nothing for a game without the tick. The zones are [a file of their own](../Zones/README.md).
+**What it costs:** about 110 KB more to download ([measured](../README.md#what-it-costs)), nothing for a game without the tick. The zones are [a file of their own](../Zones/README.md).
 
 **What it does not have:** `toLocaleString` gives the text of `toString`, since the names of months in each language are the module `Intl`. Beside the usual calendar there are `gregory`, `buddhist`, `japanese` and `roc`.

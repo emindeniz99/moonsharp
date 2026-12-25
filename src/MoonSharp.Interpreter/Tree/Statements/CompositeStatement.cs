@@ -75,10 +75,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			if (m_Statements != null)
 			{
 				foreach (Statement s in m_Statements)
-				{
-					s.Address = bc.GetJumpPointForNextInstruction();
 					s.Compile(bc);
-				}
 			}
 		}
 	}

@@ -459,7 +459,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				held[k] = s.MeasureMemory() - before;
 			}
 
-			Assert.Greater(held[1], held[0] + 10000);
+			// Two instructions of 12 bytes, a constant and a position for each statement, but none of the 6 of stack code.
+			Assert.Greater(held[1], 1000 * (2 * 12 + 40));
+			Assert.Less(held[1], held[0] / 2);
 		}
 
 		[Test]
@@ -878,27 +880,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Greater(programs, 1000);
 		}
 
-		private static Dictionary<string, int> Fallbacks(Action compile)
+		// Of the chunk of the function: all functions of one have register code, or none.
+		private static bool IsRegisterCode(DynValue function)
 		{
-			var all = (Dictionary<string, int>)typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler")
-				.GetField("s_Fallbacks", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
-			var before = new Dictionary<string, int>(all);
-			compile();
-			var added = new Dictionary<string, int>();
-
-			foreach (KeyValuePair<string, int> reason in all)
-			{
-				int count;
-				before.TryGetValue(reason.Key, out count);
-
-				if (reason.Value != count)
-					added.Add(reason.Key, reason.Value - count);
-			}
-
-			return added;
+			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			object chunk = typeof(Closure).GetField("Chunk", any).GetValue(function.Function);
+			return ((Array)chunk.GetType().GetField("Registers", any).GetValue(chunk)).Length > 0;
 		}
 
-		// The list in docs/register-code.md. Who adds a construct that has no register code adds it to both.
 		// Script.LoadFunction with a table: the function has _ENV as a local, which it reads from its upvalue when it starts.
 		[TestCase(true)]
 		[TestCase(false)]
@@ -943,12 +932,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					function two() return 1000, 2000 end
 					o = { base = 5 } function o:m(...) return self.base + select('#', ...), (select(-1, ...)) end");
 
-				var fallbacks = Fallbacks(() => script.DoString("function calls(...) return "
+				script.DoString("function calls(...) return "
 					+ "{ sum(" + arguments + ") }, { select('#', " + arguments + ") }, { o:m(" + arguments + ") }, "
-					+ "{ sum(" + arguments + ", two()) }, { sum(" + arguments + ", ...) }, { select(" + count + ", " + arguments + ", ...) } end"));
-
-				if (registers)
-					Assert.AreEqual(0, fallbacks.Count, string.Join(", ", fallbacks.Keys.ToArray()));
+					+ "{ sum(" + arguments + ", two()) }, { sum(" + arguments + ", ...) }, { select(" + count + ", " + arguments + ", ...) } end");
+				Assert.AreEqual(registers, IsRegisterCode(script.Globals.Get("calls")));
 
 				int total = count * (count + 1) / 2;
 				string expected = total + " " + count + ", " + count + ", " + (5 + count) + " " + count + ", "
@@ -981,12 +968,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string[] c in cases)
 			{
-				DynValue f = null;
-				var fallbacks = Fallbacks(() => f = script.LoadString(c[0]));
-
-				if (registers)
-					Assert.AreEqual("", string.Join(", ", fallbacks.Keys.ToArray()), c[0]);
-
+				DynValue f = script.LoadString(c[0]);
+				Assert.AreEqual(registers, IsRegisterCode(f), c[0]);
 				Assert.AreEqual(c[1], TextOf(script.Call(f)), c[0]);
 
 				if (c.Length > 2)
@@ -1145,7 +1128,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					new[] { "do ", "4" }, new[] { "if x then ", "4" }, new[] { "for i = 1, 1 do local y = i ", "4" }, new[] { "for _, v in ipairs({ 1 }) do ", "4" }, new[] { "while x == 3 do ", "4" } })
 				{
 					string source = "local x = 3 " + Repeat(c[0], n) + "x = x + 1" + Repeat(" end", n) + " return x";
-					cases.Add(c[0].StartsWith("for") && n > 60 ? new[] { source, c[1], "its dump is refused: too costly to check" } : new[] { source, c[1] });
+					cases.Add(c[0].StartsWith("for i") && n > 60 ? new[] { source, c[1], "its dump is refused: too costly to check" } : new[] { source, c[1] });
 				}
 
 			cases.Add(new[] { "local x = 3 return " + Repeat("(function() return ", 60) + "x" + Repeat(" end)()", 60), "3" });
@@ -1305,61 +1288,86 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
-		[Test]
-		public void RegisterVm_TheFunctionsThatStayStackCode()
+		// A jump, the number of a constant, of an access to a field and of an inner function have 16 bits in an instruction. What needs
+		// more has instructions of its own (JmpX, LoadKX), or does without a cache; such a function was stack code.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_AFunctionOfAnyLength(bool registers)
 		{
-			var cases = new[] {
-				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
+			const int m = 33000;
+			bool lua55 = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55;
+			string far = Repeat("x = x + 1 ", m);
+			Func<int, string, string> each = (count, text) => string.Join(" ", Enumerable.Range(1, count).Select(k => string.Format(text, k)).ToArray());
+
+			var cases = new List<string[]>
+			{
+				new[] { "local x = 0 " + far + "return x", m.ToString() },
+				new[] { "local x = 0 if x == 0 then " + far + "else x = -1 end if x == 5 then " + far + "elseif x == 6 then " + far + "else x = x * 2 end return x", (2 * m).ToString() },
+				new[] { "local x, c = 0, 0 while c < 3 do c = c + 1 " + far + "if c == 2 then break end " + far + "end return x, c", 3 * m + ", 2" },
+				new[] { "local x, c = 0, 0 repeat c = c + 1 " + far + "if c == 2 then goto on end " + far + "::on:: until c >= 3 return x, c", 5 * m + ", 3" },
+				new[] { "local x, c, f = 0, 0 repeat c = c + 1 local z = c f = function() return z end " + far + "until z >= 3 return x, c, f()", 3 * m + ", 3, 3" },
+				new[] { "local x = 0 for i = 1, 3 do " + far + "if i == 2 then goto continue end x = x * 2 " + far + "::continue:: end for i = 3, 1, -1.5 do " + far + "x = x + i end for i = 1, 0 do " + far
+					+ "end return x", 13 * m + 4 + ".5" },
+				new[] { "local x = 0 for k, v in pairs({ 1, 2, 3 }) do " + far + "if v == 2 then goto continue end x = x * 2 " + far + "::continue:: end "
+					+ "for k in coroutine.wrap(function() coroutine.yield(1) coroutine.yield(2) end) do " + far + "x = x + k if k == 1 then x = x + 5 else break end end return x", (13 * m + 8).ToString() },
+				new[] { "local x, c = 0, 0 ::top:: c = c + 1 " + far + "if c < 3 then goto top end goto done " + far + "::done:: return x, c", 3 * m + ", 3" },
+				// Conditions over more than a jump can say.
+				new[] { "local x = 0 local function f(...) return select('#', ...) end return x == 0 and f(" + each(m / 3, "x + {0} - x + {0},") + " 1) or f(" + each(m / 3, "x + {0} - x + {0},") + " 1)", (m / 3 + 1).ToString() },
+				// Constants: loaded, as operands on both sides, compared, joined, as keys.
+				new[] { "local s = 0 " + each(m, "s = s + {0}.25") + " s = 70000.125 - s + 80000.125 return s, 90000.125 * 2.5 - s, s < 91111.5 and s ~= 91112.5",
+					(150000.25 - (m * (m + 1.0) / 2 + m * 0.25)).ToString("0.0##") + ", " + (225000.3125 - 150000.25 + m * (m + 1.0) / 2 + m * 0.25).ToString("0.0###") + ", true" },
+				new[] { "local t = { " + each(20000, "'s{0}', {0}.5,") + " } t['last' .. #t] = 'end' return #t, t[1], t[39999] .. '-' .. t[40000] .. '-' .. t.last40000", "40000, s1, s20000-20000.5-end" },
+				new[] { "local t = {} " + each(m, "t[{0}.5] = 'v{0}'") + " t.x = t[1.5] t.y = t.x .. t[32999.5] return t[33000.5], t.x, t.y", "v33000, v1, v1v32999" },
+				// Accesses to fields, globals and methods.
+				new[] { "local s = 0 " + each(m, "g{0} = {0}") + " for k = 1, " + m + " do s = s + _G['g' .. k] _G['g' .. k] = nil end g1 = 7 g1 = g1 + 1 return s, g1, g2, math.floor(2.5), ('x'):rep(3)", m * (m + 1L) / 2 + ", 8, nil, 2, xxx" },
+				new[] { "local t, u, o = {}, { a = { b = {} } }, { n = 0 } function o:m(a) self.n = self.n + a return self end " + each(m, "t.f{0} = {0}") + " function u.a.b.f() return 7 end "
+					+ "function u.a:g() return self.b.f() end o:m(2):m(3) t.x = o.n t.y = (t.x or 0) + t.f33000 local r = { name = 'n', { id = 5 } } return t.f1, t.f33000, t.x, t.y, u.a:g(), o:m(1).n, r.name, r[1].id",
+					"1, 33000, 5, 33005, 7, 6, n, 5" },
+				new[] { "local r = { " + each(m / 2, "{{ id = {0}, name = 'n{0}' }},") + " } local s = 0 for _, v in ipairs(r) do s = s + v.id end return #r, s, r[1].name, r[#r].name", m / 2 + ", " + m / 2 * (m / 2 + 1L) / 2 + ", n1, n" + m / 2 },
+				// Inner functions.
+				new[] { "local t, up = {}, 3 " + each(m, "t[{0}] = function() return {0} + up end") + " return t[1](), t[32768](), t[32769](), t[33000]()", "4, 32771, 32772, 33003" },
+				// The line and the names of an error.
+				new[] { "local ok, e = pcall(function() local x, t = 0, {} " + far + "\nif x then " + far + "\nreturn t.a.b end end) return ok, (e:gsub('^.-[:(]3[^ ]* ', '3: '))",
+					lua55 ? "false, 3: attempt to index a nil value (field 'a')" : "false, 3: attempt to index field 'a' (a nil value)" },
+				new[] { "local ok, e = pcall(function() local t = {} " + each(m, "t.f{0} = {0}") + " return t.b.c end) return ok, (e:gsub('^.-[:(]1[^ ]* ', '1: '))",
+					lua55 ? "false, 1: attempt to index a nil value (field 'b')" : "false, 1: attempt to index field 'b' (a nil value)" },
+				new[] { "local ok, e = pcall(function() local t = {} " + each(m, "t.f{0} = {0}") + " return missing.c end) return ok, (e:gsub('^.-[:(]1[^ ]* ', '1: '))",
+					lua55 ? "false, 1: attempt to index a nil value (global 'missing')" : "false, 1: attempt to index global 'missing' (a nil value)" },
 			};
 
-			foreach (string[] c in cases)
+			if (lua55)
+				cases.Add(new[] { "local x, log = 0, '' do local a <close> = setmetatable({}, { __close = function() log = log .. 'a' end }) for i = 1, 2 do local b <close> = setmetatable({}, { __close = function() log = log .. 'b' .. i end }) "
+					+ far + "if i == 2 then break end end end return x, log", 2 * m + ", b1b2a" });
+
+			AssertRuns(registers, "", cases);
+		}
+
+		// A function has as many registers as locals in all its blocks, and the temporaries. With more than 16,000 its chunk gets stack
+		// code, the only one that does. Lua refuses the function.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_MoreRegistersThanAnInstructionCanName(bool registers)
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Options.RegisterVm = registers;
+
+			foreach (int n in new[] { 15900, 16001, 40000 })
 			{
-				string[] results = new string[2];
+				DynValue locals = script.DoString("return function() local n = 0 " + Repeat("do local a = 1 n = n + a end ", n) + " return n end");
+				Assert.AreEqual(n, script.Call(locals).Number);
+				DynValue arguments = script.DoString("return function() return (select('#'" + Repeat(", 1", n) + ")) end");
+				Assert.AreEqual(n, script.Call(arguments).Number);
 
-				for (int k = 0; k < 2; k++)
-				{
-					Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-					s.Options.RegisterVm = k == 1;
-					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
-
-					if (k == 1)
-						Assert.AreEqual(c[0] + " 1", string.Join(", ", fallbacks.Select(f => f.Key + " " + f.Value).ToArray()));
-				}
-
-				Assert.AreEqual(results[0], results[1], c[0]);
+				DynValue both = script.LoadString("local function f(a) return a + 1 end local function g() " + Repeat("local a = 1 ", n) + " return f(a) end return g()");
+				Assert.AreEqual(2, script.Call(both).Number);
+				Assert.AreEqual(registers && n < 16000, IsRegisterCode(both));
 			}
 
-			// An environment of its own is no reason.
-			Script env = new Script();
-			Table globals = new Table(env);
-			globals["b"] = 1;
-			env.Options.RegisterVm = true;
-			var loaded = Fallbacks(() => Assert.AreEqual(3, env.Call(env.LoadFunction("function(a) return a + b end", globals), 2).Number));
-			Assert.AreEqual("", string.Join(", ", loaded.Keys.ToArray()));
-
-			// Nothing else in the programs of the test suite.
-			if (System.IO.Directory.Exists("TestMore"))
-			{
-				var rest = Fallbacks(() =>
-				{
-					foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
-					{
-						Script s = new Script();
-						s.Options.RegisterVm = true;
-
-						try
-						{
-							s.LoadString(System.IO.File.ReadAllText(file));
-						}
-						catch (SyntaxErrorException)
-						{
-						}
-					}
-				});
-
-				foreach (string reason in rest.Keys)
-					Assert.IsTrue(cases.Any(c => c[0] == reason), reason);
-			}
+			// One register for all the tables on the way to the last name.
+			DynValue table = script.DoString("a = {} a.a = a function a" + Repeat(".a", 40000) + ".f() return 7 end return a.f");
+			Assert.AreEqual(7, script.Call(table).Number);
 		}
 
 		// Detaches at its n-th stop.
@@ -1866,11 +1874,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return missing"));
 		}
 
-		static void WithRegisterCodeOfDumps(Action test)
-		{
-			test();
-		}
-
 		static byte[] DumpOf(bool registers, string code, bool locations = true, LuaVersion version = LuaVersion.Lua55)
 		{
 			Script s = new Script(CoreModules.Preset_Default, version);
@@ -1880,86 +1883,64 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return stream.ToArray();
 		}
 
-		[Test]
-		public void RegisterVm_OnlyAScriptWithRegisterCodeReadsItInADump()
-		{
-			byte[] dump = DumpOf(true, DumpedProgram);
-			byte[] plain = DumpOf(false, DumpedProgram);
-			Assert.Greater(dump.Length, plain.Length);
-			Assert.AreEqual(plain[11] | 8, dump[11]);
-
-			Func<bool, string> run = registers =>
-			{
-				Script s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
-				s.Options.RegisterVm = registers;
-				return s.LoadStream(new System.IO.MemoryStream(dump), null, "program").Function.Call().ToString();
-			};
-
-			string expected = run(true);
-			Assert.AreEqual(expected, run(false));
-
-			// Without the option the block is not even read: with any bytes in it the dump runs the same, as stack code.
-			// With it every byte is read and checked (DumpCheck_Registers.cs), and such a dump is refused.
-			for (int at = plain.Length + 3; at < dump.Length; at++)
-				dump[at] = 0xEE;
-
-			Assert.AreEqual(expected, run(false));
-			StringAssert.Contains("bad binary format", Assert.Throws<SyntaxErrorException>(() => run(true)).Message);
-		}
-
+		// A dump has one kind of code. Register code runs in every Script; stack code only in one that has no register code.
 		[Test]
 		public void RegisterVm_ADumpHoldsTheRegisterCode()
 		{
-			WithRegisterCodeOfDumps(() =>
+			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (bool locations in new[] { true, false })
 			{
-				var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+				string expected = null;
 
-				foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-				foreach (bool locations in new[] { true, false })
+				// written with it and without, read with it and without
+				for (int k = 0; k < 4; k++)
 				{
-					string expected = null;
+					Script s = new Script(CoreModules.Preset_Default, version);
+					s.Options.RegisterVm = (k & 1) != 0;
+					byte[] dump = DumpOf(k >= 2, DumpedProgram, locations, version);
+					Assert.AreEqual(k >= 2 ? 8 : 0, dump[11] & 8);
+					var stream = new System.IO.MemoryStream(dump);
 
-					// written with it and without, read with it and without
-					for (int k = 0; k < 4; k++)
+					if (k == 1)
 					{
-						Script s = new Script(CoreModules.Preset_Default, version);
-						s.Options.RegisterVm = (k & 1) != 0;
-						byte[] dump = DumpOf(k >= 2, DumpedProgram, locations, version);
-						var stream = new System.IO.MemoryStream(dump);
-						DynValue f = s.LoadStream(stream, null, "program");
-						Assert.AreEqual(dump.Length, stream.Position, "all is read");
-						string result = f.Function.Call().ToString();
-						Assert.AreEqual(expected ?? result, result, k.ToString());
-						expected = result;
-						Assert.AreEqual(k == 3, register.GetValue(f.Function) != null, k.ToString());
-
-						// and once more from there
-						stream = new System.IO.MemoryStream();
-						s.Dump(f, stream, locations);
-						Assert.AreEqual(k == 3 ? dump.Length : DumpOf(false, DumpedProgram, locations, version).Length, stream.Length, k.ToString());
+						var ex = Assert.Throws<SyntaxErrorException>(() => s.LoadStream(stream, null, "program"));
+						Assert.AreEqual("bad binary format (the chunk has no register code: make this bytecode again with this version)", ex.Message);
+						continue;
 					}
 
-					StringAssert.StartsWith("\"16 32 48 ", expected);
-					StringAssert.Contains("program:(" + (locations ? "15,4-26" : "0,0") + "): attempt to index " + (version == LuaVersion.Lua52 ? "local 'nothing' (a nil value)" : "a nil value (local 'nothing')"), expected);
+					DynValue f = s.LoadStream(stream, null, "program");
+					Assert.AreEqual(dump.Length, stream.Position, "all is read");
+					string result = f.Function.Call().ToString();
+					Assert.AreEqual(expected ?? result, result, k.ToString());
+					expected = result;
+					Assert.AreEqual(k >= 2, register.GetValue(f.Function) != null, k.ToString());
+
+					// and once more from there
+					stream = new System.IO.MemoryStream();
+					s.Dump(f, stream, locations);
+					Assert.AreEqual(dump, stream.ToArray(), k.ToString());
 				}
-			});
+
+				StringAssert.StartsWith("\"16 32 48 ", expected);
+				StringAssert.Contains("program:(" + (locations ? "15,4-26" : "0,0") + "): attempt to index " + (version == LuaVersion.Lua52 ? "local 'nothing' (a nil value)" : "a nil value (local 'nothing')"), expected);
+			}
 		}
 
-		// Everything that the Script holds as register code, without the caches. Addresses of stack code count from the first one of
-		// the function: the code of a dump starts one instruction earlier.
+		// Everything that the Script holds as register code, without the caches.
 		static string RegisterCodeOf(DynValue function)
 		{
 			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
 			object chunk = typeof(Closure).GetField("Chunk", any).GetValue(function.Function);
 			var text = new System.Text.StringBuilder();
-			int first = 0;
 			Write(chunk.GetType().GetField("Registers", any).GetValue(chunk));
 			return text.ToString();
 
 			void Write(object o)
 			{
-				// An upvalue of a function inside (RFunction.Upvalues) is the symbol of the stack code: what a closure reads of it,
-				// its kind, index and name. A dump does not keep the rest (i_Captured), with or without register code.
+				// Of an upvalue of a function inside (RFunction.Upvalues): what a closure reads of it, its kind, index and name. A dump
+				// does not keep the rest (i_Captured).
 				if (o == null || o is string || o is SymbolRef || o.GetType().IsPrimitive || o.GetType().IsEnum)
 				{
 					text.Append(o is double d ? BitConverter.DoubleToInt64Bits(d).ToString() : o ?? "nil").Append(' ');
@@ -1984,28 +1965,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							// A function without a name is called after its position: source keeps the position, a dump the text.
 							value = field.Name == "Name" ? chunk.GetType().GetMethod("NameOf", any, null, new[] { o.GetType() }, null).Invoke(chunk, new[] { o }) : "in Name";
 						}
-						else if (field.Name == "Sources" || field.Name == "FirstSource" || field.Name == "LastSource")
+						else if (field.Name == "Sources" || field.Name == "Source" || field.Name == "FirstSource" || field.Name == "LastSource")
 						{
 							// Also the positions of 'function' and 'end'.
 							var sourceAt = chunk.GetType().GetMethod("SourceAt", any);
 							Converter<int, string> position = k => k >= 0 && sourceAt.Invoke(chunk, new object[] { k }) is SourceRef at
 								? at.FromLine + ":" + at.FromChar + "-" + at.ToLine + ":" + at.ToChar + (at.IsStepStop ? "s" : "") : "none";
-							value = value is int one ? (object)position(one) : Array.ConvertAll((int[])value, position);
-						}
-						else if (field.Name == "Stack")
-						{
-							first = ((int[])value)[0];
-							value = Array.ConvertAll((int[])value, address => address - first);
-						}
-						else if (field.Name == "Address")
-						{
-							value = (int)value - first;
-						}
-						else if (field.Name == "FromAddress" || (field.Name == "ToAddress" && (int)value != 0))
-						{
-							// Of the statement that declares a local and of the last one of its scope: a dump does not hold
-							// them, a load takes them from the statements. None before the first statement.
-							value = (int)value < 0 ? -1 : (int)value - first;
+							// The complement of one is a call with a colon, or a name in brackets (RegisterProto.IsFlagged).
+							value = value is int one ? (object)position(one) : Array.ConvertAll((int[])value, k => k < 0 ? "flagged " + position(~k) : position(k));
 						}
 
 						Write(field.Name == "Caches" ? ((Array)value).Length : value);
@@ -2018,74 +1985,71 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_ADumpChangesNoInstruction()
 		{
-			WithRegisterCodeOfDumps(() =>
+			var many = new System.Text.StringBuilder("local t = {} ");
+
+			for (int k = 0; k < 150; k++)
+				many.Append("local v").Append(k).Append(" = t[").Append(k * 1000 - 40000).Append("] ");
+
+			many.Append("for i = v1, v149 do if v3 then v140 = v130 .. v20 v149(v148, v147) else v146 = v2 + 70000 end ");
+
+			for (int k = 0; k < 150; k++)
+				many.Append("t.f").Append(k).Append(" = v").Append(k).Append(' ');
+
+			many.Append("end return -0.0, 1.5, 2^40, 5000000000, 'x', nil, true, false, v149");
+			var programs = new List<string>() { DumpedProgram, many.ToString() };
+
+			if (System.IO.Directory.Exists("TestMore"))
 			{
-				var many = new System.Text.StringBuilder("local t = {} ");
+				foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
+					programs.Add(System.IO.File.ReadAllText(file));
+			}
 
-				for (int k = 0; k < 150; k++)
-					many.Append("local v").Append(k).Append(" = t[").Append(k * 1000 - 40000).Append("] ");
+			// The corpus of the hosts too, where the tests run in a checkout: its scripts, and each source of a case.
+			int few = programs.Count;
+			string fixtures = FixturesFolder();
 
-				many.Append("for i = v1, v149 do if v3 then v140 = v130 .. v20 v149(v148, v147) else v146 = v2 + 70000 end ");
+			if (fixtures != null)
+			{
+				foreach (string file in System.IO.Directory.GetFiles(System.IO.Path.Combine(fixtures, "scripts"), "*.lua", System.IO.SearchOption.AllDirectories))
+					programs.Add(System.IO.File.ReadAllText(file));
 
-				for (int k = 0; k < 150; k++)
-					many.Append("t.f").Append(k).Append(" = v").Append(k).Append(' ');
+				foreach (string file in System.IO.Directory.GetFiles(fixtures, "*.suite.json"))
+					SourcesOf(MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.ParseString(System.IO.File.ReadAllText(file)), programs);
 
-				many.Append("end return -0.0, 1.5, 2^40, 5000000000, 'x', nil, true, false, v149");
-				var programs = new List<string>() { DumpedProgram, many.ToString() };
+				Assert.Greater(programs.Count, few + 300);
+			}
 
-				if (System.IO.Directory.Exists("TestMore"))
+			int count = 0;
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (LuauFeatures luau in new[] { LuauFeatures.None, LuauFeatures.All })
+				foreach (string program in programs)
 				{
-					foreach (string file in System.IO.Directory.GetFiles("TestMore", "*.t", System.IO.SearchOption.AllDirectories))
-						programs.Add(System.IO.File.ReadAllText(file));
-				}
+					Script source = new Script(CoreModules.Preset_Default, version), loaded = new Script(CoreModules.Preset_Default, version);
+					source.Options.RegisterVm = loaded.Options.RegisterVm = true;
+					source.Options.LuauFeatures = loaded.Options.LuauFeatures = luau;
+					var stream = new System.IO.MemoryStream();
 
-				// The corpus of the hosts too, where the tests run in a checkout: its scripts, and each source of a case.
-				int few = programs.Count;
-				string fixtures = FixturesFolder();
+					DynValue function;
 
-				if (fixtures != null)
-				{
-					foreach (string file in System.IO.Directory.GetFiles(System.IO.Path.Combine(fixtures, "scripts"), "*.lua", System.IO.SearchOption.AllDirectories))
-						programs.Add(System.IO.File.ReadAllText(file));
-
-					foreach (string file in System.IO.Directory.GetFiles(fixtures, "*.suite.json"))
-						SourcesOf(MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.ParseString(System.IO.File.ReadAllText(file)), programs);
-
-					Assert.Greater(programs.Count, few + 300);
-				}
-
-				int count = 0;
-
-				foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-					foreach (LuauFeatures luau in new[] { LuauFeatures.None, LuauFeatures.All })
-					foreach (string program in programs)
+					try
 					{
-						Script source = new Script(CoreModules.Preset_Default, version), loaded = new Script(CoreModules.Preset_Default, version);
-						source.Options.RegisterVm = loaded.Options.RegisterVm = true;
-						source.Options.LuauFeatures = loaded.Options.LuauFeatures = luau;
-						var stream = new System.IO.MemoryStream();
-
-						DynValue function;
-
-						try
-						{
-							function = source.LoadString(program, null, "program");
-							source.Dump(function, stream);
-						}
-						catch (SyntaxErrorException)
-						{
-							continue; // of the other version
-						}
-
-						stream.Position = 0;
-						string expected = RegisterCodeOf(function);
-						Assert.Greater(expected.Length, 100, program);
-						Assert.AreEqual(expected, RegisterCodeOf(loaded.LoadStream(stream, null, "program")), program);
-						count++;
+						function = source.LoadString(program, null, "program");
+						source.Dump(function, stream);
+					}
+					catch (SyntaxErrorException)
+					{
+						continue; // of the other version
 					}
 
-				Assert.Greater(count, programs.Count);
-			});
+					stream.Position = 0;
+					string expected = RegisterCodeOf(function);
+					Assert.Greater(expected.Length, 100, program);
+					Assert.AreEqual(expected, RegisterCodeOf(loaded.LoadStream(stream, null, "program")), program);
+					count++;
+				}
+
+			Assert.Greater(count, programs.Count);
 		}
 
 		static string FixturesFolder()
@@ -2118,56 +2082,53 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_ADamagedDumpLeavesTheScriptUsable()
 		{
-			WithRegisterCodeOfDumps(() =>
+			byte[] dump = DumpOf(true, DumpedProgram, false);
+			int from = 12 + Script.VERSION.Length + 1; // after the header
+			Script s = null;
+			int ran = 0;
+
+			for (int at = from; at < dump.Length; at++)
 			{
-				byte[] dump = DumpOf(true, DumpedProgram, false);
-				int from = DumpOf(false, DumpedProgram, false).Length - 16;
-				Script s = null;
-				int ran = 0;
-
-				for (int at = from; at < dump.Length; at++)
+				if (s == null || at % 32 == 0) // what loads stays loaded
 				{
-					if (s == null || at % 32 == 0) // what loads stays loaded
-					{
-						s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
-						s.Options.RegisterVm = true;
-						s.MemoryLimit = 1 << 24;
-					}
-
-					foreach (byte change in new byte[] { 1, 0x7F, 0x80, 0xFF })
-					{
-						byte[] damaged = (byte[])dump.Clone();
-						damaged[at] ^= change;
-						DynValue f;
-
-						try
-						{
-							f = s.LoadStream(new System.IO.MemoryStream(damaged));
-						}
-						catch (InterpreterException)
-						{
-							continue;
-						}
-
-						s.Options.InterruptHandler = n => n > 50000;
-
-						try
-						{
-							f.Function.Call();
-							ran++;
-						}
-						catch (Exception)
-						{
-							// Not verified: it can fail in any way.
-						}
-
-						s.Options.InterruptHandler = null;
-						Assert.AreEqual(55, s.DoString("local s = 0 for _, v in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }) do s = s + v end return s").Number, at + " " + change);
-					}
+					s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
+					s.Options.RegisterVm = true;
+					s.MemoryLimit = 1 << 24;
 				}
 
-				Assert.Greater(ran, 100);
-			});
+				foreach (byte change in new byte[] { 1, 0x7F, 0x80, 0xFF })
+				{
+					byte[] damaged = (byte[])dump.Clone();
+					damaged[at] ^= change;
+					DynValue f;
+
+					try
+					{
+						f = s.LoadStream(new System.IO.MemoryStream(damaged));
+					}
+					catch (InterpreterException)
+					{
+						continue;
+					}
+
+					s.Options.InterruptHandler = n => n > 50000;
+
+					try
+					{
+						f.Function.Call();
+						ran++;
+					}
+					catch (Exception)
+					{
+						// Not verified: it can fail in any way.
+					}
+
+					s.Options.InterruptHandler = null;
+					Assert.AreEqual(55, s.DoString("local s = 0 for _, v in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }) do s = s + v end return s").Number, at + " " + change);
+				}
+			}
+
+			Assert.Greater(ran, 100);
 		}
 
 		// A checkpoint in a small function clears what is above it, and forgot that the registers of its caller reach further: what the
@@ -2913,16 +2874,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				code.Append("end");
 
-				foreach (bool registers in new[] { true, false })
-				{
-					var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-					s.Options.RegisterVm = registers;
-					s.DoString(code.ToString());
-					sizes[different] += registers ? s.MeasureMemory() : -s.MeasureMemory();
-				}
+				var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = true;
+				s.DoString(code.ToString());
+				sizes[different] = s.MeasureMemory();
 			}
 
-			Assert.AreEqual((Rounds - 1) * Constants * ValueBytes, sizes[1] - sizes[0]);
+			// A text has bytes of its own: 24, and two for each of its 5 characters.
+			Assert.AreEqual((Rounds - 1) * (Constants * ValueBytes + Constants / 3 * (24 + 2 * 5)), sizes[1] - sizes[0]);
 		}
 	}
 }

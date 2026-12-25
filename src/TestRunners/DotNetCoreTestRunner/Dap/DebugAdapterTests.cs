@@ -237,6 +237,7 @@ end");
 		public void Dap_BreakpointsInAChunkFromADump()
 		{
 			var compiler = new Script();
+			compiler.Options.RegisterVm = true; // as the script of the host
 			var dump = new MemoryStream();
 			compiler.Dump(compiler.LoadString(Program, null, DebuggedHost.File), dump);
 			dump.Position = 0;

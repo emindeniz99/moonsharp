@@ -14,13 +14,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// One format: a dump belongs to the version of MoonSharp that wrote it, and every other number is refused.
 		// The number changes with anything that changes what the bytes mean, also between two releases. After it comes a
 		// byte of flags that says what the dump holds, and Script.VERSION: a release never loads the dump of another one.
-		const int DUMP_CHUNK_VERSION = 0x171;
+		const int DUMP_CHUNK_VERSION = 0x172;
 
 		const byte DUMP_FLAG_LOCATIONS = 1; // source locations after the instructions
 		const byte DUMP_FLAG_LUAU = 2;      // an opcode that only Luau's syntax uses
 		const byte DUMP_FLAG_LUA55 = 4;     // what a Lua 5.5 script writes: its opcodes and integer constants. Each mode loads only its own dumps.
-		const byte DUMP_FLAG_BLOCK = 8;     // one more block after everything else, with its length in bytes in front: the register code
-		const byte DUMP_FLAGS = DUMP_FLAG_LOCATIONS | DUMP_FLAG_LUAU | DUMP_FLAG_LUA55 | DUMP_FLAG_BLOCK;
+		const byte DUMP_FLAG_REGISTERS = 8; // register code (Processor_RegisterDump.cs), and no stack code
+		const byte DUMP_FLAGS = DUMP_FLAG_LOCATIONS | DUMP_FLAG_LUAU | DUMP_FLAG_LUA55 | DUMP_FLAG_REGISTERS;
 
 		// Flags of a location in a dump. The low 5 bits say how many more instructions have it (WriteSourceRefs).
 		const int LOCATION_STEPSTOP = 0x80, LOCATION_NOBREAKPOINT = 0x40, LOCATION_SAMELINE = 0x20, LOCATION_MANY = 30, LOCATION_NONE = 31;
@@ -39,7 +39,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
-		internal int Dump(Stream stream, ByteCode chunk, int baseAddress, bool hasUpvalues, bool includeSourceLocations = true)
+		private static void WriteHeader(BinDumpBinaryWriter bw, byte flags, bool hasUpvalues)
+		{
+			bw.Write(DUMP_CHUNK_MAGIC);
+			bw.Write(DUMP_CHUNK_VERSION);
+			bw.Write(flags);
+
+			foreach (char c in Script.VERSION)
+				bw.Write((byte)c);
+
+			bw.Write((byte)0);
+			bw.Write(hasUpvalues);
+		}
+
+		internal void Dump(Stream stream, ByteCode chunk, int baseAddress, bool hasUpvalues, bool includeSourceLocations)
 		{
 			using (BinDumpBinaryWriter bw = new BinDumpBinaryWriter(stream, Encoding.UTF8))
 			{
@@ -48,11 +61,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (!chunk.FindMeta(ref baseAddress))
 					throw new ArgumentException("baseAddress");
 
-				int length = chunk.Code[baseAddress].NumVal;
 				byte flags = includeSourceLocations ? DUMP_FLAG_LOCATIONS : (byte)0;
 
 				if (m_Lua55)
 					flags |= DUMP_FLAG_LUA55;
+
+				if (chunk.RegisterCodeAt(baseAddress) != null)
+				{
+					List<RegisterProto> functions = WithInnerFunctions(chunk.RegisterCodeAt(baseAddress));
+					WriteHeader(bw, (byte)(flags | DUMP_FLAG_REGISTERS | (HasLuau(functions) ? DUMP_FLAG_LUAU : 0)), hasUpvalues);
+					WriteRegisterCode(chunk, bw, functions, includeSourceLocations);
+					return;
+				}
+
+				int length = chunk.Code[baseAddress].NumVal;
 
 				for (int i = 0; i <= length; i++)
 				{
@@ -65,20 +87,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
-				int registers = CountRegisterCode(chunk, baseAddress, length);
-
-				if (registers != 0)
-					flags |= DUMP_FLAG_BLOCK;
-
-				bw.Write(DUMP_CHUNK_MAGIC);
-				bw.Write(DUMP_CHUNK_VERSION);
-				bw.Write(flags);
-
-				foreach (char c in Script.VERSION)
-					bw.Write((byte)c);
-
-				bw.Write((byte)0);
-				bw.Write(hasUpvalues);
+				WriteHeader(bw, flags, hasUpvalues);
 				bw.Write(length);
 
 				for (int i = 0; i <= length; i++)
@@ -122,11 +131,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (includeSourceLocations)
 					WriteSourceRefs(chunk, bw, baseAddress, length);
-
-				if (registers != 0)
-					WriteRegisterCode(chunk, bw, baseAddress, length, registers);
-
-				return length + baseAddress + 1;
 			}
 		}
 
@@ -235,7 +239,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (br.ReadUInt64() != DUMP_CHUNK_MAGIC)
 				return "Not a MoonSharp chunk";
 
-			const string otherVersion = "the chunk was made by another version of MoonSharp: compile it again";
+			const string again = "make this bytecode again with this version";
+			const string otherVersion = "the chunk was made by another version of MoonSharp: " + again;
 
 			if (br.ReadInt32() != DUMP_CHUNK_VERSION)
 				return otherVersion;
@@ -248,6 +253,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int i = 0; i <= Script.VERSION.Length; i++)
 				if (br.ReadByte() != (i < Script.VERSION.Length ? Script.VERSION[i] : 0))
 					return otherVersion;
+
+			// Register code runs in every Script, stack code where the host asked for it.
+			if ((flags & DUMP_FLAG_REGISTERS) == 0 && m_Script.Options.RegisterVm)
+				return "the chunk has no register code: " + again;
 
 			bool lua55 = (flags & DUMP_FLAG_LUA55) != 0;
 
@@ -293,6 +302,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				bool luau = (flags & DUMP_FLAG_LUAU) != 0;
 				hasUpvalues = br.ReadBoolean();
 
+				if ((flags & DUMP_FLAG_REGISTERS) != 0)
+				{
+					ReadRegisterCode(br, chunk, sourceID, (flags & DUMP_FLAG_LOCATIONS) != 0, hasUpvalues, verified ? null : new RegisterCheck(this, chunk, lua55, luau));
+					EndOfDump(br, whole);
+					chunk.Seal();
+					return baseAddress;
+				}
+
 				int len = br.ReadInt32();
 
 				int numSymbs = br.ReadInt32();
@@ -332,23 +349,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// Before any of it runs, and before the fusion pass reads it as code of the compiler. Not for bytes that the
 				// host has verified itself (Script.LoadVerifiedDump).
-				DumpCheck check = verified ? null : DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
+				if (!verified)
+					DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
 
 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 					ReadSourceRefs(br, chunk, baseAddress, len, sourceID);
 
-				DataStructs.GrowingArray<RFunction> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, chunk, baseAddress, len, check) : null;
-
-				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
-				br.Position = br.Position;
-
-				if (whole && br.Left != 0)
-					throw new ArgumentException("Bytes after the end of the chunk");
-
-				chunk.Seal(baseAddress, functions);
-
+				EndOfDump(br, whole);
+				chunk.Seal(baseAddress);
 				return baseAddress;
 			}
+		}
+
+		// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
+		private static void EndOfDump(BinDumpBinaryReader br, bool whole)
+		{
+			br.Position = br.Position;
+
+			if (whole && br.Left != 0)
+				throw new ArgumentException("Bytes after the end of the chunk");
 		}
 	}
 }

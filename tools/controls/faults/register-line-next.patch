@@ -5,16 +5,20 @@ Test: unit CompilerFusionTests.Arithmetic_ErrorsReportTheirLine REGISTER_VM=1 MO
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -78,11 +78,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -76,15 +76,15 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				return null;
+ 
  			for (; level < m_ExecutionStack.Count; level++)
  			{
  				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
  
  				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
--					return frame.Function.Chunk.SourceAt(frame.Function.Register.Sources[Math.Max(frame.SavedPc - 1, 0)]);
-+					return frame.Function.Chunk.SourceAt(frame.Function.Register.Sources[Math.Min(frame.SavedPc, frame.Function.Register.Sources.Length - 1)]);
+-					return frame.Function.Chunk.SourceAt(frame.Function.Register.SourceNumber(Math.Max(frame.SavedPc - 1, 0)));
++					return frame.Function.Chunk.SourceAt(frame.Function.Register.SourceNumber(Math.Min(frame.SavedPc, frame.Function.Register.Code.Length - 1)));
  			}
  
  			return null;
  		}
  
+ 		/// <summary>
+ 		/// An address for the position of the register instruction, or of the statement that a debugger looks at (ByteCode.AddressOfPosition),

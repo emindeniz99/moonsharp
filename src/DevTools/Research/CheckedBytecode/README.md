@@ -1,7 +1,7 @@
 # Checked bytecode
 
-Proves and attacks the check of a dump's code (`Execution/VM/DumpCheck.cs` for the stack code, `DumpCheck_Registers.cs`
-for the register code): that every dump the compiler writes passes, what loading costs with it, and that a changed
+Proves and attacks the check of a dump's code (`Execution/VM/RegisterCheck.cs` for
+register code, `DumpCheck.cs` for the older stack code): that every dump the compiler writes passes, what loading costs with it, and that a changed
 dump does nothing a script could not do.
 
 Cited by [2026-12-24-checked-bytecode.md](../../../../docs/research/2026-12-24-checked-bytecode.md) and
@@ -11,7 +11,7 @@ Cited by [2026-12-24-checked-bytecode.md](../../../../docs/research/2026-12-24-c
 |---|---|
 | `Program.cs` | `accept` and `run`: every file compiled in both versions of Lua, dumped and loaded again (and run); refusals by message. `dis`: the instructions of a file. `time`: loading from source and from dumps |
 | `Attack.cs` | A model of the dump format that reads and writes a dump field by field, and 23 kinds of change by somebody who knows the format: opcodes, each number of an instruction, symbols and their types, constants, names, counts, instructions inserted, removed, copied and swapped, jumps moved, functions cut, one instruction repeated up to 16,384 times |
-| `Block.cs` | The same for the block of register code: every field of a function's header, instructions, constants, statements, scopes and name lists, the code of one function given to another, a function twice, one instruction repeated up to 4,096 times |
+| `Block.cs` | The same for a dump of register code: every field of a function's header, instructions, constants, caches, positions, statements, scopes, name lists, the functions inside and their upvalues, the code of one function given to another, a function twice, one instruction repeated up to 4,096 times |
 | `Run.cs` | The arena: each changed dump is loaded by a script inside a table of its own, with canaries in the host's globals and in the caller's locals, under an instruction limit and a memory limit. `Trace` reads the counters of a build with `research.patch` |
 | `seeds.lua`, `va.lua`, `more.lua`, `reg.lua`, `join.lua`, `open.lua` | The sources whose dumps are changed, separated by `----`: loops of every kind, lists of values with an open end, closures, coroutines, metamethods, `goto`, to-be-closed variables, `...` in every position, Luau's syntax (a chunk that starts with `--luau`) |
 | `research.patch` | For measurements only, never for a release. `MOONSHARP_DUMPTRACE=1`: the instruction loop compares the real depth of the value stack with the one the check worked out, before every instruction of a dump. `MOONSHARP_STACKPOISON=1`: a slot that is popped becomes a list without values, so that code which reads above the top of the stack fails instead of getting what happens to lie there (the unit suite passes with it: code from source never does). `MOONSHARP_STACKPOISON=1` also does that to the registers of a new frame that have no value yet. `HANDOVER=1` (the tool sets the interval of the interrupt handler, which the patch makes a variable): a checkpoint every 1 to 12 instructions, where the handler measures the memory, which forgets the registers that are not in use, and attaches a debugger, which takes a function in register code over as stack code at its next statement. And a switch that the `time` mode uses to load without the check `MOONSHARP_CHECKALL=<file>`: every chunk that a `Script` compiles with register code is dumped and sent through the check; the file takes a line `REFUSED` with the language, the message and the source in base64 for each refusal, and a line `COUNTS` when the process ends. Run the unit suite, the corpus or `check <files>` of this tool with it and `REGISTER_VM=1` to ask whether the check accepts all that the compiler makes |
@@ -24,8 +24,8 @@ mise exec -- dotnet build -c Release $t -o $o
 dotnet $o/CheckedBytecode.dll accept $(git ls-files '*.lua' '*.t')
 dotnet $o/CheckedBytecode.dll run $(git ls-files '*.lua' '*.t')
 
-# attack <plain|bytes|format|block|both> <first seed> <count> <progress file> <seed files>
-# block changes the register code, both the register code or the stack code at each change; they need REGISTER_VM=1
+# attack <plain|bytes|format> <first seed> <count> <progress file> <seed files>
+# of dumps with register code; with REGISTER_VM=0 of dumps with stack code
 dotnet $o/CheckedBytecode.dll attack plain 0 0 /tmp/p $t/seeds.lua $t/va.lua $t/more.lua       # the seeds unchanged
 dotnet $o/CheckedBytecode.dll attack bytes 1 1000000 /tmp/p $t/seeds.lua $t/va.lua $t/more.lua
 dotnet $o/CheckedBytecode.dll attack format 1 1000000 /tmp/p $t/seeds.lua $t/va.lua $t/more.lua
@@ -35,8 +35,7 @@ SHOW=1 TRACE=1 dotnet $o/CheckedBytecode.dll attack format 4711 1 /tmp/p $t/seed
 flock /tmp/moonsharp-bench.lock dotnet $o/CheckedBytecode.dll time 21 $(git ls-files '*.lua' '*.t')
 ```
 
-`REGISTER_VM=1` in the environment makes dumps with the block of register code and loads them with a script that takes it, so the
-code of the dump and the function that calls it run as register code.
+Dumps hold register code; with `REGISTER_VM=0` in the environment they hold stack code.
 
 An attack prints one line per failure and then the counts. What counts as a failure:
 

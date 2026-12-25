@@ -7,7 +7,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	{
 		internal Statement m_Block;
 		internal RuntimeScopeBlock m_StackFrame;
-		SourceRef m_Do, m_End;
+		internal SourceRef m_Do, m_End;
+
+		internal override SourceRef Place { get { return m_Do; } }
 
 		public ScopeBlockStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)

@@ -69,7 +69,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The time limit of the hosts covers compiling](#the-time-limit-of-the-hosts-covers-compiling)
 
 </details>
-<details><summary><b>Bytecode and register code</b> (11)</summary>
+<details><summary><b>Bytecode and register code</b> (12)</summary>
 
 - [Dumps have one format, and a dump of another version is refused](#dumps-have-one-format-and-a-dump-of-another-version-is-refused)
 - [The code of a dump is checked when it is loaded](#the-code-of-a-dump-is-checked-when-it-is-loaded)
@@ -82,6 +82,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Scripts run as register code](#scripts-run-as-register-code)
 - [A generic `for` keeps three values on the stack; dump format 0x15E](#a-generic-for-keeps-three-values-on-the-stack-dump-format-0x15e)
 - [`BinaryChunks.Refused` holds for the host too](#binarychunksrefused-holds-for-the-host-too)
+- [A load makes register code alone, and a dump holds nothing else](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)
 
 </details>
 <details><summary><b>Debuggers</b> (5)</summary>
@@ -953,25 +954,24 @@ can be noticed besides the default:
 
 ## Dumps have one format, and a dump of another version is refused
 
-`Script.Dump` and `string.dump` write one format, number 0x171, and after the
+`Script.Dump` and `string.dump` write one format, number 0x172, and after the
 number one byte of flags that says what the dump holds: 1 source locations,
 2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
-8 one more block after everything else, with its length in bytes in front,
-which this version passes over. Before, each combination had a number of its
+8 register code, and then no stack code. Before, each combination had a number of its
 own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
 0x155 to 0x158) still loaded unless they held a generic `for`.
 
 - **A dump made by any other version does not load:** `SyntaxErrorException`,
   "bad binary format (the chunk was made by another version of MoonSharp:
-  compile it again)". A dump belongs to the version of the library that wrote
+  make this bytecode again with this version)". A dump belongs to the version of the library that wrote
   it; ship bytecode with the library that loads it, or ship source
   ([game-start.md](game-start.md)). Earlier versions refuse the new format
   with "Invalid version".
 - After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
   the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
   host that keeps dumps compiles its source again when it is false.
-- The register code in a dump has a number of its own, 4: calls with more than 120 arguments, `{ f(), x = g() }` and
-  `a, t[f()] = 1, 2` need instructions that it did not have. A dump whose register code has another number is "bad binary format (Invalid register code)": make it again.
+- [A dump holds register code alone](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else); one with stack code does not load
+  into a script that runs register code.
 - A flag that this version does not know is "bad binary format (Invalid
   flags)".
 - Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
@@ -1009,8 +1009,8 @@ somebody had changed could fail with any .NET exception, end the process or
 write into the locals of its caller. What can be noticed:
 
 - A dump that `Script.Dump` or `string.dump` wrote loads and runs as before.
-  The check costs about a tenth of the load (129 files: 18.4 ms without it,
-  20.3 ms with it, 36.8 ms from source).
+  The check costs about half of a load (193 files, 500 KB of dumps, .NET 10 on
+  x64: 6.6 ms without it, 12.5 ms with it, 22.8 ms from source).
 - A dump that was changed, or written by another tool, is refused with
   `SyntaxErrorException`, "bad binary format (...)", when the compiler could
   not have written it: a jump out of its function, a local, upvalue or
@@ -5025,7 +5025,7 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 ## Scripts run as register code
 
-**Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
+**Before:** scripts ran as stack code. **After:** each function is compiled to register code and runs that. `ScriptOptions.RegisterVm = false`, set
 before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
 errors and their positions are those of the stack code. A debugger that is attached and functions with something
 that register code does not have run as before ([register-code.md](register-code.md) lists them).
@@ -5035,11 +5035,9 @@ that register code does not have run as before ([register-code.md](register-code
 - Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
-- The code of a chunk holds more memory, which the memory limit counts.
-- `Script.Dump` and `string.dump` write the register code too, as the last block of [the one format](#dumps-have-one-format-and-a-dump-of-another-version-is-refused).
-  A script with the option checks that block at every load, by rules of its own, and runs the register code; a block that breaks a rule is
-  the load error `bad binary format (register code: ...)`, also where the stack code of the same dump is in order. A script without the
-  option does not read the block and runs the stack code. A dump gets larger by about half of what the same dump has without it.
+- The code of a chunk holds less memory, which the memory limit counts: `a = a + b` 176 bytes, not 700.
+- `Script.Dump` and `string.dump` write register code, and every load checks it by rules of its own: code that breaks one is the load error
+  `bad binary format (register code: ...)` ([what a dump holds](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)).
 - An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. Register code knows the register that the operand is in; stack code
   looks back over its instructions and gives up at a comparison or a jump in the other operand. `local t, x; t[1] = (x == nil)`:
   "attempt to index local 't' (a nil value)" where stack code says "attempt to index a nil value". No message names another variable
@@ -6332,3 +6330,29 @@ Other symbols that no supported version of Unity and no build of the library set
 `UNITY_5`, `DEBUG_OVERLOAD_RESOLVER`, and those of old consoles and phones in the name that `GetPlatformName()` returns.
 
 **Affected:** builds of the sources that set one of them. Take it out.
+
+## A load makes register code alone, and a dump holds nothing else
+
+**Before:** a load compiled each function to stack code and then to register code, and kept both. A dump held both.
+
+**After:** a script with `ScriptOptions.RegisterVm`, the default, compiles to register code alone, and its dumps hold that alone. For 197 files with
+455,000 characters (.NET 10, x64) a load from source takes 23 ms, not 51, and one from dumps 12, not 25; the code that stays takes 5.0 MB, not 10.5,
+and the dumps 505 KB, not 908.
+
+**Affected:**
+
+- **Stored bytecode.** Every dump of before is refused: "bad binary format (the chunk was made by another version of MoonSharp: make this bytecode again
+  with this version)". A dump made with `RegisterVm = false` holds stack code and loads only where the option is false; elsewhere it is "bad
+  binary format (the chunk has no register code: make this bytecode again with this version)", and `Script.CanLoadDump` is false.
+- A dump with register code loads into every script and runs as register code, also where `RegisterVm` is false.
+- **Limits.** A load counts less work for `InterruptHandler`, for an instruction limit and for a memory limit, because it does less.
+- **A chunk with a function that needs more than 16,000 registers** runs as stack code as a whole, not only that function, and so do its
+  dumps. Lua refuses such a source.
+- **A debugger of your own.** `IDebugger.SetByteCode` gets one line for each instruction of register code, `GetAction` a line of that text in `ip`.
+  After a block `do local a ... end` whose last statement is a label, `a` can show once more,
+  at the first statement of a `repeat` that follows.
+- **Numbers of instructions.** `InterpreterException.InstructionPtr` is -1 for an error in register code. `Closure.EntryPointByteCodeLocation` and
+  `WatchItem.Address` count the functions of a chunk from 6 on. They were addresses in stack code.
+- **A statement whose first part is a function,** as `function t.f(a)` or `for k, v in function(s, c) ... end do`, has its own position when a debugger
+  stops there. It had that of the function's parameters, and such a loop stopped twice, the first time there.
+- **A stack overflow while a chunk is entered** has the position of the call, as in Lua. It was that of the chunk's first statement.

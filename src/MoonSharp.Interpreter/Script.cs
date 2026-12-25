@@ -880,12 +880,7 @@ namespace MoonSharp.Interpreter
 		{
 			if ((debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
 			{
-				var code = new string[chunk.Count];
-
-				for (int i = 0; i < code.Length; i++)
-					code[i] = chunk.GetInstruction(i).ToString();
-
-				debugger.SetByteCode(code);
+				debugger.SetByteCode(chunk.ToText());
 			}
 		}
 
@@ -1089,7 +1084,11 @@ namespace MoonSharp.Interpreter
 					List<SourceRef> places = source.Refs;
 					SourceRef last = null;
 
-					for (int i = 0; i < chunk.Count; i++)
+					if (chunk.Registers.Length > 0)
+						chunk.AddPlacesTo(places);
+
+					// Of stack code.
+					for (int i = 0; chunk.Registers.Length == 0 && i < chunk.Count; i++)
 					{
 						SourceRef sref = chunk.SourceOf(i);
 

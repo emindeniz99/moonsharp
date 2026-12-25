@@ -15,7 +15,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		internal List<GotoStatement> m_Gotos = new List<GotoStatement>();
 		internal RuntimeScopeBlock m_StackFrame;
-		internal int CleanFrom;
 		int m_LoopStackValues;
 
 
@@ -59,8 +58,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			// so a closure that captured one keeps it (lparser.c, movegotosout: a pending close at the label's level).
 			bool jumpedBackTo = m_Gotos.Exists(g => !g.IsCompiled);
 
-			CleanFrom = jumpedBackTo ? m_StackFrame.From + DefinedVarsCount : m_StackFrame.To + 1;
-			bc.Emit_Clean(m_StackFrame, CleanFrom);
+			bc.Emit_Clean(m_StackFrame, jumpedBackTo ? m_StackFrame.From + DefinedVarsCount : m_StackFrame.To + 1);
 
 			int address = bc.GetJumpPointForLastInstruction();
 

@@ -69,7 +69,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
-			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		// Lua reads a local in the instruction that stores, and an upvalue too: in Lua 5.5 only for a name as the key.
@@ -176,10 +175,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				EmitIndex(bc);
 			}
 
-			statement.ReadAddress = Address;
 			value.Compile(bc);
-			statement.OperatorAddress = bc.Emit_Operator(op);
-			bc.SetLuaLine(statement.OperatorAddress, line);
+			bc.SetLuaLine(bc.Emit_Operator(op), line);
 
 			if (again)
 			{
@@ -244,7 +241,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				bc.Emit_IndexSet(stackofs, tupleidx, isExpList: (m_IndexExp is ExprListExpression));
 			}
 
-			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

@@ -200,6 +200,7 @@ namespace MoonSharp.Interpreter
 			{
 				int pc = work.Pop();
 				RInstr i = p.Code[pc];
+				int to = pc + 1 + i.C; // of a jump
 				Kind[] after = (Kind[])before[pc].Clone();
 				Step(p, ref i, after, generous);
 
@@ -210,24 +211,27 @@ namespace MoonSharp.Interpreter
 				switch (i.Op)
 				{
 					case ROp.Jmp:
-						Flow(before, i.C, after, work);
+						Flow(before, to, after, work);
+						break;
+					case ROp.JmpX:
+						Flow(before, i.Wide, after, work);
 						break;
 					case ROp.TestSet:
 						Flow(before, pc + 1, after, work);
 						after = (Kind[])after.Clone();
 						after[i.A] = after[i.B];
-						Flow(before, i.C, after, work);
+						Flow(before, to, after, work);
 						break;
 					case ROp.JmpIf: case ROp.JmpIfNot: case ROp.LtJf: case ROp.LtJt: case ROp.LeJf: case ROp.LeJt: case ROp.EqJf: case ROp.EqJt:
 					case ROp.LtIJf: case ROp.LtIJt: case ROp.LeIJf: case ROp.LeIJt: case ROp.EqIJf: case ROp.EqIJt:
 					case ROp.ForPrep: case ROp.ForLoop: case ROp.ForPrepI: case ROp.ForLoopI: case ROp.IterTest:
 						Flow(before, pc + 1, after, work);
-						Flow(before, i.C, after, work);
+						Flow(before, to, after, work);
 						break;
 					case ROp.ForEach:
 						Flow(before, pc + 1, after, work);
 						Flow(before, pc + 3, after, work);
-						Flow(before, i.C, after, work);
+						Flow(before, to, after, work);
 						break;
 					case ROp.CallT: case ROp.Ret0: case ROp.Ret1: case ROp.RetN:
 						break;
@@ -286,6 +290,9 @@ namespace MoonSharp.Interpreter
 				case ROp.LoadK:
 				case ROp.LoadN:
 					r[i.A] = OfConstant(ref p.K[i.B]);
+					return;
+				case ROp.LoadKX:
+					r[i.A] = OfConstant(ref p.K[i.Wide]);
 					return;
 				case ROp.TestSet: // the jump writes it
 				case ROp.IterTest:

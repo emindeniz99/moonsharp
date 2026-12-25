@@ -30,14 +30,22 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		}
 
 
+		/// <summary>
+		/// For the compiler of register code.
+		/// </summary>
+		internal RegisterCandidate Candidate()
+		{
+			return new RegisterCandidate()
+			{
+				Body = m_Block, Locals = m_StackFrame.DebugSymbols, VarArgs = m_VarArgs.i_Index, IsChunk = true, Closes = m_StackFrame.HasToBeClosed,
+			};
+		}
+
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			int meta = bc.Emit_Meta(ROOT_NAME, OpCodeMetadataType.ChunkEntrypoint);
 
 			bc.Emit_BeginFn(m_StackFrame);
-
-			if (bc.Script.Options.RegisterVm)
-				bc.RegisterCandidates.Add(new RegisterCandidate() { Body = m_Block, VarArgs = m_VarArgs.i_Index, IsChunk = true, Address = meta, Closes = m_StackFrame.HasToBeClosed });
 
 			bc.Emit_Args(m_VarArgs);
 

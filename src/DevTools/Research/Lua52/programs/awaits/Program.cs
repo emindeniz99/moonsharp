@@ -138,6 +138,14 @@ static class Awaits
 		{
 			m_Loop = loop;
 			Script = new Script(CoreModules.Preset_Complete);
+
+			// WATCHED=1: with a time limit that does not end, and the profiler on. Nothing may change.
+			if (Environment.GetEnvironmentVariable("WATCHED") == "1")
+			{
+				Script.TimeLimitMs = 600000;
+				new MoonSharp.Interpreter.Diagnostics.ScriptProfiler(Script).Enabled = true;
+			}
+
 			object processor = typeof(Script).GetField("m_MainProcessor", Any).GetValue(Script);
 			m_Debug = processor.GetType().GetField("m_Debug", Any).GetValue(processor);
 			m_Next = m_Debug.GetType().GetField("NextInterruptCheck", Any);

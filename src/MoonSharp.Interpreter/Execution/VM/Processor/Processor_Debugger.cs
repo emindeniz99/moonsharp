@@ -458,7 +458,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The innermost loop is asked first and sees all frames.
 			if (!(thrown is InterpreterException) && !thrown.Data.IsReadOnly && !thrown.Data.Contains(InterpreterException.ScriptStackTraceKey))
 			{
-				ScriptStackFrame[] frames = ScriptStackTrace.Frames(m_Script, null, Debugger_GetCallStack(GetCurrentSourceRef(instructionPtr - 1)));
+				ScriptStackFrame[] frames = ScriptStackTrace.Frames(m_Script, null, Debugger_GetCallStack(GetCurrentSourceRef(instructionPtr - 1), ScriptStackTrace.KEPT));
 				thrown.Data[InterpreterException.ScriptStackKey] = frames;
 				thrown.Data[InterpreterException.ScriptStackTraceKey] = ScriptStackTrace.Format(m_Script, frames);
 			}
@@ -704,12 +704,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return (call == OpCode.Call || call == OpCode.ThisCall) && I.OpCode == OpCode.Ret && I.NumVal == 1;
 		}
 
-		internal List<WatchItem> Debugger_GetCallStack(SourceRef startingRef)
+		/// <summary>
+		/// The calls that run, the innermost first. With an <paramref name="edge"/>, only so many of the first and of the last
+		/// ones, and between them an item for the others: an exception keeps the list, and an endless recursion has 131,072.
+		/// </summary>
+		internal List<WatchItem> Debugger_GetCallStack(SourceRef startingRef, int edge = int.MaxValue / 2)
 		{
 			List<WatchItem> wis = new List<WatchItem>();
 
 			for (int i = 0; i < m_ExecutionStack.Count; i++)
 			{
+				if (i == edge && m_ExecutionStack.Count > 2 * edge)
+				{
+					i = m_ExecutionStack.Count - edge;
+					wis.Add(ScriptStackTrace.OmittedCalls(i - edge));
+					startingRef = CallLocation(ref CompleteFrame(i - 1), i);
+				}
+				else if (i == ScriptStackTrace.KEPT && m_ExecutionStack.Omitted > 0)
+				{
+					// of a coroutine that has died
+					wis.Add(ScriptStackTrace.OmittedCalls(m_ExecutionStack.Omitted));
+				}
+
 				ref CallStackItem c = ref CompleteFrame(i);
 
 				ByteCode chunk = c.Function != null ? c.Function.Chunk : null;

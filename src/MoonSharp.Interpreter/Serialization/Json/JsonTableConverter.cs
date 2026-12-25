@@ -113,6 +113,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 				return false;
 
 			int keys = 0;
+			CountWork(table, table.Places >> 3); // the places of keys that are gone have no pair
 
 			foreach (TablePair pair in table.Pairs)
 			{

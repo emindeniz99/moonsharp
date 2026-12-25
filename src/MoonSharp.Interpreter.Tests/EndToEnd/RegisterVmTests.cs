@@ -1831,6 +1831,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_ManyConstants_EachIsFoundAgain()
+		{
+			// More than the table of the constants begins with, of every type, and each twice.
+			var src = new StringBuilder("local t = {}\n");
+
+			for (int pass = 0; pass < 2; pass++)
+			{
+				src.Append("t[#t + 1] = nil t[#t + 1] = true t[#t + 1] = false t[#t + 1] = 0.0 t[#t + 1] = -0.0 t[#t + 1] = 0 t[#t + 1] = 0/0 ~= 0/0 t[#t + 1] = ''\n");
+
+				for (int i = 1; i <= 100; i++)
+					src.Append(string.Format("t[#t + 1] = {0} t[#t + 1] = {0}.0 t[#t + 1] = {0}.5 t[#t + 1] = '{0}'\n", i));
+			}
+
+			src.Append("local n = #t / 2 for i = 1, n do assert(rawequal(t[i], t[i + n]) and math.type(t[i]) == math.type(t[i + n])) end\n");
+			src.Append("local s = {} for i = 1, n do s[i] = math.type(t[i]) and 1 / t[i] .. math.type(t[i]) or tostring(t[i]) end return table.concat(s, ' ')");
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55); // integers and floats
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(src.ToString()).String;
+			}
+
+			StringAssert.StartsWith("true false inffloat -inffloat infinteger true  1.0integer 1.0float", results[0]);
+			Assert.AreEqual(results[0], results[1]);
+		}
+
+		[Test]
 		public void RegisterVm_RunsFewerInstructionsPerIteration()
 		{
 			// The interrupt handler first runs after 10000 instructions: the loop has then run 10000 divided

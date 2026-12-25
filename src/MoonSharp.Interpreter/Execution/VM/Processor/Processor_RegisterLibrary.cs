@@ -80,7 +80,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (i != j)
 					{
-						if (one)
+						// The library asks for the memory of many values, and raises the error of too many, also when few are wanted.
+						if (one || j - i >= 256)
 							return false;
 
 						RegisterStringWork(s.Length);

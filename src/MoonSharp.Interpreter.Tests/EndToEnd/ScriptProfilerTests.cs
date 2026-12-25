@@ -259,8 +259,8 @@ bad() for i = 1, 1000 do after() end");
 				for (int on = 0; on < 2; on++)
 				{
 					Script script = NewScript(registers);
-					string asked = "";
-					script.Options.InterruptHandler = n => { asked += n + " "; return n > 100000; };
+					string asked = " ";
+					script.Options.InterruptHandler = n => { if (n != 1 && !asked.EndsWith(" " + n + " ")) asked += n + " "; return n > 100000; }; // by the clock it comes again
 					new ScriptProfiler(script).Enabled = on == 1;
 					Assert.Throws<ScriptInterruptedException>(() => script.DoString("local t = 0 while true do t = t + #tostring(t) end"));
 					counts[on] = asked;

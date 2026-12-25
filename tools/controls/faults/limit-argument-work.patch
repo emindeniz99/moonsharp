@@ -1,0 +1,16 @@
+Fault: only the first string argument of a C# function counts as work, so math.fmod(1, s) with a long s runs for seconds
+Test: unit LibraryLimitTests.Limits_ALongStringCountsAsAnyArgument
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index c8a328b8..4205141b 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -1440,7 +1440,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			LuaValue[] items = m_ValueStack.Items;
+ 			int end = m_ValueStack.Count;
+ 
+-			for (int k = end - count; k < end; k++)
++			for (int k = end - count; k < end - count + 1; k++)
+ 			{
+ 				string s = items[k].Object as string;
+ 

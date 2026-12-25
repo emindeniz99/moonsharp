@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			int length = pat.Length;
 
 			if (length == 0 || length > LongestKept)
-				return new LuaPatternCode(script, pat, anchors);
+				return LuaPatternCode.Make(script, pat, anchors);
 
 			// Patterns of a program often begin and end alike.
 			int slot = (length + pat[0] + pat[length >> 1] * 3 + pat[length >> 2] * 5 + pat[length - 1] * 7) & (KeptPatterns - 1);
@@ -77,7 +77,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (code != null && (ReferenceEquals(code.Text, pat) || code.Text == pat) && (code.Anchors == anchors || pat[0] != '^'))
 				return code;
 
-			code = new LuaPatternCode(script, pat, anchors);
+			code = LuaPatternCode.Make(script, pat, anchors);
 
 			if (script.Patterns == null)
 				script.Patterns = new LuaPatternCode[KeptPatterns];
@@ -113,6 +113,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			m_Code = null;
 			m_Items = null;
 			m_Processor.GetScript().FreePatternState = this;
+			m_Processor = null; // that of a coroutine, with its stacks
 		}
 
 		// ---------------------------------------------------------------------------------------
@@ -246,7 +247,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					if (code == null && p.Length <= LongestKept)
 						code = CodeOf(processor, p, true);
 
-					plain = code != null ? code.IsPlain : LuaPatternCode.HasNoSpecials(p);
+					plain = code != null ? code.IsPlain : LuaPatternCode.HasNoSpecials(processor.GetScript(), p);
 				}
 
 				if (plain)
@@ -801,7 +802,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// ---------------------------------------------------------------------------------------
 
 		// Counts work for the interrupt handler, for 8 characters gone over in a loop as for one step.
-		void Step(int n)
+		internal void Step(int n)
 		{
 			if ((m_Steps -= n) <= 0)
 				ReportSteps();
@@ -830,9 +831,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		bool HasFar(ref LuaPatternCode.Item item, char c)
 		{
 			if (item.Far == LuaPatternCode.Far.Look)
-				Step((item.End - item.Index) >> 3);
+				Step(Math.Min(item.End - item.Index, StepBatch) >> 3); // it reports the rest on the way
 
-			return m_Code.HasFar(ref item, c);
+			return m_Code.HasFar(ref item, c, this);
 		}
 
 		// The first place from s on whose character the item takes, or (want false) does not take, or the end.
@@ -969,24 +970,26 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						return s;
 
 					case LuaPatternCode.Kind.Text:
-						int text = item.Index, matched = s;
+						string literal = m_Code.Text;
 
-						while (matched < m_SrcEnd && m_Src[matched] == m_Code.Text[text])
+						for (int text = item.Index; ;)
 						{
-							matched++;
+							int from = s, stop = Math.Min(item.End, text + Piece);
 
-							if (++text == item.End)
+							while (text < stop && s < m_SrcEnd && m_Src[s] == literal[text])
+							{
+								s++;
+								text++;
+							}
+
+							Step(s - from);
+
+							if (text < stop)
+								return -1;
+							if (text == item.End)
 								break;
 						}
 
-						if (text < item.End)
-						{
-							Step(matched - s);
-							return -1;
-						}
-
-						Step(matched - s - 1);
-						s = matched;
 						continue;
 
 					case LuaPatternCode.Kind.Open:
@@ -1019,10 +1022,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 					case LuaPatternCode.Kind.Back:
 						// A position capture has no text and never matches.
-						int from = m_CapInit[item.Index], length = m_CapLen[item.Index];
+						int start = m_CapInit[item.Index], length = m_CapLen[item.Index];
 						if (length > 0)
 							Step(length >> 4);
-						if (length < 0 || m_SrcEnd - s < length || string.CompareOrdinal(m_Src, from, m_Src, s, length) != 0)
+						if (length < 0 || m_SrcEnd - s < length || string.CompareOrdinal(m_Src, start, m_Src, s, length) != 0)
 							return -1;
 						s += length;
 						continue;

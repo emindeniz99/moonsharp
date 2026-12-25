@@ -81,6 +81,8 @@ def runs():
         ("reads and writes of lists", ["env", "WORK=%s" % work, R / "ListAccess/count.sh", "0.002"], 0, "append, room in the list +[1-9]"),
         ("memory limit", [*program("Research/MemoryLimit"), "sizes"], 0, "loaded chunks"),
         ("cost of a load", [*program("Research/Parser"), "bytes", REPO, R / "Parser/sources.txt"], 0, "Tree"),
+        ("cost of a sandbox", [*program("Research/Sandbox"), "stop", "20", "4000000"], 0, r"\| empty loop \| stopped"),
+        ("library calls against the limits", program("Research/LibraryLimits"), 0, "LIBRARY_LIMITS_PASS"),
         ("stack reserve", [*program("Research/StackReserve"), "case", "gsub", "256"], 0, ""),
         ("loops of the VM", [*program("Research/VmLoops"), "time", R / "VmLoops/ops.lua", "pairs20,empty_,game_", "1", "0.1"], 0, "game_"),
         ("library fuzz", [*program("Research/Lua52/fuzz"), "string.rep"], 0, ""),

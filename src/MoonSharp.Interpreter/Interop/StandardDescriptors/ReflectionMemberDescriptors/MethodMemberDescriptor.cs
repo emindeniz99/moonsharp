@@ -89,7 +89,7 @@ namespace MoonSharp.Interpreter.Interop
 			ExecuteKeepsNoContext = m_OwnsArguments = GetType() == typeof(MethodMemberDescriptor);
 
 			// adjust access mode
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT())
+			if (CompiledAccess.IsOff)
 				accessMode = InteropAccessMode.Reflection;
 
 			if (accessMode == InteropAccessMode.Default)
@@ -321,6 +321,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <exception cref="InternalErrorException">Out/Ref params cannot be precompiled.</exception>
 		void IOptimizableDescriptor.Optimize()
 		{
+#if !ENABLE_IL2CPP // CompiledAccess.IsOff
 			ParameterDescriptor[] parameters = Parameters;
 
 			if (AccessMode == InteropAccessMode.Reflection)
@@ -383,9 +384,10 @@ namespace MoonSharp.Interpreter.Interop
 					Interlocked.Exchange(ref m_OptimizedFunc, lambda.Compile());
 				}
 			}
+#endif
 		}
 
-
+#if !ENABLE_IL2CPP
 		// The argument as its type, from the object the conversions give.
 		private static Expression Unwrap(Expression x, ParameterDescriptor parameter)
 		{
@@ -454,6 +456,7 @@ namespace MoonSharp.Interpreter.Interop
 			return Expression.Lambda<Func<Script, object, ScriptExecutionContext, CallbackArguments, int, DynValue>>(
 				Expression.Block(locals, body), script, obj, context, args, first).Compile();
 		}
+#endif
 
 		/// <summary>
 		/// Prepares the descriptor for hard-wiring.

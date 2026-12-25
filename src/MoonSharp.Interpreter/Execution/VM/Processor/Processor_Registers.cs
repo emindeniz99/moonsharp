@@ -454,9 +454,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return upvalue != null && upvalue.Index == index;
 		}
 
+		// The cache of a site is made from the key that the register code keeps: nothing of the stack code is read, and
+		// the site of the stack code gets no cache as long as only register code runs.
 		private FieldCache RegisterCache(RegisterProto p, int pc, int index)
 		{
-			return p.Caches[index] = CacheOf(m_RunningChunk.Code[p.Stack[pc - 1]].Ref);
+			return p.Caches[index] = new FieldCache(p.Keys[index]);
 		}
 
 		/// <summary>
@@ -2518,7 +2520,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.InitName:
 						SavePc(pc);
-						(p.Caches[ins.B] ?? (p.Caches[ins.B] = InitCache(m_RunningChunk.Code[p.Stack[pc - 1]].Ref, K[ins.N].Object)))
+						(p.Caches[ins.B] ?? RegisterCache(p, pc, ins.B))
 							.Add((Table)items[bp + ins.A].Object, ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]));
 						continue;
 					case ROp.InitArray:

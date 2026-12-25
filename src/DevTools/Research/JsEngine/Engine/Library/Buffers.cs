@@ -829,7 +829,7 @@ namespace JsEngine
 
 					d = Whole(d);
 					d = d < 0 ? d + length : d;
-					return r.Return(to, d >= 0 && d < view.Length ? Value.Of(view.Get((int)d)) : Value.Undefined);
+					return r.Return(to, d >= 0 && d < Math.Min(length, view.Length) ? Value.Of(view.Get((int)d)) : Value.Undefined);
 				});
 				runtime.Method(proto, "copyWithin", 2, CopyWithin);
 				runtime.Method(proto, "fill", 1, (r, at, n, to) =>

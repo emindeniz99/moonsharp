@@ -88,7 +88,7 @@ namespace JsEngine
 							return inner > 0 || r.CloseIterator(c, true) ? 1 : -1;
 					}
 
-					int step = r.StepIterator(c, c + 2);
+					int step = r.StepIterator(c, c + 2, false, Kind == HelperKind.Drop && Left > 0);
 
 					if (step <= 0)
 						return step;

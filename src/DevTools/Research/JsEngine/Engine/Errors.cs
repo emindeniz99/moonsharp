@@ -746,7 +746,7 @@ namespace JsEngine
 		// A text that a script asked for and that is wrong. False.
 		bool FailRefused(JsError e)
 		{
-			Fail("SyntaxError", e.Message.Substring("SyntaxError: ".Length));
+			Fail("SyntaxError", (e.Text ?? e.Message).Substring("SyntaxError: ".Length)); // the place is in its stack
 			var trace = (Error.Object as JsObject)?.Data as Trace;
 
 			if (trace != null)

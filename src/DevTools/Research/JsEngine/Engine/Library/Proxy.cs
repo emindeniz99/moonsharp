@@ -346,11 +346,17 @@ namespace JsEngine
 			if (!v.IsUndefined && !v.HasProperties)
 				return Wrong("getOwnPropertyDescriptor", at, name, "trap returned neither object nor undefined");
 
-			if (!FindOwn(target, at, name, out old, out there) || !IsExtensible(target, out open))
+			if (!FindOwn(target, at, name, out old, out there))
+				return false;
+
+			if (v.IsUndefined && !there)
+				return true;
+
+			if (!IsExtensible(target, out open))
 				return false;
 
 			if (v.IsUndefined)
-				return !there || (old.Flags & Flags.Configurable) != 0 && open || Wrong("getOwnPropertyDescriptor", at, name, "trap returned undefined");
+				return (old.Flags & Flags.Configurable) != 0 && open || Wrong("getOwnPropertyDescriptor", at, name, "trap returned undefined");
 
 			if (!ReadDescriptor(v, out d))
 				return false;

@@ -34,6 +34,43 @@ static partial class Tests
 		Check.Throws<InvalidCastException>(() => same.Call(1).AsBoolean());
 	}
 
+	// Registers and frames of calls that are over, and those that an async function saves while it waits.
+	static void CallsThatAreOverHoldNothing()
+	{
+		using var engine = new Engine();
+		engine.Run(@"
+			var refs = [], alive = () => refs.filter(r => r.deref() !== undefined).length, never = new Promise(() => { });
+			const make = () => { const o = { data: new Array(100).fill(1) }; refs.push(new WeakRef(o)); return o; }, use = o => o.data.length;
+			const deep = (n, f) => n > 0 ? deep(n - 1, () => f()) : f();
+			var waits = async () => { const sum = use(make()) + use(make()); [1].map(() => use(make())); await never; return sum; };
+			var calls = () => { const o = make(); return deep(30, () => use(o)); };");
+
+		foreach (string name in new[] { "waits", "calls" })
+		{
+			engine.Run("refs.length = 0; for (let k = 0; k < 10; k++) " + name + "(); 0");
+			engine.Run("0");
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			GC.Collect();
+			Check.Same(0.0, engine.Run("alive()").AsNumber());
+		}
+	}
+
+	// In a job, below a function of the library: the stack grows while large objects are in it, and the array that it had before must not hold them.
+	static void TheStackBeforeHoldsNothing()
+	{
+		using var engine = new Engine();
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		long before = GC.GetTotalMemory(true), held = long.MaxValue;
+		engine.Global.Set("look", engine.NewFunction("look", a => { held = GC.GetTotalMemory(true) - before; return default; }));
+		engine.Run(@"
+			const grow = n => { const o = new Array(100000).fill(n); return n > 0 ? grow(n - 1) + o[0] : ((...x) => x.length)(...new Array(50000).fill(0)); };
+			(async () => { await 0; [1].forEach(() => { grow(30); for (let i = 0; i < 100000; i++) ; look(); }); })();");
+		engine.Tick();
+		Check.That(held < 20 << 20, (held >> 20) + " MB");
+	}
+
 	static void Types()
 	{
 		using var engine = new Engine();

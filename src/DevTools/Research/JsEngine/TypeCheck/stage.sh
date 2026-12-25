@@ -14,4 +14,4 @@ while read -r dll; do refs+=("-r:$dll"); done < <(find "$data/NetStandard/ref/2.
 csc() { DOTNET_ROLL_FORWARD=LatestMajor dotnet "$data/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -target:library -langversion:9.0 -optimize+ -nowarn:1701,1702 "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_EDITOR" "${refs[@]}" "$@"; }
 csc -warn:0 -out:"$tmp/JsEngine.dll" $(find "$here/../Engine" "$here/../Debugger" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*')
 csc -warnaserror+ -r:"$tmp/JsEngine.dll" -out:"$tmp/JsEngine.TypeCheck.dll" "$out"/*.cs
-echo "compiled with $(basename "$(dirname "$(dirname "$(dirname "$(dirname "$(dirname "$data")")")")")"): JsEngine.TypeCheck.dll $(wc -c < "$tmp/JsEngine.TypeCheck.dll") bytes"; rm -r "$tmp"
+echo "compiled with $(basename "$(dirname "$(dirname "$(dirname "$(dirname "$(dirname "$data")")")")")"): JsEngine.TypeCheck.dll $(wc -c < "$tmp/JsEngine.TypeCheck.dll") bytes"

@@ -1568,3 +1568,9 @@ file Engine/Library/Array.cs
 test parts.js
 - ok = JoinHole(self, k, out item) && Work(1);
 + ok = Work(1);
+
+== speed-both-arguments: new Promise gives no reject to a function that passes its arguments on or was not compiled yet
+file Engine/Library/Promise.cs
+test passed-arguments.js
+-bool wantsBoth = code == null || code.PlainCount < 0 || code.PlainCount > 1 || code.Sites.Length > 0; // -1 also before its first call
++bool wantsBoth = code == null || code.Parameters > 1 || code.Sites.Length > 0;

@@ -7,7 +7,7 @@ mono="$unity/PlaybackEngines/LinuxStandaloneSupport/Variations/linux64_player_no
 [ -d "$out/lib/mono/4.5" ] || cp -r "$unity/MonoBleedingEdge/lib/mono/unityaot-linux" "$out/lib/mono/4.5"
 find "$here/../Engine" "$here/../Debugger" "${PROGRAM:-$here/../Host}" "$here/../TypeCheck" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/TypeCheck/Editor/*' > "$out/files.rsp"
 # shellcheck disable=SC2046 # one argument per reference
-rm -f "$out/app.exe"; dotnet "$unity/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 "-optimize${DEBUG:+-}" -warn:0 -target:exe -out:"$out/app.exe" \
+: > "$out/app.exe"; dotnet "$unity/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 "-optimize${DEBUG:+-}" -warn:0 -target:exe -out:"$out/app.exe" \
   "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;DEVELOPMENT_BUILD;NETSTANDARD;NETSTANDARD2_1" \
   "-r:$unity/NetStandard/ref/2.1.0/netstandard.dll" $(find "$unity/NetStandard/compat/2.1.0/shims" -name '*.dll' | sed 's/^/-r:/') "@$out/files.rsp"
 cat > "$out/mono.c" <<'C'

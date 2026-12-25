@@ -25,6 +25,7 @@ namespace JsEngine
 		const int MaxFrames = 20000, MaxStack = 4000000, MaxNativeDepth = 200;
 
 		public Value[] Stack = new Value[1024];
+		readonly Value[] m_NoItems = JsObject.None; // no check for the start of a class
 		Frame[] m_Frames = new Frame[64];
 		int m_FrameCount;
 		int m_Pc; // behind the instruction of the top frame that called something here; one of another frame is in it
@@ -167,6 +168,17 @@ namespace JsEngine
 		{
 			m_Countdown = Turn;
 
+			if (m_Check == Check.InLoop)
+			{
+				ref Frame frame = ref m_Frames[m_FrameCount - 1];
+				LetGo(Math.Max(frame.Base + frame.Function.Code.FrameSize + 1, frame.Open));
+
+				m_Result.SetEmpty(Tag.Undefined);
+
+				if (m_Outgrown != null)
+					EmptyOutgrown();
+			}
+
 			// A function of C# caught the error of a limit. The script ends all the same.
 			if (m_Stopped)
 				return Stop(m_StoppedBy, m_StoppedWith);
@@ -252,8 +264,65 @@ namespace JsEngine
 			if (!Room(16L * (length - Stack.Length)))
 				return false;
 
+			Outgrow(Stack);
 			Array.Resize(ref Stack, length);
 			return true;
+		}
+
+		// Arrays that were Stack or m_Frames until they were too small. A function of C# below can still have a reference into one, and read what it had then. But IL2CPP's
+		// collector takes any old word in the frame of a function for a reference: it kept all that such an array had, which can be a whole level, as long as the outermost
+		// function runs. So they are emptied where nobody can read them any more. Weakly, since most are gone long before.
+		List<WeakReference> m_Outgrown;
+		int m_EmptyFrom; // the registers from here on are emptied in all of them
+
+		void Outgrow(Array array)
+		{
+			(m_Outgrown = m_Outgrown ?? new List<WeakReference>()).Add(new WeakReference(array));
+			m_EmptyFrom = int.MaxValue;
+		}
+
+		// The registers from top on and the frames of calls that are over still have their objects.
+		void LetGo(int top)
+		{
+			if (top <= m_Used)
+				Array.Clear(Stack, top, Math.Min(m_Used + 1, Stack.Length) - top);
+
+			m_Used = Math.Min(m_Used, top);
+
+			for (int k = m_FrameCount; k < m_Frames.Length && m_Frames[k].Function != null; k++)
+				m_Frames[k] = default(Frame);
+		}
+
+		// Between two instructions of the loop, whose calls of C# are over: from its lowest frame on. Those of C# below can only have references to registers before it.
+		void EmptyOutgrown()
+		{
+			int k = m_FrameCount - 1;
+
+			while (k > 0 && !m_Frames[k].FromHost)
+				k--;
+
+			if (m_NativeDepth == 1)
+				EmptyOutgrown(0, 0);
+			else if (m_Frames[k].Base < m_EmptyFrom)
+				EmptyOutgrown(m_Frames[k].Base, k);
+		}
+
+		// 0, 0: only when no function of C# is below but the outermost.
+		void EmptyOutgrown(int register, int frame)
+		{
+			foreach (WeakReference one in m_Outgrown)
+			{
+				var array = (Array)one.Target;
+				int from = array is Frame[] ? frame : register;
+
+				if (array != null && from < array.Length)
+					Array.Clear(array, from, array.Length - from);
+			}
+
+			m_EmptyFrom = register;
+
+			if (register == 0)
+				m_Outgrown = null;
 		}
 
 		// The first register that nobody uses, for a call that the engine or a library function makes.
@@ -420,6 +489,7 @@ namespace JsEngine
 				if (m_FrameCount >= MaxFrames)
 					return Fail("RangeError", "Maximum call stack size exceeded");
 
+				Outgrow(m_Frames);
 				Array.Resize(ref m_Frames, 2 * m_FrameCount);
 			}
 
@@ -627,7 +697,10 @@ namespace JsEngine
 		{
 			Charge(PlainObject.Bytes);
 			bool isPlain = f.Code.HasPlainArguments;
-			var o = new PlainObject(isPlain ? m_PlainArgumentsShape : m_ArgumentsShape, ObjectKind.Arguments) { Data = ArrayOf(first, count) };
+			var o = new PlainObject(isPlain ? m_PlainArgumentsShape : m_ArgumentsShape);
+			JsArray items = ArrayOf(first, count);
+			items.IsArguments = true;
+			o.Data = items;
 			o.Slot(0).SetNumber(count);
 			o.Slot(1).Set(ref m_ArgumentsIterator);
 
@@ -642,7 +715,7 @@ namespace JsEngine
 		JsArray ArrayOf(int first, int count)
 		{
 			Charge(JsArray.Bytes + 16 * count);
-			var items = new Value[count];
+			Value[] items = count == 0 ? JsObject.None : new Value[count];
 
 			for (int k = 0; k < count; k++)
 				items[k].Set(ref Stack[first + k]);
@@ -1070,7 +1143,7 @@ namespace JsEngine
 				function = f.Code;
 				cells = f.Cells;
 				code = function.Code;
-				caches = function.Caches;
+				caches = function.Caches ?? function.MakeCaches();
 				K = function.K;
 				bp = frame.Base;
 				pc = frame.Pc;
@@ -1341,7 +1414,7 @@ namespace JsEngine
 									}
 
 									// Objects of one shape can have room for different numbers of values: a constructor makes them as large as its last ones became.
-									if (c.Epoch == Epoch && c.Slot < o.Room && !o.IsProto && !o.IsClosed)
+									if (c.Epoch == Epoch && c.Slot < o.Room && o.IsUsual)
 									{
 										o.At(c.Slot).Set(ref value);
 										o.Shape = c.Next;
@@ -1364,7 +1437,7 @@ namespace JsEngine
 							ref Value key = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
 
 							// An object keeps its elements in an array of its own.
-							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).Data as JsArray : null : null;
+							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).UsualData as JsArray : null : null;
 
 							if (o != null)
 							{
@@ -1414,7 +1487,7 @@ namespace JsEngine
 							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
 
 							// An object keeps its elements in an array of its own.
-							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).Data as JsArray : null : null;
+							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).UsualData as JsArray : null : null;
 
 							if (o != null)
 							{
@@ -1426,11 +1499,11 @@ namespace JsEngine
 									continue;
 								}
 							}
-							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).UsualData is ElementView)
 							{
 								int at = (int)key.Number;
 
-								if (((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number))
+								if (((ElementView)((PlainObject)v.Object).UsualData).TrySet(at == key.Number ? at : -1, value.Number))
 									continue;
 							}
 
@@ -2167,7 +2240,7 @@ namespace JsEngine
 							function = back.Code;
 							cells = back.Cells;
 							code = function.Code;
-							caches = function.Caches;
+							caches = function.Caches ?? function.MakeCaches();
 							K = function.K;
 							bp = caller.Base;
 							pc = caller.Pc;
@@ -2223,7 +2296,7 @@ namespace JsEngine
 					case Op.NewArray:
 						{
 							Charge(JsArray.Bytes + 16 * i.C);
-							var items = new Value[i.C];
+							Value[] items = i.C == 0 ? m_NoItems : new Value[i.C];
 
 							for (int k = 0; k < items.Length; k++)
 								items[k].Set(ref stack[bp + i.B + k]);

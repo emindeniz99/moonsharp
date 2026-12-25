@@ -406,7 +406,7 @@ namespace JsEngine
 			Value Wrap(Runtime r, TypedView view)
 			{
 				r.Charge(PlainObject.Bytes + TypedView.Size);
-				return Value.Of(new PlainObject(m_Shapes[(int)view.Type], ObjectKind.View) { Data = view });
+				return Value.Of(new PlainObject(m_Shapes[(int)view.Type]) { Data = view });
 			}
 
 			bool Make(Runtime r, ElementType type, double length, out TypedView view)

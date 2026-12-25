@@ -262,7 +262,7 @@ namespace JsEngine
 		// The rest of splice, after its species: with a register for what is taken out, the one of the species, and a free one.
 		bool SpliceFrom(int at, double from, double count, int added, double length, int c, int to)
 		{
-			JsArray gone = MakeArray(new Value[0], 0);
+			JsArray gone = MakeArray(JsObject.None, 0);
 			Stack[c].SetObject(Tag.Array, gone);
 
 			if (!LikePart(at, from, count, gone, c + 2) || !FillSpecies(c + 1, gone, true, c + 1))
@@ -363,7 +363,7 @@ namespace JsEngine
 		{
 			double length, from, end;
 			int c;
-			JsArray result = r.MakeArray(new Value[0], 0);
+			JsArray result = r.MakeArray(JsObject.None, 0);
 
 			if (!r.LengthOf(at, out length) || !r.PlaceIn(at, n, 0, 0, length, out from) || !r.PlaceIn(at, n, 1, length, length, out end) || !r.Reserve(3, out c))
 				return false;

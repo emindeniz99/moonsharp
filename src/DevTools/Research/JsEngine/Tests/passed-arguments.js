@@ -47,5 +47,6 @@
   function Base(a, b) { this.a = a; this.b = b; } function Derived(a) { Base.apply(this, arguments); this.c = arguments.length; } Derived.prototype = Object.create(Base.prototype); log("old classes", new Derived(1, 2, 3), new Derived());
   function grow(n) { return n ? grow.apply(null, [n - 1, 1, 2, 3]) + arguments.length : 0; } log("stack", grow(100), caught(function f() { return f.apply(this, arguments) + 1; })); function endless() { return endless.call(this, arguments[0], arguments.length); } log("endless", caught(() => endless(1, 2)));
   const stack = (function () { return thrower.apply(this, arguments); function thrower() { return new Error("here").stack; } })(1).split("\n").slice(1, 2).map(l => l.trim().split(" ")[1]); log("trace", stack, (function () { return [arguments[0].x.y.z, arguments[1].x, arguments[0].x["y"]]; })({ x: { y: { z: 1 } } }, { x: 2 }));
+  { const both = []; new Promise(function () { both.push(arguments.length, typeof arguments[1]); }); new Promise(function f(a) { both.push(f.length, typeof eval("arguments[1]")); }); new Promise((...a) => both.push(a.length)); log("resolve and reject", both); }
   return out.join("\n");
 })()

@@ -117,6 +117,8 @@ namespace JsEngine
 		readonly Lists m_Lists;
 		readonly Stack<Lists> m_Free; // for the next function
 		readonly Many<Name> m_Names;
+		Dictionary<string, int> m_GlobalCaches; // null in a function of ordinary length
+		bool m_JumpsTooFar;
 		readonly Many<FunctionCode> m_Functions;
 		readonly Rows<Capture> m_Captures;
 		readonly Many<Variable> m_Captured;
@@ -822,8 +824,8 @@ namespace JsEngine
 			// An instruction names what it uses with 16 bits, of which one is a sign but for a jump.
 			int other = Math.Max(Math.Max(m_Names.Count, m_Functions.Count), Math.Max(Math.Max(m_Captures.Count, m_Taken.Count), Math.Max(Math.Max(m_Objects.Count, m_Patterns.Count), Math.Max(m_Classes.Count, m_Sites.Count))));
 
-			if (m_Code.Count > ushort.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue || other > short.MaxValue)
-				throw Refused("The function is too long: " + m_Code.Count + " instructions of 65535, " + m_K.Count + " constants, " + m_Max + " registers and " + other + " names or functions of 32767 each");
+			if (m_JumpsTooFar || m_K.Count > short.MaxValue || m_Max > short.MaxValue || other > short.MaxValue)
+				throw Refused("The function is too long: " + m_Code.Count + " instructions, of which a jump reaches 65535, " + m_K.Count + " constants, " + m_Max + " registers and " + other + " names or functions of 32767 each");
 
 			DebugInfo debug = null;
 
@@ -837,7 +839,7 @@ namespace JsEngine
 
 			var code = new FunctionCode
 			{
-				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
+				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, ArgumentsStay = m_ArgumentsStay, IsPlain = !rest && m_Arguments < 0 && !m_ArgumentsStay, PlainCount = !rest && m_Arguments < 0 && !m_ArgumentsStay ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, StrictPlaces = m_StrictPlaces?.ToArray(), Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
@@ -870,6 +872,7 @@ namespace JsEngine
 			if (op == Op.Yield || op == Op.Await || op == Op.StartGenerator)
 				c = m_Next; // the registers that are wanted afterwards
 
+			m_JumpsTooFar |= c > ushort.MaxValue;
 			m_Positions.Add(m_Position);
 			m_Code.Add(new Instr { Op = op, A = (short)a, B = (short)b, C = (short)c, N = (sbyte)n });
 			return m_Code.Count - 1;
@@ -887,6 +890,7 @@ namespace JsEngine
 		void Patch(int jump, int target)
 		{
 			Instr i = m_Code.Items[jump];
+			m_JumpsTooFar |= target > ushort.MaxValue;
 			i.C = (short)target;
 			m_Code.Items[jump] = i;
 		}
@@ -954,11 +958,29 @@ namespace JsEngine
 
 		static string BitsOf(double d)
 		{
-			long bits = BitConverter.DoubleToInt64Bits(d);
-			return new string(new[] { (char)bits, (char)(bits >> 16), (char)(bits >> 32), (char)(bits >> 48) });
+			// 13 bits for each character and never a 0, where Names.HashOf would have to look further.
+			ulong bits = (ulong)BitConverter.DoubleToInt64Bits(d);
+			return new string(new[] { (char)((bits & 8191) + 1), (char)((bits >> 13 & 8191) + 1), (char)((bits >> 26 & 8191) + 1), (char)((bits >> 39 & 8191) + 1), (char)((bits >> 52) + 1) });
 		}
 
 		static bool Same(Value a, Value b) { return Value.Same(ref a, ref b); }
+
+		// For reading: very many reads in one function, as programs that other programs wrote have them, share one for each name.
+		int CacheOfGlobal(string name)
+		{
+			int k;
+
+			if (m_Names.Count < 8192)
+				return Cache(name);
+
+			if (m_GlobalCaches == null)
+				m_GlobalCaches = new Dictionary<string, int>();
+
+			if (!m_GlobalCaches.TryGetValue(name, out k))
+				m_GlobalCaches.Add(name, k = Cache(name));
+
+			return k;
+		}
 
 		int Cache(string name) { return Cache(m_Runtime.NameOf(name, true)); }
 
@@ -1352,7 +1374,7 @@ namespace JsEngine
 			if (v != null)
 				return ReadVariable(v, to);
 
-			Emit(orUndefined ? Op.GetGlobalOr : Op.GetGlobal, to, 0, Cache(id.Name));
+			Emit(orUndefined ? Op.GetGlobalOr : Op.GetGlobal, to, 0, orUndefined ? Cache(id.Name) : CacheOfGlobal(id.Name));
 			return to;
 		}
 

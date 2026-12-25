@@ -141,6 +141,12 @@ static class App
 				return 3;
 		}
 
+		if (args[0] == "program") // LIST: ../../JavaScriptBenchmarks
+			return Programs.Run(runtime, args[1]);
+
+		if (args[0] == "pauses")
+			return Pauses.Run(runtime, args);
+
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD // as in the engine
 		if (args[0] == "reload")
 			return Reloads.Run(args[1]);

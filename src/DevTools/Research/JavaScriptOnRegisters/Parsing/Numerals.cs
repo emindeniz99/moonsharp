@@ -480,12 +480,12 @@ namespace JsEngine
 			if (radix == 10)
 				return ToText(d);
 
-			// 1074 places after the point and 1024 before it, in base 2.
-			var text = new char[2200];
-			const int Middle = 1100;
+			// In base 2 so many places before and after the point: up to 1024 and 1074.
 			double value = Math.Abs(d), whole = Math.Floor(value), part = value - whole;
+			int exponent = (int)(BitConverter.DoubleToInt64Bits(value) >> 52) - 1023, middle = Math.Max(exponent, 0) + 3;
+			var text = new char[middle + (part > 0 ? 56 - Math.Min(exponent, 52) : 0)];
 			double near = Math.Max(double.Epsilon, 0.5 * (BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(value) + 1) - value));
-			int end = Middle, start = Middle;
+			int end = middle, start = middle;
 
 			if (part >= near)
 			{
@@ -502,9 +502,9 @@ namespace JsEngine
 					if ((part > 0.5 || part == 0.5 && (digit & 1) != 0) && part + near > 1)
 					{
 						// Up, with the carry.
-						while (--end > Middle && Letters.IndexOf(text[end]) == radix - 1) { }
+						while (--end > middle && Letters.IndexOf(text[end]) == radix - 1) { }
 
-						if (end == Middle)
+						if (end == middle)
 							whole++;
 						else
 						{

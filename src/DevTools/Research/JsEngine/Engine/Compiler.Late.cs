@@ -70,7 +70,6 @@ namespace JsEngine
 		static readonly Instr[] s_NoCode = new Instr[0];
 		static readonly Value[] s_NoValues = new Value[0];
 		static readonly Name[] s_NoNames = new Name[0];
-		static readonly PropertyCache[] s_NoCaches = new PropertyCache[0];
 		static readonly byte[] s_NoPlaces = new byte[0];
 		static readonly Handler[] s_NoHandlers = new Handler[0];
 		static readonly FunctionCode[] s_NoFunctions = new FunctionCode[0];
@@ -91,7 +90,6 @@ namespace JsEngine
 			Code = s_NoCode;
 			K = s_NoValues;
 			Names = s_NoNames;
-			Caches = s_NoCaches;
 			Places = s_NoPlaces;
 			Handlers = s_NoHandlers;
 			Functions = s_NoFunctions;
@@ -126,7 +124,6 @@ namespace JsEngine
 			Code = made.Code;
 			K = made.K;
 			Names = made.Names;
-			Caches = made.Caches;
 			Places = made.Places;
 			Handlers = made.Handlers;
 			Functions = made.Functions;

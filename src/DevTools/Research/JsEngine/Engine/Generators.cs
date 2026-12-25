@@ -9,15 +9,15 @@ namespace JsEngine
 	enum ResumeMode { Next, Throw, Return }
 
 	// The frame of a generator or an async function while it waits: a copy of its registers and the place in its code.
-	sealed class Generator : IHeld
+	sealed class Generator : Waiting, IHeld
 	{
 		public JsFunction Function;
 		public Value[] Registers;
+		public int Count; // of them that are in use
 		public int Pc;
 		public int Target; // the register that gets what it goes on with; after a yield the next one gets the ResumeMode
 		public bool Awaits; // it waits for a promise and not for next()
 		public GeneratorState State;
-		public int Count; // of Registers, that it needs
 		public bool IsResult; // what it gave is the result object of the iterator of a yield*
 		public JsObject Promise; // of an async function
 		public Rows<GeneratorRequest> Requests; // of an async generator
@@ -186,6 +186,10 @@ namespace JsEngine
 			}
 
 			CopyRegisters(Stack, bp, g.Registers, 0, count);
+
+			for (int k = count; k < g.Count; k++)
+				g.Registers[k].SetEmpty(Tag.Undefined);
+
 			g.Count = count;
 			g.Pc = m_Frames[m_FrameCount - 1].Pc;
 			g.Target = target;

@@ -28,5 +28,6 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
   that is started with a debugger attached is stack code to its end; the functions that it calls later are not.
 - **A function with more than 30,000 locals, arguments and values at once.** Only that function: the ones inside it and around it keep
   their register code.
+- **A function with more than 32,767 conditional jumps**, when it is also longer than 32,768 instructions. An `if`, an `and`, an `or` and a loop have one or more.
 
 The test `RegisterVm_TheFunctionsThatStayStackCode` holds this list: it fails when a program of the test suite needs another reason.

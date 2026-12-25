@@ -58,6 +58,7 @@ namespace JsEngine.Editor
 				Show(m);
 
 			Show(Debugger);
+			TypeErrors.Show();
 		}
 
 		static void Show(Module m)

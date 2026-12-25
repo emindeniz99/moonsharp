@@ -3,10 +3,10 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>JsEngine.Editor</AssemblyName>
-    <NoWarn>$(NoWarn);0649</NoWarn>
+    <NoWarn>$(NoWarn);0649;SYSLIB0014</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Program.cs;Editor.cs;UnityTests.cs;$(Package)/Editor/**/*.cs;$(Package)/Samples~/**/*.cs" />
+    <Compile Include="Program.cs;Editor.cs;Types.cs;UnityTests.cs;$(Package)/Editor/**/*.cs;$(Package)/Samples~/**/*.cs" />
     <Analyzer Include="$(Package)/Runtime/Analyzers/JsEngine.Generator.dll" />
     <ProjectReference Include="Components.csproj" />
     <ProjectReference Include="Physics.csproj" />

@@ -29,6 +29,7 @@ System.Array::static !!0[] Empty`1()
 System.Array::static !!1[] ConvertAll`2(!!0[], System.Converter`2<!!0, !!1>)
 System.Array::static Boolean Exists`1(!!0[], System.Predicate`1<!!0>)
 System.Array::static Int32 BinarySearch`1(!!0[], !!0)
+System.Array::static Int32 FindIndex`1(!!0[], Int32, Int32, System.Predicate`1<!!0>)
 System.Array::static Int32 FindIndex`1(!!0[], System.Predicate`1<!!0>)
 System.Array::static Int32 IndexOf`1(!!0[], !!0)
 System.Array::static Void Clear(System.Array, Int32, Int32)
@@ -60,6 +61,7 @@ System.BitConverter::static Int32 ToInt32(Byte[], Int32)
 System.BitConverter::static Int64 DoubleToInt64Bits(Double)
 System.BitConverter::static Single Int32BitsToSingle(Int32)
 System.BitConverter::static Single ToSingle(Byte[], Int32)
+System.BitConverter::static String ToString(Byte[])
 System.Boolean
 System.Buffer
 System.Buffer::static Void BlockCopy(System.Array, Int32, System.Array, Int32, Int32)
@@ -101,6 +103,7 @@ System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator
 System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator::!0 get_Current()
 System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator::Boolean MoveNext()
 System.Collections.Generic.Dictionary`2+KeyCollection::System.Collections.Generic.Dictionary`2+KeyCollection+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.Dictionary`2+KeyCollection::Void CopyTo(!0[], Int32)
 System.Collections.Generic.Dictionary`2+ValueCollection
 System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator
 System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator::!1 get_Current()
@@ -497,6 +500,8 @@ System.RuntimeFieldHandle
 System.RuntimeTypeHandle
 System.Security.Cryptography.HashAlgorithm
 System.Security.Cryptography.HashAlgorithm::Byte[] ComputeHash(Byte[])
+System.Security.Cryptography.MD5
+System.Security.Cryptography.MD5::static System.Security.Cryptography.MD5 Create()
 System.Security.Cryptography.SHA256
 System.Security.Cryptography.SHA256::static System.Security.Cryptography.SHA256 Create()
 System.Single
@@ -573,6 +578,7 @@ System.Text.Encoding::Byte[] GetBytes(String)
 System.Text.Encoding::String GetString(Byte[], Int32, Int32)
 System.Text.Encoding::static System.Text.Encoding get_ASCII()
 System.Text.Encoding::static System.Text.Encoding get_UTF8()
+System.Text.Encoding::static System.Text.Encoding get_Unicode()
 System.Text.NormalizationForm
 System.Text.StringBuilder
 System.Text.StringBuilder::Char get_Chars(Int32)
@@ -598,6 +604,7 @@ System.Text.StringBuilder::Void set_Length(Int32)
 System.ThreadStaticAttribute
 System.ThreadStaticAttribute::Void .ctor()
 System.Threading.Interlocked
+System.Threading.Interlocked::static !!0 CompareExchange`1(!!0&, !!0, !!0)
 System.Threading.Interlocked::static Int32 CompareExchange(Int32&, Int32, Int32)
 System.Threading.Monitor
 System.Threading.Monitor::static Boolean Wait(Object)

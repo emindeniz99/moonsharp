@@ -70,6 +70,9 @@ A step into or a pause puts a trap on every statement of all files until the nex
 
 - `Tests/vscode.sh VSCODE VSIX PROGRAM...`: VS Code itself, without a screen, with the extension that `Unity/vsix.sh OUT.vsix` builds: a configuration in `launch.json`, breakpoints in a `.js` and a `.ts`
   file, the buttons for steps, a watch, a new value, the Debug Console. 15 checks, on Linux with 1.151.1 and with 1.60.0, the oldest that the extension names. About 10 seconds.
-- `Tests/debugger.py PROGRAM...`: 109 checks over the socket, on .NET, NativeAOT and IL2CPP (Unity 6000.0, stripping High).
+- `Tests/debugger.py PROGRAM...`: 118 checks over the socket, on .NET, NativeAOT and IL2CPP (Unity 6000.0, stripping High).
+- `Tests/debugger-forms.py OUT PROGRAM...`: 1,310 stops, by steps, breakpoints, conditions and errors, in lines that use the instructions that do much at once: `[a, b] = ..`, pairs in `for`, `push`, `charCodeAt`, `Math`, `x & 255`.
+  A line for each stop, with the stack and the variables, as the engine wrote it before it had these instructions: `Tests/debugger-forms.txt`. **After a new instruction** that jumps, skips others or reads the next one,
+  add a line that begins with it: at a stop the instruction runs as a copy in another place, and a jump over the ones behind it goes wrong there.
 - `Tests/debugger-fuzz.py SECONDS SEED PROGRAM...`: random requests from clients that come and go, while a script runs that knows its right results.
 - `JS_DEBUG=step Tests/check.sh PROGRAM...`, also `over`, `out`, `look` and `on`: all files against Node with a debugger that stops at each statement.

@@ -14,6 +14,8 @@ cp -r "$here/Editor" "$here/Components" "$here/Physics" "$here/Physics2D" "$out/
 upm_rsync_filtered "$here/../Engine" "$out/Runtime/Engine"; upm_rsync_filtered "$here/../Interop/Runtime" "$out/Runtime/Interop"; mkdir "$out/Runtime/Debugger"; cp "$here"/../Debugger/*.cs "$out/Runtime/Debugger/"
 # Unity compiles a module only when the project has its scripting define symbol (Editor/JsModules.cs).
 for module in "$here"/../Modules/*/; do to="$out/Modules/$(basename "$module")"; mkdir -p "$to"; cp "$module"*.cs "$module"*.asmdef "$to/"; done
+# The check of types, in the editor only; TypeScript itself is not in the package.
+mkdir "$out/Editor/TypeCheck"; cp "$here"/../TypeCheck/{CompilerPackage,TypeChecker}.cs "$here"/../TypeCheck/Editor/*.cs "$out/Editor/TypeCheck/"; cp "$here/../TypeCheck/check.js" "$out/Editor/TypeCheck/check.js.txt"
 cp "$here"/../types/*.d.ts "$here/../types/tsconfig.json" "$out/Editor/Types/"
 cp "$research"/JavaScriptOnRegisters/Parsing/*.cs "$out/Runtime/Parsing/"; cp "$research"/JavaScriptRegExp/Engine/*.cs "$out/Runtime/RegExp/"
 generate_unity_metas_recursive "$out" "$scope"

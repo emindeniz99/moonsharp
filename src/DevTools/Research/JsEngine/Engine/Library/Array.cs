@@ -36,6 +36,7 @@ namespace JsEngine
 			Method(array, "from", 1, ArrayFrom);
 			Scripted(array, "fromAsync", 1, FromAsync);
 			Getter(array, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
+			m_ArraySpecies = array.Slot(array.Shape.Find(SymbolSpecies)).Object;
 
 			Callback("forEach", Walk.ForEach);
 			Callback("map", Walk.Map);
@@ -138,12 +139,14 @@ namespace JsEngine
 			{
 				double depth = 1;
 				int made;
+				double length;
 				JsArray result = r.MakeArray(new Value[0], 0);
 
-				if (!r.ThisObject(at) || n > 0 && !r.Stack[at + 1].IsUndefined && !r.WholeArgument(at, n, 0, out depth) || !r.Hold(result) || !r.Reserve(1, out made) || !r.OpenSpecies(at, 0, made))
+				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || n > 0 && !r.Stack[at + 1].IsUndefined && !r.WholeArgument(at, n, 0, out depth) || !r.Hold(result) || !r.Reserve(1, out made) || !r.OpenSpecies(at, 0, made))
 					return false;
 
-				return (r.IsPlainArray(at) || r.Snapshot(at, false)) && r.Flatten((JsArray)r.Stack[at].Object, depth, result, 0) && r.FillSpecies(made, result, false, to);
+				// The depth can have changed the array.
+				return (r.IsPlainArray(at) && ((JsArray)r.Stack[at].Object).Length == length || r.Snapshot(at, false, known: length)) && r.Flatten((JsArray)r.Stack[at].Object, depth, result, 0) && r.FillSpecies(made, result, false, to);
 			});
 			Method("indexOf", 1, (r, at, n, to) => r.LikeLook(at, n, to, false, false), (r, at, n, to) => r.Look(at, n, to, false));
 			Method("includes", 1, (r, at, n, to) => r.LikeLook(at, n, to, true, false), (r, at, n, to) => r.Look(at, n, to, true));
@@ -176,11 +179,22 @@ namespace JsEngine
 			{
 				string separator = ",", text;
 				double length = 0;
-				bool plain = r.IsPlainArray(at);
 				object self = r.Stack[at].Object;
 
-				if (!plain && (!r.ThisObject(at) || !r.LengthOf(at, out length)) || n > 0 && !r.Stack[at + 1].IsUndefined && (separator = r.ToText(ref r.Stack[at + 1])) == null)
+				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || n > 0 && !r.Stack[at + 1].IsUndefined && (separator = r.ToText(ref r.Stack[at + 1])) == null)
 					return false;
+
+				// Making a text of the separator can have changed the array.
+				bool plain = r.IsPlainArray(at) && ((JsArray)self).Length == length;
+
+				if (!plain && !r.RoomForText((long)Math.Min((length - 1) * separator.Length, long.MaxValue / 4)))
+					return false;
+
+				if (separator == "" && r.IsSparse(at))
+				{
+					JsArray items;
+					return r.TakeItems(at, new List<double>(), out items) && r.JoinItems((JsObject)self, items, "", out text) && r.Return(to, text);
+				}
 
 				return (plain || r.m_Joining.IndexOf(self as JsObject) >= 0 || r.Snapshot(at, false, false, false, length)) && r.JoinItems(self as JsObject ?? (JsObject)r.Stack[at].Object, r.Stack[at].Object as JsArray, separator, out text) && r.Return(to, text);
 			});
@@ -337,11 +351,13 @@ namespace JsEngine
 					continue;
 
 				// What was deleted leaves holes.
-				for (int k = 0; k < elements.Length; k++)
-					if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null)
+				for (int k = 0; k < elements.Near; k++)
+					if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null && !elements.Odd.IsPlain)
 						return true;
 
-				if (elements.Data != null)
+				var far = elements.Data as FarItems;
+
+				if (far != null && (far.Count > 0 || elements.Odd != null && !elements.Odd.IsPlain))
 					return true;
 			}
 
@@ -356,7 +372,7 @@ namespace JsEngine
 
 			if (v.IsArray || v.IsText)
 			{
-				length = v.IsArray ? ((JsArray)v.Object).Length : Rope.LengthOf(v.Object);
+				length = v.IsArray ? ((JsArray)v.Object).Size : Rope.LengthOf(v.Object);
 				return true;
 			}
 
@@ -526,9 +542,14 @@ namespace JsEngine
 			double length = Stack[at + 1].Number;
 
 			if (!(length >= 0) || length != Math.Floor(length) || length > uint.MaxValue)
-				return Fail("RangeError", "Invalid array length");
+				return ReadPrototype(ArrayProto) && Fail("RangeError", "Invalid array length");
 
-			return Holes(length, out o) && Return(to, o);
+			if (length <= MostEmpty)
+				return Holes(length, out o) && Return(to, o);
+
+			o = MakeArray(new Value[0], 0);
+			Value size = Value.Of(length);
+			return Room(JsArray.Bytes) && SetLength(o, ref size) && Return(to, o);
 		}
 
 		// Array.from: what for-of takes, or else what is like an array.
@@ -544,20 +565,22 @@ namespace JsEngine
 				return r.FailType((source.IsUndefined ? "undefined" : "object null") + " is not iterable (cannot read property Symbol(Symbol.iterator))");
 
 			// The iterator or the source, the result, and the registers of the call.
-			if (count > 1 && !r.Stack[at + 2].IsUndefined && (f = r.FunctionArgument(at, count, 1)) == null || !r.Reserve(1, out made) || !r.Reserve(6, out c) || !r.Get(ref source, r.SymbolIterator, c))
+			if (count > 1 && !r.Stack[at + 2].IsUndefined && (f = r.FunctionArgument(at, count, 1)) == null || !r.Reserve(1, out made) || !r.Reserve(6, out c) || !r.Get(ref source, r.SymbolIterator, c + 1))
 				return false;
 
-			bool iterates = !r.Stack[c].IsNullish;
+			bool iterates = !r.Stack[c + 1].IsNullish;
 			r.Stack[c].Set(ref source);
 			r.Stack[c + 2].SetObject(Tag.Array, items);
 
-			if (iterates ? !r.OpenOf(r.Stack[at], -1, made) || !r.OpenIterator(c) : !r.ThisObject(c) || !r.LengthOf(c, out length) || !r.OpenOf(r.Stack[at], length, made))
+			if (iterates ? !r.OpenOf(r.Stack[at], -1, made) || !r.OpenIterator(c, true) : !r.ThisObject(c) || !r.LengthOf(c, out length) || !r.OpenOf(r.Stack[at], length, made))
 				return false;
+
+			if (!iterates && length > uint.MaxValue && r.Stack[made].IsUndefined)
+				return r.Fail("RangeError", "Invalid array length");
 
 			for (; k < length; k++)
 			{
-				bool there;
-				int step = iterates ? r.StepIterator(c, c + 4) : r.ReadAt(c, k, c + 4, out there) ? 1 : -1;
+				int step = iterates ? r.StepIterator(c, c + 4) : r.GetAt(c, k, c + 4) ? 1 : -1;
 
 				if (step == 0)
 					break;
@@ -583,6 +606,9 @@ namespace JsEngine
 
 		// ---- a function for each item ----
 
+		// What a comparison gives is told by a look.
+		static bool IsYes(ref Value v) { return v.IsJustTrue || !v.IsJustFalse && v.Truthy; }
+
 		bool Each(int at, int count, int to, Walk walk)
 		{
 			JsFunction f;
@@ -598,10 +624,12 @@ namespace JsEngine
 			if (walk <= Walk.Filter && walk != Walk.ForEach && !OpenSpecies(at, walk == Walk.Map ? length : 0, made))
 				return false;
 
-			if (walk == Walk.Map ? Stack[made].IsUndefined && !Holes(length, out result) : !Room(walk == Walk.FlatMap || walk == Walk.Filter ? JsArray.Bytes : 0))
+			bool isLong = length > MostEmpty;
+
+			if (walk == Walk.Map && !isLong ? Stack[made].IsUndefined && !Holes(length, out result) : !Room(walk == Walk.FlatMap || walk == Walk.Filter ? JsArray.Bytes : 0))
 				return false;
 
-			if (walk == Walk.FlatMap || walk == Walk.Filter)
+			if (walk == Walk.FlatMap || walk == Walk.Filter || walk == Walk.Map && isLong && Stack[made].IsUndefined)
 				result = MakeArray(new Value[0], 0);
 
 			// The result, the item, and the registers of the call.
@@ -611,12 +639,24 @@ namespace JsEngine
 			if (result != null)
 				Stack[c].SetObject(Tag.Array, result);
 
-			bool looksAtHoles = walk >= Walk.Find, back = walk >= Walk.FindLast;
-			int call = c + 2;
+			bool looksAtHoles = walk >= Walk.Find, back = walk >= Walk.FindLast, isPlain = Stack[made].IsUndefined;
+			bool keeps = walk == Walk.Filter || walk == Walk.Find || walk == Walk.FindLast; // the item: the function can change its parameter
+			int call = c + 2, seen = Seen(f, 3);
 			JsArray plain = Stack[at].IsArray ? (JsArray)Stack[at].Object : null;
+
+			if (walk == Walk.Map && isLong && result != null)
+			{
+				Value size = Value.Of(length);
+
+				if (!SetLength(result, ref size))
+					return false;
+			}
 
 			for (double i = 0; i < length; i++)
 			{
+				if (isLong && !looksAtHoles && (i = NextPlace(at, i)) >= length)
+					break;
+
 				double k = back ? length - 1 - i : i;
 				bool there;
 
@@ -634,14 +674,20 @@ namespace JsEngine
 				if (!there && !looksAtHoles)
 					continue;
 
-				if (walk >= Walk.Filter)
-					Stack[c + 1].Set(ref Stack[call + 1]); // the function can change its parameter
+				if (keeps)
+					Stack[c + 1].Set(ref Stack[call + 1]);
 
 				Stack[call].Set(ref self);
-				Stack[call + 2].SetNumber(k);
-				Stack[call + 3].Set(ref Stack[at]);
 
-				if (!Call(f, call, 3, call))
+				if (seen > 1)
+				{
+					Stack[call + 2].SetNumber(k);
+
+					if (seen > 2)
+						Stack[call + 3].Set(ref Stack[at]);
+				}
+
+				if (!Call(f, call, seen, call))
 					return false;
 
 				switch (walk)
@@ -649,30 +695,36 @@ namespace JsEngine
 					case Walk.ForEach:
 						break;
 					case Walk.Map:
-						if (result != null)
+						if (result != null && !isLong)
 							result.Items[(int)k].Set(ref Stack[call]);
-						else if (!PutResult(made, null, k, call))
+						else if (result != null ? !PutItem(result, k, ref Stack[call]) : !PutResult(made, null, k, call))
 							return false;
 
 						break;
 					case Walk.FlatMap:
-						if (Stack[call].IsArray ? !Flatten((JsArray)Stack[call].Object, 0, result, 0) : !SetItem(result, result.Length, ref Stack[call]))
+						if (Stack[call].IsArray ? ((JsArray)Stack[call].Object).Data != null && !Snapshot(call, false) || !Flatten((JsArray)Stack[call].Object, 0, result, 0) : !SetItem(result, result.Length, ref Stack[call]))
 							return false;
 
 						break;
 					case Walk.Filter:
-						if (Stack[call].Truthy && !PutResult(made, result, kept++, c + 1))
+						if (!IsYes(ref Stack[call]))
+							break;
+
+						if (isPlain && result.Length < result.Items.Length)
+							result.Items[result.Length++].Set(ref Stack[c + 1]);
+						else if (!PutResult(made, result, kept, c + 1))
 							return false;
 
+						kept++;
 						break;
 					case Walk.Some:
 					case Walk.Every:
-						if (Stack[call].Truthy == (walk == Walk.Some))
+						if (IsYes(ref Stack[call]) == (walk == Walk.Some))
 							return Return(to, walk == Walk.Some);
 
 						break;
 					default:
-						if (Stack[call].Truthy)
+						if (IsYes(ref Stack[call]))
 							return Return(to, walk == Walk.Find || walk == Walk.FindLast ? Stack[c + 1] : Value.Of(k));
 
 						break;
@@ -699,7 +751,7 @@ namespace JsEngine
 
 			// The result so far, and the registers of the call.
 			bool has = count > 1;
-			int call = c + 1;
+			int call = c + 1, seen = Seen(f, 4);
 			JsArray plain = Stack[at].IsArray ? (JsArray)Stack[at].Object : null;
 
 			if (has)
@@ -707,6 +759,12 @@ namespace JsEngine
 
 			for (double i = 0; i < length; i++)
 			{
+				if (length > MostGap)
+					i = back ? length - 1 - NextPlace(at, length - 1 - i, true) : NextPlace(at, i);
+
+				if (i >= length)
+					break;
+
 				double k = back ? length - 1 - i : i;
 				bool there;
 
@@ -733,10 +791,16 @@ namespace JsEngine
 
 				Stack[call].SetEmpty(Tag.Undefined);
 				Stack[call + 1].Set(ref Stack[c]);
-				Stack[call + 3].SetNumber(k);
-				Stack[call + 4].Set(ref Stack[at]);
 
-				if (!Call(f, call, 4, c))
+				if (seen > 2)
+				{
+					Stack[call + 3].SetNumber(k);
+
+					if (seen > 3)
+						Stack[call + 4].Set(ref Stack[at]);
+				}
+
+				if (!Call(f, call, seen, c))
 					return false;
 			}
 
@@ -800,7 +864,14 @@ namespace JsEngine
 			// The arguments can have taken items away, and so can the class of what it gives.
 			Value before = Value.Of((double)length);
 			int made;
-			return r.Reserve(1, out made) && r.OpenSpecies(at, count, made) && r.Part(o, from, count, out gone) && r.FillSpecies(made, gone, true, to)
+
+			if (!r.Reserve(3, out made) || !r.OpenSpecies(at, count, made + 1))
+				return false;
+
+			if (!r.IsPlainArray(at) || o.Length > length)
+				return r.SpliceFrom(at, from, count, Math.Max(0, n - 2), length, made, to);
+
+			return r.Part(o, from, count, out gone) && r.FillSpecies(made + 1, gone, true, to)
 				&& (o.Length == length || r.SetLength(o, ref before)) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
 		}
 
@@ -844,6 +915,9 @@ namespace JsEngine
 			if (!r.ThisObject(at) || !r.Room(JsArray.Bytes) || !r.Reserve(4, out c) || !r.OpenSpecies(at, 0, c + 2))
 				return false;
 
+			if (!r.Stack[c + 2].IsUndefined)
+				return r.ConcatInto(at, n, c, to);
+
 			r.Stack[c].SetObject(Tag.Array, result);
 
 			for (int k = 0; k <= n; k++)
@@ -864,7 +938,7 @@ namespace JsEngine
 
 				if (!spreads)
 				{
-					if (!r.SetItem(result, result.Length, ref item))
+					if (!r.PutItem(result, result.Size, ref item))
 						return false;
 
 					continue;
@@ -879,13 +953,13 @@ namespace JsEngine
 					if (!r.LengthOf(c + 1, out length))
 						return false;
 
-					if (length + result.Length > MaxLength)
+					if (length + result.Size > MaxLength)
 						return r.FailType("Invalid array length");
 
 					// One after the other: such a list can say that it has more items than anybody can hold.
-					double start = result.Length;
+					double start = result.Size;
 
-					for (double i = 0; i < length; i++)
+					for (double i = r.NextPlace(c + 1, 0); i < length; i = r.NextPlace(c + 1, i + 1))
 					{
 						bool there;
 
@@ -897,16 +971,13 @@ namespace JsEngine
 
 						Value one = r.Stack[c + 3];
 
-						if (start + i >= MostHoles)
-							return r.Fail("RangeError", "Invalid array length");
-
-						if (!r.SetItem(result, (int)(start + i), ref one))
+						if (!r.PutItem(result, start + i, ref one))
 							return false;
 					}
 
 					Value end = Value.Of(start + length);
 
-					if (result.Length < start + length && !r.SetLength(result, ref end))
+					if (result.Size < start + length && !r.SetLength(result, ref end))
 						return false;
 
 					continue;
@@ -919,9 +990,69 @@ namespace JsEngine
 			return r.FillSpecies(c + 2, result, true, to);
 		}
 
+		// Into what a class of a script made, which sees each item come: c + 2 has it.
+		bool ConcatInto(int at, int n, int c, int to)
+		{
+			JsObject made = ObjectOf(ref Stack[c + 2]);
+			double size = 0;
+
+			for (int k = 0; k <= n; k++)
+			{
+				Value item = Stack[at + k];
+				bool spreads;
+				double length = 1;
+
+				if (!IsList(item, out spreads))
+					return false;
+
+				if (item.HasProperties)
+				{
+					if (!Get(ref item, SymbolIsConcatSpreadable, c + 1))
+						return false;
+
+					spreads = Stack[c + 1].IsUndefined ? spreads : Stack[c + 1].Truthy;
+				}
+
+				Stack[c + 1].Set(ref item);
+
+				if (spreads && !LengthOf(c + 1, out length))
+					return false;
+
+				if (size + length > MaxLength)
+					return FailType("Invalid array length");
+
+				if (!spreads && !CreateProperty(made, Value.Of(size), item))
+					return false;
+
+				for (double i = spreads ? NextPlace(c + 1, 0) : length; i < length; i = NextPlace(c + 1, i + 1))
+				{
+					bool there;
+
+					if (!Work(1) || !HasAt(c + 1, i, c + 3, out there) || there && (!GetAt(c + 1, i, c + 3) || !CreateProperty(made, Value.Of(size + i), Stack[c + 3])))
+						return false;
+				}
+
+				size += length;
+			}
+
+			return PutLength(c + 2, size) && Return(to, Stack[c + 2]);
+		}
+
 		// All items of an array and its holes at the end of another one.
 		bool Append(JsArray to, JsArray from)
 		{
+			if (to.Data != null)
+			{
+				double start = to.Size;
+				Value end = Value.Of(start + from.Length);
+
+				for (int k = 0; k < from.Length; k++)
+					if (!Work(1) || !from.Items[k].IsHole && !PutItem(to, start + k, ref from.Items[k]))
+						return false;
+
+				return SetLength(to, ref end);
+			}
+
 			int length = to.Length + from.Length;
 
 			if (length < 0 || length > to.Items.Length)
@@ -1037,6 +1168,21 @@ namespace JsEngine
 			return Get(ref proto, NameOf("toString", true), c) && (Stack[c].IsFunction ? Call((JsFunction)Stack[c].Object, at, 0, to) : FailType("toString is not a function"));
 		}
 
+		bool JoinHole(JsArray o, int k, out Value item)
+		{
+			int own, before;
+			Value self = Value.Of(o), key = Value.Of((double)k);
+			item = Value.Undefined;
+
+			if (!Hold(1, out own, out before))
+				return false;
+
+			bool ok = ReadElement(ref self, ref key, own);
+			item = Stack[own];
+			m_NativeTop = before;
+			return ok;
+		}
+
 		// self: whose items they are, if o has copies.
 		bool JoinItems(JsObject self, JsArray o, string separator, out string text)
 		{
@@ -1060,10 +1206,14 @@ namespace JsEngine
 				Value item = Item(o, k);
 				string part = "";
 
+				// Making a text of another one can have put something under the hole.
+				if (item.IsUndefined && k < o.Length && o.Items[k].IsHole && o == self && (o.Odd != null || HasProtoItems(o)))
+					ok = JoinHole(o, k, out item);
+
 				if (item.IsString)
 					part = (string)item.Object;
 				else
-					ok = item.IsNullish || (part = ToText(ref item)) != null && (item.IsText || HoldText(part));
+					ok = ok && (item.IsNullish || (part = ToText(ref item)) != null && (item.IsText || HoldText(part)));
 
 				if (ok)
 				{
@@ -1171,6 +1321,14 @@ namespace JsEngine
 							Array.Copy(order, start, other, start, end - start);
 							continue;
 						}
+
+						// Two items: that was the only question.
+						if (width == 1)
+						{
+							other[start] = order[b];
+							other[b] = order[start];
+							continue;
+						}
 					}
 
 					for (int k = start; k < end; k++)
@@ -1189,13 +1347,19 @@ namespace JsEngine
 				order = sorted;
 			}
 
+			bool isOdd = !IsPlainArray(at); // what the function did
+
 			for (int k = 0; k < there + nothing; k++)
 			{
 				Value item = k < there ? items[order[k]] : Value.Undefined;
 
-				if (!SetItem(o, k, ref item))
+				if (isOdd ? !PutAt(at, k, item) : !SetItem(o, k, ref item))
 					return false;
 			}
+
+			for (int k = there + nothing; k < length && isOdd; k++)
+				if (!DeleteAt(at, k, c + 1))
+					return false;
 
 			for (int k = there + nothing; k < Math.Min(length, o.Length); k++)
 				o.Items[k].SetEmpty(Tag.Hole);

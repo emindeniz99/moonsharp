@@ -18,10 +18,13 @@ namespace JsEngine
 				int own;
 
 				// Registers: what is read, then for the reviver the call.
-				if (n > 0 && (s = r.ToText(ref r.Stack[at + 1])) == null || !r.Reserve(6, out own) || !r.ReadJson(s, own))
+				if (n > 0 && (s = r.ToText(ref r.Stack[at + 1])) == null || !r.Reserve(7, out own))
 					return false;
 
-				if (n > 1 && r.Stack[at + 2].IsFunction && !new JsonReviver(r, (JsFunction)r.Stack[at + 2].Object, own).Run())
+				bool revives = n > 1 && r.Stack[at + 2].IsFunction;
+				JsonRecord record = revives ? new JsonRecord() : null;
+
+				if (!r.ReadJson(s, own, record) || revives && !new JsonReviver(r, (JsFunction)r.Stack[at + 2].Object, own, s, record).Run())
 					return false;
 
 				return r.Return(to, r.Stack[own]);
@@ -34,8 +37,49 @@ namespace JsEngine
 				r.m_HeldBytes = held; // the writer shows them to the meter itself now
 				return ok && writer.Run(r.Argument(at, n, 0), to);
 			});
+			Method(json, "rawJSON", 1, RawJson);
+			Method(json, "isRawJSON", 1, (r, at, n, to) => r.Return(to, IsRawJson(r.Argument(at, n, 0))));
 			Define(json, SymbolToStringTag, Flags.Configurable, Value.Of("JSON"));
 			Define(Global, NameOf("JSON", true), Flags.Writable | Flags.Configurable, Value.Of(json));
+		}
+
+		// The Data of what JSON.rawJSON gives: stringify writes the text of such an object as it is.
+		static readonly object s_RawJson = new object();
+
+		static bool IsRawJson(Value v) { return v.IsObject && ReferenceEquals(((JsObject)v.Object).Data, s_RawJson); }
+
+		static bool RawJson(Runtime r, int at, int n, int to)
+		{
+			Value v = r.Argument(at, n, 0);
+			string s = r.ToText(ref v);
+			int c;
+
+			if (s == null || !r.Reserve(1, out c))
+				return false;
+
+			char first = s.Length > 0 ? s[0] : ' ', last = s.Length > 0 ? s[s.Length - 1] : ' ';
+
+			if (!(first >= 'a' && first <= 'z' || first >= '0' && first <= '9' || first == '"' || first == '-') || !(last >= 'a' && last <= 'z' || last >= '0' && last <= '9' || last == '"'))
+				return r.Fail("SyntaxError", "Invalid value for JSON.rawJSON");
+
+			if (!r.ReadJson(s, c))
+				return false;
+
+			r.Charge(PlainObject.Bytes);
+			var o = new PlainObject(r.NewRoot(null)) { Data = s_RawJson };
+			r.AddProperty(o, r.NameOf("rawJSON", true), Flags.Enumerable, Value.Of(s));
+			o.IsClosed = true;
+			return r.Return(to, o);
+		}
+
+		// What JSON.parse read, for the context of a reviver: a value, where a simple one stands in the text, and what is in an object.
+		sealed class JsonRecord
+		{
+			public Value Value;
+			public int Start, End, Count; // Count: of the outermost, all of them
+			public Many<JsonRecord> Items;
+			public Dictionary<string, JsonRecord> Entries;
+			public const int Bytes = 150;
 		}
 
 		// An object that only holds something where the meter of the memory sees it.
@@ -70,13 +114,14 @@ namespace JsEngine
 		}
 
 		// The value of the text into Stack[root]. Each object is put into the one around it as soon as it opens, so the meter finds all of them from there.
-		bool ReadJson(string json, int root)
+		bool ReadJson(string json, int root, JsonRecord record = null)
 		{
 			ReadOnlySpan<char> s = json; // the indexer of a string is a call in IL2CPP code
 			var open = new JsObject[8];
 			int depth = 0, at = 0, place = -1, before = 0;
 			Name name = null;
 			bool isNew = false;
+			var records = record != null ? new Many<JsonRecord>() : null; // of the objects that are open
 
 			while (true)
 			{
@@ -133,6 +178,30 @@ namespace JsEngine
 						return JsonError(json, at);
 
 					v = c == 'n' ? Value.Null : Value.Of(c == 't');
+				}
+
+				if (record != null)
+				{
+					// All of these are small next to the text, which has a character at least for each.
+					if (!Room(JsonRecord.Bytes))
+						return false;
+
+					JsonRecord made = depth == 0 ? record : new JsonRecord(), parent = depth == 0 ? null : records[depth - 1];
+					record.Count++;
+					made.Value = v;
+					made.Start = before;
+					made.End = at;
+
+					if (parent != null && open[depth - 1].Kind == ObjectKind.Array)
+						(parent.Items ?? (parent.Items = new Many<JsonRecord>())).Add(made);
+					else if (parent != null)
+						(parent.Entries ?? (parent.Entries = new Dictionary<string, JsonRecord>()))[place >= 0 ? NumberText(place) : name.Text] = made;
+
+					if (opened != null)
+					{
+						records.Cut(depth);
+						records.Add(made);
+					}
 				}
 
 				JsObject around = depth > 0 ? open[depth - 1] : null;
@@ -423,6 +492,7 @@ namespace JsEngine
 			public bool IsList; // an array, or a proxy of one
 			public bool HasItems; // something is written already
 			public Value Holder, Key; // for the reviver: where the object is
+			public JsonRecord Record; // and what was read there
 			public const int Bytes = 120;
 		}
 
@@ -481,13 +551,24 @@ namespace JsEngine
 		{
 			readonly JsFunction m_Function;
 			readonly int m_Own, m_Value, m_Call;
+			readonly string m_Text;
+			readonly JsonRecord m_Record;
 
-			public JsonReviver(Runtime r, JsFunction f, int own) : base(r)
+			public JsonReviver(Runtime r, JsFunction f, int own, string text, JsonRecord record) : base(r)
 			{
+				m_Text = text;
+				m_Record = record;
 				m_Function = f;
 				m_Own = own;
 				m_Value = own + 2;
 				m_Call = own + 3;
+			}
+
+			public override void Visit(MemoryMeter meter)
+			{
+				base.Visit(meter);
+				meter.Count((long)JsonRecord.Bytes * m_Record.Count);
+				meter.Add(m_Text);
 			}
 
 			public bool Run()
@@ -496,7 +577,7 @@ namespace JsEngine
 				Value root = R.RootOf(R.Stack[m_Own]);
 				R.Stack[m_Own] = root;
 
-				if (!Enter(root, Value.Of("")))
+				if (!Enter(root, Value.Of(""), m_Record))
 					return false;
 
 				while (Depth > 0)
@@ -507,7 +588,14 @@ namespace JsEngine
 					{
 						int k = level.Next++;
 
-						if (!Enter(level.Object, level.Keys != null ? level.Keys[k] : Value.Of((double)k)))
+						JsonRecord inner = null, record = level.Record;
+
+						if (record != null && level.Keys == null && record.Items != null && k < record.Items.Count)
+							inner = record.Items[k];
+						else if (record != null && level.Keys != null && record.Entries != null)
+							record.Entries.TryGetValue(Rope.TextOf(level.Keys[k].Object), out inner);
+
+						if (!Enter(level.Object, level.Keys != null ? level.Keys[k] : Value.Of((double)k), inner))
 							return false;
 
 						continue;
@@ -516,24 +604,28 @@ namespace JsEngine
 					Levels[--Depth] = null;
 					R.Stack[m_Value].Set(ref level.Object);
 
-					if (!Ask(level.Holder, level.Key))
+					if (!Ask(level.Holder, level.Key, null))
 						return false;
 				}
 
 				return true;
 			}
 
-			bool Enter(Value holder, Value key)
+			bool Enter(Value holder, Value key, JsonRecord record)
 			{
 				if (!R.Work(8) || !R.ReadElement(ref holder, ref key, m_Value))
 					return false;
 
 				Value v = R.Stack[m_Value];
 
-				if (!v.HasProperties)
-					return Ask(holder, key);
+				// What a call before this one has changed has no text.
+				if (record != null && !SameValue(ref record.Value, ref v))
+					record = null;
 
-				var level = new JsonLevel { Object = v, Holder = holder, Key = key };
+				if (!v.HasProperties)
+					return Ask(holder, key, record);
+
+				var level = new JsonLevel { Object = v, Holder = holder, Key = key, Record = record };
 
 				bool isList;
 
@@ -552,14 +644,26 @@ namespace JsEngine
 				return Push(level);
 			}
 
-			bool Ask(Value holder, Value key)
+			bool Ask(Value holder, Value key, JsonRecord record)
 			{
 				Value name = key.IsNumber ? Value.Of(R.NumberText(key.Number)) : key;
 				R.Stack[m_Call].Set(ref holder);
 				R.Stack[m_Call + 1].Set(ref name);
 				R.Stack[m_Call + 2].Set(ref R.Stack[m_Value]);
+				R.Charge(PlainObject.Bytes);
+				var context = new PlainObject(R.ObjectShape);
 
-				if (!R.Call(m_Function, m_Call, 2, m_Call))
+				if (record != null)
+				{
+					if (!R.RoomForText(record.End - record.Start))
+						return false;
+
+					R.AddProperty(context, R.NameOf("source", true), Flags.All, Value.Of(m_Text.Substring(record.Start, record.End - record.Start)));
+				}
+
+				R.Stack[m_Call + 3] = Value.Of(context);
+
+				if (!R.Call(m_Function, m_Call, 3, m_Call))
 					return false;
 
 				if (Depth == 0)
@@ -732,7 +836,7 @@ namespace JsEngine
 					var o = level.Object.Object as JsArray;
 					key = Value.Of((double)k);
 
-					if (o != null && k < o.Length && !o.Items[k].IsHole)
+					if (o != null && k < o.Near && !o.Items[k].IsHole)
 						R.Stack[m_Value].Set(ref o.Items[k]);
 					else
 						ok = R.ReadElement(ref level.Object, ref key, m_Value);
@@ -848,6 +952,12 @@ namespace JsEngine
 				if (!v.HasItems)
 					return Write(v.IsBoolean ? v.IsTrue ? "true" : "false" : "null");
 
+				if (IsRawJson(v))
+				{
+					var raw = (JsObject)v.Object;
+					return Write(Rope.TextOf(raw.Slot(raw.Shape.Find(R.NameOf("rawJSON", true))).Object));
+				}
+
 				if (m_Open != null ? !m_Open.Add(v.Object) : IsOpen(v.Object))
 					return R.FailType("Converting circular structure to JSON");
 
@@ -858,7 +968,7 @@ namespace JsEngine
 					return false;
 
 				if (v.IsArray)
-					level.Count = ((JsArray)o).Length;
+					level.Count = (int)Math.Min(((JsArray)o).Size, int.MaxValue);
 				else if (level.IsList)
 				{
 					double length;

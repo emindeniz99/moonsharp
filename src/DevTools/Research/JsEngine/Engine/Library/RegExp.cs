@@ -187,6 +187,9 @@ namespace JsEngine
 
 			for (int k = 0; k < s_FlagNames.Length; k++)
 				m_FlagGetters[k] = RegExpProto.Slot(m_RegExpProtoShape.Find(NameOf(s_FlagNames[k], true))).Object;
+
+			SetupRegExpStatics();
+			m_SpeciesSlot = m_RegExp.Shape.Find(SymbolSpecies);
 		}
 
 		static readonly string[] s_FlagNames = { "hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky" };
@@ -338,7 +341,7 @@ namespace JsEngine
 				flags = flags.IsUndefined ? r.Stack[c + 1] : flags;
 			}
 
-			return r.MakePattern(source, flags, out p) && r.Return(to, r.MakeRegExp(p));
+			return r.ReadPrototype(r.RegExpProto) && r.MakePattern(source, flags, out p) && r.Return(to, r.MakeRegExp(p));
 		}
 
 		bool MakePattern(Value source, Value flags, out Pattern p)
@@ -464,6 +467,14 @@ namespace JsEngine
 			matcher.Steps = m_StepTurn = Math.Max(1, StepTurn / (1 + (program.Code.Length >> 12)));
 			RegExpResult result = matcher.Execute(program, s, from);
 			found = result == RegExpResult.Match;
+
+			if (found)
+			{
+				m_LastProgram = program;
+				m_LastText = s;
+				m_LastFrom = from;
+				m_LastInput.SetObject(Tag.String, s);
+			}
 
 			if (result == RegExpResult.OutOfSteps)
 				return false;
@@ -736,8 +747,12 @@ namespace JsEngine
 		}
 
 		// What matchAll gives: it searches with an object of its own, one match for each step.
+		static readonly Native s_NextMatch = NextOf<MatchIterator>();
+
 		sealed class MatchIterator : LibraryIterator
 		{
+			public override Native Next { get { return s_NextMatch; } }
+
 			public JsObject Matcher; // null after the end
 			public string Text;
 			public bool Global, Unicode;
@@ -750,7 +765,7 @@ namespace JsEngine
 				Value self = Value.Of(Matcher);
 				bool found;
 
-				if (r.IsUntouched(ref self))
+				if (r.IsUntouched(ref self) && ((Pattern)Matcher.Data).Moves)
 				{
 					var p = (Pattern)Matcher.Data;
 
@@ -821,7 +836,7 @@ namespace JsEngine
 		bool ReturnMatches(JsObject matcher, string s, bool global, bool unicode, int to)
 		{
 			if (m_MatchIteratorProto == null)
-				m_MatchIteratorProto = NewIteratorProto("RegExp String Iterator");
+				m_MatchIteratorProto = NewIteratorProto("RegExp String Iterator", s_NextMatch);
 
 			return Return(to, MakeIterator(m_MatchIteratorProto, new MatchIterator { Matcher = matcher, Text = s, Global = global, Unicode = unicode }));
 		}
@@ -840,6 +855,13 @@ namespace JsEngine
 
 			if (!LimitArgument(at, count, 1, out limit))
 				return false;
+
+			// What the limit is made of can have changed the expression.
+			if (count > 1 && Stack[at + 2].HasProperties && !IsUntouched(ref Stack[at]))
+			{
+				Stack[at + 2].SetNumber(limit);
+				return SplitSlow(at, s, count, to);
+			}
 
 			JsArray parts;
 
@@ -919,7 +941,7 @@ namespace JsEngine
 				return false;
 
 			// valueOf of the second argument can have changed it.
-			if (!untouched || !IsUntouched(ref Stack[at]))
+			if (!untouched || !IsUntouched(ref Stack[at]) || !((JsObject)Stack[at].Object).Slot(0).IsNumber)
 				return ReplaceSlow(at, s, f, template, to);
 
 			var o = (JsObject)Stack[at].Object;

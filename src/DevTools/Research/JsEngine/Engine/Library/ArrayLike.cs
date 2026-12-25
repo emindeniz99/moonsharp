@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace JsEngine
 {
@@ -126,6 +127,9 @@ namespace JsEngine
 			if (!r.LengthOf(at, out length) || !r.Reserve(2, out c) || length > 0 && !r.GetAt(at, 0, c))
 				return false;
 
+			if (length > 0 && r.IsSparse(at))
+				return r.MoveSparse(at, 0, 1, 0) && r.PutLength(at, length - 1) && r.Return(to, r.Stack[c]);
+
 			for (double k = 1; k < length; k++)
 				if (!r.MoveAt(at, k, k - 1, c + 1))
 					return false;
@@ -144,7 +148,12 @@ namespace JsEngine
 			if (n > 0 && length + n > MaxLength)
 				return r.FailType("Invalid array length");
 
-			for (double k = length; k > 0 && n > 0; k--)
+			bool isSparse = n > 0 && r.IsSparse(at);
+
+			if (isSparse && !r.MoveSparse(at, 0, 0, n))
+				return false;
+
+			for (double k = length; k > 0 && n > 0 && !isSparse; k--)
 				if (!r.MoveAt(at, k - 1, k - 1 + n, c))
 					return false;
 
@@ -162,6 +171,22 @@ namespace JsEngine
 
 			if (!r.LengthOf(at, out length) || !r.Reserve(3, out c))
 				return false;
+
+			if (r.IsSparse(at))
+			{
+				var places = new List<double>();
+				JsArray items;
+
+				if (!r.TakeItems(at, places, out items))
+					return false;
+
+				var other = new double[places.Count];
+
+				for (int k = 0; k < other.Length; k++)
+					other[k] = length - 1 - places[k];
+
+				return r.PlaceItems(at, places, items, other) && r.Return(to, r.Stack[at]);
+			}
 
 			for (double low = 0; low < Math.Floor(length / 2); low++)
 			{
@@ -222,7 +247,6 @@ namespace JsEngine
 		{
 			double length, from, count = 0;
 			int c, added = Math.Max(0, n - 2);
-			JsArray gone = r.MakeArray(new Value[0], 0);
 
 			if (!r.LengthOf(at, out length) || !r.PlaceIn(at, n, 0, 0, length, out from) || n > 1 && !r.WholeArgument(at, n, 1, out count) || !r.Reserve(3, out c))
 				return false;
@@ -232,31 +256,43 @@ namespace JsEngine
 			if (length + added - count > MaxLength)
 				return r.FailType("Invalid array length");
 
-			r.Stack[c].SetObject(Tag.Array, gone);
+			return r.OpenSpecies(at, count, c + 1) && r.SpliceFrom(at, from, count, added, length, c, to);
+		}
 
-			if (!r.OpenSpecies(at, count, c + 1) || !r.LikePart(at, from, count, gone, c + 2) || !r.FillSpecies(c + 1, gone, true, c + 1))
+		// The rest of splice, after its species: with a register for what is taken out, the one of the species, and a free one.
+		bool SpliceFrom(int at, double from, double count, int added, double length, int c, int to)
+		{
+			JsArray gone = MakeArray(new Value[0], 0);
+			Stack[c].SetObject(Tag.Array, gone);
+
+			if (!LikePart(at, from, count, gone, c + 2) || !FillSpecies(c + 1, gone, true, c + 1))
 				return false;
 
-			if (added < count)
+			if (added != count && IsSparse(at))
+			{
+				if (!MoveSparse(at, from, count, added))
+					return false;
+			}
+			else if (added < count)
 			{
 				for (double k = from; k < length - count; k++)
-					if (!r.MoveAt(at, k + count, k + added, c + 2))
+					if (!MoveAt(at, k + count, k + added, c + 2))
 						return false;
 
 				for (double k = length; k > length - count + added; k--)
-					if (!r.DeleteAt(at, k - 1, c + 2))
+					if (!DeleteAt(at, k - 1, c + 2))
 						return false;
 			}
 			else if (added > count)
 				for (double k = length - count; k > from; k--)
-					if (!r.MoveAt(at, k + count - 1, k + added - 1, c + 2))
+					if (!MoveAt(at, k + count - 1, k + added - 1, c + 2))
 						return false;
 
 			for (int k = 0; k < added; k++)
-				if (!r.PutAt(at, from + k, r.Stack[at + 3 + k]))
+				if (!PutAt(at, from + k, Stack[at + 3 + k]))
 					return false;
 
-			return r.PutLength(at, length - count + added) && r.Return(to, r.Stack[c + 1]);
+			return PutLength(at, length - count + added) && Return(to, Stack[c + 1]);
 		}
 
 		// count items from a place on, with their holes, at the end of an array.
@@ -265,15 +301,15 @@ namespace JsEngine
 			int start = to.Length;
 			Value length = Value.Of(start + count);
 
-			for (double k = 0; k < count; k++)
+			for (double k = NextPlace(at, from) - from; k < count; k = NextPlace(at, from + k + 1) - from)
 			{
 				bool there;
 
-				if (!HasAt(at, from + k, c, out there) || there && (!GetAt(at, from + k, c) || !SetItem(to, (int)Math.Min(start + k, int.MaxValue), ref Stack[c])))
+				if (!HasAt(at, from + k, c, out there) || there && (!GetAt(at, from + k, c) || !PutItem(to, start + k, ref Stack[c])))
 					return false;
 			}
 
-			return to.Length == start + count || SetLength(to, ref length);
+			return to.Size == start + count || SetLength(to, ref length);
 		}
 
 		static bool LikeSort(Runtime r, int at, int n, int to)
@@ -289,10 +325,21 @@ namespace JsEngine
 			r.Stack[c].Set(ref r.Stack[at]);
 			r.Stack[c + 1] = r.Argument(at, n, 0);
 
-			if (!r.Snapshot(c, true) || !r.Sort(c, 1))
+			List<double> places = r.IsSparse(at) ? new List<double>() : null;
+			JsArray items = null;
+
+			if (places != null ? !r.TakeItems(at, places, out items) || !r.Return(c, items) : !r.Snapshot(c, true))
+				return false;
+
+			if (!r.Sort(c, 1))
 				return false;
 
 			var sorted = (JsArray)r.Stack[c].Object;
+
+			if (places != null)
+				for (int k = 0; k < places.Count; k++)
+					if (places[k] >= sorted.Length && !r.DeleteAt(at, places[k], c + 2))
+						return false;
 
 			for (int k = 0; k < sorted.Length; k++)
 				if (!r.Work(2) || !(sorted.Items[k].IsHole ? r.DeleteAt(at, k, c + 2) : r.PutAt(at, k, sorted.Items[k])))
@@ -352,6 +399,14 @@ namespace JsEngine
 
 			for (; back ? k >= 0 : k < length; k += back ? -1 : 1)
 			{
+				if (length > MostGap && !(includes && Argument(at, n, 0).IsUndefined))
+				{
+					k = NextPlace(at, k, back);
+
+					if (back ? k < 0 : k >= length)
+						break;
+				}
+
 				bool there = includes;
 
 				if (!includes && !HasAt(at, k, c, out there) || there && (!GetAt(at, k, c) || !Work(1)))
@@ -367,6 +422,21 @@ namespace JsEngine
 		}
 
 		// ---- the array that a method makes ----
+
+		object m_ArraySpecies; // the getter in the library
+		Shape m_SpeciesShape; // the shape of Array for which the slot is right
+		int m_ArraySpeciesSlot;
+
+		bool HasPlainSpecies()
+		{
+			if (m_Array.Shape != m_SpeciesShape)
+			{
+				m_SpeciesShape = m_Array.Shape;
+				m_ArraySpeciesSlot = m_SpeciesShape.Find(SymbolSpecies);
+			}
+
+			return m_ArraySpeciesSlot >= 0 && m_Array.Slot(m_ArraySpeciesSlot).Object == m_ArraySpecies;
+		}
 
 		// Stack[made] = what `this` makes of itself, new Class(length) of its class if it is an array of a subclass, or undefined for a plain array.
 		bool OpenSpecies(int at, double length, int made)
@@ -385,7 +455,7 @@ namespace JsEngine
 			if (!Get(ref self, NameConstructor, made))
 				return false;
 
-			if (Stack[made].HasProperties && Stack[made].Object != m_Array)
+			if (Stack[made].HasProperties && (Stack[made].Object != m_Array || !HasPlainSpecies()))
 			{
 				Value own = Stack[made];
 

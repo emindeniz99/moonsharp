@@ -1,20 +1,20 @@
 == decorator-field.ts
-SyntaxError: Decorators are not supported (decorator-field.ts:4:3)
-SyntaxError|SyntaxError: Decorators are not supported|decorator-field.ts|4|3
-SyntaxError: Decorators are not supported
-    at decorator-field.ts:4:3
+ReferenceError: saved is not defined (decorator-field.ts:4:4)
+ReferenceError|ReferenceError: saved is not defined|decorator-field.ts|4|4
+ReferenceError: saved is not defined
+    at decorator-field.ts:4:4
 --- Unity
   at script () (at decorator-field.ts:4)
-SyntaxError: Decorators are not supported
-    at <a href="decorator-field.ts" line="4">decorator-field.ts:4</a>:3
+ReferenceError: saved is not defined
+    at <a href="decorator-field.ts" line="4">decorator-field.ts:4</a>:4
 == decorator-parameter.ts
-SyntaxError: Decorators are not supported (decorator-parameter.ts:3:5)
-SyntaxError|SyntaxError: Decorators are not supported|decorator-parameter.ts|3|5
-SyntaxError: Decorators are not supported
+SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields (decorator-parameter.ts:3:5)
+SyntaxError|SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields|decorator-parameter.ts|3|5
+SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields
     at decorator-parameter.ts:3:5
 --- Unity
   at script () (at decorator-parameter.ts:3)
-SyntaxError: Decorators are not supported
+SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields
     at <a href="decorator-parameter.ts" line="3">decorator-parameter.ts:3</a>:5
 == enemy.ts
 TypeError: Cannot read properties of undefined (reading 'at') (enemy.ts:8:57)

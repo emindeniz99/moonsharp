@@ -163,7 +163,20 @@ namespace JsEngine.Generator
 			Line("return new " + Types.Full(d) + "((" + string.Join(", ", Enumerable.Range(0, count).Select(n => "a" + n)) + ") =>");
 			Line("{");
 			Line(invoke.ReturnsVoid ? "if (f.IsGone) return;" : "if (f.IsGone) return default(" + Types.Full(invoke.ReturnType) + ");");
+
+			// One that is made while somebody reads it (LINQ, yield) can call a script: before the arguments of this call lie on the stack.
+			for (int n = 0; n < count; n++)
+				if (invoke.Parameters[n].Type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+				{
+					string inner = Types.Full(((INamedTypeSymbol)invoke.Parameters[n].Type).TypeArguments[0]);
+					Line("if (a" + n + " != null && !(a" + n + " is global::System.Collections.Generic.ICollection<" + inner + ">)) a" + n + " = new global::System.Collections.Generic.List<" + inner + ">(a" + n + ");");
+				}
+
 			Line("var i = new JsInvoke(f, " + count + ");");
+			Line(WithThreads);
+			Line("try");
+			Line("{");
+			Line("#endif");
 
 			for (int n = 0; n < count; n++)
 			{
@@ -181,9 +194,16 @@ namespace JsEngine.Generator
 			else
 				Finish(result);
 
+			// An argument that cannot be given, or a list of the game that throws while it is read: the next thread may come in all the same.
+			Line(WithThreads);
+			Line("}");
+			Line("catch { i.LetGo(); throw; }");
+			Line("#endif");
 			Line("});");
 			Line("}");
 		}
+
+		const string WithThreads = "#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS"; // Engine.Threads.cs
 
 		static ITypeSymbol Inner(ITypeSymbol t) { return t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? ((INamedTypeSymbol)t).TypeArguments[0] : t; }
 

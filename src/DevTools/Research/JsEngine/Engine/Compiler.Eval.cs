@@ -11,6 +11,8 @@ namespace JsEngine
 		public EvalPlace Place;
 		public Dictionary<string, Name> Private;
 		public string File; // of a module, for import()
+		public ClassNode Class; // whose fields super() in the text makes, or null
+		public Dictionary<PropertyDefinition, Variable> FieldKeys;
 		public bool HasArguments;
 		public readonly Many<Variable> Variables = new Many<Variable>();
 		public readonly Rows<Capture> Cells = new Rows<Capture>(); // of each: Cell, a register, or Cells, one of the function
@@ -48,29 +50,42 @@ namespace JsEngine
 			if (!id.Dynamic)
 				return -1;
 
-			int holder = -1;
+			int holder = -1, at = id.Start;
 			var found = new Rows<int>();
 
 			for (Scope s = m_Scope; s != null; s = s.Parent)
 			{
+				if (s.BodyDynamic != null && at >= s.BodyStart)
+					LookInto(s.BodyDynamic, id, found, ref holder);
+
+				if (id.Variable != null && id.Variable.Scope == s && s.Kind != ScopeKind.With && id.Variable.Kind != VariableKind.FunctionName)
+					break;
+
+				// The variable of a function in a block is that of the function around, whatever a `with` between them has.
+				if (s.Dynamic != null && !(id.PassesCatch && s.Kind == ScopeKind.With))
+					LookInto(s.Dynamic, id, found, ref holder);
+
 				if (id.Variable != null && id.Variable.Scope == s && s.Kind != ScopeKind.With)
 					break;
 
-				if (s.Dynamic == null)
-					continue;
-
-				if (holder < 0)
-					holder = Temporary();
-				else
-					found.Add(Emit(Op.JmpT, holder, 0, 0));
-
-				int save = m_Next;
-				Emit(Op.FindName, holder, InCell(s.Dynamic) || !IsOwn(s.Dynamic) ? ReadVariable(s.Dynamic, Temporary()) : s.Dynamic.Slot, Cache(id.Name));
-				m_Next = save;
+				if (s.IsEval)
+					at = s.EvalAt;
 			}
 
 			Patch(found, Here);
 			return holder;
+		}
+
+		void LookInto(Variable dynamic, Identifier id, Rows<int> found, ref int holder)
+		{
+			if (holder < 0)
+				holder = Temporary();
+			else
+				found.Add(Emit(Op.JmpT, holder, 0, 0));
+
+			int save = m_Next;
+			Emit(Op.FindName, holder, InCell(dynamic) || !IsOwn(dynamic) ? ReadVariable(dynamic, Temporary()) : dynamic.Slot, Cache(id.Name));
+			m_Next = save;
 		}
 
 		int ReadFrom(int holder, Identifier id, int to, bool orUndefined = false)
@@ -203,12 +218,18 @@ namespace JsEngine
 			if (!scope.DeclaresByEval || scope.Kind > ScopeKind.Arrow || scope.Kind < ScopeKind.Function)
 				return;
 
-			scope.Dynamic = new Variable { Name = "the variables of eval", Kind = VariableKind.Const, Scope = scope, Captured = true, Assigned = true, Writes = 2 };
-			NewVariable(scope.Dynamic);
+			scope.Dynamic = EvalVariables(scope);
+		}
+
+		Variable EvalVariables(Scope scope)
+		{
+			var made = new Variable { Name = "the variables of eval", Kind = VariableKind.Const, Scope = scope, Captured = true, Assigned = true, Writes = 2 };
+			NewVariable(made);
 			int save = m_Next, o = Temporary();
 			Emit(Op.EvalVariables, o, 0, 0);
-			WriteVariable(scope.Dynamic, o, true);
+			WriteVariable(made, o, true);
 			m_Next = save;
+			return made;
 		}
 
 		// eval(..) with the function in f and the arguments after f + 1. If it is no longer the eval of the language it is a call like any other, which follows.
@@ -255,6 +276,30 @@ namespace JsEngine
 
 				if (s.Dynamic != null)
 					Add(site, s.Dynamic);
+
+				if (s.BodyDynamic != null)
+					Add(site, s.BodyDynamic);
+			}
+
+			if (place.SuperCall)
+			{
+				site.Class = owner.m_Class;
+				site.FieldKeys = m_FieldKeys;
+
+				// Those of classes before this one are gone.
+				foreach (Node n in owner.m_Class.Body)
+				{
+					var p = n as PropertyDefinition;
+					Variable key;
+
+					if (p != null && m_FieldKeys != null && m_FieldKeys.TryGetValue(p, out key))
+						Add(site, key);
+				}
+
+				if (m_Kind != FunctionKind.Arrow)
+					Emit(Op.Callee, special + 4, 0, 0);
+				else
+					Emit(Op.GetUp, special + 4, CaptureOf(s_Callee), 0);
 			}
 
 			m_Sites.Add(site);
@@ -300,19 +345,16 @@ namespace JsEngine
 		{
 			const string file = "<anonymous>";
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { Outer = site.Scope, Place = site.Place, Names = site.Place.Names, PrivateNames = site.Private != null ? site.Private.Keys : null }, out error);
+			Program program = Parser.Parse(source, new ParserOptions { GoesOn = runtime.CompilesOn, Outer = site.Scope, Place = site.Place, Names = site.Place.Names, PrivateNames = site.Private != null ? site.Private.Keys : null, IsTaken = name => IsTaken(runtime, site, name) }, out error);
 
 			if (program == null)
 				throw Refused(error, file);
 
 			RefuseForms(program, source, file);
-			Scope own = program.Scope, around = site.Scope.Function;
-
-			while (around.IsEval && !around.Strict)
-				around = around.Parent.Function; // a text in a text that is not strict
+			Scope own = program.Scope, around = Around(site);
 
 			bool isGlobal = around.Kind == ScopeKind.Script && !around.IsEval;
-			var c = new Compiler(runtime, null, own, FunctionKind.Arrow, null) { m_Source = source, m_SourceName = file, m_Private = site.Private, m_Site = site, m_File = site.File };
+			var c = new Compiler(runtime, null, own, FunctionKind.Arrow, null) { m_Source = source, m_SourceName = file, m_Private = site.Private, m_Site = site, m_File = site.File, m_Class = site.Class, m_FieldKeys = site.FieldKeys };
 
 			c.m_Completion = c.Temporary();
 			c.Emit(Op.LoadK, c.m_Completion, c.Constant(Value.Undefined), 0);
@@ -353,49 +395,80 @@ namespace JsEngine
 			return code;
 		}
 
+		static Scope Around(EvalSite site)
+		{
+			Scope around = site.Scope.Function;
+
+			while (around.IsEval && !around.Strict)
+				around = around.Parent.Function; // a text in a text that is not strict
+
+			return around;
+		}
+
+		static bool IsTaken(Runtime runtime, EvalSite site, string name)
+		{
+			Scope around = Around(site);
+			return IsTaken(site, name, around) || around.Kind == ScopeKind.Script && !around.IsEval && runtime.IsLexical(name);
+		}
+
 		Scope m_Around; // the function around the call of eval, or null for a script
 
 		// A var cannot pass a let of the same name on its way out.
 		void CheckOutside(string name, Scope around)
 		{
-			// In a default the parameters are such names too.
-			bool inDefault = m_Site.Place.At < around.BodyStart && !m_Site.Scope.IsEval;
+			if (IsTaken(m_Site, name, around))
+				throw Refused(new ParseError { Message = "Identifier '" + name + "' has already been declared", Line = 1, Column = 1 }, m_SourceName);
+		}
 
-			for (Scope s = m_Site.Scope; ; s = s.Parent)
+		static bool IsTaken(EvalSite site, string name, Scope around)
+		{
+			// In a default the parameters are such names too.
+			bool inDefault = site.Place.At < around.BodyStart && !site.Scope.IsEval;
+
+			for (Scope s = site.Scope; ; s = s.Parent)
 			{
 				Variable v = s.FindHere(name);
 
 				if (s == around && inDefault && (v != null && v.Kind == VariableKind.Parameter || name == "arguments" && s.Kind == ScopeKind.Function) || v != null && !v.IsOutside && !(s == around && inDefault) && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class || v.Kind == VariableKind.Import || v.Kind == VariableKind.Function && s != around))
-					throw Refused(new ParseError { Message = "Identifier '" + name + "' has already been declared", Line = 1, Column = 1 }, m_SourceName);
+					return true;
 
 				if (s == around)
-					return;
+					return false;
 			}
 		}
 
-		static Variable KnownAround(Scope around, string name)
+		Variable KnownAround(string name, Scope around)
 		{
 			Variable v = around.FindHere(name);
-			return v == null || v.Kind == VariableKind.FunctionName ? null : v.Body ?? v;
+
+			// What the body declares is not there yet for a text in a default.
+			if (v != null && v.Kind != VariableKind.Parameter && InDefault(around))
+				return null;
+
+			// A var of the body is another variable than the parameter.
+			return v == null || v.Body == null && (v.Kind == VariableKind.FunctionName || v.Kind == VariableKind.Parameter && around.BodyDynamic != null && !InDefault(around)) ? null : v.Body ?? v;
 		}
 
-		Variable KnownAround(string name, Scope around) { return KnownAround(around, name); }
+		bool InDefault(Scope around) { return m_Site.Place.At < around.BodyStart && !m_Site.Scope.IsEval; }
 
 		// value -1: a var, which leaves alone what is there.
 		void DeclareIn(Scope around, string name, int value)
 		{
-			if (around.Dynamic == null)
+			Variable dynamic = InDefault(around) ? around.Dynamic : around.BodyDynamic ?? around.Dynamic;
+
+			if (dynamic == null)
 				throw NotYet("a var in an eval at this place");
 
 			int save = m_Next;
-			Emit(Op.DeclareIn, ReadVariable(around.Dynamic, Temporary()), Cache(name), value < 0 ? 0 : value, value < 0 ? 0 : 1);
+			bool isArguments = value < 0 && name == "arguments" && around.Kind == ScopeKind.Function && HasArguments(); // a var of this name is the object that is there
+			Emit(Op.DeclareIn, ReadVariable(dynamic, Temporary()), Cache(name), isArguments ? ReadArguments(Temporary()) : value < 0 ? 0 : value, isArguments ? 2 : value < 0 ? 0 : 1);
 			m_Next = save;
 		}
 
 		// A function at the top of a text of eval.
 		void DeclareOutside(FunctionNode f, int value)
 		{
-			Variable known = m_Around != null ? KnownAround(m_Around, f.Id.Name) : null;
+			Variable known = m_Around != null ? KnownAround(f.Id.Name, m_Around) : null;
 
 			if (known != null)
 				WriteVariable(known, value, true);
@@ -413,7 +486,7 @@ namespace JsEngine
 
 		JsFunction m_Eval;
 
-		// this, arguments and new.target are in Stack[special] .. isList: eval(...all), whose arguments begin at the register `argument`.
+		// this, arguments, new.target and for super() the constructor are in Stack[special] .. isList: eval(...all), whose arguments begin at the register `argument`.
 		bool DirectEval(EvalSite site, int bp, Value text, bool isList, int argument, int special, int to)
 		{
 			if (isList && m_Frames[m_FrameCount - 1].Open <= m_Frames[m_FrameCount - 1].Base + argument)
@@ -428,7 +501,7 @@ namespace JsEngine
 			Dictionary<Variable, ScriptVariable> bindings;
 			FunctionCode code;
 
-			if (!Room(20L * source.Length))
+			if (!MayCompile(source))
 				return false;
 
 			try
@@ -437,7 +510,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Text != null && e.Text.StartsWith("SyntaxError: ") ? e.Text.Substring(13) : e.Message);
+				return !m_Stopped && Fail("SyntaxError", e.Text != null && e.Text.StartsWith("SyntaxError: ") ? e.Text.Substring(13) : e.Message);
 			}
 			catch (NotSupportedException e)
 			{
@@ -458,7 +531,7 @@ namespace JsEngine
 				else if (bindings.TryGetValue(v, out of))
 					cells[k] = of.Cell;
 				else if (v.Scope == null)
-					cells[k] = new Cell { Value = v.Name == "this" ? Stack[special] : v.Name == "arguments" ? Stack[special + 1] : v.Name == "new.target" ? Stack[special + 2] : Value.Undefined };
+					cells[k] = new Cell { Value = v.Name == "this" ? Stack[special] : v.Name == "arguments" ? Stack[special + 1] : v.Name == "new.target" ? Stack[special + 2] : v.Name == "the constructor" ? Stack[special + 3] : Value.Undefined };
 
 				cells[k] = cells[k] ?? new Cell { Value = Value.Of(Tag.Hole, null) };
 			}

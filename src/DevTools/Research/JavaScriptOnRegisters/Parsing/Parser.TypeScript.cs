@@ -1364,6 +1364,8 @@ namespace JsEngine.Parsing
 			v.Captured = true;
 		}
 
+		const int MostHeld = 200000;
+
 		// A namespace or an enum, and what it gives its other blocks.
 		sealed class HolderNames
 		{
@@ -1433,7 +1435,24 @@ namespace JsEngine.Parsing
 				same.Add(new HolderNames { Statement = s, Names = names });
 			}
 
+			int most = 0;
+
 			foreach (List<HolderNames> same in blocks.Values)
+			{
+				int names = 0;
+
+				foreach (HolderNames one in same)
+					names += one.Names.Count;
+
+				// Each block gets a variable for each name of the other ones.
+				if ((long)names * (same.Count - 1) > MostHeld - most)
+				{
+					FailAt("The blocks of one namespace or enum are too many", same[0].Statement.Start);
+					return;
+				}
+
+				most += names * (same.Count - 1);
+
 				foreach (HolderNames to in same)
 				{
 					var n = to.Statement as TSModuleDeclaration;
@@ -1444,6 +1463,7 @@ namespace JsEngine.Parsing
 							if (from != to && scope.FindHere(name) == null)
 								Hold(scope.Add(name, VariableKind.Let, 0), n != null ? n.Object : ((TSEnumDeclaration)to.Statement).Object);
 				}
+			}
 		}
 
 		// The same for all blocks of one namespace or enum, also for those of N.M { } in blocks of N.

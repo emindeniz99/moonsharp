@@ -29,6 +29,7 @@ namespace JsEngine
 		public readonly int Hash;
 		public readonly int Place; // in the index of a shape: another one for each name, so that no script can choose names that collide there
 		public Name Next; // in the table of the runtime
+		public bool IsUsed; // somebody asked the table for it since it looked for old ones here
 		public PlainObject Entries; // of a symbol that is a key of a WeakMap: what an object has in itself
 
 		public const int Bytes = 48;
@@ -47,15 +48,31 @@ namespace JsEngine
 		public override string ToString() { return Text ?? (IsPrivate ? Description : "Symbol(" + Description + ")"); }
 	}
 
+	// All names of a runtime by their texts. A script can make new ones for ever, o["enemy" + id], and most of them are garbage soon. Which ones only the collector knows, since C# can hold
+	// an object that no script reaches. So with more than MostStrong names those that nobody has asked for lately are held weakly. A smaller program never comes to that.
 	sealed class Names
 	{
+		// A name that is held weakly. WeakReference<T> is sealed, and with one object beside it an entry would be twice as large.
+		sealed class Old : WeakReference
+		{
+			public int Hash;
+			public Old Next;
+			public const int Bytes = 64;
+
+			public Old(Name n) : base(n) { }
+		}
+
 		readonly Name[] m_Recent = new Name[64];
 		// The last key that a script made, and its name: o[k] = o[k] + 1 asks twice.
 		string m_LastText;
 		Name m_LastName;
 		Name[] m_Buckets = new Name[256];
-		int m_Count;
+		int m_Count, m_Made, m_Hand; // m_Hand: the bucket where the next names get old
+		Old[] m_Old; // null until there are any
+		int m_OldCount, m_UnusedCount;
+		Old m_Unused; // entries whose names are gone, for the next ones: a new one costs much
 		public int Steps; // of a search that was long; who sees it counts them and sets it to 0
+		public int MostStrong = 16384;
 
 		// add: make it if there is none; else null then.
 		public Name Find(string text, bool add)
@@ -79,22 +96,34 @@ namespace JsEngine
 
 				if (n.Hash == hash && string.Equals(n.Text, text))
 				{
+					if (!n.IsUsed)
+						n.IsUsed = true;
+
 					if (ReferenceEquals(n.Text, text))
 						recent = n;
 					else
-					{
-						m_LastText = text;
-
-						if (!ReferenceEquals(m_LastName, n))
-							m_LastName = n;
-					}
+						IsLast(text, n);
 
 					return n;
 				}
 			}
 
+			if (m_OldCount > 0)
+			{
+				Name old = FindOld(text, hash);
+
+				if (old != null)
+				{
+					IsLast(text, old);
+					return old;
+				}
+			}
+
 			if (!add)
 				return null;
+
+			if (m_Count >= MostStrong)
+				Age();
 
 			if (m_Count++ == m_Buckets.Length)
 			{
@@ -109,9 +138,17 @@ namespace JsEngine
 					}
 			}
 
-			var name = new Name(text, null, hash, unchecked(m_Count * (int)2654435769), false);
+			var name = new Name(text, null, hash, unchecked(++m_Made * (int)2654435769), false);
 			Put(name);
 			return name;
+		}
+
+		void IsLast(string text, Name n)
+		{
+			m_LastText = text;
+
+			if (!ReferenceEquals(m_LastName, n))
+				m_LastName = n;
 		}
 
 		void Put(Name n)
@@ -121,11 +158,162 @@ namespace JsEngine
 			first = n;
 		}
 
+		// ---- the old ones ----
+
+		// Goes on through the buckets until a name was not asked for since the last round. With 8 buckets full of names in use there is room for one more.
+		void Age()
+		{
+			for (int k = 0, before = m_Count; k < 8 && m_Count == before; k++)
+			{
+				ref Name first = ref m_Buckets[m_Hand++ & (m_Buckets.Length - 1)];
+				Name n = first;
+				first = null;
+
+				for (Name next; n != null; n = next)
+				{
+					next = n.Next;
+					n.Next = null; // else it keeps the next one
+
+					if (n.IsUsed)
+					{
+						n.IsUsed = false;
+						Put(n);
+						continue;
+					}
+
+					m_Count--;
+					PutOld(n);
+				}
+			}
+		}
+
+		void PutOld(Name n)
+		{
+			if (m_Old == null)
+				m_Old = new Old[1024];
+			else if (m_OldCount >= m_Old.Length)
+			{
+				Forget();
+
+				if (m_OldCount > m_Old.Length / 4 * 3)
+					Resize(2 * m_Old.Length);
+			}
+
+			Old entry = m_Unused;
+
+			if (entry == null)
+				entry = new Old(n);
+			else
+			{
+				m_Unused = entry.Next;
+				m_UnusedCount--;
+				entry.Target = n;
+			}
+
+			entry.Hash = n.Hash;
+			Put(entry);
+			m_OldCount++;
+		}
+
+		void Resize(int length)
+		{
+			Old[] before = m_Old;
+			m_Old = new Old[length];
+
+			foreach (Old first in before)
+				for (Old o = first, next; o != null; o = next)
+				{
+					next = o.Next;
+					Put(o);
+				}
+		}
+
+		// The collector ran because the memory is short: gives back what was for names that are gone.
+		public void Shrink()
+		{
+			if (m_Old == null)
+				return;
+
+			Forget();
+			m_Unused = null;
+			m_UnusedCount = 0;
+			int length = 1024;
+
+			while (length < m_OldCount)
+				length *= 2;
+
+			if (length < m_Old.Length)
+				Resize(length);
+		}
+
+		void Put(Old o)
+		{
+			ref Old first = ref m_Old[o.Hash & (m_Old.Length - 1)];
+			o.Next = first;
+			first = o;
+		}
+
+		Name FindOld(string text, int hash)
+		{
+			int steps = 0;
+
+			for (Old o = m_Old[hash & (m_Old.Length - 1)]; o != null; o = o.Next)
+			{
+				if (++steps > 32)
+					Steps = steps;
+
+				if (o.Hash == hash && o.Target is Name n && string.Equals(n.Text, text))
+					return n;
+			}
+
+			return null;
+		}
+
+		// Takes out the names that the collector has taken.
+		void Forget()
+		{
+			if (m_Old == null)
+				return;
+
+			for (int k = 0; k < m_Old.Length; k++)
+			{
+				Old o = m_Old[k];
+				m_Old[k] = null;
+
+				for (Old next; o != null; o = next)
+				{
+					next = o.Next;
+
+					if (o.IsAlive)
+					{
+						Put(o);
+						continue;
+					}
+
+					m_OldCount--;
+
+					if (m_UnusedCount < m_Old.Length / 2)
+					{
+						o.Next = m_Unused;
+						m_Unused = o;
+						m_UnusedCount++;
+					}
+				}
+			}
+		}
+
+		// What the entries of the old ones take. Most are for names that are gone, but nobody has looked yet.
+		public long OldBytes { get { return m_Old == null ? 0 : 8L * m_Old.Length + (long)Old.Bytes * (m_OldCount + m_UnusedCount); } }
+
+		// An old name counts where an object has it.
 		public void Visit(MemoryMeter meter)
 		{
 			foreach (Name first in m_Buckets)
 				for (Name n = first; n != null; n = n.Next)
 					meter.Add(n);
+
+			meter.Count(OldBytes);
+			meter.HasOldNames = m_OldCount > 0;
 		}
 	}
 
@@ -146,7 +334,7 @@ namespace JsEngine
 	// slot of a name that such an object has, but not that it lacks one.
 	sealed class Shape
 	{
-		public readonly JsObject Proto;
+		public JsObject Proto { get; private set; }
 		public readonly Shape Root; // without names
 		public int Count { get; private set; }
 		public readonly bool IsOwn;
@@ -194,6 +382,88 @@ namespace JsEngine
 			m_AllFlags = new Flags[2 * Count + 4];
 			Array.Copy(from.m_AllFlags, m_AllFlags, Count);
 			MakeIndex();
+		}
+
+		// Another shape with the arrays of an own one, which has none after that.
+		Shape(Shape from, Name[] keys, Flags[] flags, int[] index)
+		{
+			Proto = from.Proto;
+			Root = from.Root;
+			Count = from.Count;
+			IsOwn = true;
+			m_Keys = keys;
+			m_AllFlags = flags;
+			m_Index = index;
+			from.Count = 0;
+			from.m_Keys = null;
+			from.m_AllFlags = null;
+			from.m_Index = null;
+		}
+
+		// An own shape without one of its names. It is another object, since caches remember where the old one has its names; nobody else reads that any more.
+		public Shape Without(int slot)
+		{
+			var next = new Shape(this, m_Keys, m_AllFlags, m_Index);
+			next.Remove(slot);
+			return next;
+		}
+
+		void Remove(int slot)
+		{
+			int mask = m_Index.Length - 1, free = m_Keys[slot].Place & mask, last = Count - 1;
+
+			while (m_Index[free] != slot + 1)
+				free = free + 1 & mask;
+
+			// Those after it move up, as far as their search begins at the free place or before it.
+			for (int at = free + 1 & mask; m_Index[at] != 0; at = at + 1 & mask)
+				if ((at - m_Keys[m_Index[at] - 1].Place & mask) >= (at - free & mask))
+				{
+					m_Index[free] = m_Index[at];
+					free = at;
+				}
+
+			m_Index[free] = 0;
+
+			// The names behind it get the slot before: each is looked for, or all places are gone through.
+			if (4 * (last - slot) < m_Index.Length)
+				for (int k = slot + 1; k <= last; k++)
+				{
+					int at = m_Keys[k].Place & mask;
+
+					while (m_Index[at] != k + 1)
+						at = at + 1 & mask;
+
+					m_Index[at] = k;
+				}
+			else
+				for (int k = 0; k < m_Index.Length; k++)
+					if (m_Index[k] > slot + 1)
+						m_Index[k]--;
+
+			Array.Copy(m_Keys, slot + 1, m_Keys, slot, last - slot);
+			Array.Copy(m_AllFlags, slot + 1, m_AllFlags, slot, last - slot);
+			m_Keys[last] = null;
+			Count = last;
+
+			// It had many more names once.
+			if (m_Index.Length > 16 * Count + 64)
+			{
+				Array.Resize(ref m_Keys, 2 * Count + 4);
+				Array.Resize(ref m_AllFlags, 2 * Count + 4);
+				MakeIndex();
+			}
+		}
+
+		// The engine is gone: an object of C# that lives keeps its object of the scripts, but nothing behind it.
+		public void LetGo()
+		{
+			for (Shape s = this; s != null; s = s.m_Parent)
+			{
+				s.Proto = null;
+				s.m_Next = s.m_Other = null;
+				s.m_More = null;
+			}
 		}
 
 		// The same for one object, but another shape for everybody who remembers this one.
@@ -278,6 +548,14 @@ namespace JsEngine
 
 		public void Visit(MemoryMeter meter)
 		{
+			if (meter.HasOldNames)
+			{
+				meter.Add(m_Key);
+
+				for (int k = 0; k < Count && IsOwn; k++)
+					meter.Add(m_Keys[k]);
+			}
+
 			meter.Add(Proto);
 			meter.Add(m_Parent);
 			meter.Add(m_Next);
@@ -396,6 +674,20 @@ namespace JsEngine
 
 		// The value of the k-th name of the shape.
 		public virtual ref Value Slot(int k) { return ref Slots[k]; }
+		// The value in the slot `gone` is no more: those after it, up to the last one, move down.
+		public void CloseSlot(int gone, int last)
+		{
+			int inside = Places - Slots.Length; // of a PlainObject, not in the array
+
+			for (; gone < last && gone < inside; gone++)
+				Slot(gone).Set(ref Slot(gone + 1));
+
+			if (gone < last)
+				Array.Copy(Slots, gone - inside + 1, Slots, gone - inside, last - gone);
+
+			Slot(last).SetEmpty(Tag.Undefined);
+		}
+
 		// For how many of them there is a place.
 		public virtual int Places { get { return Slots.Length; } }
 	}
@@ -448,11 +740,16 @@ namespace JsEngine
 	{
 		// Holes among them are Tag.Hole.
 		public Value[] Items;
-		public int Length;
+		public int Length; // the bits of an uint: it is negative from 2^31 on
 		// Null, or what is special about some elements or about the length. Then write only with SetElement, and an accessor is a hole in Items.
 		public OddItems Odd;
 
 		public const int Bytes = 64 + 24;
+
+		public double Size { get { return (uint)Length; } }
+
+		// How many of the places are in Items: all, but for a sparse array (SparseItems.cs).
+		public int Near { get { return (uint)Length <= (uint)Items.Length ? Length : Items.Length; } }
 
 		public JsArray(Shape shape, Value[] items, int length) : base(ObjectKind.Array, shape)
 		{
@@ -500,7 +797,7 @@ namespace JsEngine
 			set { if (value != Name) Library.Name = value; }
 		}
 
-		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
+		public bool IsConstructor { get { return Code != null ? Code.IsConstructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
 

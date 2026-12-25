@@ -28,15 +28,22 @@ namespace JsEngine
 		int m_FrameCount;
 		int m_Pc; // behind the instruction of the top frame that called something here; one of another frame is in it
 		int m_Used; // how far registers were used, to let go of objects
-		int m_NativeTop; // while a library function runs: the end of its arguments
+		internal int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
 		DebugHook m_Debugger;
+		Watcher m_Watcher; // the debugger, the profiler, or null
+		long m_StoppedTime; // in the debugger: no time of a script
+		Check m_Check;
+
+		// Who looks after the limits: the loop at a jump back or before it calls a function of a script; the loop after a function of C#; or something else, and then m_Pc can be an old one.
+		enum Check : byte { Elsewhere, InLoop, AfterCSharp }
 		Value m_Result;
 
 		// What was thrown, after something returned false.
 		public Value Error;
 		// The error is a limit of the host: no try catches it.
 		bool m_Stopped;
+		string m_StoppedBy = "Error", m_StoppedWith = "the time limit is over";
 		bool m_IsNew; // nobody has noted yet where it happened
 
 		// Raised when an object that is a prototype gets or loses a name, a name's flags change there, or an object becomes a prototype or gets another one
@@ -56,7 +63,7 @@ namespace JsEngine
 		long m_Deadline = long.MaxValue;
 
 		// In bytes, as Bytes of the objects count them.
-		public long MemoryLimit { get { return m_MemoryLimit; } set { m_MemoryLeft = m_MemoryLimit = value; } }
+		public long MemoryLimit { get { return m_MemoryLimit; } set { m_MemoryLeft = m_MemoryLimit = value; m_Names.MostStrong = (int)Math.Max(256, Math.Min(16384, value >> 10)); } }
 
 		// The time for one call from C#, 0 for none.
 		public int TimeLimitMs;
@@ -84,8 +91,22 @@ namespace JsEngine
 			// To fill it takes time, also for a host without a limit for memory. The next jump back or call asks.
 			m_Countdown -= (int)Math.Min(bytes >> 6, 1 << 20);
 
+			return (m_MemoryLeft -= bytes) >= 0 || NoRoom(bytes);
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool NoRoom(long bytes)
+		{
+			if (m_Watcher != null)
+			{
+				m_Watcher.GiveBack();
+
+				if (m_MemoryLeft >= 0)
+					return true;
+			}
+
 			// What the walk finds is without the new one.
-			return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
+			return Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
 		}
 
 		// A library function or a regular expression has done as much work as so many instructions.
@@ -120,13 +141,28 @@ namespace JsEngine
 			m_Deadline = Math.Min(NewDeadline, TaskDeadline);
 		}
 
+		// For the loop, which knows the place better than m_Pc.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool Interrupt(int pc, Check check = Check.InLoop)
+		{
+			m_Pc = pc;
+			m_Check = check;
+			bool ok = Interrupt();
+			m_Check = Check.Elsewhere;
+			return ok;
+		}
+
 		// True: go on.
 		bool Interrupt()
 		{
 			m_Countdown = Turn;
 
-			if (m_Debugger != null)
-				m_Debugger.Look(false);
+			// A function of C# caught the error of a limit. The script ends all the same.
+			if (m_Stopped)
+				return Stop(m_StoppedBy, m_StoppedWith);
+
+			if (m_Watcher != null)
+				m_Watcher.Look(false);
 
 			if (m_MemoryLeft < 0)
 			{
@@ -136,6 +172,18 @@ namespace JsEngine
 					return Stop("Error", "the time limit is over");
 
 				m_MemoryLeft = m_MemoryLimit - held;
+
+				// Much of it can be for names that are gone: only the collector says which.
+				if (m_MemoryLeft < m_MemoryLimit / 16 && m_Names.OldBytes > m_MemoryLimit / 8)
+				{
+					GC.Collect();
+					m_Names.Shrink();
+
+					if (!new MemoryMeter().Measure(this, m_Deadline, out held))
+						return Stop("Error", "the time limit is over");
+
+					m_MemoryLeft = m_MemoryLimit - held;
+				}
 
 				if (m_MemoryLeft < m_MemoryLimit / 16)
 					return Stop("RangeError", "out of memory");
@@ -151,6 +199,9 @@ namespace JsEngine
 		{
 			Fail(kind, message);
 			m_Stopped = true;
+			m_StoppedBy = kind;
+			m_StoppedWith = message;
+			m_Countdown = 0; // whoever goes on in spite of it is asked at once
 			return false;
 		}
 
@@ -170,7 +221,7 @@ namespace JsEngine
 		// What code that is not strict passes over in silence.
 		bool Refuse(string message)
 		{
-			return m_NativeTop == 0 && m_FrameCount > 0 && !m_Frames[m_FrameCount - 1].Function.Code.Strict || FailType(message);
+			return m_NativeTop == 0 && m_FrameCount > 0 && !m_Frames[m_FrameCount - 1].Function.Code.IsStrictAt(m_Pc) || FailType(message);
 		}
 
 		public bool FailType(string message) { return Fail("TypeError", message); }
@@ -201,10 +252,20 @@ namespace JsEngine
 			return frame.Base + frame.Function.Code.FrameSize + 1;
 		}
 
+		// 200 calls from C# into a script take 0.3 to 0.5 MB of optimized code, but more than 1 MB of what .NET runs first and of a debug build: so .NET is asked
+		// whether 128 KB are left. IL2CPP and Mono always say yes; IL2CPP has optimized code.
+		bool IsTooDeep { get { return m_NativeDepth >= MaxNativeDepth || m_NativeDepth >= 16 && !RuntimeHelpers.TryEnsureSufficientExecutionStack(); } }
+
 		// Calls f from C#: this and count arguments are at Stack[at], the result goes to Stack[to].
+		// Of so many arguments that the library has for a function, those that it can see: (item, index, array) => .. is rare, item => .. is not.
+		static int Seen(JsFunction f, int count)
+		{
+			return f.Code == null || f.Code.PlainCount < 0 || f.Code.PlainCount > count ? count : f.Code.PlainCount;
+		}
+
 		public bool Call(JsFunction f, int at, int count, int to)
 		{
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			int top = m_NativeTop;
@@ -213,16 +274,16 @@ namespace JsEngine
 			m_NativeDepth++;
 
 			// The function for each item of an array, for one: Enter and RunInside without what it does not need.
-			if (code != null && code.IsPlain && !f.IsClass && m_FrameCount > 0 && m_FrameCount < m_Frames.Length)
+			if (code != null && code.PlainCount >= 0 && !f.IsClass && m_FrameCount > 0 && m_FrameCount < m_Frames.Length)
 			{
-				int end = at + (code.FrameSize > count + 1 ? code.FrameSize : count + 1);
+				int end = at + code.FrameSize;
 
-				if (end + 1 <= Stack.Length)
+				if (end < Stack.Length)
 				{
 					if (end > m_Used)
 						m_Used = end;
 
-					for (int k = count; k < code.Parameters; k++)
+					for (int k = count; k < code.PlainCount; k++)
 						Stack[at + 1 + k].SetEmpty(Tag.Undefined);
 
 					m_Frames[m_FrameCount - 1].Pc = m_Pc;
@@ -273,7 +334,7 @@ namespace JsEngine
 		}
 
 		// For a getter, a setter, valueOf: up to one argument.
-		bool CallWith(JsFunction f, Value self, int count, Value argument, int to)
+		internal bool CallWith(JsFunction f, Value self, int count, Value argument, int to)
 		{
 			int at = Top();
 
@@ -362,6 +423,32 @@ namespace JsEngine
 			return true;
 		}
 
+		// Most calls: all parameters, no more, and nothing to prepare.
+		bool EnterPlain(JsFunction f, FunctionCode code, int at, int count, int result)
+		{
+			int end = at + code.FrameSize, k = m_FrameCount;
+			Frame[] frames = m_Frames;
+
+			if (count != code.PlainCount || k >= frames.Length || end >= Stack.Length)
+				return Enter(f, at, count, result, false, false);
+
+			if (end > m_Used)
+				m_Used = end;
+
+			m_FrameCount = k + 1;
+			ref Frame frame = ref frames[k];
+
+			if (!ReferenceEquals(frame.Function, f))
+				frame.Function = f;
+
+			frame.Pc = 0;
+			frame.Base = at;
+			frame.Result = result;
+			frame.FromHost = false;
+			frame.Constructs = false;
+			return true;
+		}
+
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool FailClass(JsFunction f) { return FailType("Class constructor " + f.Name + " cannot be invoked without 'new'"); }
 
@@ -396,13 +483,13 @@ namespace JsEngine
 				var f = (JsFunction)callee.Object;
 
 				if (f.Code != null && !f.IsClass)
-					return (--m_Countdown > 0 || Interrupt()) && Enter(f, a + 1, count, i.B, false, false);
+					return (--m_Countdown > 0 || Interrupt(pc)) && EnterPlain(f, f.Code, a + 1, count, i.B);
 
 				if (f.IsClass)
 					return FailClass(f);
 
 				Stack[a].Set(ref callee); // where the place of an error looks for it
-				return CallLibrary(f, null, a + 1, count, bp + i.B) && (--m_Countdown > 0 || Interrupt());
+				return CallLibrary(f, null, a + 1, count, bp + i.B) && (--m_Countdown > 0 || Interrupt(pc, Check.AfterCSharp));
 			}
 
 			return NotAFunction(function, pc - 1, ref callee, "a function");
@@ -488,7 +575,83 @@ namespace JsEngine
 			ref Frame caller = ref m_Frames[m_FrameCount - 2];
 			FunctionCode code = caller.Function.Code;
 			ref Instr next = ref code.Code[caller.Pc];
-			return next.Op == Op.Unpack ? code.Patterns[next.B] : null;
+			return next.Op == Op.Unpack && next.C == 0 ? code.Patterns[next.B] : null;
+		}
+
+		// A jump back when it is time to look at the limits, or one beyond instruction 32,767, which only code that another program wrote has. Not Instr.Target in the loop: a target that is read without a sign takes
+		// a register more there, and all games 5% more time as IL2CPP code.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int JumpBack(int target, int pc)
+		{
+			target &= 0xffff;
+			return m_Countdown <= 0 && !Interrupt(pc) || target != (short)target && target < pc && --m_Countdown <= 0 && !Interrupt(pc) ? -1 : target;
+		}
+
+		JsFunction m_Push, m_CharCodeAt; // for Op.KnownCall
+
+		// Out of the loop, as everything that not every script does all the time.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int KnownCall(ref Instr i, int bp)
+		{
+			ref Value method = ref Stack[bp + i.A], self = ref Stack[bp + i.A + 1], argument = ref Stack[bp + i.A + 2];
+
+			if (i.N == 0)
+			{
+				if (!self.IsArray || !ReferenceEquals(method.Object, m_Push))
+					return 0;
+
+				var o = (JsArray)self.Object;
+
+				if (o.Length >= o.Items.Length || o.IsClosed || o.Odd != null || m_HasOdd)
+					return 0;
+
+				o.Items[o.Length++].Set(ref argument);
+				Stack[bp + i.B].SetNumber(o.Length);
+				return 1;
+			}
+
+			if (!self.IsString || !argument.IsNumber || !ReferenceEquals(method.Object, m_CharCodeAt))
+				return 0;
+
+			var text = (string)self.Object;
+			int at = (int)argument.Number;
+
+			if (at != argument.Number || (uint)at >= (uint)text.Length)
+				return 0;
+
+			Stack[bp + i.B].SetNumber(text[at]);
+			return 1;
+		}
+
+		// const [a, b] = an array that is iterated as arrays are. False: its iterator has to say what it has.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool TakeItems(PatternCode pattern, JsArray o, int bp)
+		{
+			int[] registers = pattern.Registers;
+
+			// Of a sparse array there is more, and one that has more than the pattern takes is closed.
+			if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o) || o.Length >= registers.Length && HasReturn())
+				return false;
+
+			Value[] items = o.Items;
+			int count = Math.Min(o.Length, registers.Length);
+
+			for (int k = 0; k < count; k++)
+				if (items[k].IsHole)
+					return false;
+
+			for (int k = 0; k < registers.Length; k++)
+			{
+				if (registers[k] < 0)
+					continue;
+
+				if (k < count)
+					Stack[bp + registers[k]].Set(ref items[k]);
+				else
+					Stack[bp + registers[k]].SetEmpty(Tag.Undefined);
+			}
+
+			return true;
 		}
 
 		// The same for [..] and [a, b], as long as nobody has changed how arrays are iterated.
@@ -497,7 +660,7 @@ namespace JsEngine
 		{
 			PatternCode pattern = Wanted();
 
-			if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly())
+			if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly() || count >= pattern.Registers.Length && HasReturn())
 				return false;
 
 			int to = m_Frames[m_FrameCount - 2].Base;
@@ -580,6 +743,16 @@ namespace JsEngine
 			ref Frame frame = ref m_Frames[m_FrameCount - 1];
 			int count = frame.Extra, from = frame.Base - count, end = a + count;
 
+			// The constructor that a class has without one passes on what it got, whatever became of the iterators of arrays.
+			if (!ArraysIteratePlainly() && frame.Function.Code.Code[m_Pc - 1].C == 0)
+			{
+				var items = new Value[count];
+				Charge(JsArray.Bytes + 16 * count);
+				Array.Copy(Stack, from, items, 0, count);
+				Stack[a].SetObject(Tag.Array, MakeArray(items, count));
+				return SpreadItems(a);
+			}
+
 			if (count > 256 && !Work(count >> 2))
 				return -1;
 
@@ -621,7 +794,7 @@ namespace JsEngine
 			{
 				ref Frame frame = ref m_Frames[m_FrameCount - 1];
 
-				if (!m_Stopped)
+				if (!m_Stopped && !m_Leaves)
 				{
 					foreach (Handler h in frame.Function.Code.Handlers)
 					{
@@ -634,12 +807,15 @@ namespace JsEngine
 					}
 				}
 
+				m_Leaves = false;
 				m_FrameCount--;
 
 				if (frame.FromHost)
 					return false;
 			}
 		}
+
+		bool m_Leaves; // the error is one of what a constructor gave back: no try in it catches that
 
 		// Run for a call that came from C#: the frame under it goes on afterwards.
 		bool RunInside()
@@ -820,7 +996,7 @@ namespace JsEngine
 
 							if (v.IsArray)
 							{
-								stack[bp + i.A].SetNumber(((JsArray)v.Object).Length);
+								stack[bp + i.A].SetNumber((uint)((JsArray)v.Object).Length);
 								continue;
 							}
 
@@ -1307,60 +1483,13 @@ namespace JsEngine
 						}
 						continue;
 					case Op.KnownCall:
-						{
-							ref Value self = ref stack[bp + i.A + 1];
-							ref Value argument = ref stack[bp + i.A + 2];
-
-							if (i.N == 0)
-							{
-								if (!self.IsArray || stack[bp + i.A].Object != m_Push)
-									continue;
-
-								var o = (JsArray)self.Object;
-
-								if (o.Length >= o.Items.Length || o.IsClosed || o.Odd != null || m_HasOdd)
-									continue;
-
-								o.Items[o.Length++].Set(ref argument);
-								stack[bp + i.B].SetNumber(o.Length);
-								pc++;
-								continue;
-							}
-
-							if (self.IsString && argument.IsNumber && stack[bp + i.A].Object == m_CharCodeAt)
-							{
-								var text = (string)self.Object;
-								int at = (int)argument.Number;
-
-								if (at == argument.Number && (uint)at < (uint)text.Length)
-								{
-									stack[bp + i.B].SetNumber(text[at]);
-									pc++;
-								}
-							}
-						}
+						pc += KnownCall(ref i, bp);
 						continue;
-					case Op.Math:
-						{
-							ref Value x = ref stack[bp + i.A + 2];
-
-							if (!x.IsNumber || !IsMath(i.N))
-								continue;
-
-							if (i.N < (int)MathKind.Max)
-								stack[bp + i.B].SetNumber(KnownMath((MathKind)i.N, x.Number));
-							else
-							{
-								ref Value y = ref stack[bp + i.A + 3];
-
-								if (!y.IsNumber)
-									continue;
-
-								stack[bp + i.B].SetNumber(KnownMath((MathKind)i.N, x.Number, y.Number));
-							}
-
-							pc = i.C;
-						}
+					case Op.MathStart:
+						pc = StartMath(ref i, bp, pc);
+						continue;
+					case Op.MathEnd:
+						pc = EndMath(ref i, bp, pc);
 						continue;
 					case Op.Concat:
 						m_Pc = pc;
@@ -1444,7 +1573,7 @@ namespace JsEngine
 						{
 							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
 							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
-							stack[bp + i.A].SetBoolean(AreSame(ref l, ref r) != (i.N != 0));
+							stack[bp + i.A].SetBoolean((l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) ? Value.SameBits(ref l, ref r) : AreSame(ref l, ref r)) != (i.N != 0));
 						}
 						continue;
 
@@ -1468,14 +1597,14 @@ namespace JsEngine
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)
-							pc = i.C;
+							goto jump;
 
 						continue;
 					case Op.OrJmp:
 						if (i.N < 2 ? stack[bp + i.B].Truthy == (i.N != 0) : !stack[bp + i.B].IsNullish)
 						{
 							stack[bp + i.A].Set(ref stack[bp + i.B]);
-							pc = i.C;
+							goto jump;
 						}
 						continue;
 					case Op.LtJf:
@@ -1583,7 +1712,7 @@ namespace JsEngine
 						{
 							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
 							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
-							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : AreSame(ref l, ref r);
+							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) ? Value.SameBits(ref l, ref r) : AreSame(ref l, ref r); // null, true .. have no object
 
 							if (equal == (i.Op == Op.EqJt))
 								goto jump;
@@ -1662,12 +1791,12 @@ namespace JsEngine
 									goto raise;
 								}
 
-								if (--m_Countdown <= 0 && !Interrupt())
+								if (--m_Countdown <= 0 && !Interrupt(pc))
 									goto raise;
 
 								m_Frames[m_FrameCount - 1].Pc = pc;
 
-								if (!Enter(f, a + 1, count, i.B, false, false))
+								if (!EnterPlain(f, f.Code, a + 1, count, i.B))
 									goto raise;
 
 								goto enter;
@@ -1675,7 +1804,7 @@ namespace JsEngine
 
 							m_Pc = pc;
 
-							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !Interrupt())
+							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !Interrupt(pc, Check.AfterCSharp))
 								goto raise;
 
 							stack = Stack;
@@ -1713,7 +1842,7 @@ namespace JsEngine
 								continue;
 							}
 
-							if (--m_Countdown <= 0 && !Interrupt())
+							if (--m_Countdown <= 0 && !Interrupt(pc))
 								goto raise;
 
 							if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
@@ -1736,10 +1865,11 @@ namespace JsEngine
 
 							m_Frames[m_FrameCount - 1].Pc = pc;
 
-							if (!Enter(f, a + 1, count, i.B, false, true))
+							if (!EnterPlain(f, f.Code, a + 1, count, i.B))
 								goto raise;
 
 							ref Frame made = ref m_Frames[m_FrameCount - 1];
+							made.Constructs = true;
 
 							if (!ReferenceEquals(made.NewTarget, target))
 								made.NewTarget = target;
@@ -1748,6 +1878,7 @@ namespace JsEngine
 					case Op.Spread:
 						{
 							int end;
+							m_Pc = pc;
 
 							if (i.N != 0 && function.RestOnStack)
 								end = SpreadRest(bp + i.A);
@@ -1756,7 +1887,6 @@ namespace JsEngine
 								if (i.N != 0)
 									stack[bp + i.A].Set(ref stack[bp + i.B]);
 
-								m_Pc = pc;
 								end = SpreadItems(bp + i.A);
 							}
 
@@ -1784,6 +1914,7 @@ namespace JsEngine
 								{
 									if (self.IsHole)
 									{
+										m_Leaves = true;
 										Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 										goto raise;
 									}
@@ -1832,7 +1963,13 @@ namespace JsEngine
 
 						stack = Stack;
 						continue;
+					case Op.MathCall:
+						pc += MathCall(ref i, code, K, bp, pc);
+						continue;
 					case Op.Unpack:
+						if (stack[bp + i.A].IsArray && TakeItems(function.Patterns[i.B], (JsArray)stack[bp + i.A].Object, bp))
+							pc = function.Patterns[i.B].After;
+
 						continue;
 					case Op.NewObject:
 						{
@@ -1890,50 +2027,70 @@ namespace JsEngine
 						{
 							ref Value at = ref stack[bp + i.A + 1];
 
-							if (!at.IsNumber)
+							if (at.IsNumber)
 							{
-								m_Pc = pc;
-								Value last = stack[bp + i.B];
-								int step = StepIterator(bp + i.A, bp + i.B);
+								JsArray o = (JsArray)stack[bp + i.A].Object;
+								Value[] items = o.Items;
+								int k = (int)at.Number;
 
-								if (step < 0 || --m_Countdown <= 0 && !Interrupt())
-									goto raise;
-
-								stack = Stack;
-
-								if (step == 0)
+								if ((uint)k < (uint)items.Length && k < o.Length)
 								{
-									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
-									pc = i.C;
+									at.Number = k + 1;
+									ref Value item = ref items[k];
+
+									if (!item.IsHole)
+										stack[bp + i.B].Set(ref item);
+									else
+									{
+										m_Pc = pc;
+
+										if (!ReadHole(bp + i.A, k, bp + i.B))
+											goto raise;
+
+										stack = Stack;
+									}
+
+									if (--m_Countdown <= 0 && !Interrupt(pc))
+										goto raise;
+
+									continue;
 								}
 
-								continue;
+								// Of a sparse array there is more.
+								if (o.Data == null)
+									goto jump;
 							}
 
-							JsArray o = (JsArray)stack[bp + i.A].Object;
-							int k = (int)at.Number;
+							m_Pc = pc;
+							ref Instr next = ref code[pc];
 
-							if (k < o.Length)
+							if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B && !at.IsNumber)
 							{
-								at.Number = k + 1;
-								ref Value item = ref o.Items[k];
+								int pair = StepPair(ref i, function.Patterns[next.B], bp);
 
-								if (!item.IsHole)
-									stack[bp + i.B].Set(ref item);
-								else
+								if (pair != NoPair)
 								{
-									if (!ReadHole(bp + i.A, k, bp + i.B))
+									if (pair < 0 || --m_Countdown <= 0 && !Interrupt(pc))
 										goto raise;
 
 									stack = Stack;
+									pc = pair == 0 ? i.Target : function.Patterns[next.B].After;
+									continue;
 								}
-
-								if (--m_Countdown <= 0 && !Interrupt())
-									goto raise;
 							}
-							else
+
+							Value last = stack[bp + i.B];
+							int step = StepIterator(bp + i.A, bp + i.B);
+
+							if (step < 0 || --m_Countdown <= 0 && !Interrupt(pc))
+								goto raise;
+
+							stack = Stack;
+
+							if (step == 0)
 							{
-								pc = i.C;
+								stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
+								goto jump;
 							}
 						}
 						continue;
@@ -1963,8 +2120,15 @@ namespace JsEngine
 				}
 
 				jump:
-				if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
-					goto raise;
+				if (i.C < pc && (i.C < 0 || --m_Countdown <= 0))
+				{
+					pc = JumpBack(i.C, pc);
+
+					if (pc < 0)
+						goto raise;
+
+					continue;
+				}
 
 				pc = i.C;
 				continue;

@@ -223,6 +223,12 @@ namespace JsEngine.Generated
 
 			var array = (JsArray)Runtime.Stack[m_At + 1 + k].Object;
 
+			if (array.Data != null)
+			{
+				count = 0;
+				return Runtime.Fail("RangeError", "Invalid array length");
+			}
+
 			if (!Runtime.OpenItems(array, out at))
 				return false;
 
@@ -496,6 +502,9 @@ namespace JsEngine.Generated
 			else
 			{
 				int slot = m_Object.Shape.Find(m_Struct.Fields[k]);
+
+				if (slot >= 0 && (m_Object.Shape.FlagsOf(slot) & Flags.Writable) == 0)
+					throw new InvalidOperationException("Cannot assign to read only property '" + m_Struct.FieldNames[k] + "' of object"); // v.set(1, 2, 3) of a frozen one
 
 				if (slot >= 0)
 					m_Object.Slot(slot).SetNumber(double.IsNaN(value) ? double.NaN : value);

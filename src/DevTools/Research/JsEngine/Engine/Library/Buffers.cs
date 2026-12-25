@@ -72,8 +72,8 @@ namespace JsEngine
 				case ElementType.Int32:
 				case ElementType.Uint32: Set32(bytes, at, little, Runtime.WholeOf(d)); break;
 				case ElementType.Float16: Set16(bytes, at, little, ToHalf(d)); break;
-				case ElementType.Float32: Set32(bytes, at, little, BitConverter.SingleToInt32Bits((float)d)); break;
-				default: Set64(bytes, at, little, BitConverter.DoubleToInt64Bits(d)); break;
+				case ElementType.Float32: Set32(bytes, at, little, double.IsNaN(d) ? 0x7FC00000 : BitConverter.SingleToInt32Bits((float)d)); break;
+				default: Set64(bytes, at, little, double.IsNaN(d) ? 0x7FF8L << 48 : BitConverter.DoubleToInt64Bits(d)); break; // the same NaN on every processor
 			}
 		}
 
@@ -119,7 +119,7 @@ namespace JsEngine
 
 		public static ushort ToHalf(double d)
 		{
-			int sign = BitConverter.DoubleToInt64Bits(d) < 0 ? 0x8000 : 0;
+			int sign = !double.IsNaN(d) && BitConverter.DoubleToInt64Bits(d) < 0 ? 0x8000 : 0;
 			double size = Math.Abs(d);
 
 			if (double.IsNaN(d))
@@ -238,7 +238,7 @@ namespace JsEngine
 		internal static int WholeOf(double d) { return ToInt32(d); }
 
 		// A nested class, so that nothing of it is in a Runtime without buffers.
-		sealed class BufferLibrary
+		sealed partial class BufferLibrary
 		{
 			const int Longest = 0x7FFFFFC7; // bytes in an array of .NET
 			const double MaxSafe = 9007199254740991;
@@ -267,6 +267,7 @@ namespace JsEngine
 				for (ElementType type = 0; type < ElementType.BigInt64; type++)
 					SetupType(r, type);
 
+				SetupBase64(r);
 				m_DataProto = r.NewProto();
 				m_DataShape = r.NewRoot(m_DataProto);
 				r.Constructor("DataView", 1, m_DataProto, NewData);
@@ -668,7 +669,7 @@ namespace JsEngine
 			}
 
 			// Stack[own] becomes something with a length: a list if it can be iterated, else what it was. Stack[own + 1] is used.
-			static bool ListOf(Runtime r, int own, out double length)
+			static bool ListOf(Runtime r, int own, out double length, bool copies = false)
 			{
 				Value v = r.Stack[own];
 				length = 0;
@@ -681,7 +682,7 @@ namespace JsEngine
 
 				if (!r.Stack[own + 1].IsNullish)
 				{
-					if (!r.ToList(own))
+					if (!r.ToList(own, true))
 						return false;
 
 					var list = (JsArray)r.Stack[own].Object;
@@ -691,7 +692,7 @@ namespace JsEngine
 					for (int k = 0; k < list.Length && isPlain; k++)
 						isPlain = list.Items[k].IsNumber;
 
-					if (isPlain)
+					if (isPlain && !copies)
 						return r.Work(list.Length >> 3);
 
 					// It can be the array of the script itself, and making a number of an element can change the others.
@@ -699,7 +700,10 @@ namespace JsEngine
 						return false;
 
 					var items = new Value[list.Length];
-					Array.Copy(list.Items, items, items.Length);
+
+					for (int k = 0; k < items.Length; k++)
+						items[k] = r.Item(list, k);
+
 					return r.Return(own, r.MakeArray(items, items.Length));
 				}
 
@@ -997,7 +1001,7 @@ namespace JsEngine
 
 				r.Stack[own] = r.Argument(at, count, 0);
 
-				if (!ListOf(r, own, out length))
+				if (!ListOf(r, own, out length, map.IsFunction))
 					return false;
 
 				r.Stack[own + 3].SetNumber(length);
@@ -1031,6 +1035,14 @@ namespace JsEngine
 			enum Visit { ForEach, Map, Filter, Every, Some, Find, FindIndex, FindLast, FindLastIndex }
 
 			bool Each(Runtime r, int at, int count, int to, Visit how)
+			{
+				long held = r.m_HeldBytes;
+				bool ok = EachItem(r, at, count, to, how);
+				r.m_HeldBytes = held;
+				return ok;
+			}
+
+			bool EachItem(Runtime r, int at, int count, int to, Visit how)
 			{
 				TypedView view, made = null;
 				JsFunction f;
@@ -1070,7 +1082,13 @@ namespace JsEngine
 						case Visit.Filter:
 							if (yes)
 							{
-								r.Charge(16);
+								// Only this list has them until the end.
+								int bytes = view.Big != null ? 16 + BigInt.Bytes : 16;
+
+								if (!r.Room(bytes))
+									return false;
+
+								r.m_HeldBytes += bytes;
 								kept.Add(item);
 							}
 

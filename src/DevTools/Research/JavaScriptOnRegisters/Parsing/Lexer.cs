@@ -269,6 +269,9 @@ namespace JsEngine.Parsing
 			m_Pos = at;
 		}
 
+		public Func<bool> GoesOn; // ParserOptions
+		int m_UntilLook = 1024;
+
 		public void Next()
 		{
 			// Also when the parser looked ahead, met the error there, and came back: what is wrong would be read again and again.
@@ -276,6 +279,18 @@ namespace JsEngine.Parsing
 			{
 				Fail(Error, ErrorAt);
 				return;
+			}
+
+			// A parse that only tries something goes back and forgets the error: so the next look is at once.
+			if (GoesOn != null && --m_UntilLook == 0)
+			{
+				m_UntilLook = GoesOn() ? 1024 : 1;
+
+				if (m_UntilLook == 1)
+				{
+					Fail("The script is too long for the limits", m_Pos);
+					return;
+				}
 			}
 
 			LastEnd = End;
@@ -794,7 +809,7 @@ namespace JsEngine.Parsing
 			bool clean = true, isInteger = true;
 			int start = i;
 
-			if (!Digits(ref i, ref clean) && c != '.') { Fail("Invalid or unexpected token", m_Pos); return; }
+			if (!Digits(ref i, ref clean, true) && c != '.') { Fail("Invalid or unexpected token", m_Pos); return; }
 
 			if (At(i) == 'n' && !LegacyOctal)
 			{
@@ -851,7 +866,7 @@ namespace JsEngine.Parsing
 		}
 
 		// Decimal digits with single underscores between them.
-		bool Digits(ref int i, ref bool clean)
+		bool Digits(ref int i, ref bool clean, bool isWhole = false)
 		{
 			string s = m_Src;
 			int from = i;
@@ -861,7 +876,7 @@ namespace JsEngine.Parsing
 			{
 				if (s[i] == '_')
 				{
-					if (i == from || separator || LegacyOctal) { Fail("Numeric separators are not allowed here", i); return false; }
+					if (i == from || separator || isWhole && LegacyOctal) { Fail("Numeric separators are not allowed here", i); return false; }
 					separator = true;
 					clean = false;
 				}

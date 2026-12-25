@@ -69,10 +69,15 @@ namespace JsEngine.Parsing
 			if (!Enter())
 				return Bad();
 
+			bool around = m_NoIn;
+			m_NoIn = noIn;
 			Expression e = ParseMaybeAssignInner(noIn);
+			m_NoIn = around;
 			m_Depth--;
 			return e;
 		}
+
+		bool m_NoIn; // for the body of an arrow function: in the head of a for its `in` is that of the for
 
 		static bool IsArrow(Expression e) { return e.Kind == NodeKind.ArrowFunctionExpression && !e.Parenthesized; }
 
@@ -611,7 +616,7 @@ namespace JsEngine.Parsing
 
 							// f.apply(this, arguments), slice.call(arguments), f(...arguments): nobody writes to it.
 							foreach (Expression a in arguments)
-								if (a is SpreadElement s0 ? IsArguments(s0.Argument) : IsArguments(a) && callee != null && !callee.Computed && (callee.Name == "apply" || callee.Name == "call"))
+								if (a is SpreadElement s0 ? IsArguments(s0.Argument) : IsArguments(a) && callee != null && !callee.Computed && (callee.Name == "apply" || callee.Name == "call") && !Changes(callee.Object))
 									ArgumentsGoOut(-1);
 
 							if (name != null && (object)name.Name == n_eval)
@@ -623,7 +628,7 @@ namespace JsEngine.Parsing
 									m_Scope.Function.DeclaresByEval = true;
 
 								m_LastEvalAt = start;
-								call.Eval = new EvalPlace { At = start, InClassField = m_InClassField || m_InStaticBlock, NewTarget = m_AllowNewTarget, SuperProperty = m_AllowSuperProperty, Names = m_Names };
+								call.Eval = new EvalPlace { At = start, InClassField = m_InClassField || m_InStaticBlock, NewTarget = m_AllowNewTarget, SuperProperty = m_AllowSuperProperty, SuperCall = m_AllowSuperCall, Names = m_Names };
 								MarkOwner(UseThis | UseNewTarget | (m_AllowSuperProperty ? UseSuper : 0));
 								Scope owner = m_Scope.Function;
 
@@ -1169,6 +1174,10 @@ namespace JsEngine.Parsing
 						CheckBindingName(id.Name, id.Start);
 						L.Escaped = nowEscaped;
 						AddRef(id);
+
+						if ((object)id.Name == n_arguments && (m_InClassField || m_InStaticBlock) && m_ArgumentsAt < 0)
+							m_ArgumentsAt = id.Start;
+
 						p.Shorthand = true;
 						p.Value = id;
 
@@ -1356,6 +1365,10 @@ namespace JsEngine.Parsing
 				scope.DeclaresByEval = !m_Strict;
 			}
 
+			// this and super() among the parameters were read as those of the function around.
+			if (m_LastMarkAt >= start)
+				MarkOwner(UseThis | UseNewTarget | (m_AllowSuperProperty ? UseSuper : 0));
+
 			for (int i = scopeMark; i < scopesBefore; i++)
 			{
 				Scope s = m_Scopes[i];
@@ -1419,7 +1432,7 @@ namespace JsEngine.Parsing
 				if (!simple)
 					m_Scope.BodyStart = at;
 
-				f.Body = ParseMaybeAssign(false);
+				f.Body = ParseMaybeAssign(m_NoIn);
 				CheckCover(at);
 				f.ContainsAwait = m_ContainsAwait;
 			}
@@ -1473,6 +1486,13 @@ namespace JsEngine.Parsing
 
 		// f() = 1 is an error when it runs, not when it is read, in code that is not strict: old pages rely on it
 		bool CallAsTarget(Expression e) { return !m_Strict && e.Kind == NodeKind.CallExpression; }
+
+		// [].shift.call(arguments) takes the first parameter away.
+		static bool Changes(Expression method)
+		{
+			string name = (method as MemberExpression)?.Name ?? (method as Identifier)?.Name;
+			return name == "shift" || name == "unshift" || name == "push" || name == "pop" || name == "splice" || name == "sort" || name == "reverse" || name == "fill" || name == "copyWithin";
+		}
 
 		bool IsArguments(Node n) { return n is Identifier id && (object)id.Name == n_arguments && !id.Parenthesized; }
 

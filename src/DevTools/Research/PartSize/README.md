@@ -2,7 +2,7 @@
 
 `PartSize` empties the methods of a part in `MoonSharp.Interpreter.dll`: each only throws. Unity's linker and il2cpp then leave out
 what nothing else needs. The difference to a program with the whole DLL is what the part costs a game.
-[parts.txt](parts.txt) names the parts. [UnityLocal/size.sh](../UnityLocal/size.sh) builds and measures; it needs Unity's files, see
+[parts.txt](parts.txt) names the parts. `file:Proxy.cs` stands for every method of that source file, if the DLL was compiled with `-debug:embedded`. [UnityLocal/size.sh](../UnityLocal/size.sh) builds and measures; it needs Unity's files, see
 [UnityLocal](../UnityLocal/README.md).
 
 ```sh

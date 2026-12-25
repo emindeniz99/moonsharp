@@ -99,6 +99,8 @@ namespace JsEngine.Parsing
 		internal bool Written;
 		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
 		public bool Dynamic;
+		/// <summary>The parser's: the variable outside that a function of a block gives its value to, which is never the parameter of a catch.</summary>
+		internal bool PassesCatch;
 
 		protected Expression(NodeKind kind) : base(kind) { }
 	}
@@ -143,10 +145,10 @@ namespace JsEngine.Parsing
 		public bool NeedsCheck;
 		/// <summary>Some code names it. TypeScript drops an import that has no use: it can be a type.</summary>
 		public bool Used;
-		/// <summary>For the compiler: it is in a cell that a script, a module or a debugger holds; or a property of the global object.</summary>
-		public bool IsExternal, IsGlobal;
 		/// <summary>TypeScript: import or import a = N.b, which can stand for a type and then stands beside a value of its name.</summary>
 		internal bool IsImport;
+		/// <summary>For the compiler: it is in a cell that a script, a module or a debugger holds; or a property of the global object.</summary>
+		public bool IsExternal, IsGlobal;
 		/// <summary>TypeScript: it is a property of the object in this variable: what a namespace exports, a member of an enum.</summary>
 		public Variable Holder;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>
@@ -199,6 +201,8 @@ namespace JsEngine.Parsing
 		public int EvalAt;
 		/// <summary>For the compiler: what a `with` looks into, or the object with the variables that an eval added to a function.</summary>
 		public Variable Dynamic;
+		/// <summary>The second one of a function with defaults or patterns: for an eval in the body, whose variables the parameters do not see.</summary>
+		public Variable BodyDynamic;
 		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used here or in an arrow function inside; an arrow function has them set when it must capture them.</summary>
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
 		/// <summary>Function scopes: how often `arguments` is used other than to read arguments[i] and arguments.length or to pass it on with apply, call or `...`: who has it can write to it.</summary>
@@ -229,6 +233,7 @@ namespace JsEngine.Parsing
 		internal Variable Split(Variable parameter)
 		{
 			var v = new Variable { Name = parameter.Name, Kind = VariableKind.Var, Scope = this, Captured = true, Assigned = true, Writes = 2, StartsAs = parameter };
+			parameter.Body = v;
 
 			if (Count == Variables.Length)
 				System.Array.Resize(ref Variables, Count * 2);
@@ -286,7 +291,8 @@ namespace JsEngine.Parsing
 			{
 				m_ByName = new Dictionary<string, Variable>(32, NameComparer.Instance);
 
-				for (int i = 0; i < Count; i++)
+				// The first one of a name, as above: the variable of the body beside a parameter comes after it.
+				for (int i = Count - 1; i >= 0; i--)
 					m_ByName[Variables[i].Name] = Variables[i];
 			}
 
@@ -721,6 +727,9 @@ namespace JsEngine.Parsing
 		public Expression Value;
 		public bool Computed, Static, Accessor;
 		public Decorator[] Decorators;
+		/// <summary>The compiler's, for the field behind `accessor x`: its name in the source, and the variable that gets it if it is computed.</summary>
+		public Expression AccessorKey;
+		public Variable AccessorName;
 		public Scope Scope;
 		public PropertyDefinition() : base(NodeKind.PropertyDefinition) { }
 	}
@@ -842,7 +851,7 @@ namespace JsEngine.Parsing
 	internal sealed class EvalPlace
 	{
 		public int At;
-		public bool InClassField, NewTarget, SuperProperty;
+		public bool InClassField, NewTarget, SuperProperty, SuperCall;
 		public NameTable Names;
 	}
 

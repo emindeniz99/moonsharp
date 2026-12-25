@@ -64,6 +64,31 @@ new list for an array of a script; one wrong element is a `TypeError` that names
 
 `null` is `null` for `int?`, `Vector3?` and the others, for a list, a text and an object. `undefined` counts as an argument that is missing.
 
+## What to know about the border
+
+- The limits count what scripts do. What C# makes for them is not counted: the memory of a `new Enemy()` or of a list that a method builds, and the time in a method. When C# catches the error of a
+  limit, the script ends all the same with its next step.
+- An exported object takes no new properties: `enemy.tag = 1` is a TypeError in a module, and in a script without `'use strict'` nothing happens, as in every such object of JavaScript. A `WeakMap` with the
+  object as its key, or a class that extends it, keeps what belongs to it, as long as C# or a script has the object.
+- An enum takes each whole number that fits its type, as a cast does in C#: check it before it is a place in an array.
+- One thread at a time: raise events and call functions of scripts on the thread of the scripts. A `Task` may end anywhere. In the editor and in development builds (`UNITY_EDITOR`, `DEVELOPMENT_BUILD`, or
+  `JS_THREADS` outside of Unity) a second thread that meets the first gets an `InvalidOperationException` that names both, before it changes anything. A release build only looks, and has no lock: most
+  calls that meet are refused there, but not all, and then the results are wrong.
+
+## Before players' scripts are allowed
+
+The engine is for scripts of the game's own team. Before a game runs scripts of players it needs an attack test from outside, and an answer to each of these. The last column is what a game can do today.
+
+| What | Why | Today |
+|---|---|---|
+| Memory that C# takes | `new Texture2D(8192, 8192)` or `Instantiate` in a loop fills the phone under any `MemoryLimit`: it counts what the engine makes | do not export what makes something large. Export a method of your own that counts, and throws an exception when it is too much |
+| Time in C# | the time limit is asked between two steps of a script, so a method of C# that takes a second takes it | the same: no method whose time a script chooses, such as one that takes a length or a count |
+| `GameObject.find`, `UnityObject.destroy` | `JsGame` gives them to every script, which reaches each object of the scene with them, also the one that runs all scripts | an `Engine` of its own for players, without `UnityTypes.AddTo`. `JsExports.AddTo` gives the exports of one assembly: put what players may use into an assembly of its own |
+| The thread check | a release build has no lock (above) | call the engine of the players on the main thread only, also from callbacks of the network and of ads |
+| 200 calls through C# | a function that calls itself through `forEach`, `sort`, a getter or `eval` ends after 200 levels with a RangeError. It protects the stack of a phone, 272 KB of it on x64; a method of the game that needs much stack in each call comes on top | give scripts no method that calls back into scripts with large local data. For deep searches a list and a loop |
+| Values | an enum takes every number of its type, and a text can be as long as the memory limit | check arguments in C# as for a message from the network |
+| Messages of exceptions | a script reads the `message` of an exception of C# | no paths, keys or names of servers in them |
+
 ## ref, out and Task
 
 ```js
@@ -82,7 +107,7 @@ const level = await map.load('one');       // Task<string> Load(string name, Can
 `event Action<int> Died` is `e.onDied(f)`, and so is a field or property with a `UnityEvent`: `button.onClick(f)`. Both give the function that takes `f` away again.
 
 A function is let go in three ways: the script calls what `onDied` gave; the object with the event goes; or the engine is disposed. After `Dispose` the event goes on without the script, without an
-exception, and keeps nothing of it. An error in a listener goes to `EngineOptions.UnhandledError`, so the other listeners still get the event; without `UnhandledError` who raises the event gets it.
+exception, and keeps nothing of it; the same is true for a delegate that C# has from a script, and for an exported object that lives on. An error in a listener goes to `EngineOptions.UnhandledError`, so the other listeners still get the event; without `UnhandledError` who raises the event gets it.
 
 ## Unity
 
@@ -133,7 +158,7 @@ Bytes for one, on .NET. `Tests/Program.cs` fails when they grow.
 | more than one result: `tryGet` | 128 |
 | a text that a script put together and gives to C# | the text |
 | a text from C# to a script and back | 32 |
-| a new function as a delegate, such as `n => ..` in a loop | 335 |
+| a new function as a delegate, such as `n => ..` in a loop | 412 |
 | `onDied(f)` and taking it away again | 424 |
 | a `Task` that has ended already | 304 |
 | an exception of C# that a script catches | 696 |
@@ -150,32 +175,32 @@ Bytes for one, on .NET. `Tests/Program.cs` fails when they grow.
 ## Measured
 
 `Bench/Bench.cs` holds both engines in one program with the same class, as IL2CPP code (Unity 6000.0.85f1, x64). Best of six processes with 25 rounds of
-20,000, in ns with the loop, 2026-12-25, core 0dcd77b7, on a shared machine. The quotients of the six processes differ by up to 0.11. The last three columns are with the incremental collector, which
+20,000, in ns with the loop, 2026-12-25, core 67423b68, on a shared machine. The quotients of the six processes differ by up to 0.10. The last three columns are with the incremental collector, which
 Unity has on by default. Bytes are the same in both.
 
 | | MoonSharp | here | times | bytes, MoonSharp | bytes, here | MoonSharp, incremental | here | times |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `call_method`, `u.add(i, 2)` | 99.4 | 38.2 | 0.38 | 0 | 0 | 111.9 | 46.4 | 0.41 |
-| `read_property` | 34.3 | 29.9 | 0.87 | 0 | 0 | 37.7 | 39.5 | 1.05 |
-| `write_property` | 29.5 | 33.9 | 1.15 | 0 | 0 | 50.2 | 41.8 | 0.83 |
-| `call_string` | 86.7 | 35.5 | 0.41 | 0 | 0 | 119.9 | 56.0 | 0.47 |
-| `call_struct`, a new object for the result | 293.7 | 152.4 | 0.52 | 96 | 128 | 328.4 | 215.4 | 0.66 |
-| `call_struct_into`, against the row above | 244.0 | 68.8 | 0.28 | 96 | 0 | 354.3 | 104.2 | 0.29 |
-| `read_list`, a property with 10 numbers | 2029.2 | 174.5 | 0.09 | 1670 | 296 | 3027.4 | 340.6 | 0.11 |
-| `pass_list`, 10 numbers to an `int[]` | 5733.1 | 152.6 | 0.03 | 1479 | 80 | 7200.1 | 254.4 | 0.04 |
-| `read_struct_field` | 33.6 | 10.3 | 0.31 | 0 | 0 | 39.5 | 9.9 | 0.25 |
-| `csharp_calls_numbers` | 191.3 | 76.7 | 0.40 | 0 | 0 | 231.0 | 85.7 | 0.37 |
-| `csharp_calls_object` | 262.7 | 87.1 | 0.33 | 64 | 0 | 378.1 | 95.7 | 0.25 |
-| the same, class not partial | 262.3 | 155.2 | 0.59 | 64 | 0 | 372.9 | 192.9 | 0.52 |
-| `csharp_calls_string` | 164.6 | 68.6 | 0.42 | 0 | 0 | 236.5 | 99.8 | 0.42 |
-| an empty loop | 3.9 | 5.4 | 1.38 | 0 | 0 | 4.2 | 5.6 | 1.33 |
+| `call_method`, `u.add(i, 2)` | 103.8 | 39.1 | 0.38 | 0 | 0 | 117.4 | 41.0 | 0.35 |
+| `read_property` | 34.9 | 29.3 | 0.84 | 0 | 0 | 39.0 | 39.3 | 1.01 |
+| `write_property` | 29.5 | 34.0 | 1.15 | 0 | 0 | 52.0 | 42.8 | 0.82 |
+| `call_string` | 87.2 | 34.6 | 0.40 | 0 | 0 | 121.0 | 47.3 | 0.39 |
+| `call_struct`, a new object for the result | 303.4 | 197.9 | 0.65 | 96 | 128 | 329.9 | 228.5 | 0.69 |
+| `call_struct_into`, against the row above | 236.1 | 76.1 | 0.32 | 96 | 0 | 355.1 | 98.6 | 0.28 |
+| `read_list`, a property with 10 numbers | 2000.8 | 162.8 | 0.08 | 1670 | 296 | 3102.2 | 378.0 | 0.12 |
+| `pass_list`, 10 numbers to an `int[]` | 5712.4 | 156.2 | 0.03 | 1479 | 80 | 7421.3 | 257.4 | 0.03 |
+| `read_struct_field` | 33.8 | 10.2 | 0.30 | 0 | 0 | 39.5 | 10.2 | 0.26 |
+| `csharp_calls_numbers` | 193.5 | 81.1 | 0.42 | 0 | 0 | 236.9 | 84.3 | 0.36 |
+| `csharp_calls_object` | 246.2 | 86.8 | 0.35 | 64 | 0 | 376.2 | 101.5 | 0.27 |
+| the same, class not partial | 249.0 | 157.6 | 0.63 | 64 | 0 | 382.2 | 190.5 | 0.50 |
+| `csharp_calls_string` | 164.1 | 72.0 | 0.44 | 0 | 0 | 238.6 | 102.4 | 0.43 |
+| an empty loop | 4.0 | 5.3 | 1.32 | 0 | 0 | 4.2 | 5.6 | 1.33 |
 
 - `call_struct_into` stands beside MoonSharp's `call_struct`: MoonSharp has no such form.
 - A property needed the engine to remember where a getter was found (`IsRemembered`); before that a write took 1.72 times MoonSharp's.
 - IL2CPP has a write barrier for each reference that goes into a struct, also on the stack. With one reference in `JsCall` in place of three, `read_property` fell
   from 46.7 to 30.9 with the incremental collector, on the core of f86a4d2f.
 - A call from C# takes about 27 ns more than before it kept the rules of `Engine`: one thread at a time, and an engine that works on after an exception of the host's console.
-- Not measured: the speed on ARM64, a phone, the editor's Mono, and what `JsEngine.Unity` adds to a game.
+- Not measured: the speed on ARM64, a phone, the editor's Mono. What the Unity package adds to a game is in [its README](../Unity/README.md).
 
 ```sh
 tools/upm/stage-local-package.sh   # in the root of the repository

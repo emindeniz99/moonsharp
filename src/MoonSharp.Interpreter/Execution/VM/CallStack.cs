@@ -45,6 +45,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Adds a cleared frame on top and returns it.
 		/// </summary>
+#if ENABLE_IL2CPP
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		public ref CallStackItem Push()
 		{
 			if (m_Count == m_Items.Length)
@@ -111,6 +114,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Register code: removes the top frame, one that register code pushed. Only these fields are set.
 		/// </summary>
+#if ENABLE_IL2CPP
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		public void RemoveRegisterCall()
 		{
 			ref CallStackItem frame = ref m_Items[--m_Count];

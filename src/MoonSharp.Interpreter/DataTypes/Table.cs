@@ -225,6 +225,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The string key of entry <paramref name="entry"/>.
+		/// </summary>
+		internal string EntryKeyText(int entry)
+		{
+			return (string)m_Entries[entry].Key.Object;
+		}
+
+		/// <summary>
 		/// Reads entry <paramref name="entry"/> into <paramref name="value"/> when it exists and holds string key
 		/// <paramref name="key"/> with a value (not nil); else false, with <paramref name="value"/> unchanged.
 		/// An entry index found in one table can be tried on any other: tables that got the same keys in the same
@@ -252,9 +260,34 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="TryGetEntry"/>, but false also for a key that is another string with the same text.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal bool TryGetSameKey(int entry, string key, ref LuaValue value)
+		{
+			Entry[] entries = m_Entries;
+
+			if (entries == null || (uint)entry >= (uint)entries.Length)
+				return false;
+
+			ref Entry e = ref entries[entry];
+
+			if (e.Value.Type == DataType.Nil || !object.ReferenceEquals(e.Key.Object, key))
+				return false;
+
+			value.StoreObject(e.Value.Object);
+			value.Number = e.Value.Number;
+			value.Type = e.Value.Type;
+			return true;
+		}
+
+		/// <summary>
 		/// Reads the value of number key <paramref name="key"/> into <paramref name="value"/> when it is in the array
 		/// part and not nil; else false, with <paramref name="value"/> unchanged.
 		/// </summary>
+#if ENABLE_IL2CPP // il2cpp compiles each file of C++ alone, so without this it is a call
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		internal bool TryGetArrayValue(double key, ref LuaValue value)
 		{
 			LuaValue[] arr = m_Array;
@@ -299,6 +332,9 @@ namespace MoonSharp.Interpreter
 		/// the array part and not nil; else false, also for a read-only table, whose error the general path raises, and for
 		/// one with floats only, for which it converts.
 		/// </summary>
+#if ENABLE_IL2CPP // il2cpp compiles each file of C++ alone, so without this it is a call
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		internal bool TrySetArrayValue(double key, ref LuaValue value)
 		{
 			LuaValue[] arr = m_Array;

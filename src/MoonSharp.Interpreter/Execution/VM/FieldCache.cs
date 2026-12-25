@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -38,8 +39,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Level[] m_Levels;
 		// -1: nothing cached
 		int m_Depth = -1;
-		// the entry of the key in the holder
+		// the entry of the key in the holder, and the string there: often not m_Key, for a key that C# or another chunk wrote
 		int m_Entry;
+		string m_HolderKey;
 
 		// For obj:Method() on a userdata: the callback that serves the method for every object, and what the
 		// name was looked up in: the descriptor, the version of its members and the fuzzy matching flags.
@@ -74,7 +76,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal FieldCache(string key)
 		{
-			m_Key = key;
+			m_Key = m_HolderKey = key;
 			m_Hash = Table.StringHash(key);
 		}
 
@@ -92,13 +94,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// table it reached and caches what it finds. False, with <paramref name="value"/> unchanged, when it meets
 		/// something the cache does not cover: the caller then runs the general lookup.
 		/// </summary>
+#if ENABLE_IL2CPP // il2cpp compiles each file of C++ alone, so without this it is a call
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		internal bool TryGet(Table t, ref LuaValue value)
 		{
-			// With nothing cached (depth -1) the entry is tried on t itself: the check is exact anyway.
-			if (m_Depth <= 0 && t.TryGetEntry(m_Entry, m_Key, ref value))
-				return true;
+			if (m_Depth > 0)
+				return Follow(t, ref value);
 
-			return Follow(t, ref value);
+			// With nothing cached (depth -1) the entry is tried on t itself: the check is exact anyway.
+			return t.TryGetSameKey(m_Entry, m_HolderKey, ref value) || Find(t, ref value);
+		}
+
+		// Apart from TryGet, so that TryGet stays small enough for clang to inline.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool Find(Table t, ref LuaValue value)
+		{
+			return t.TryGetEntry(m_Entry, m_Key, ref value) || Follow(t, ref value);
 		}
 
 		bool Follow(Table t, ref LuaValue value)
@@ -120,7 +132,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (v.Type != DataType.Nil)
 					{
 						value.Set(ref v);
-						SetHolder(k, e);
+						SetHolder(t, k, e);
 						return true;
 					}
 				}
@@ -172,7 +184,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (e < 0 || !t.TrySetEntry(e, m_Key, ref value))
 				return false;
 
-			SetHolder(0, e);
+			SetHolder(t, 0, e);
 			return true;
 		}
 
@@ -210,7 +222,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (v.Type != DataType.Nil)
 					{
 						value.Set(ref v);
-						SetHolder(depth, e);
+						SetHolder(t, depth, e);
 						return true;
 					}
 				}
@@ -229,7 +241,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (h.Type != DataType.Table || depth == MaxDepth)
 				{
 					// The entry that the last table left would be tried first from now on, and never be changed.
-					SetHolder(-1, 0);
+					m_Depth = -1;
+					m_Entry = 0;
 					Disabled = true;
 					break;
 				}
@@ -249,10 +262,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
-		void SetHolder(int depth, int entry)
+		void SetHolder(Table holder, int depth, int entry)
 		{
 			m_Depth = depth;
 			m_Entry = entry;
+			string key = holder.EntryKeyText(entry);
+
+			if (!ReferenceEquals(m_HolderKey, key))
+				m_HolderKey = key;
 		}
 	}
 }

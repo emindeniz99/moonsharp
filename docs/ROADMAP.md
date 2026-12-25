@@ -173,6 +173,8 @@ the days, the risk, and the cheapest experiment that could stop it.
 2. **Register against stack engine on real ARM64 processors**, with `arm64.yml`. One run on Linux exists
    ([numbers](../tools/arm64/results/2026-12-24-register-vm-linux.md)).
 3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.
+   In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
+   and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
 4. **The call from register code into C#** without the way through the stack engine.
 5. **Lua calls**: a short case for a fixed number of arguments.
 6. **Floats and integers together**, in work: a comparison of the two leaves register code and takes about nine times the instructions, and 45%

@@ -243,7 +243,7 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   ([left](research/2026-12-24-arm64-publication.md#what-is-left)).
 - **JSON hosts:** a script can still decide through `package.preload`, `package.searchers` and a global what a later `load` of the same
   context gets. One context for one stranger, or a `load` that does not ask `package` ([not fixed](research/2026-12-24-host-attack.md)).
-- **Error texts:** at `a .. .. b` the lexer says `near '.'`, Lua `near '..'`. A cyclic `require` reports its stack overflow at the module or
+- **Error texts:** a cyclic `require` reports its stack overflow at the module or
   inside `require`, Lua at the call.
 - **Libraries:** 28 from LuaRocks ran against real Lua ([libraries.md](libraries.md)). Not tried: those with C parts, and four without a
   source rock (lume, moses, luafun, tween). The run is not in CI, because it downloads from luarocks.org and lua.org.

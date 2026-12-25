@@ -356,7 +356,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (24)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (25)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)

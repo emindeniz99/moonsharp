@@ -209,7 +209,16 @@ static class App
 				times[r] = (Stopwatch.GetTimestamp() - start) * 1e9 / Stopwatch.Frequency / n;
 			}
 			Array.Sort(times);
-			Console.WriteLine(name + "\t" + times[0].ToString("F1") + "\t" + times[repetitions / 2].ToString("F1"));
+			string garbage = "";
+
+			if (Environment.GetEnvironmentVariable("BYTES") == "1") // not on IL2CPP, which cannot say it
+			{
+				long before = GC.GetAllocatedBytesForCurrentThread();
+				runtime.CallFunction(f, Value.Undefined, Value.Of(n));
+				garbage = "\t" + ((GC.GetAllocatedBytesForCurrentThread() - before) / n).ToString("F0");
+			}
+
+			Console.WriteLine(name + "\t" + times[0].ToString("F1") + "\t" + times[repetitions / 2].ToString("F1") + garbage);
 		}
 		return 0;
 	}

@@ -160,6 +160,22 @@ time has to be looked up in the table of names first.
 With the own parser in place of Acornima (both at the commit that brought it in) the NativeAOT program has 4.9 MB instead of 9.7, `games.js` is parsed and compiled in 0.29 ms instead of 0.46, and the
 nine games take 1.04 (the program before, twice: 0.993) and `more.js` 0.98 (0.976). By instruction counts `game_events` and `game_vectors` need 2% more, in calls: `arguments` and `new.target`.
 
+**What an error costs.** `Tests/throw.js` and the same loops in Lua, `throw.lua`: ns for one error that is thrown and caught, or one `try` or `pcall` without. IL2CPP code (Unity 6000.0, x64, incremental
+collector, stripping level Minimal), the best of two rounds of four link orders; the engine twice gave the same to 6%. C Lua is 5.5.1 with clang `-O2`. Garbage in bytes, from .NET 10.
+
+| | this engine | garbage | our Lua engine | garbage | C Lua |
+|---|---|---|---|---|---|
+| `no_error`: a `try` around a call | 26 | 0 | 152 | 0 | 45 |
+| `value`: `throw a` | 37 | 0 | 2,970 | 1,378 | 168 |
+| `error`: `throw new Error("x")`; `error("x")` in Lua | 438 | 224 | 5,834 | 2,664 | 419 |
+| `mistake`: a field of undefined | 735 | 440 | 4,774 | 1,880 | 578 |
+| `error_deep`: 20 calls down | 1,326 | 416 | 13,594 | 6,888 | 979 |
+| `value_deep`: 20 calls down | 566 | 0 | 7,816 | 3,280 | 693 |
+| `no_error_deep`: 20 calls | 696 | 0 | 1,501 | 0 | 558 |
+| `stack`: the error and its stack as a text; `xpcall` with `debug.traceback` | 6,213 | 1,104 | 12,813 | 5,712 | 9,216 |
+
+QuickJS-ng is not in the table: its source could not be fetched where this was measured. An error here is a value and a jump, while the Lua engine throws a .NET exception.
+
 As IL2CPP code (Unity 6000.0, x64, six rounds of four link orders), times our Lua engine over the nine games:
 
 | | |

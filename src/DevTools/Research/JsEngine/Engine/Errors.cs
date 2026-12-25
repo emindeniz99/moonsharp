@@ -138,6 +138,7 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		const int MostTraced = 100;
+		readonly TraceFrame[] m_Traced = new TraceFrame[MostTraced + 1]; // for Frames, empty outside
 		Name NameStack, NameTraceLimit;
 		JsFunction m_ErrorConstructor;
 		readonly HashSet<JsFunction> m_ErrorConstructors = new HashSet<JsFunction>();
@@ -169,7 +170,8 @@ namespace JsEngine
 			if (limit == 0 || m_FrameCount == 0)
 				return new TraceFrame[0];
 
-			var frames = new TraceFrame[Math.Min(limit, 2 * m_FrameCount)];
+			// How many there are is known at the end.
+			TraceFrame[] all = m_Traced;
 			int count = 0;
 			bool found = until == null, fromLibrary = m_NativeTop > 0;
 
@@ -205,7 +207,7 @@ namespace JsEngine
 						if (!found)
 							found = f == until;
 						else if (f != null && (!m_ErrorConstructors.Contains(f) || count > 0))
-							frames[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
+							all[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
 					}
 				}
 
@@ -214,14 +216,15 @@ namespace JsEngine
 				if (!found)
 					found = frame.Function == until;
 				else if (count < limit)
-					frames[count++] = new TraceFrame { Function = frame.Function, This = Stack[frame.Base].Object, Pc = Math.Max(0, pc - 1), Constructs = frame.Constructs };
+					all[count++] = new TraceFrame { Function = frame.Function, This = Stack[frame.Base].Object, Pc = Math.Max(0, pc - 1), Constructs = frame.Constructs };
 			}
 
 			if (m_Reaction != null && found && count < limit)
-				AddWaiting(ref frames, ref count, limit);
+				AddWaiting(all, ref count, limit);
 
-			if (count < frames.Length)
-				Array.Resize(ref frames, count);
+			var frames = new TraceFrame[count];
+			Array.Copy(all, frames, count);
+			Array.Clear(all, 0, count);
 
 			Charge(24 + 32 * count);
 			return frames;
@@ -229,7 +232,7 @@ namespace JsEngine
 
 		// The functions that wait for the one that runs now, by the promises between them. It has to be now: when somebody reads the stack, they wait no longer.
 		// A promise for which more than one thing waits ends the way.
-		void AddWaiting(ref TraceFrame[] frames, ref int count, int limit)
+		void AddWaiting(TraceFrame[] frames, ref int count, int limit)
 		{
 			JsObject promise = PromiseBehind(m_Reaction);
 
@@ -245,13 +248,8 @@ namespace JsEngine
 				var combined = (next.OnFulfilled?.Data ?? next.OnRejected?.Data) as Combined ?? next.OnRejected?.Data as Combined;
 
 				if (g != null || combined != null && combined.Kind != Combination.Race)
-				{
-					if (count == frames.Length)
-						Array.Resize(ref frames, limit);
-
 					frames[count++] = g != null ? new TraceFrame { Function = g.Function, This = g.Registers?[0].Object, Pc = Math.Max(0, g.Pc - 1), Waits = true }
 						: new TraceFrame { This = combined, Pc = (next.OnFulfilled?.Data == combined ? next.OnFulfilled : next.OnRejected).InstanceSlots, Waits = true };
-				}
 
 				promise = combined != null ? combined.Target.Promise : PromiseBehind(next);
 			}

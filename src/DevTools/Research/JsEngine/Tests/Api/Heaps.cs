@@ -41,6 +41,7 @@ static partial class Tests
 		Check.Same("game.a.b.c.d.e.boss" + Made, Way("const cave = Object.create({ boss: spawn('a') }), game = { a: { b: { c: { d: { e: { boss: cave.boss } } } } } };", "cave.boss"));
 		// The shortest one.
 		Check.Same("near.x" + Made, Way("const far = { a: { b: { c: spawn('a') } } }; const near = { x: far.a.b.c };", "near.x"));
+		Check.Same("near.x" + Made, Way("const near = { x: spawn('a') }; const far = { a: { b: { c: near.x } } };", "near.x"));
 	}
 
 	static void HeapWaysThroughFunctions()

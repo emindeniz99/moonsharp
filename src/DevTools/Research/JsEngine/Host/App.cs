@@ -169,7 +169,13 @@ static class App
 		if (args[0] == "error") // what C# gets for the error of a script
 		{
 			try { runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1])); }
-			catch (JsError e) { Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack + "\n--- Unity\n" + e.StackTrace.Substring(0, e.StackTrace.IndexOf("   at JsEngine")) + JsError.WithLinks(e.ScriptStack)); }
+			catch (JsError e)
+			{
+				// Without the lines of the engine; .NET and IL2CPP indent them differently.
+				int engine = e.StackTrace.IndexOf("at JsEngine");
+				string trace = engine < 0 ? e.StackTrace : e.StackTrace.Substring(0, e.StackTrace.LastIndexOf('\n', engine) + 1);
+				Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack + "\n--- Unity\n" + trace + JsError.WithLinks(e.ScriptStack));
+			}
 
 			return 0;
 		}

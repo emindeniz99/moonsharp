@@ -45,7 +45,8 @@ public partial class Purse : MonoBehaviour
 }
 ```
 
-Add `Purse` to the same object. In a script it is `const purse = this.getComponent(Purse); purse.pay(5);`: members begin with a small letter there. `[JsName("Wallet")]` at the class gives it another name for
+Add `Purse` to the same object. In a script it is `const purse = this.getComponent(Purse)!; purse.pay(5);`: members begin with a small letter there, and
+the `!` tells TypeScript that the component is there; leave it out in a `.js` file. `[JsName("Wallet")]` at the class gives it another name for
 scripts, also for `getComponent`. The sample *Arena* does all this in TypeScript, with an event and a second file.
 
 **6. Let your code editor help.** *Assets > Create > JavaScript Types for Code Editors* writes `Assets/JsEngine.d.ts` and `Assets/tsconfig.json`. VS Code and others then know `Transform`, `Vector3` and your
@@ -128,15 +129,19 @@ byte[] bytes = ScriptExport.All("1.0.1").ToBytes(Sign);
 JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
 {
     if (error == null)
-        File.WriteAllBytes(kept, bytes); // they work: give them to JsGame.Start at the next start of the game, before the first script
+        File.WriteAllBytes(kept, bytes); // they work
 });
+
+// and at each later start of the game, before the first script of any scene; Awake can be too late
+[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+static void StartKept() { .. JsGame.Start(JsScripts.Read(File.ReadAllBytes(kept), IsSigned)); }
 ```
 
 - **`JsScripts.Read`** finds a damaged download by its hash, and with a function of yours a wrong signature: an `InvalidDataException`.
 - **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, with nothing kept:
   what was in their variables is gone, what is in C# stays.
-- **If a script fails in its first frame**, the constructor, `start()`, the first `update()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again, and `error` says why. What
-  the first frame has done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
+- **If a script fails at its start**, in the constructor, `start()`, or its first `update()`, `lateUpdate()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again. `error` and the Console say which
+  script and why. A script that failed with the scripts before too does not count. What the new scripts have done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
 - **A file replaces the one with the same path** in the project. The set need not have all files, and can have new ones that others import. A new component, scene or C# class needs a new build.
 - **Keep the version of the build in the name of the file**, as the sample *Update* does. Else old scripts from your server hide newer ones of the next build.
 - **Sign them.** HTTPS protects the way, not the server. The private key stays with you, never in the game:
@@ -169,18 +174,16 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 ## Parts that are off
 
-*Project Settings > JavaScript Engine* has a tick for each part of the language that most games do not need. Without the tick nothing of it is compiled. With it the game also adds the part, before the first script:
-
-```csharp
-JsGame.Options.Libraries.Add(JsTemporal.Library); // Temporal: dates and times
-```
-
-A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms.
+*Project Settings > JavaScript Engine* has a tick for each part of JavaScript that most games do not need, with what it adds to a download. With the tick all scripts of the game have it. Without it nothing of
+it is compiled, and a script that uses it gets an error that says where the tick is. A tick is a scripting define symbol for all platforms, `JSENGINE_TEMPORAL` for example. An engine of your own gets such a part
+with `Libraries = { JsTemporal.Library }`.
 
 ## On a phone
 
 **Android:** a new project builds with Mono for 32 bits. Choose in *Project Settings > Player > Android > Other Settings* the *Scripting Backend* **IL2CPP**, and under *Target Architectures* **ARM64**. Nothing else
 is needed: no `link.xml`, no plugin, no permission.
+
+**iOS:** a new project of Unity 2022.3 is for iOS 12, which today's Xcode refuses. Set *Project Settings > Player > iOS > Other Settings > Target minimum iOS Version* to **15.0**.
 
 ## What it adds to a game
 

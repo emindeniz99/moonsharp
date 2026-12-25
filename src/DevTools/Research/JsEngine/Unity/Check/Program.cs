@@ -124,8 +124,8 @@ static class SampleCheck
 		Is("the next start", Lines(), "Sample: hello from new scripts");
 		Scene.Send(update, "GetBroken"); Frames(3);
 		string broken = Lines();
-		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.EndsWith("the game's own start again; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
-		update.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
+		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.Contains("the scripts 1.0.1 are not used, and the game's own start again. Assets/Update/Resources/Greeter.js failed at its start: TypeError") && broken.EndsWith("; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
+		UpdateSample.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
 		Scene.Stop();
 
 		// The importer
@@ -167,6 +167,20 @@ static class SampleCheck
 		Is("and off again", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))), "Android:MINE Server: Standalone: WebGL: iPhone:");
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
 			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
+
+		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All)
+			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).Contains("\"JsEngine." + m.Name + "\""), true);
+
+		// The tick alone gives it to the scripts, and without it an error says where the tick is.
+		typeof(JsEngine.Editor.JsModules).GetMethod("NameParts", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null); // Unity does it: InitializeOnLoadMethod
+		Lines(); Scene.Play();
+		JsBehaviour.Create(new GameObject("modules"), JsGame.Engine.Run("(class extends JsBehaviour { start() { console.log(typeof Temporal.PlainTime); } })")); Frames(2);
+#if UNITY_EDITOR
+		Is("a forgotten tick", Lines().Split("; ").Last(), "Warning: JavaScript: this game does not contain Temporal. Project Settings > JavaScript Engine has a tick for it");
+#else
+		Is("a tick", Lines(), "function");
+#endif
+		Scene.Stop();
 
 #if UNITY_EDITOR
 		s_Bad += TypeCheckTests.Run(args.Length > 2 ? args[2] : null);

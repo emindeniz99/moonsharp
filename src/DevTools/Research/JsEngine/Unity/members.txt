@@ -22,6 +22,7 @@ System.ArgumentNullException::Void .ctor(String)
 System.ArgumentOutOfRangeException
 System.ArgumentOutOfRangeException::Void .ctor(String)
 System.Array
+System.Array::Object Clone()
 System.Array::Void CopyTo(System.Array, Int32)
 System.Array::static !!0 Find`1(!!0[], System.Predicate`1<!!0>)
 System.Array::static !!0[] Empty`1()
@@ -207,6 +208,8 @@ System.Collections.IEnumerator
 System.Collections.IEnumerator::Boolean MoveNext()
 System.Comparison`1
 System.Comparison`1::Void .ctor(Object, IntPtr)
+System.Convert
+System.Convert::static String ToBase64String(Byte[], Int32, Int32)
 System.Converter`2
 System.Converter`2::Void .ctor(Object, IntPtr)
 System.DateTime
@@ -363,6 +366,7 @@ System.Math::static Double Truncate(Double)
 System.Math::static Int32 Abs(Int32)
 System.Math::static Int32 Max(Int32, Int32)
 System.Math::static Int32 Min(Int32, Int32)
+System.Math::static Int32 Sign(Int64)
 System.Math::static Int64 Abs(Int64)
 System.Math::static Int64 Max(Int64, Int64)
 System.Math::static Int64 Min(Int64, Int64)
@@ -528,6 +532,7 @@ System.String::String Substring(Int32)
 System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
 System.String::String Trim()
+System.String::String TrimEnd(Char)
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
 System.String::Void .ctor(Char, Int32)
@@ -616,6 +621,7 @@ System.Type::static Boolean op_Inequality(System.Type, System.Type)
 System.Type::static System.Type GetTypeFromHandle(System.RuntimeTypeHandle)
 System.UInt32
 System.UInt64
+System.UInt64::Int32 CompareTo(UInt64)
 System.UInt64::String ToString()
 System.UInt64::String ToString(System.IFormatProvider)
 System.ValueType

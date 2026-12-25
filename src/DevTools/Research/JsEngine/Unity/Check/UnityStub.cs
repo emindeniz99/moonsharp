@@ -509,6 +509,7 @@ namespace UnityEngine
 }
 
 namespace UnityEditor.Callbacks { public class DidReloadScripts : System.Attribute { } }
+namespace UnityEditor { public class InitializeOnLoadMethodAttribute : System.Attribute { } }
 
 namespace UnityEditor
 {

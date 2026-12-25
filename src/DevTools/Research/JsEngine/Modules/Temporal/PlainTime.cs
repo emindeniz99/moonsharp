@@ -13,19 +13,14 @@ namespace JsEngine
 			JsObject proto, all = Class(temporal, Kind.Time, 0, (r, at, n, to) =>
 			{
 				var parts = new double[6];
-
-				for (int k = 0; k < 6; k++)
-					if (!WholeArgument(at, n, k, 0, out parts[k]))
-						return false;
-
 				long time;
-				return Regulate(parts, true, out time) && Give(to, new Moment(Kind.Time) { Time = time });
+				return WholeArguments(at, n, parts, 0) && Regulate(parts, true, out time) && GiveTime(to, time);
 			}, out proto);
 
 			R.Method(all, "from", 1, (r, at, n, to) =>
 			{
 				long time;
-				return ToTime(r.Argument(at, n, 0), r.Argument(at, n, 1), out time) && Give(to, new Moment(Kind.Time) { Time = time });
+				return ToTime(r.Argument(at, n, 0), r.Argument(at, n, 1), out time) && GiveTime(to, time);
 			});
 			R.Method(all, "compare", 2, (r, at, n, to) =>
 			{
@@ -43,26 +38,31 @@ namespace JsEngine
 				if (!IsPartial(R.Argument(at, n, 0)) || !TimeFields(R.Argument(at, n, 0), TimeParts(self.Time), out parts) || !OverflowOption(R.Argument(at, n, 1), out rejects))
 					return false;
 
-				return Regulate(parts, rejects, out time) && Give(to, new Moment(Kind.Time) { Time = time });
+				return Regulate(parts, rejects, out time) && GiveTime(to, time);
 			});
+			Method(proto, Kind.Time, "add", 1, (self, at, n, to) => AddToTime(self, at, n, to, false));
+			Method(proto, Kind.Time, "subtract", 1, (self, at, n, to) => AddToTime(self, at, n, to, true));
+
+			foreach (bool one in new[] { false, true })
+			{
+				bool isSince = one;
+				Method(proto, Kind.Time, isSince ? "since" : "until", 1, (self, at, n, to) =>
+				{
+					long time;
+					Settings how;
+
+					if (!ToTime(R.Argument(at, n, 0), Value.Undefined, out time) || !DifferenceOptions(R.Argument(at, n, 1), Unit.Hour, Unit.Nano, Unit.Nano, Unit.Hour, isSince, out how))
+						return false;
+
+					var s = new Span { Time = ((Wide)(time - self.Time)).Round(how.Step, how.Mode) };
+					return Give(to, ref s, how.Largest, isSince);
+				});
+			}
+
 			Method(proto, Kind.Time, "round", 1, (self, at, n, to) =>
 			{
-				Value options;
-				double increment;
-				Rounding mode;
-				Unit unit;
-
-				if (!OptionsOrUnit(R.Argument(at, n, 0), "smallestUnit", out options) || !IncrementOption(options, out increment) || !ModeOption(options, Rounding.HalfExpand, out mode)
-					|| !UnitOption(options, "smallestUnit", out unit))
-					return false;
-
-				if (unit == Unit.Unset)
-					return FailRange("smallestUnit is needed");
-
-				if (!IsUnit(unit, "smallestUnit", Unit.Hour, Unit.Nano) || !IsIncrement(increment, s_Increments[(int)unit], false))
-					return false;
-
-				return Give(to, new Moment(Kind.Time) { Time = RoundTime(self.Time, (long)increment, unit, mode) % NsPerDay });
+				Settings how;
+				return RoundOptions(at, n, false, out how) && GiveTime(to, RoundTime(self.Time, (long)how.Increment, how.Smallest, how.Mode) % NsPerDay);
 			});
 			Method(proto, Kind.Time, "equals", 1, (self, at, n, to) =>
 			{
@@ -73,18 +73,25 @@ namespace JsEngine
 			{
 				Value options = R.Argument(at, n, 0);
 				int digits;
+				long step;
 				Rounding mode;
-				Unit unit;
-
-				if (!Options(options) || !DigitsOption(options, out digits) || !ModeOption(options, Rounding.Trunc, out mode) || !UnitOption(options, "smallestUnit", out unit)
-					|| !IsUnit(unit, "smallestUnit", Unit.Minute, Unit.Nano))
-					return false;
-
-				long step = Precision(unit, ref digits);
-				return R.Return(to, TimeText(Round(self.Time, step, mode) % NsPerDay, digits));
+				return Options(options) && PrecisionOptions(options, out digits, out step, out mode) && R.Return(to, TimeText(Round(self.Time, step, mode) % NsPerDay, digits));
 			});
 			Method(proto, Kind.Time, "toLocaleString", 0, (self, at, n, to) => R.Return(to, TimeText(self.Time, AutoDigits)));
 			Method(proto, Kind.Time, "toJSON", 0, (self, at, n, to) => R.Return(to, TimeText(self.Time, AutoDigits)));
+		}
+
+		bool AddToTime(Moment self, int at, int n, int to, bool subtracts)
+		{
+			DurationData d;
+			Wide rest;
+
+			if (!ToDuration(R.Argument(at, n, 0), out d))
+				return false;
+
+			Wide time = TimeOf(d.Parts, false);
+			((subtracts ? -time : time) + self.Time).DivideDown(NsPerDay, out rest);
+			return GiveTime(to, (long)rest.Low);
 		}
 
 		void TimeGetters(JsObject proto, Kind kind)
@@ -185,7 +192,7 @@ namespace JsEngine
 			Moment m = MomentOf(v);
 			time = 0;
 
-			if (m != null)
+			if (m != null && (m.Kind == Kind.Time || m.Kind == Kind.DateTime || m.Kind == Kind.Zoned))
 			{
 				time = m.Time;
 				return OverflowOption(options, out rejects);

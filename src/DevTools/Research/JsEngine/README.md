@@ -111,7 +111,7 @@ Not there: daylight saving time, the languages of `Intl` and `Temporal`. `NotSup
 Of the draft of December 2026 all functions are there that work without a second thread: `Iterator.concat`, `zip`, `zipKeyed`, `chunks`, `windows`, `includes` and `join`, `getOrInsert`, base64 and hex of `Uint8Array`,
 `Math.sumPrecise`, `JSON.rawJSON` and the source text for a reviver (`Tests/library-2027.js`). Left out: immutable buffers, `Promise.allKeyed` and what else is still a proposal.
 
-test262, with the runner of `research/javascript-conformance`: its [own.md](../JavaScriptConformance/own.md) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
+test262, with the runner of `research/javascript-conformance`: its own.md (`own.md` on the branch `research/javascript-conformance`) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
 
 Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.

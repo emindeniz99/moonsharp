@@ -17,6 +17,8 @@ public class Item
 {
     public int Count; public byte Small; public uint Unsigned; public char Letter; public float Ratio; public string Name = "sword"; public Color Color; public Point At = new Point(1, 2); public object Any;
     public Point Where { get; set; }
+    public int this[int x] { set { Name = "[" + x + "]=" + value + " "; } }
+    public int this[int x, int y] { set { Name = "[" + x + "," + y + "]=" + value + " "; } }
     public string Over(int n) { return "int " + n; }
     public string Over(float n) { return "float " + n; }
     public string Pick(int n) { return "int " + n; }
@@ -142,6 +144,7 @@ static class Program
         InLua("struct method", "local p = Point.__new(1, 2) p:Move(5) return p.X");
         InLua("struct as a key", "local t, p = {}, Point.__new(1, 2) t[p] = 'x' return t[p], t[Point.__new(1, 2)]");
         InLua("struct as a key, changed", "local t, p = {}, Point.__new(1, 2) t[p] = 'x' p.X = 5 return t[p], t[Point.__new(5, 2)], t[Point.__new(1, 2)]");
+        InLua("indexer with two arguments", "local function at() return 1, 2 end local a, b, v = 1, 2, 5 item[1, 2] = v local r = item.Name item[at()] = v r = r .. item.Name item[at()] = v + 1 r = r .. item.Name item[a, b] = v + 1 return r .. item.Name");
         InLua("structs that are equal", "return Point.__new(1, 2) == Point.__new(1, 2)");
         InLua("method twice", "return item.List == item.List, item == item");
         InLua("object as text", "return tostring(item), 'x' .. tostring(item)");

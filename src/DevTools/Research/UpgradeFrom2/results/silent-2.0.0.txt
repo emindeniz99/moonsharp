@@ -222,6 +222,7 @@ C# struct property | 0
 C# struct method | 1
 C# struct as a key | 'x', 'x'
 C# struct as a key, changed | 'x', 'x', nil
+C# indexer with two arguments | '[1,2]=5 [1,2]=5 [1,2]=6 [1,2]=6 '
 C# structs that are equal | true
 C# method twice | false, true
 C# object as text | 'item', 'xitem'

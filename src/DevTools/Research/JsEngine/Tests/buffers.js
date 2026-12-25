@@ -53,6 +53,7 @@
   line("array-like", () => new Uint8Array({ length: 3, 0: 5, 2: 7 }));
   line("iterable", () => new Uint8Array({ *[Symbol.iterator]() { yield 4; yield 5; } }));
   line("an iterator that throws", () => new Uint8Array({ *[Symbol.iterator]() { yield 4; throw 5; } }));
+  line("JSON", () => [new Uint8Array([1, 2]), { a: new Float64Array([1.5, NaN]) }, [new Int8Array(0)], Object.assign(new Uint8Array([1]), { x: 5 }), new DataView(new ArrayBuffer(2))].map(v => JSON.stringify(v) + JSON.stringify(v, null, 1) + JSON.stringify(v, ["0", "a"])).join());
   line("from", () => Uint8Array.from([1, 2, 3], (x, i) => x * 10 + i));
   line("from with this", () => Uint8Array.from({ length: 2 }, function (x, i) { return this.a + i; }, { a: 5 }));
   line("of", () => Float32Array.of(1, 2.5, "3"));

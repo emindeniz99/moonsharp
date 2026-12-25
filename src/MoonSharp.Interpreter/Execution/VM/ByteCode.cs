@@ -549,7 +549,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal string NameOf(RegisterProto function)
 		{
-			return function.Name ?? (function.NameSource < 0 ? null : "<" + m_Sources[function.NameSource].FormatLocation(Script, true) + ">");
+			// Made once: each caught error asks for the names on the stack, and the text was a quarter of its time.
+			if (function.Name == null && function.NameSource >= 0)
+				function.Name = "<" + m_Sources[function.NameSource].FormatLocation(Script, true) + ">";
+
+			return function.Name;
 		}
 
 		/// <summary>

@@ -57,6 +57,11 @@
 	const instant = () => new Temporal.Instant(pick([() => BigInt(next()) * 1000000000n + BigInt(next()) % 1000000000n, () => (BigInt(next()) - 2147483648n) * 4023000000000n + BigInt(next()),
 		() => 8640000000000000000000n * BigInt(pick([1, -1])) - 0n, () => BigInt(next()) - 2147483648n, () => (BigInt(next()) - 2147483648n) * 1000000000n])());
 	const zoned = () => below(3) ? instant().toZonedDateTimeISO(pick(zones)) : Temporal.ZonedDateTime.from({ year: between(1900, 2100), month: between(1, 12), day: between(1, 31), ...time(), timeZone: pick(zones) }, { disambiguation: pick(["compatible", "earlier", "later"]) });
+	// A local time around a change of the clock of a zone, where it can be twice or never.
+	const changing = () => {
+		const zone = pick(zones), change = Temporal.PlainDate.from({ year: between(1900, 2100), month: between(1, 12), day: 1 }).toZonedDateTime(zone).getTimeZoneTransition(pick(["next", "previous"]));
+		return [(change ? change.toPlainDateTime() : dateTime()).add({ minutes: 15 * between(-12, 12) }), zone];
+	};
 	const near = (o, f) => below(2) ? f() : o.add(duration(0, o.hour === undefined ? 3 : 9)); // another one, often not far away
 	const relative = () => pick([plainDate, dateTime, zoned, () => undefined])();
 	const yearMonth = () => { const d = date(); return Temporal.PlainYearMonth.from({ year: d.year, month: d.month }); };
@@ -81,6 +86,9 @@
 		() => { const z = zoned(); return [`parts of ${z}`, () => [z.offset, z.hoursInDay, z.startOfDay(), z.epochNanoseconds, z.epochMilliseconds, z.toPlainDateTime(), z.toInstant()].join(" ")]; },
 		() => { const z = zoned(), how = pick(["next", "previous"]); return [`${z}.getTimeZoneTransition(${how})`, () => z.getTimeZoneTransition(how)]; },
 		() => { const d = dateTime(), z = pick(zones), o = { disambiguation: pick(["compatible", "earlier", "later", "reject"]) }; return [`${d}.toZonedDateTime(${z}, ${JSON.stringify(o)})`, () => d.toZonedDateTime(z, o)]; },
+		() => { const [d, z] = changing(), o = { disambiguation: pick(["compatible", "earlier", "later", "reject"]) }; return [`${d}.toZonedDateTime(${z}, ${JSON.stringify(o)})`, () => d.toZonedDateTime(z, o)]; },
+		() => { const [d, z] = changing(), o = { smallestUnit: pick(["day", "hour", "minute"]), roundingIncrement: 1, roundingMode: pick(modes) }, a = d.toZonedDateTime(z, { disambiguation: pick(["earlier", "later"]) });
+			return [`${a}.round(${JSON.stringify(o)}) and more`, () => [a.round(o), a.startOfDay(), a.hoursInDay, a.add({ days: 1 }), a.subtract({ hours: 24 }), a.with({ minute: 7 }, { offset: "prefer" })].join(" ")]; },
 		() => { const z = zoned(), o = { ...(below(2) ? time() : { day: between(1, 31) }) }; if (below(3) == 0) o.offset = pick(["+01:00", "-05:00", "+00:00"]); const how = { offset: pick(["prefer", "use", "ignore", "reject"]), disambiguation: pick(["compatible", "earlier", "later"]) };
 			return [`${z}.with(${JSON.stringify(o)}, ${JSON.stringify(how)})`, () => z.with(o, how)]; },
 		() => { const d = plainDate(), o = {}; if (below(2)) o.month = between(1, 14); if (below(2)) o.day = between(1, 33); if (below(3) == 0) o.year = year(); const how = overflow(); return [`${d}.with(${JSON.stringify(o)}, ${JSON.stringify(how)})`, () => d.with(o, how)]; },

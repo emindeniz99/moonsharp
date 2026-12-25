@@ -2,11 +2,13 @@ using System;
 
 namespace JsEngine
 {
-	// A time zone: UTC, an offset such as +05:30, or one with a name whose offset changes.
+	// A time zone: UTC or an offset such as +05:30. SystemZone and DataZone are those with a name whose offset changes.
 	class Zone
 	{
 		public readonly string Id;
 		readonly long m_Offset; // nanoseconds east of Greenwich
+
+		protected const long NsPerSecond = 1000000000;
 
 		public Zone(string id, long offset)
 		{
@@ -14,8 +16,10 @@ namespace JsEngine
 			m_Offset = offset;
 		}
 
-		// The same for names that mean the same zone.
-		public virtual string Primary { get { return Id; } }
+		// The same for names that mean the same zone: GMT and Etc/UTC are UTC. The other names have no table here, so Asia/Calcutta is not the same as Asia/Kolkata.
+		public virtual string Primary { get { return HasName ? "UTC" : Id; } }
+
+		public virtual int Bytes { get { return 80; } }
 
 		// Of a zone with a name, UTC too: +00:00 is another one.
 		public bool HasName { get { return Id[0] != '+' && Id[0] != '-'; } }
@@ -28,6 +32,9 @@ namespace JsEngine
 			at = Wide.Zero;
 			return false;
 		}
+
+		// The second that a time is in.
+		protected static long SecondOf(Wide epoch) { return unchecked((long)epoch.DivideDown(NsPerSecond, out _).Low); }
 	}
 
 	enum Disambiguation { Compatible, Earlier, Later, Reject }
@@ -138,10 +145,7 @@ namespace JsEngine
 				return true;
 			}
 
-			if (string.Equals(name, "UTC", StringComparison.OrdinalIgnoreCase))
-				return true;
-
-			return FailRange("The time zone '" + Runtime.Shortened(name) + "' is not known");
+			return string.Equals(name, "UTC", StringComparison.OrdinalIgnoreCase) || FindNamed(name, out zone);
 		}
 
 		Zone FixedZone(long offset) { return new Zone(OffsetText(offset), offset); }
@@ -164,8 +168,7 @@ namespace JsEngine
 
 		bool IsEpoch(Wide epoch)
 		{
-			Wide most = (Wide)IsoDate.MostDays * NsPerDay;
-			return epoch.Size.CompareTo(most) <= 0 || FailRange("The time is outside of the range of Temporal, a hundred million days before and after 1970");
+			return IsoDate.IsEpoch(epoch) || FailRange("The time is outside of the range of Temporal, a hundred million days before and after 1970");
 		}
 
 		static IsoDate LocalOf(Zone zone, Wide epoch, out long time) { return IsoDate.FromEpoch(epoch + zone.OffsetAt(epoch), out time); }

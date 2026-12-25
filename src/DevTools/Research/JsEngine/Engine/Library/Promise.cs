@@ -78,6 +78,7 @@ namespace JsEngine
 		JsFunction m_SpeciesGetter;
 		Name NameThen;
 		readonly Rows<Job> m_Jobs = new Rows<Job>();
+		int m_JobTurn;
 		Waiting m_Reaction; // whose job runs now, for the stack of an error and for a debugger
 		readonly List<JsObject> m_Unhandled = new List<JsObject>();
 
@@ -113,6 +114,9 @@ namespace JsEngine
 
 				if (m_Outgrown != null && m_NativeDepth == 1)
 					EmptyOutgrown();
+
+				if ((++m_JobTurn & 63) == 0)
+					LetGo(m_NativeTop);
 
 				m_Reaction = job.Reaction;
 

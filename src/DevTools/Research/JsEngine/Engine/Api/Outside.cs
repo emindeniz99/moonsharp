@@ -71,8 +71,7 @@ namespace JsEngine
 			if (m_Watcher != null)
 				m_Watcher.Left();
 
-			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
-			m_Used = 0;
+			LetGo(0);
 
 			if (m_Outgrown != null)
 				EmptyOutgrown();

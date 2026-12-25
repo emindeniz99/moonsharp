@@ -428,7 +428,7 @@ namespace JsEngine
 					if (!m_IsAsync)
 						throw NotYet("await outside of a function");
 
-					Emit(Op.Await, to, Register(((YieldExpression)e).Argument), 0);
+					Pause(Op.Await, to, Register(((YieldExpression)e).Argument));
 					break;
 				case NodeKind.TaggedTemplateExpression:
 					{
@@ -1446,6 +1446,9 @@ namespace JsEngine
 				Patch(done, Here);
 		}
 
+		// Await or Yield. C: how many registers are in use. In the others are objects of calls that are over, and who waits should not keep those.
+		int Pause(Op op, int to, int value, int n = 0) { return Emit(op, to, value, Math.Max(m_Next, Math.Max(to, value) + 1), n); }
+
 		void Yield(YieldExpression y, int to)
 		{
 			int state = y.Delegate ? Temporary(m_IsAsync ? 4 : 2) : 0, t = Temporary(3);
@@ -1462,7 +1465,7 @@ namespace JsEngine
 				if (m_IsAsync)
 				{
 					Emit(Op.AsyncDelegate, state, t, 0);
-					waits = Emit(Op.Await, t, t, 0);
+					waits = Pause(Op.Await, t, t);
 					Emit(Op.AsyncDelegated, state, t, 0);
 				}
 				else
@@ -1470,13 +1473,13 @@ namespace JsEngine
 
 				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
-				Emit(Op.Yield, t, t, 0, m_IsAsync ? 0 : 1);
+				Pause(Op.Yield, t, t, m_IsAsync ? 0 : 1);
 
 				// return(p) waits for p before the inner iterator hears of it.
 				if (m_IsAsync)
 				{
 					Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), begin);
-					Emit(Op.Await, t, t, 0);
+					Pause(Op.Await, t, t);
 				}
 
 				int over = Emit(Op.Jmp, 0, 0, begin);
@@ -1498,16 +1501,16 @@ namespace JsEngine
 					Expr(y.Argument, t);
 
 				if (m_IsAsync)
-					Emit(Op.Await, t, t, 0);
+					Pause(Op.Await, t, t);
 
-				Emit(Op.Yield, t, t, 0);
+				Pause(Op.Yield, t, t);
 			}
 
 			// return() on the generator: a return here, with every finally around it.
 			int next = Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), 0);
 
 			if (m_IsAsync && !y.Delegate)
-				Emit(Op.Await, t, t, 0);
+				Pause(Op.Await, t, t);
 
 			Leave(new Exit { Kind = ExitKind.Return }, t);
 			Patch(next, Here);

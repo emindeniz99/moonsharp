@@ -166,8 +166,14 @@ namespace JsEngine
 		{
 			m_Countdown = Turn;
 
-			if (m_Outgrown != null && m_NativeDepth == 1 && m_Check == Check.InLoop)
-				EmptyOutgrown();
+			if (m_Check == Check.InLoop)
+			{
+				ref Frame frame = ref m_Frames[m_FrameCount - 1];
+				LetGo(Math.Max(frame.Base + frame.Function.Code.FrameSize + 1, frame.Open));
+
+				if (m_Outgrown != null && m_NativeDepth == 1)
+					EmptyOutgrown();
+			}
 
 			// A function of C# caught the error of a limit. The script ends all the same.
 			if (m_Stopped)
@@ -261,6 +267,18 @@ namespace JsEngine
 		List<Array> m_Outgrown;
 
 		void Outgrow(Array array) { (m_Outgrown = m_Outgrown ?? new List<Array>()).Add(array); }
+
+		// The registers from top on and the frames of calls that are over still have their objects.
+		void LetGo(int top)
+		{
+			if (top <= m_Used)
+				Array.Clear(Stack, top, Math.Min(m_Used + 1, Stack.Length) - top);
+
+			m_Used = Math.Min(m_Used, top);
+
+			for (int k = m_FrameCount; k < m_Frames.Length && m_Frames[k].Function != null; k++)
+				m_Frames[k] = default(Frame);
+		}
 
 		// Only between two instructions or jobs of the outermost call from C#.
 		void EmptyOutgrown()

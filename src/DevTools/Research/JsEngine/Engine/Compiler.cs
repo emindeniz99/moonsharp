@@ -1632,7 +1632,7 @@ namespace JsEngine
 					return;
 
 				int end = Emit(Op.JmpF, own + 1, 0, 0), from = Here;
-				Emit(Op.Await, waits, waits, 0);
+				Pause(Op.Await, waits, waits);
 				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here + 1, Register = waits });
 				Emit(Op.Jmp, 0, 0, again);
 				Emit(Op.Using, own, waits, 0, 3);
@@ -2041,7 +2041,7 @@ namespace JsEngine
 			if (m_IsAsync && m_IsGenerator && e != null)
 			{
 				int waits = Temporary();
-				Emit(Op.Await, waits, Load(Temporary(), value), 0);
+				Pause(Op.Await, waits, Load(Temporary(), value));
 				value = waits;
 			}
 
@@ -2176,7 +2176,7 @@ namespace JsEngine
 					{
 						int waits = Temporary();
 						Emit(Op.AsyncClose, l.Iterator, waits, 0);
-						Emit(Op.Await, waits, waits, 0);
+						Pause(Op.Await, waits, waits);
 					}
 					else
 						Emit(Op.IteratorClose, l.Iterator, 0, 0);
@@ -2446,7 +2446,7 @@ namespace JsEngine
 			{
 				int waits = Temporary(), ended = Emit(Op.EqJt, iterator, ~Constant(Value.Undefined), 0), from = Here; // the close of a break failed
 				Emit(Op.AsyncClose, iterator, waits, 0);
-				Emit(Op.Await, waits, waits, 0);
+				Pause(Op.Await, waits, waits);
 				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here, Register = waits });
 				Patch(ended, Here);
 				Emit(Op.Throw, error, 0, 0, 1);
@@ -2526,7 +2526,7 @@ namespace JsEngine
 				position = m_Position;
 				m_Position = f.Right.Start;
 				Emit(Op.AsyncNext, state, value, 0);
-				wait = Emit(Op.Await, value, value, 0);
+				wait = Pause(Op.Await, value, value);
 				m_Position = position;
 				Emit(Op.AsyncValue, state, value, 0);
 				loop.Breaks.Add(Emit(Op.JmpT, state + 3, 0, 0));

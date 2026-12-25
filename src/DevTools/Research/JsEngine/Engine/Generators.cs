@@ -13,6 +13,7 @@ namespace JsEngine
 	{
 		public JsFunction Function;
 		public Value[] Registers;
+		public int Count; // of them that are in use
 		public int Pc;
 		public int Target; // the register that gets what it goes on with; after a yield the next one gets the ResumeMode
 		public bool Awaits; // it waits for a promise and not for next()
@@ -69,7 +70,7 @@ namespace JsEngine
 				Shape shape = f.Instance != null && f.Instance.Proto == proto ? f.Instance : f.Instance = NewRoot(proto);
 				Stack[bp + code.Generator].SetObject(Tag.Literal, made);
 				m_Result = Value.Of(new PlainObject(shape) { Data = made });
-				return Save(made, code, bp, 0);
+				return Save(made, code, bp, 0, code.FrameSize);
 			}
 
 			Generator g = GeneratorIn(code, bp);
@@ -104,7 +105,7 @@ namespace JsEngine
 					}
 			}
 
-			return Save(g, code, bp, i.A);
+			return Save(g, code, bp, i.A, i.C);
 		}
 
 		// Array.Copy is five calls and marks all of it for the collector; most registers of a generator have the object that they had at the last yield.
@@ -122,7 +123,7 @@ namespace JsEngine
 				target[k].Set(ref source[k]);
 		}
 
-		bool Save(Generator g, FunctionCode code, int bp, int target)
+		bool Save(Generator g, FunctionCode code, int bp, int target, int count)
 		{
 			if (g.Registers == null)
 			{
@@ -132,7 +133,13 @@ namespace JsEngine
 				g.Registers = new Value[code.FrameSize];
 			}
 
-			CopyRegisters(Stack, bp, g.Registers, 0, code.FrameSize);
+			count = Math.Min(count, code.FrameSize);
+			CopyRegisters(Stack, bp, g.Registers, 0, count);
+
+			for (int k = count; k < g.Count; k++)
+				g.Registers[k].SetEmpty(Tag.Undefined);
+
+			g.Count = count;
 			g.Pc = m_Frames[m_FrameCount - 1].Pc;
 			g.Target = target;
 
@@ -171,7 +178,7 @@ namespace JsEngine
 			if (!Enter(g.Function, at, 0, 0, true, false))
 				return false;
 
-			CopyRegisters(g.Registers, 0, Stack, at, g.Registers.Length);
+			CopyRegisters(g.Registers, 0, Stack, at, g.Count);
 			m_Frames[m_FrameCount - 1].Pc = g.Pc;
 
 			if (g.State != GeneratorState.Start && mode != ResumeMode.Throw)

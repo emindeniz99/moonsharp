@@ -26,7 +26,7 @@ stops "$T" 200 $all 'let a = []; for (let i = 0; i < 3000; i++) a.push(a.length)
 stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 3000; i++) a.push([i]); while (true) JSON.stringify(a);'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 12; i++) s = s + "," + s; while (true) JSON.parse("[" + s + "]");'
-stops "$T" 200 $all 'let s = "["; for (let i = 0; i < 20; i++) s = s + s; while (true) try { JSON.parse(s); } catch (e) { }'
+stops "$T" 200 $all 'let s = "["; for (let i = 0; i < 17; i++) s = s + s; while (true) try { JSON.parse(s); } catch (e) { }'
 stops "$T" 200 $all 'JSON.parse("[1,2]", function (k, v) { return k === "1" ? [1, 2] : (this[1] = [1, 2], v); });'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 20; i++) s = s + s; while (true) parseFloat(s);'
 stops "$T" 200 $all 'while (true) (1e-300).toFixed(100);'

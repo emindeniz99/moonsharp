@@ -5,7 +5,7 @@ namespace JsEngine
 {
 	sealed partial class Runtime
 	{
-		Name NameWritable, NameEnumerable, NameConfigurable, NameValue, NameGet, NameSet;
+		Name NameWritable, NameEnumerable, NameConfigurable, NameGet, NameSet;
 		Shape m_DataDescriptorShape, m_AccessorDescriptorShape;
 
 		void SetupObject()

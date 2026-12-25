@@ -4,6 +4,8 @@
 // Three places cannot know from one token whether a type follows, and try: the result type of an arrow function
 // `(a): T => a`, the type arguments of a call `f<T>(a)`, and a generic arrow function `<T>(a) => a`. A try that
 // fails goes back to the token where it began (Rewind).
+using System.Collections.Generic;
+
 namespace JsEngine.Parsing
 {
 	internal sealed partial class Parser
@@ -562,6 +564,8 @@ namespace JsEngine.Parsing
 				Scope scope = m_Scope;
 				int refs = m_RefCount, scopes = m_ScopeCount;
 				Scope items = m_ItemScope;
+				List<Statement> holders = m_Holders;
+				m_Holders = null;
 				m_Scope = new Scope { Kind = ScopeKind.Function, Strict = m_Strict };
 				m_Scope.Function = m_Scope;
 				m_ItemScope = m_Scope.Parent == null && items == scope ? m_Scope : null;
@@ -590,6 +594,7 @@ namespace JsEngine.Parsing
 
 				m_Scope = scope;
 				m_ItemScope = items;
+				m_Holders = holders;
 				m_RefCount = refs;
 				m_ScopeCount = scopes;
 				return Finish(new EmptyStatement(), start);
@@ -653,7 +658,157 @@ namespace JsEngine.Parsing
 			m_Scope = scope.Parent;
 			m_ItemScope = items;
 			n.Scope = scope;
-			return Finish(n, start);
+			AddHolder(n, start);
+			return n;
+		}
+
+		// ---- what is a property of the object of a namespace or an enum --------------------------------------------
+
+		List<Statement> m_Holders; // the namespaces and enums, the inner ones first
+
+		void AddHolder(Statement n, int start)
+		{
+			Finish(n, start);
+
+			if (m_Holders == null)
+				m_Holders = new List<Statement>();
+
+			m_Holders.Add(n);
+		}
+
+		static Variable NewHolder(Scope scope, string name)
+		{
+			Variable v = scope.Add(name, VariableKind.Const, 0);
+			v.Captured = true;
+			return v;
+		}
+
+		static void Hold(Variable v, Variable holder)
+		{
+			v.Holder = holder;
+			v.Captured = true;
+		}
+
+		// `export let x` of a namespace is no variable but a property of its object, inside too: both sides see each change. The same for the
+		// members of an enum. What another block of the same namespace or enum has can be used without its name.
+		void ResolveHolders()
+		{
+			var blocks = new Dictionary<string, List<KeyValuePair<Statement, List<string>>>>();
+			var numbers = new Dictionary<Variable, int>();
+
+			foreach (Statement s in m_Holders)
+				if (s is TSModuleDeclaration)
+					foreach (Statement one in ((TSModuleDeclaration)s).Body)
+						if (one is ExportNamedDeclaration && ((ExportNamedDeclaration)one).Declaration is TSModuleDeclaration)
+							((TSModuleDeclaration)((ExportNamedDeclaration)one).Declaration).Outer = (TSModuleDeclaration)s;
+
+			foreach (Statement s in m_Holders)
+			{
+				var names = new List<string>();
+				var n = s as TSModuleDeclaration;
+
+				if (n == null)
+				{
+					var e = (TSEnumDeclaration)s;
+
+					for (int k = 0; k < e.Scope.Count; k++)
+						names.Add(e.Scope.Variables[k].Name);
+
+					e.Object = NewHolder(e.Scope, "the object of an enum");
+
+					for (int k = 0; k < names.Count; k++)
+						Hold(e.Scope.Variables[k], e.Object);
+				}
+				else
+				{
+					n.Object = NewHolder(n.Scope, "the object of a namespace");
+
+					foreach (Statement one in n.Body)
+					{
+						var export = one as ExportNamedDeclaration;
+						Statement d = export != null ? export.Declaration : one;
+
+						if (d is TSImportEqualsDeclaration && ((TSImportEqualsDeclaration)d).Export)
+							HoldPattern(((TSImportEqualsDeclaration)d).Id, n.Object, names);
+						else if (export == null || d == null)
+							continue;
+						else if (d is VariableDeclaration)
+							foreach (VariableDeclarator v in ((VariableDeclaration)d).Declarations)
+								HoldPattern(v.Id, n.Object, names);
+						else if (d is DeclarationStatement)
+							names.Add((((DeclarationStatement)d).Declaration is ClassNode ? ((ClassNode)((DeclarationStatement)d).Declaration).Id : ((FunctionNode)((DeclarationStatement)d).Declaration).Id).Name);
+						else if (d is TSEnumDeclaration || d is TSModuleDeclaration)
+							names.Add((d is TSEnumDeclaration ? ((TSEnumDeclaration)d).Id : ((TSModuleDeclaration)d).Id).Name);
+					}
+				}
+
+				string key = KeyOfHolder(s, numbers);
+				List<KeyValuePair<Statement, List<string>>> same;
+
+				if (!blocks.TryGetValue(key, out same))
+					blocks.Add(key, same = new List<KeyValuePair<Statement, List<string>>>());
+
+				same.Add(new KeyValuePair<Statement, List<string>>(s, names));
+			}
+
+			foreach (List<KeyValuePair<Statement, List<string>>> same in blocks.Values)
+				foreach (KeyValuePair<Statement, List<string>> to in same)
+				{
+					var n = to.Key as TSModuleDeclaration;
+					Scope scope = n != null ? n.Scope : ((TSEnumDeclaration)to.Key).Scope;
+
+					foreach (KeyValuePair<Statement, List<string>> from in same)
+						foreach (string name in from.Value)
+							if (from.Key != to.Key && scope.FindHere(name) == null)
+								Hold(scope.Add(name, VariableKind.Let, 0), n != null ? n.Object : ((TSEnumDeclaration)to.Key).Object);
+				}
+		}
+
+		// The same for all blocks of one namespace or enum, also for those of N.M { } in blocks of N.
+		static string KeyOfHolder(Statement s, Dictionary<Variable, int> numbers)
+		{
+			var n = s as TSModuleDeclaration;
+
+			if (n != null && n.Outer != null)
+				return KeyOfHolder(n.Outer, numbers) + "." + n.Id.Name;
+
+			Variable v = n != null ? n.Id.Variable : ((TSEnumDeclaration)s).Id.Variable;
+			int number;
+
+			if (!numbers.TryGetValue(v, out number))
+				numbers.Add(v, number = numbers.Count);
+
+			return (n != null ? "n" : "e") + number;
+		}
+
+		static void HoldPattern(Node pattern, Variable holder, List<string> names)
+		{
+			switch (pattern == null ? NodeKind.Error : pattern.Kind)
+			{
+				case NodeKind.Identifier:
+					Hold(((Identifier)pattern).Variable, holder);
+					names.Add(((Identifier)pattern).Name);
+					break;
+				case NodeKind.AssignmentPattern:
+					HoldPattern(((AssignmentPattern)pattern).Left, holder, names);
+					break;
+				case NodeKind.RestElement:
+					HoldPattern(((SpreadElement)pattern).Argument, holder, names);
+					break;
+				case NodeKind.Property:
+					HoldPattern(((Property)pattern).Value, holder, names);
+					break;
+				case NodeKind.ArrayPattern:
+					foreach (Node n in ((ArrayPattern)pattern).Elements)
+						HoldPattern(n, holder, names);
+
+					break;
+				case NodeKind.ObjectPattern:
+					foreach (Node n in ((ObjectPattern)pattern).Properties)
+						HoldPattern(n, holder, names);
+
+					break;
+			}
 		}
 
 		// The token is `enum`.
@@ -683,6 +838,10 @@ namespace JsEngine.Parsing
 				if (L.Kind == T.String)
 				{
 					m.Key = ParseStringLiteral();
+					string text = m_Names.Intern(((StringLiteral)m.Key).Value);
+
+					if (scope.FindHere(text) == null)
+						scope.Add(text, VariableKind.Const, at);
 				}
 				else
 				{
@@ -710,7 +869,8 @@ namespace JsEngine.Parsing
 			m_Scope = scope.Parent;
 			n.Scope = scope;
 			Expect(T.RBrace);
-			return Finish(n, start);
+			AddHolder(n, start);
+			return n;
 		}
 
 		// ---- import and export -------------------------------------------------------------------------------------

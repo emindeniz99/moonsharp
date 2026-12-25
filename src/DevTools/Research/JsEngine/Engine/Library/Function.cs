@@ -204,26 +204,21 @@ namespace JsEngine
 			bool ok;
 			m_NativeDepth++;
 
+			// It can call a getter, whose registers have to come after the arguments.
+			m_NativeTop = at + 1 + count;
+			Shape shape = f.Native != null || f.Code.Kind == Parsing.FunctionKind.DerivedConstructor ? null : target.Instance ?? MakeInstance(target);
+
 			if (f.Native != null)
 			{
-				m_NativeTop = at + 1 + count;
 				NewTarget = target;
-				ok = f.Native(this, at, count, to) && (target == f || Adopt(to, target));
+				ok = f.Native(this, at, count, to) && (target == f || f.Native.Target is BoundFunction || Adopt(to, target)); // a bound one has seen to it
 			}
 			else
 			{
 				if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
 					Stack[at].SetEmpty(Tag.Hole); // its super() makes the object
-				else
+				else if (shape != null)
 				{
-					Shape shape = target.Instance ?? MakeInstance(target);
-
-					if (shape == null)
-					{
-						m_NativeDepth--;
-						return false;
-					}
-
 					var o = new PlainObject(shape);
 					Charge(PlainObject.Bytes + 16 * target.InstanceSlots);
 					o.Make(target.InstanceSlots);
@@ -231,7 +226,7 @@ namespace JsEngine
 				}
 
 				m_NativeTop = 0;
-				ok = Enter(f, at, count, 0, true, true);
+				ok = (shape != null || f.Code.Kind == Parsing.FunctionKind.DerivedConstructor) && Enter(f, at, count, 0, true, true);
 
 				if (ok)
 				{

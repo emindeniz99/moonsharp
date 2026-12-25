@@ -403,7 +403,8 @@ namespace JsEngine
 		// Stack[at] as an array of what it gives one after the other. An array that is iterated plainly is one itself, so do not change it.
 		bool ToList(int at)
 		{
-			if (Stack[at].IsArray && IteratesPlainly((JsArray)Stack[at].Object))
+			// The callers read the items without a look at accessors.
+			if (Stack[at].IsArray && ((JsArray)Stack[at].Object).Odd == null && IteratesPlainly((JsArray)Stack[at].Object))
 				return true;
 
 			int state, before;

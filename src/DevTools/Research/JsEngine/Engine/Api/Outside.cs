@@ -74,7 +74,7 @@ namespace JsEngine
 			LetGo(0);
 
 			if (m_Outgrown != null)
-				EmptyOutgrown();
+				EmptyOutgrown(0, 0);
 
 			m_Result.SetEmpty(Tag.Undefined);
 			Error.SetEmpty(Tag.Undefined);

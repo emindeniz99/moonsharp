@@ -113,7 +113,7 @@ namespace JsEngine
 				m_Kept?.Clear();
 
 				if (m_Outgrown != null && m_NativeDepth == 1)
-					EmptyOutgrown();
+					EmptyOutgrown(0, 0);
 
 				if ((++m_JobTurn & 63) == 0)
 					LetGo(m_NativeTop);

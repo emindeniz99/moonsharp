@@ -172,7 +172,9 @@ namespace JsEngine
 				ref Frame frame = ref m_Frames[m_FrameCount - 1];
 				LetGo(Math.Max(frame.Base + frame.Function.Code.FrameSize + 1, frame.Open));
 
-				if (m_Outgrown != null && m_NativeDepth == 1)
+				m_Result.SetEmpty(Tag.Undefined);
+
+				if (m_Outgrown != null)
 					EmptyOutgrown();
 			}
 
@@ -268,10 +270,15 @@ namespace JsEngine
 
 		// Arrays that were Stack or m_Frames until they were too small. A function of C# below can still have a reference into one, and read what it had then. But IL2CPP's
 		// collector takes any old word in the frame of a function for a reference: it kept all that such an array had, which can be a whole level, as long as the outermost
-		// function runs. So they are emptied where nobody can read them any more.
-		List<Array> m_Outgrown;
+		// function runs. So they are emptied where nobody can read them any more. Weakly, since most are gone long before.
+		List<WeakReference> m_Outgrown;
+		int m_EmptyFrom; // the registers from here on are emptied in all of them
 
-		void Outgrow(Array array) { (m_Outgrown = m_Outgrown ?? new List<Array>()).Add(array); }
+		void Outgrow(Array array)
+		{
+			(m_Outgrown = m_Outgrown ?? new List<WeakReference>()).Add(new WeakReference(array));
+			m_EmptyFrom = int.MaxValue;
+		}
 
 		// The registers from top on and the frames of calls that are over still have their objects.
 		void LetGo(int top)
@@ -285,13 +292,36 @@ namespace JsEngine
 				m_Frames[k] = default(Frame);
 		}
 
-		// Only between two instructions or jobs of the outermost call from C#.
+		// Between two instructions of the loop, whose calls of C# are over: from its lowest frame on. Those of C# below can only have references to registers before it.
 		void EmptyOutgrown()
 		{
-			foreach (Array array in m_Outgrown)
-				Array.Clear(array, 0, array.Length);
+			int k = m_FrameCount - 1;
 
-			m_Outgrown = null;
+			while (k > 0 && !m_Frames[k].FromHost)
+				k--;
+
+			if (m_NativeDepth == 1)
+				EmptyOutgrown(0, 0);
+			else if (m_Frames[k].Base < m_EmptyFrom)
+				EmptyOutgrown(m_Frames[k].Base, k);
+		}
+
+		// 0, 0: only when no function of C# is below but the outermost.
+		void EmptyOutgrown(int register, int frame)
+		{
+			foreach (WeakReference one in m_Outgrown)
+			{
+				var array = (Array)one.Target;
+				int from = array is Frame[] ? frame : register;
+
+				if (array != null && from < array.Length)
+					Array.Clear(array, from, array.Length - from);
+			}
+
+			m_EmptyFrom = register;
+
+			if (register == 0)
+				m_Outgrown = null;
 		}
 
 		// The first register that nobody uses, for a call that the engine or a library function makes.

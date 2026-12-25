@@ -56,6 +56,20 @@ static partial class Tests
 		}
 	}
 
+	// In a job, below a function of the library: the stack grows while large objects are in it, and the array that it had before must not hold them.
+	static void TheStackBeforeHoldsNothing()
+	{
+		using var engine = new Engine();
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		long before = GC.GetTotalMemory(true), held = long.MaxValue;
+		engine.Global.Set("look", engine.NewFunction("look", a => { held = GC.GetTotalMemory(true) - before; return default; }));
+		engine.Run(@"
+			const grow = n => { const o = new Array(100000).fill(n); return n > 0 ? grow(n - 1) + o[0] : ((...x) => x.length)(...new Array(50000).fill(0)); };
+			(async () => { await 0; [1].forEach(() => { grow(30); for (let i = 0; i < 100000; i++) ; look(); }); })();");
+		Check.That(held < 20 << 20, (held >> 20) + " MB");
+	}
+
 	static void Types()
 	{
 		using var engine = new Engine();

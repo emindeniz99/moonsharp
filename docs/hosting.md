@@ -684,8 +684,8 @@ option on Linux x64, no longer an experiment, under these conditions:
 Prefer the NativeAOT backend there: no .NET install, 38 ms start, full speed
 from the first call and the smallest memory. Prefer CoreCLR when scripts call
 registered C# types: under NativeAOT, a conversion to a collection of a value
-type the app never instantiates has no native code
-([ROADMAP.md](ROADMAP.md#open-c-types-and-calls)).
+type the app never instantiates has no native code. The error says so and what
+to write, and generated bindings write it.
 
 The worker stays the default, and this branch does not change it:
 

@@ -91,7 +91,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_MissingArgument()
 		{
-			Assert.AreEqual("bad argument #1 'n' (int expected, got no value)",
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got no value)",
 				MessageOf(() => NewScript().DoString("host:OneNumber()")));
 			Assert.AreEqual("function call doesn't match any overload of Pick", MessageOf(() => NewScript().DoString("host:Pick({})")));
 		}
@@ -102,12 +102,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Script s = NewScript();
 
-			Assert.AreEqual("bad argument #1 'n' (int expected, got string)", MessageOf(() => s.DoString("host:OneNumber('strong')")));
-			Assert.AreEqual("bad argument #1 'n' (int expected, got table)", MessageOf(() => s.DoString("host:OneNumber({})")));
-			Assert.AreEqual("bad argument #1 'n' (int expected, got Host)", MessageOf(() => s.DoString("host:OneNumber(host)")));
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got string)", MessageOf(() => s.DoString("host:OneNumber('strong')")));
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got table)", MessageOf(() => s.DoString("host:OneNumber({})")));
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got Host)", MessageOf(() => s.DoString("host:OneNumber(host)")));
 
 			// A number that does not fit says what is wrong with the number.
 			StringAssert.Contains(s.Options.LanguageVersion == LuaVersion.Lua55 ? "out of range" : "cannot convert a number to a clr type System.Int32", MessageOf(() => s.DoString("host:OneNumber(1099511627776)")));
+		}
+
+		// Whatever calls the method: the script, pcall, C# and a C# function that is called by another one.
+		[Test]
+		public void FirstError_AnArgumentNamesTheMethod()
+		{
+			const string expected = "bad argument #1 'n' to 'OneNumber' (int expected, got string)";
+			Script s = NewScript();
+			DynValue method = s.DoString("return host.OneNumber");
+			s.Globals["outer"] = DynValue.NewCallback((c, a) => c.Call(a[0], a[1]), "outer");
+			s.Globals["outer2"] = DynValue.NewCallback((c, a) => s.Call(a[0], a[1]), "outer2");
+			s.Globals["lambda"] = (Action<int>)(n => { });
+
+			foreach (bool registers in new[] { true, false })
+			{
+				s.Options.RegisterVm = registers;
+				StringAssert.EndsWith(expected, s.DoString("return select(2, pcall(function() host:OneNumber('x') end))").String);
+				StringAssert.EndsWith(expected, s.DoString("return select(2, pcall(host.OneNumber, 'x'))").String);
+				Assert.AreEqual(expected, MessageOf(() => s.DoString("outer(host.OneNumber, 'x')")));
+				Assert.AreEqual(expected, MessageOf(() => s.DoString("outer2(host.OneNumber, 'x')")));
+				// The compiler's name of a lambda says nothing.
+				Assert.AreEqual("bad argument #1 'n' (int expected, got string)", MessageOf(() => s.DoString("lambda('x')")));
+			}
+
+			Assert.AreEqual(expected, MessageOf(() => s.Call(method, "x")));
 		}
 
 		[Test]
@@ -127,7 +152,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("host:OneNumber(1)");
 			UserData.RegisterExtensionType(typeof(FirstErrorExtensions));
 
-			Assert.AreEqual("bad argument #1 'n' (int expected, got no value)",
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got no value)",
 				MessageOf(() => s.DoString("host:OneNumber()")));
 		}
 

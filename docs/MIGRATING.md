@@ -203,7 +203,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 
 </details>
-<details><summary><b>C# types in scripts: members, overloads, conversions</b> (61)</summary>
+<details><summary><b>C# types in scripts: members, overloads, conversions</b> (62)</summary>
 
 - [One descriptor per CLR type resolved through interfaces](#one-descriptor-per-clr-type-resolved-through-interfaces)
 - [Overloaded methods called with many userdata signatures](#overloaded-methods-called-with-many-userdata-signatures)
@@ -266,6 +266,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Script handlers are on the event like C# handlers](#script-handlers-are-on-the-event-like-c-handlers)
 - [An overload that drops arguments comes last](#an-overload-that-drops-arguments-comes-last)
 - [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
+- [A struct of C# as a table key is found by its value, and the table keeps a copy](#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)
 
 </details>
 <details><summary><b>Files, os and io</b> (23)</summary>
@@ -344,7 +345,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
 </details>
-<details><summary><b>Tables, pairs and sort</b> (20)</summary>
+<details><summary><b>Tables, pairs and sort</b> (21)</summary>
 
 - [`table.remove` on an empty table follows Lua 5.2](#tableremove-on-an-empty-table-follows-lua-52)
 - [`debug.getmetatable` returns nil for values without a metatable](#debuggetmetatable-returns-nil-for-values-without-a-metatable)
@@ -366,6 +367,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`](#missing-arguments-of-rawequal-rawget-rawset-getmetatable-and-setmetatable)
 - [Tables with four or eight fields take less room](#tables-with-four-or-eight-fields-take-less-room)
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
+- [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
 <details><summary><b>Errors, messages and the debug library</b> (25)</summary>
@@ -4976,7 +4978,7 @@ In a Lua 5.5 script:
 | an integer, for `object`, or `value.ToObject()` | a `long` |
 | an integer, for `string` or `decimal` | all its digits |
 | a float with the value of an integer (`3.0`), for an integral type | that number |
-| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number 2.5 has no integer representation: use // or math.floor)` |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' to 'Hit' (number 2.5 has no integer representation: use // or math.floor)` |
 | any number, for `double` or `float` | the nearest one |
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
@@ -5476,8 +5478,8 @@ result does not fit.
 **Before:** a call of a C# method with an argument missing, or with a string, a table or an object where a number belongs, gave
 "cannot convert a void to a clr type System.Int32 (is an argument missing?)" or "cannot convert a string to a clr type System.Int32".
 
-**After:** "bad argument #2 'health' (int expected, got no value)", "... (int expected, got string)", "... (Enemy expected, got Tower)": the
-number of the argument, the name of the parameter, its type as C# code writes it, and what the script gave, with reflection, generated and
+**After:** "bad argument #2 'health' to 'Spawn' (int expected, got no value)", "... (int expected, got string)", "... (Enemy expected, got Tower)": the
+number of the argument, the names of the parameter and of the method, the type as C# code writes it, and what the script gave, with reflection, generated and
 Hardwire bindings alike. It is the form that a fraction for an `int` parameter already had. The position of the call is in front, as before.
 A number that does not fit its type keeps its text, and so do a value for a property or a field (`tower.Reload = "fast"`), an element inside
 a table that is converted, and a method with overloads ("function call doesn't match any overload of Pick"). A reference type or a
@@ -5732,6 +5734,30 @@ that it is still "value out of range". `string.unicode` gives integers. **A Lua 
 
 **Affected:** hosts that use one where C# needs a constant (an attribute, a `case`, another `const`), and any host that was compiled before:
 compile it again.
+
+## A struct of C# as a table key is found by its value, and the table keeps a copy
+
+**Before:** all keys of one struct type shared one hash code, so a table with many of them compared one after the other: with 4,000 `Vector3`
+a read took 7 µs on .NET 10, and 18 µs for a struct without an `Equals` of its own. The table held the script's own object: a script that
+changed `p.X` after `t[p] = 1` changed the key too, and ten writes with a changed `p` made one entry.
+
+**After:** the hash comes from the struct's `GetHashCode`, and a read takes 0.5 µs for any number of keys. The table keeps a copy of a new key, so ten
+values make ten entries, as in a `Dictionary` of C#. That is 88 bytes more for a new key. A struct with its own `Equals` and no `GetHashCode` of
+its own breaks the rule of C# and works as before. So do classes: the ones with their own `Equals` still share one hash.
+
+**Affected:** scripts that changed a struct after they used it as a key and looked it up by the new value, and scripts that change `k` in
+`for k, v in pairs(t)`: `k` is the key in the table, the loop goes on, but `t[k]` does not find a changed key any more.
+
+## A table that becomes a list the build has no code for is an error of the script
+
+**Before:** on NativeAOT, and with IL2CPP before Unity 2022.1, a table for an `IEnumerable<short>` parameter was an exception of .NET
+(`NotSupportedException`) that passes `pcall`, when no C# code of the app makes a `List<short>`.
+
+**After:** "cannot make a List<short> from a table: this build has no code for it. Write 'new List<short>();' in C# code that runs when the game
+starts". `pcall` catches it. With generated bindings it does not happen: `GeneratedUserData.RegisterAll()` makes one of each list and
+dictionary of value types that the members of generated types take.
+
+**Affected:** nobody whose calls worked.
 
 ## Two threads that load into one `Script` at the same time are refused
 

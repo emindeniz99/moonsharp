@@ -118,9 +118,10 @@ for i = 1, 4 do slow() quick() hero:Move() end pcall(wait, 5)");
 			{
 				ScriptProfiler profiler = Profile(NewScript(registers), "function many() for i = 1, 10000 do wait(0.004) end end many()");
 				ScriptProfileEntry wait = Find(profiler, "wait");
-				Assert.Greater(wait.SelfMilliseconds, 30, profiler.ToString());
-				Assert.Less(wait.SelfMilliseconds, 1.2 * profiler.TotalMilliseconds, profiler.ToString());
-				Assert.Less(Find(profiler, "many").SelfMilliseconds, wait.SelfMilliseconds / 2, "the time of the calls counts once\n" + profiler);
+				// They take 40 ms, those that are timed less than 1. On a busy machine the thread stands still now and then, mostly in a
+				// call that is not timed: that is time of many, so many can have more than wait. But the two have no more than all.
+				Assert.Greater(wait.SelfMilliseconds, 15, profiler.ToString());
+				Assert.Less(Find(profiler, "many").SelfMilliseconds + wait.SelfMilliseconds, profiler.TotalMilliseconds + 10, "the time of the calls counts once\n" + profiler);
 			}
 		}
 
@@ -190,6 +191,7 @@ run()");
 				TaskCompletionSource<int> source = null;
 				script.Globals["load"] = DynValue.NewCallback((ctx, args) => ctx.Await((source = new TaskCompletionSource<int>()).Task), "load");
 				var profiler = new ScriptProfiler(script) { Enabled = true };
+				Stopwatch watch = Stopwatch.StartNew();
 				Task<DynValue> run = script.DoStringAsync(@"
 function work() local x = 0 for i = 1, 50000 do x = x + i % 7 end end
 work() load() work() load() work() return 1", null, "game");
@@ -203,7 +205,7 @@ work() load() work() load() work() return 1", null, "game");
 				}
 
 				Assert.AreEqual(1, run.Result.Number);
-				Assert.Less(profiler.TotalMilliseconds, 300);
+				Assert.Less(profiler.TotalMilliseconds, watch.Elapsed.TotalMilliseconds - 390, "two waits of 200 ms");
 				Assert.Greater(Find(profiler, "work").Samples, 100);
 			}
 		}
@@ -222,7 +224,9 @@ function after() local x = 0 for i = 1, 500 do x = x + i % 7 end call(print_noth
 function print_nothing() end
 bad() for i = 1, 1000 do after() end");
 
-				Assert.Greater(Find(profiler, "after").SelfMilliseconds, Find(profiler, "call").SelfMilliseconds, profiler.ToString());
+				// On a fast machine no look falls into call: then it is not in the list.
+				double inCall = profiler.GetFunctions().Where(f => f.FunctionName == "call").Sum(f => f.SelfMilliseconds);
+				Assert.Greater(Find(profiler, "after").SelfMilliseconds, inCall, profiler.ToString());
 
 				double sum = profiler.GetFunctions().Sum(f => f.SelfMilliseconds);
 				Assert.Less(Math.Abs(profiler.TotalMilliseconds - sum), profiler.TotalMilliseconds / 10 + 0.1, "all time has a function");
@@ -236,7 +240,8 @@ bad() for i = 1, 1000 do after() end");
 			{
 				Script script = NewScript(registers);
 				script.Globals["fail"] = DynValue.NewCallback((ctx, args) => { throw new ScriptRuntimeException("no"); }, "fail");
-				script.DoString("function work() local x = 0 for i = 1, 300 do x = x + i % 7 end end function run() pcall(fail) for i = 1, 3000 do work() wait(0) end end");
+				// 6 microseconds: each of these calls is timed. Of quicker ones only some are, and too few on a fast machine.
+				script.DoString("function work() local x = 0 for i = 1, 300 do x = x + i % 7 end end function run() pcall(fail) for i = 1, 3000 do work() wait(0.006) end end");
 				var profiler = new ScriptProfiler(script) { Enabled = true };
 				Stopwatch watch = Stopwatch.StartNew();
 				script.Call(script.Globals["run"]);

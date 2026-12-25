@@ -1,5 +1,5 @@
 Fault: the reserve of a message handler stays after it, so a script that fails in a loop goes past the memory limit
-Test: unit MemoryLimitTests.MemoryLimit_TheReserveOfAHandlerGoesBack
+Test: unit MemoryLimitTests.MemoryLimit_TheReserveOfAHandlerGoesBackUnderOtherCalls
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 index bcc16c5e..fb409e52 100644

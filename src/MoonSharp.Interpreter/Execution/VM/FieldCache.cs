@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -128,13 +129,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal bool TryGet(Table t, ref LuaValue value)
 		{
 			// With nothing cached (depth -1) the entry is tried on t itself: the check is exact anyway.
-			if (m_Depth <= 0 && t.TryGetEntry(m_Entry, m_EntryKey, ref value))
-				return true;
-
-			return Follow(t, ref value);
+			return m_Depth <= 0 ? t.ReadEntry(this, m_Entry, m_EntryKey, ref value) : Follow(t, ref value);
 		}
 
-		bool Follow(Table t, ref LuaValue value)
+		/// <summary>
+		/// The entry has another key object, which can have the same text: tables that a script fills with strings it cut out of
+		/// a text, or that JSON filled, have keys of their own.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		internal bool CompareText(Table t, ref LuaValue value)
+		{
+			return t.TryGetEntry(m_Entry, m_EntryKey, ref value) || Follow(t, ref value);
+		}
+
+		internal bool Follow(Table t, ref LuaValue value)
 		{
 			int depth = m_Depth;
 			int k = 0;

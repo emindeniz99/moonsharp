@@ -304,6 +304,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The handler of xpcall runs on a reserve then, more stack than the limit allows, that has to go back when a stop ends it.
+		[Test]
+		public void Interrupt_AStopEndsTheHandlerOfAMemoryError()
+		{
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Options.RegisterVm = registers;
+				bool handling = false, went = false;
+				s.Options.InterruptHandler = n => handling;
+				s.Globals["handling"] = (System.Action)(() => handling = true);
+				s.Globals["went"] = (System.Action)(() => went = true);
+				s.DoString(@"
+					local function f(n) local a, b, c = n, n, n return 1 + f(n + 1) end
+					function spin() xpcall(f, function(m) pcall(error, 'x') handling() while true do end end, 1) went() end
+					function fine() local ok, m = xpcall(f, function(m) pcall(error, 'x') return 'handled ' .. tostring(m):match('not enough memory') end, 1) return m end");
+
+				for (int room = 200000; room < 3000000; room = room * 5 / 4)
+				{
+					s.MemoryLimit = 0;
+					long held = s.MeasureMemory();
+					s.MemoryLimit = held + room;
+					Assert.Throws<ScriptInterruptedException>(() => s.Call(s.Globals["spin"]));
+					handling = false;
+					Assert.AreEqual("handled not enough memory", s.Call(s.Globals["fine"]).String, registers + " " + room);
+					Assert.LessOrEqual(s.MeasureMemory(), held + 20000, registers + " " + room);
+				}
+
+				Assert.IsFalse(went);
+			}
+		}
+
 		// Both for the time limit, which needs no handler. The first call has no limit, and the last starts with a new one.
 		[Test]
 		public void Interrupt_TheTimeLimitSeesSlowCallsAndHolds()

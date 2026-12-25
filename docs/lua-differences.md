@@ -106,7 +106,8 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings and in every run |
 | `tostring({})`, `%p` of a table, a function, a coroutine or a C# object | an address | a number that the script counts: 1 for the first object that it shows. Two equal runs print the same |
 | `math.log(3, 2)`, the last digit | as the C library's `log2` gives it | can differ by one in the last place; powers of two are exact |
-| `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
+| `global _ENV = 1`, `global a, _ENV = 1, 2` | compiles; the second is "global '_ENV' already defined" when it runs | a syntax error: "_ENV is global when accessing variable '_ENV'". `global _ENV` without a value is as in Lua |
+| A chain of more than 15 `__call` | "'__call' chain too long" | followed up to 100; then "attempt to call a table value" |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |
 | `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |
 | A coroutine dies of an error while a `<close>` variable waits | `__close` runs when `coroutine.close` is called on it, or never | `__close` runs when the error leaves the coroutine, so a script that forgets `coroutine.close` still gives its things back; `coroutine.close` still returns `false` and the error |
@@ -126,8 +127,9 @@ These work here and fail in real Lua, so leave them out of a script that has to 
 - `for v in t do` with a table, which goes over its values;
 - `\[`, `\]` and `\/` in a string;
 - a `__call` that is not a function but a table with a `__call` of its own;
-- a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua. Lua 5.2 takes `x = 4y = 1` and `1or 2`,
-  Lua 5.5 takes none of them.
+- in a Lua 5.2 script, a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua, which takes `x = 4y = 1`
+  and `1or 2`. In a Lua 5.5 script it is that error here too;
+- letters outside ASCII in names, as in `größe = 1`. Lua takes them only when it is built with `LUA_UCID`.
 
 ## Luau's syntax as an option
 

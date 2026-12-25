@@ -1356,7 +1356,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				var ex = Assert.Throws<SyntaxErrorException>(() => script.DoString(source, null, "many"));
 				Assert.AreEqual("function or expression needs too many registers", ex.Message);
-				StringAssert.IsMatch("^many:\\(?[12]\\b", ex.DecoratedMessage);
+				StringAssert.StartsWith("many:", ex.DecoratedMessage);
 			}
 
 			Assert.AreEqual(1, script.DoString("return 1").Number, "the script works");

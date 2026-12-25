@@ -158,14 +158,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new System.Text.StringBuilder().Insert(0, text, count).ToString();
 		}
 
-		// Loops that hold one kind of thing. A constructor sizes its table for what it lists, so one of nils is large
-		// too; the VM starts a function and takes its results in one step.
+		// Loops that hold one kind of thing. A constructor sizes its table for what it lists up to the last value, so one of nils
+		// with a value behind them is large; the VM starts a function and takes its results in one step.
 		static readonly string[] Allocations =
 		{
-			"held[i] = { " + Repeat("nil, ", 4000) + "}",
+			"held[i] = { " + Repeat("nil, ", 4000) + "i }",
 			"held[i] = { " + Repeat("a = nil, ", 4000) + "}",
-			"held[i] = { a = nil, " + Repeat("nil, ", 4000) + "}",
-			"held[i] = { " + Repeat("nil, ", 9000) + "}",
+			"held[i] = { a = nil, " + Repeat("nil, ", 4000) + "i }",
+			"held[i] = { " + Repeat("nil, ", 9000) + "i }",
 			"held[i] = {}",
 			"held[i] = { i }",
 			"held[i] = { i, x = i, y = {} }",
@@ -204,7 +204,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local n
 				local text = ('x'):rep(1000)
 				local function several() return 1, 2, 3 end
-				local function nothing(n) return table.unpack({}, 1, n) end
+				local function nothing(n) return table.unpack({ [n] = 1 }, 1, n) end
 				local ok, message = pcall(function() for i = 1, 1e6 do n = i " + statement + @" end end)
 				return ok, message, n", null, "c");
 			s.MemoryLimit = Limit;

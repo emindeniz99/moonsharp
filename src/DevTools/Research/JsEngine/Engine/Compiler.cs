@@ -353,10 +353,10 @@ namespace JsEngine
 						m_ThisIsThere = true;
 				}
 
-				Return(~Constant(Value.Undefined));
+				EmitReturn(~Constant(Value.Undefined));
 			}
 			else
-				Return(Operand((Expression)f.Body));
+				EmitReturn(Operand((Expression)f.Body));
 
 			if (answers)
 			{
@@ -1280,7 +1280,7 @@ namespace JsEngine
 			}
 		}
 
-		void Return(int value)
+		void EmitReturn(int value)
 		{
 			Instr last = m_Code.Count > 0 ? m_Code.Items[m_Code.Count - 1] : default(Instr);
 
@@ -1381,7 +1381,7 @@ namespace JsEngine
 				}
 			}
 
-			Return(value);
+			EmitReturn(value);
 		}
 
 		void Try(TryStatement t)

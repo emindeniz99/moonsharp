@@ -607,7 +607,8 @@ namespace JsEngine
 
 			for (JsObject p = proto; p != null; p = p.Shape.Proto)
 			{
-				if (p.Data != null || p.Kind != ObjectKind.Plain)
+				// The prototype of arrays is one, and that of functions a function.
+				if (p.Data != null || p is JsArray array && (array.Length != 0 || array.Odd != null) || p.Shape == null)
 					return false;
 
 				for (int k = 0; k < p.Shape.Count && !isKnown; k++)

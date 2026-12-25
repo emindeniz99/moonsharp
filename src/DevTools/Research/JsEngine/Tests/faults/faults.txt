@@ -892,12 +892,9 @@ test api
 + LetGo();
 
 == api-limit: the end of the time can be caught after it went through C#
-file Engine/Runtime.cs
+file Engine/Api/Outside.cs
 test api
-- if (m_NativeDepth > 0)
-- return;
-- 
-- m_Stopped = false;
+- m_Stopped |= isLimit;
 + m_Stopped = false;
 
 # ---- the debugger ----
@@ -1117,7 +1114,7 @@ test mixed.js
 file Engine/Rare.cs
 test mixed.js
 - if (at >= 0 && at < o.Near && o.Items[at].IsHole)
-+ if (at >= 0 && at < o.Near && o.Items[at].IsNull)
++ if (at >= 0 && at < o.Near && o.Items[at].IsHole && Length < 0)
 
 == keys-prototype: for (k in o) gives names of a prototype that o no longer has
 file Engine/Properties.cs

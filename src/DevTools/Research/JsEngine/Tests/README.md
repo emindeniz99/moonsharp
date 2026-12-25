@@ -16,7 +16,7 @@
 
 ## What the random programs found
 
-The first runs of `robust.sh`, 2026-12-25: about 1,500 files of 1,000 functions, in 900 of them each function called four times with other values, 41 on Mono 6.8 and nine under a debugger that steps; 860,000 broken texts, of which Node was asked about 750,000; 30,000 hosts; and 20,000
+The first runs of `robust.sh`, 2026-12-25: about 1,700 files of 1,000 functions, in 1,100 of them each function called four times with other values, 41 on Mono 6.8 and nine under a debugger that steps; 940,000 broken texts, of which Node was asked about 820,000; 30,000 hosts; and 20,000
 modules with six new texts each. After the last repair the last 300 files gave no other difference than the exceptions below. All is repaired, with a test (`mixed.js`, `ticks.js`, `syntax.js`, `Api`) and, but for `for (f() of list)`, a planted fault for each:
 
 | What | Now |

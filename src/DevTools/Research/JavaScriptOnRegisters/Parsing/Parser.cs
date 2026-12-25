@@ -350,7 +350,12 @@ namespace JsEngine.Parsing
 				if ((what & UseSuper) != 0) f.UsesSuper = true;
 
 				if (f.Kind != ScopeKind.Arrow || f.Parent == null)
+				{
+					if (f != m_Scope.Function)
+						f.ArrowsUseThis = true;
+
 					return;
+				}
 			}
 		}
 

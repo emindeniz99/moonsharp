@@ -17,5 +17,10 @@ console.log(new Error("boom"));console.log({e:new Error("in")});class E extends 
 
 console.log(new Error("a", { cause: 5 })); const o1 = { a: { b: {} } }; o1.a.b.c = o1; o1.d = o1.a; console.log(o1, [o1]);
 console.log({ text: "a long text with a line end\nand another line that is long enough\nto be split" }, [["a", 1], ["b", 2]], { "": 1, $a: 2, _b: 3 });
+class M extends Map {} const map = new Map([["a", 1], [{ k: 1 }, [2]]]), big = new Set(); for (let i = 0; i < 120; i++) big.add(i);
+console.log(map, new Set([1, "b"]), new Map(), new Set(), new M([[1, 2]]), { map }, new WeakMap(), new WeakSet()); map.x = 1;
+console.log(map, new Number(5), new String("ab"), new Boolean(false), [new Number(-0)], new Map([["a", new Map([["b", new Map([["c", new Map([[1, 2]])]])]])]]));
+console.log(big, Object.assign(new String("ab"), { q: 1 }), Math, JSON); const holes = [1, 2, 3]; Object.defineProperty(holes, 1, { get() { throw 1; } }); console.log(holes, Object.freeze([1, 2]));
+map.set("me", map); console.log(map); console.log("%s", new Map([[1, 2]]));
 return "end";
 })()

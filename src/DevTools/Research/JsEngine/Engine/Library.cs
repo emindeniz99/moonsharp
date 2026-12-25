@@ -25,6 +25,7 @@ namespace JsEngine
 			NameValueOf = NameOf("valueOf", true);
 			NameMessage = NameOf("message", true);
 			NameName = NameOf("name", true);
+			NameValue = NameOf("value", true);
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
@@ -55,6 +56,7 @@ namespace JsEngine
 
 			SetupObject();
 			SetupFunction();
+			SetupReflect();
 			SetupError();
 			SetupArray();
 			SetupSymbol();
@@ -62,6 +64,7 @@ namespace JsEngine
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
+			SetupBoolean();
 			SetupMath();
 			SetupJson();
 			SetupDate();
@@ -86,10 +89,13 @@ namespace JsEngine
 			meter.Count(m_Matcher.Bytes);
 
 			for (int k = 0; k < m_OpenBuilders.Count; k++)
-				if (m_OpenBuilders[k].Key <= m_NativeDepth)
-					meter.Count(2L * m_OpenBuilders[k].Value.Capacity);
+				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)
+					meter.Count(2L * m_OpenBuilders.Items[k].Value.Capacity);
 			VisitJobs(meter);
 			VisitModules(meter);
+
+			foreach (ScriptVariable v in m_ScriptVariables.Values)
+				meter.Add(v.Cell);
 		}
 
 		// ---- for C# outside ----
@@ -99,7 +105,30 @@ namespace JsEngine
 		// file: the name of the source, for the places of errors.
 		public Value Evaluate(string source, bool typeScript = false, string file = "<anonymous>")
 		{
-			return CallFunction(new JsFunction { Code = Compiler.Compile(this, source, typeScript, file), Name = "" }, Value.Undefined);
+			return CallFunction(Compiler.CompileScript(this, source, typeScript, false, file), Value.Of(Global));
+		}
+
+		// The let, const and class at the top of all scripts, which are no properties of the global object.
+		readonly Dictionary<string, ScriptVariable> m_ScriptVariables = new Dictionary<string, ScriptVariable>();
+
+		// A script inside a running one, such as what eval(..) called through another name runs. Its value goes to Stack[to].
+		bool EvaluateInside(string source, int to)
+		{
+			JsFunction f;
+
+			if (!Room(20L * source.Length))
+				return false;
+
+			try
+			{
+				f = Compiler.CompileScript(this, source, false, true);
+			}
+			catch (JsError e)
+			{
+				return Fail("SyntaxError", e.Message);
+			}
+
+			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
 
 		// The text of a value, for C#; "[object]" if a script's toString fails.
@@ -335,6 +364,18 @@ namespace JsEngine
 			return k >= count || ToNumber(ref Stack[at + 1 + k], out d);
 		}
 
+		// Without its fraction; 0 for one that is missing or no number.
+		bool WholeArgument(int at, int count, int k, out double d)
+		{
+			d = 0;
+
+			if (k < count && !ToNumber(ref Stack[at + 1 + k], out d))
+				return false;
+
+			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
+			return true;
+		}
+
 		// A place between 0 and length; with fromEnd negative ones count from the end.
 		bool PlaceArgument(int at, int count, int k, int missing, int length, bool fromEnd, out int place)
 		{
@@ -344,7 +385,7 @@ namespace JsEngine
 			if (k >= count || Stack[at + 1 + k].IsUndefined)
 				return true;
 
-			if (!ToNumber(ref Stack[at + 1 + k], out d))
+			if (!WholeArgument(at, count, k, out d))
 				return false;
 
 			if (fromEnd && d < 0)

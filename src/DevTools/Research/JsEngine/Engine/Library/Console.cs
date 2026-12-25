@@ -333,7 +333,7 @@ namespace JsEngine
 
 			public string Show(Value v) { return Show(ref v, 0); }
 
-			public static string Number(double d) { return d == 0 && 1 / d < 0 ? "-0" : NumberToText(d); }
+			public static string Number(double d) { return d == 0 && 1 / d < 0 ? "-0" : Numerals.ToText(d); }
 
 			string Show(ref Value v, int depth)
 			{
@@ -427,10 +427,17 @@ namespace JsEngine
 
 				JsArray elements = ElementsOf(o);
 				bool isList = o.Kind == ObjectKind.Array;
+				var table = o.Data as Table;
 				string name = ClassName(o), front = "", tag = Tagged(o, name);
-				string prefix = (name ?? "[" + (isList ? "Array" : "Object") + (isList ? "(" + elements.Length + ")" : "") + ": null prototype]") + (name != null && isList ? "(" + elements.Length + ")" : "") + tag + " ";
+				string prefix = (name ?? "[" + (isList ? "Array" : "Object") + (isList ? "(" + elements.Length + ")" : "") + ": null prototype]") + (name != null && isList ? "(" + elements.Length + ")" : table != null ? "(" + table.Count + ")" : "") + tag + " ";
 				var keys = Keys(o);
 				var promise = o.Data as PromiseData;
+				Value self = Value.Of(o), inside = Unbox(self);
+				bool isBox = !inside.HasProperties;
+
+				if (isBox)
+					elements = null; // the characters of new String
+
 				int items = elements != null ? elements.Length : 0;
 
 				if (isList)
@@ -441,12 +448,17 @@ namespace JsEngine
 					front = "/" + SourceText(((Pattern)o.Data).Program.Source) + "/" + ((Pattern)o.Data).Flags;
 				else if (o.Kind == ObjectKind.Error)
 					front = Error(o, keys);
+				else if (isBox)
+				{
+					string kind = inside.IsNumber ? "Number" : inside.IsText ? "String" : inside.IsBoolean ? "Boolean" : "Symbol";
+					front = "[" + kind + (name != null && name != kind ? " (" + name + ")" : "") + ": " + Show(ref inside, 0) + "]";
+				}
 				else
 					front = name == "Object" && tag.Length == 0 ? "" : prefix;
 
-				bool hasBase = o is JsFunction || o.Kind == ObjectKind.RegExp || o.Kind == ObjectKind.Error;
+				bool hasBase = isBox || o is JsFunction || o.Kind == ObjectKind.RegExp || o.Kind == ObjectKind.Error;
 
-				if (keys.Count == 0 && items == 0 && promise == null)
+				if (keys.Count == 0 && items == 0 && promise == null && (table == null || table.Count == 0) && !(o.Data is Weak))
 				{
 					string text = hasBase ? front : front + (isList ? "[]" : "{}");
 					m_Length += text.Length;
@@ -463,6 +475,11 @@ namespace JsEngine
 				m_Current = depth;
 				var output = new List<string>();
 				bool more = isList ? Items(elements, output, depth) : elements != null && Elements(elements, output, depth);
+
+				if (table != null)
+					Entries(table, output, depth);
+				else if (o.Data is Weak)
+					output.Add("<items unknown>");
 
 				if (promise != null)
 				{
@@ -527,13 +544,12 @@ namespace JsEngine
 				return before + open + line + "  " + string.Join("," + line + "  ", output) + line + close;
 			}
 
+			static string Accessors(Accessor pair) { return pair.Getter == null ? "[Setter]" : pair.Setter == null ? "[Getter]" : "[Getter/Setter]"; }
+
 			string Property(JsObject o, int slot, int depth)
 			{
 				if ((o.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
-				{
-					var pair = (Accessor)o.Slot(slot).Object;
-					return pair.Getter == null ? "[Setter]" : pair.Setter == null ? "[Getter]" : "[Getter/Setter]";
-				}
+					return Accessors((Accessor)o.Slot(slot).Object);
 
 				m_Indentation += 2;
 				string text = Show(ref o.Slot(slot), depth + 1);
@@ -551,12 +567,12 @@ namespace JsEngine
 				{
 					int from = k;
 
-					while (k < a.Length && a.Items[k].IsHole) k++;
+					while (k < a.Length && a.Items[k].IsHole && (a.Odd == null || a.Odd.AccessorAt(k) == null)) k++;
 
 					if (k > from)
 						output.Add("<" + (k - from) + " empty item" + (k - from > 1 ? "s" : "") + ">");
 					else
-						output.Add(Show(ref a.Items[k++], depth + 1));
+						output.Add(a.Items[k].IsHole ? Accessors(a.Odd.AccessorAt(k++)) : Show(ref a.Items[k++], depth + 1));
 				}
 
 				m_Indentation -= 2;
@@ -566,6 +582,29 @@ namespace JsEngine
 
 				output.Add("... " + (a.Length - k) + " more item" + (a.Length - k > 1 ? "s" : ""));
 				return true;
+			}
+
+			void Entries(Table table, List<string> output, int depth)
+			{
+				m_Indentation += 2;
+
+				for (int k = 0; k < table.End && !IsFull; k++)
+				{
+					if (table.Keys[k].IsHole)
+						continue;
+
+					if (output.Count == MostItems)
+					{
+						int left = table.Count - MostItems;
+						output.Add("... " + left + " more item" + (left > 1 ? "s" : ""));
+						break;
+					}
+
+					string key = Show(ref table.Keys[k], depth + 1);
+					output.Add(table.IsMap ? key + " => " + Show(ref table.Values[k], depth + 1) : key);
+				}
+
+				m_Indentation -= 2;
 			}
 
 			// The numbers that an object has as names.

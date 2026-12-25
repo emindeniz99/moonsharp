@@ -157,7 +157,19 @@ namespace JsEngine
 			Changed(o);
 		}
 
-	
+		// Only these flags stay, on all names. Private ones are no properties.
+		void RestrictNames(JsObject o, Flags keep)
+		{
+			Shape old = o.Shape, shape = old.Root;
+			Charge(Shape.Bytes + 40 * old.Count);
+			m_Countdown -= old.Count;
+
+			for (int k = 0; k < old.Count; k++)
+				shape = shape.With(old.KeyOf(k), old.KeyOf(k).IsPrivate ? old.FlagsOf(k) : old.FlagsOf(k) & (keep | Flags.Accessor));
+
+			o.Shape = shape;
+			Changed(o);
+		}
 
 		// The shape without names of objects with this prototype.
 		Shape NewRoot(JsObject proto)
@@ -177,14 +189,28 @@ namespace JsEngine
 			if (o.Shape.Proto == proto)
 				return true;
 
-			if (o.IsClosed)
-				return FailType("the object is not extensible");
+			if (o == ObjectProto)
+				return FailType("Immutable prototype object 'Object.prototype' cannot have their prototype set");
+
+			if (!CanHavePrototype(o, proto))
+				return FailType(o.IsClosed ? NameOfObject(o) + " is not extensible" : "Cyclic __proto__ value");
+
+			Rebuild(o, proto, -1, false, 0);
+			return true;
+		}
+
+		bool CanHavePrototype(JsObject o, JsObject proto)
+		{
+			if (o.Shape.Proto == proto)
+				return true;
+
+			if (o.IsClosed || o == ObjectProto)
+				return false;
 
 			for (JsObject p = proto; p != null; p = p.Shape.Proto)
 				if (p == o)
-					return FailType("Cyclic __proto__ value");
+					return false;
 
-			Rebuild(o, proto, -1, false, 0);
 			return true;
 		}
 
@@ -236,7 +262,8 @@ namespace JsEngine
 		Shape MakeInstance(JsFunction f)
 		{
 			JsObject properties = PropertiesOf(f);
-			JsObject proto = ObjectOf(ref properties.Slot(properties.Shape.Find(NamePrototype)));
+			int slot = properties.Shape.Find(NamePrototype);
+			JsObject proto = slot >= 0 ? ObjectOf(ref properties.Slot(slot)) : null;
 			return f.Instance = NewRoot(proto ?? ObjectProto);
 		}
 
@@ -249,17 +276,70 @@ namespace JsEngine
 
 		// ---- reading ----
 
+		// A name that nothing in the program declares: a let of another script, or a property of the global object.
 		bool ReadGlobal(ref PropertyCache c, Name name, int to)
 		{
+			ScriptVariable other;
+
+			if (m_ScriptVariables.TryGetValue(name.Text, out other))
+				return other.Cell.Value.IsHole ? Fail("ReferenceError", "Cannot access '" + name + "' before initialization") : Return(to, other.Cell.Value);
+
 			int slot = Global.Shape.Find(name);
 
-			if (slot < 0)
+			if (slot < 0 || (Global.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
+			{
+				for (JsObject o = Global; o != null; o = o.Shape.Proto)
+					if (o.Shape.Find(name) >= 0)
+						return GetFrom(o, Value.Of(Global), name, to);
+
 				return Fail("ReferenceError", name + " is not defined");
+			}
 
 			c.Shape = Global.Shape;
 			c.Slot = slot;
 			Stack[to].Set(ref Global.Slot(slot));
 			return true;
+		}
+
+		bool WriteGlobal(ref PropertyCache c, Name name, Value value, bool strict)
+		{
+			ScriptVariable other;
+
+			if (m_ScriptVariables.TryGetValue(name.Text, out other))
+			{
+				if (other.Cell.Value.IsHole)
+					return Fail("ReferenceError", "Cannot access '" + name + "' before initialization");
+
+				if (other.IsConstant)
+					return FailType("Assignment to constant variable.");
+
+				other.Cell.Value.Set(ref value);
+				return true;
+			}
+
+			int slot = Global.Shape.Find(name);
+
+			if (slot >= 0 && (Global.Shape.FlagsOf(slot) & (Flags.Accessor | Flags.Writable)) == Flags.Writable)
+			{
+				c.Shape = Global.Shape;
+				c.Slot = slot;
+				Global.Slot(slot).Set(ref value);
+				return true;
+			}
+
+			if (slot < 0 && strict)
+			{
+				bool found = false;
+
+				for (JsObject o = Global; o != null && !found; o = o.Shape.Proto)
+					found = o.Shape.Find(name) >= 0;
+
+				if (!found)
+					return Fail("ReferenceError", name + " is not defined");
+			}
+
+			Value self = Value.Of(Global);
+			return Put(ref self, name, ref value);
 		}
 
 		static void Remember(ref PropertyCache c, Shape shape, PlainObject holder, int slot, Shape next, int epoch)
@@ -408,6 +488,11 @@ namespace JsEngine
 			}
 
 			string text;
+			Value simple;
+
+			// An object can stand for a symbol.
+			if (key.HasProperties)
+				return ToPrimitive(ref key, true, out simple) && KeyOf(ref simple, add, out at, out name);
 
 			if (!ToText(ref key, out text))
 				return false;
@@ -444,6 +529,12 @@ namespace JsEngine
 			var far = o.Data as Dictionary<int, Value>;
 			value = Value.Undefined;
 			return far != null && far.TryGetValue(at, out value);
+		}
+
+		static Accessor AccessorAt(JsObject o, int at)
+		{
+			JsArray elements = ElementsOf(o);
+			return elements != null && elements.Odd != null ? elements.Odd.AccessorAt(at) : null;
 		}
 
 		bool ReadElement(ref Value v, ref Value key, int to)
@@ -502,6 +593,11 @@ namespace JsEngine
 					Stack[to].Set(ref found);
 					return true;
 				}
+
+				Accessor pair = m_HasOdd ? AccessorAt(o, at) : null;
+
+				if (pair != null)
+					return CallGetter(pair, self, to);
 			}
 
 			Stack[to].SetEmpty(Tag.Undefined);
@@ -530,7 +626,7 @@ namespace JsEngine
 			for (; o != null && !found; o = o.Shape.Proto)
 			{
 				Value item;
-				found = at >= 0 ? FindItem(o, at, out item) : name != null && o.Shape.Find(name) >= 0;
+				found = at >= 0 ? FindItem(o, at, out item) || m_HasOdd && AccessorAt(o, at) != null : name != null && o.Shape.Find(name) >= 0;
 			}
 
 			Stack[to].SetBoolean(found);
@@ -561,6 +657,9 @@ namespace JsEngine
 			{
 				if (name.IsPrivate && slot >= 0)
 					return FailType("Cannot initialize " + name + " twice on the same object");
+
+				if (slot < 0 && o.IsClosed)
+					return FailType("Cannot define property " + name + ", object is not extensible");
 
 				Define(o, name, Flags.All, value);
 			}
@@ -644,6 +743,20 @@ namespace JsEngine
 			if (d < 0 || d != Math.Floor(d) || d > uint.MaxValue)
 				return Fail("RangeError", "Invalid array length");
 
+			if (o.Odd != null)
+			{
+				bool done;
+
+				if (o.Odd.LengthIsFixed)
+					return d == o.Length || Refuse("Cannot assign to read only property 'length' of object '[object Array]'");
+
+				if (!CutTo(o, d, out done))
+					return false;
+
+				if (!done)
+					return Refuse("Cannot delete property '" + (o.Length - 1) + "' of [object Array]");
+			}
+
 			if (d > o.Length + 1000000)
 				return Fail("RangeError", "arrays with holes as large as this are not there yet");
 
@@ -668,6 +781,20 @@ namespace JsEngine
 		{
 			JsArray elements = ElementsOf(o);
 
+			if (m_HasOdd)
+			{
+				bool handled;
+
+				if (!SetOdd(o, at, ref value, out handled))
+					return false;
+
+				if (handled)
+					return true;
+
+				if (elements != null && elements.Odd != null)
+					elements.Odd.Set(at, Flags.All, null);
+			}
+
 			if (elements == null)
 			{
 				if (o.Data is Trace)
@@ -688,7 +815,7 @@ namespace JsEngine
 		// The element at a place that is not among those that there are, or on a hole. Far ones are for objects only: isArray says that o is no part of one.
 		public bool SetItem(JsArray o, int at, ref Value value, bool isArray = true)
 		{
-			if (o.IsClosed && at >= o.Length)
+			if ((o.IsClosed || o.Odd != null && o.Odd.LengthIsFixed) && at >= o.Length)
 				return Refuse("Cannot add property " + at + ", object is not extensible");
 
 			if (at >= o.Items.Length)
@@ -773,6 +900,19 @@ namespace JsEngine
 			else if (at >= 0)
 			{
 				JsArray elements = ElementsOf(o);
+				Descriptor d;
+
+				if (elements != null && elements.Odd != null && GetOwn(o, at, null, out d))
+				{
+					if ((d.Flags & Flags.Configurable) == 0)
+					{
+						Stack[to].SetBoolean(false);
+						return Refuse("Cannot delete property '" + at + "' of " + NameOfObject(o));
+					}
+
+					elements.Odd.Remove(at);
+				}
+
 				var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
 
 				if (far != null)
@@ -811,7 +951,10 @@ namespace JsEngine
 				if (!Spare(1, out own) || !Get(ref f, SymbolHasInstance, own))
 					return false;
 
-				if (Stack[own].IsFunction)
+				if (!Stack[own].IsNullish && !Stack[own].IsFunction)
+					return FailType("Symbol.hasInstance is not a function");
+
+				if (Stack[own].IsFunction && Stack[own].Object != m_HasInstance)
 				{
 					if (!CallWith((JsFunction)Stack[own].Object, right, 1, left, own))
 						return false;
@@ -823,6 +966,23 @@ namespace JsEngine
 
 			if (!f.IsFunction)
 				return FailType("Right-hand side of 'instanceof' is not " + (f.HasProperties ? "callable" : "an object"));
+
+			return IsInstance(ref v, ref f, to);
+		}
+
+		// The same when the function has nothing to say about it.
+		bool IsInstance(ref Value v, ref Value f, int to)
+		{
+			var bound = ((JsFunction)f.Object).Native != null ? ((JsFunction)f.Object).Native.Target as BoundFunction : null;
+
+			if (bound != null)
+			{
+				Value target = Value.Of(bound.Target);
+				return InstanceOf(ref v, ref target, to);
+			}
+
+			if (!v.HasProperties)
+				return Return(to, Value.Of(false));
 
 			Value self = v;
 			int at = Top();

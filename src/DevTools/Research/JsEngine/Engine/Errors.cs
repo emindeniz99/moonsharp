@@ -197,6 +197,9 @@ namespace JsEngine
 							self = null;
 						}
 
+						if (f != null && f.Name != null && f.Name.StartsWith("bound ", StringComparison.Ordinal))
+							f = null;
+
 						// `new Error` itself is not a part of the way to the error.
 						if (!found)
 							found = f == until;
@@ -274,9 +277,14 @@ namespace JsEngine
 			text.Append(name.Length > 0 ? name + " (" + place + ")" : place);
 		}
 
-		// The name of the function that made an object, by its prototype.
+		// The name of the function that made an object, by its prototype, or what it calls itself: JSON.
 		string TypeName(JsObject o)
 		{
+			string tag = PlainText(o, SymbolToStringTag, "");
+
+			if (tag.Length > 0)
+				return tag;
+
 			for (JsObject p = o.Kind == ObjectKind.Function ? null : o.Shape.Proto; p != null; p = p.Shape.Proto)
 			{
 				int slot = p.Shape.Find(NameConstructor);
@@ -581,6 +589,12 @@ namespace JsEngine
 		string NameOfObject(ref Value v)
 		{
 			return v.IsArray ? "[object Array]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? "#<" + TypeName((JsObject)v.Object) + ">" : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
+		}
+
+		string NameOfObject(JsObject o)
+		{
+			Value v = Value.Of(o);
+			return NameOfObject(ref v);
 		}
 
 		string ReadOnly(object name, ref Value v)

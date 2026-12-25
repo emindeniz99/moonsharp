@@ -172,12 +172,15 @@ namespace JsEngine
 			Root = from.Root;
 			Count = from.Count;
 			IsOwn = true;
-			m_Keys = new Name[2 * Count];
+			m_Keys = new Name[2 * Count + 4];
 			Array.Copy(from.Keys, m_Keys, Count);
-			m_AllFlags = new Flags[2 * Count];
+			m_AllFlags = new Flags[2 * Count + 4];
 			Array.Copy(from.m_AllFlags, m_AllFlags, Count);
 			MakeIndex();
 		}
+
+		// The same for one object, but another shape for everybody who remembers this one.
+		public Shape Copy() { return new Shape(this); }
 
 		public Shape With(Name key, Flags flags = Flags.All)
 		{
@@ -227,6 +230,9 @@ namespace JsEngine
 
 			return m_Next = next;
 		}
+
+		// The text name that an object with this shape got last, all flags set, or null: a guess at what comes next. This shape has no such name.
+		public Name LastAdded { get { return m_Next != null && m_Next.m_Flags == Flags.All && m_Next.m_Key.Text != null ? m_Next.m_Key : null; } }
 
 		public Name KeyOf(int slot) { return Keys[slot]; }
 
@@ -406,8 +412,10 @@ namespace JsEngine
 		// Holes among them are Tag.Hole.
 		public Value[] Items;
 		public int Length;
+		// Null, or what is special about some elements or about the length. Then write only with SetElement, and an accessor is a hole in Items.
+		public OddItems Odd;
 
-		public const int Bytes = 56 + 24;
+		public const int Bytes = 64 + 24;
 
 		public JsArray(Shape shape, Value[] items, int length) : base(ObjectKind.Array, shape)
 		{
@@ -441,7 +449,7 @@ namespace JsEngine
 		public JsFunction() : base(ObjectKind.Function, null) { }
 	}
 
-	// C# objects of the library that a script object has as its Data and that hold memory of the script: the entries of a Map ..
+	// C# objects of the library that a script object has as its Data, or a library function as the target of its Native, and that hold memory of the script: the entries of a Map ..
 	interface IHeld
 	{
 		void Visit(MemoryMeter meter); // Add what it holds and Count its own bytes

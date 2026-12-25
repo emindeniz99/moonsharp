@@ -1,5 +1,5 @@
 Fault: a debugger misses the first 10,000 instructions of a call
-Test: unit DebuggerTests.Debugger_StepIn_EntersAFunctionAtItsFirstStatement
+Test: unit DebuggerTests.Debugger_BreakpointIsHitOncePerExecutionOfItsLine
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
 index 6baf1a15..f636303e 100755

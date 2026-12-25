@@ -1,11 +1,34 @@
+using System;
+
 namespace JsEngine
 {
+	// What Function.prototype.bind makes: the target of the Native of its function.
+	sealed class BoundFunction : IHeld
+	{
+		public JsFunction Self, Target;
+		public Value This;
+		public Value[] Arguments;
+
+		public bool Call(Runtime r, int at, int count, int to) { return r.CallBound(this, at, count, to); }
+
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(80);
+			meter.Add(Target);
+			meter.Add(This.Object);
+			meter.Add(Arguments, Arguments.Length);
+		}
+	}
+
 	sealed partial class Runtime
 	{
+		object m_HasInstance; // Function.prototype[Symbol.hasInstance], which instanceof need not call
+
 		void SetupFunction()
 		{
-			Constructor("Function", 1, FunctionProto, (r, at, n, to) => r.FailType("a function from a text is not there yet"));
-			Method(FunctionProto, "toString", 0, (r, at, n, to) => r.Return(to, Value.Of(r.Stack[at].IsFunction ? SourceOf((JsFunction)r.Stack[at].Object) : "function () { }")));
+			Constructor("Function", 1, FunctionProto, (r, at, n, to) => r.FunctionFromText(at, n, to));
+			Method(FunctionProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsFunction ? r.Return(to, Value.Of(SourceOf((JsFunction)r.Stack[at].Object)))
+				: r.FailType("Function.prototype.toString requires that 'this' be a Function"));
 			Method(FunctionProto, "call", 1, (r, at, n, to) =>
 			{
 				if (!r.Stack[at].IsFunction)
@@ -21,12 +44,240 @@ namespace JsEngine
 
 				return r.Call(f, at + 1, n - 1, to);
 			});
+			Method(FunctionProto, "apply", 2, (r, at, n, to) =>
+			{
+				if (!r.Stack[at].IsFunction)
+					return r.FailType("Function.prototype.apply was called on " + r.TextOf(r.Stack[at]) + ", which is " + TypeOf(ref r.Stack[at]) + " and not a function");
+
+				var f = (JsFunction)r.Stack[at].Object;
+				int c, count = 0;
+				Value list = r.Argument(at, n, 1), self = r.Argument(at, n, 0);
+
+				if (!r.Reserve(1, out c))
+					return false;
+
+				r.Stack[c] = self;
+				return (list.IsNullish || r.ReserveList(list, out count)) && r.Call(f, c, count, to);
+			});
+			Method(FunctionProto, "bind", 1, (r, at, n, to) => r.Bind(at, n, to));
+			m_HasInstance = Method(FunctionProto, SymbolHasInstance, "[Symbol.hasInstance]", 1, (r, at, n, to) =>
+			{
+				Value self = r.Stack[at], v = r.Argument(at, n, 0);
+				return self.IsFunction ? r.IsInstance(ref v, ref self, to) : r.Return(to, Value.Of(false));
+			}, Flags.None);
+
+			var thrower = new JsFunction { Name = "", Native = (r, at, n, to) => r.FailType("'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the arguments objects for calls to them") };
+			Restrict(PropertiesOf(thrower), Flags.None);
+			Value on = Value.Of(FunctionProto), pair = Value.Of(thrower);
+			DefineAccessors(ref on, NameOf("caller", true), ref pair, ref pair, Flags.Configurable);
+			DefineAccessors(ref on, NameOf("arguments", true), ref pair, ref pair, Flags.Configurable);
 		}
 
 		static string SourceOf(JsFunction f)
 		{
 			FunctionCode code = f.Code;
 			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + f.Name + "() { [native code] }";
+		}
+
+		// The elements of an array or of something like one, into registers behind all that are in use: the arguments of a call.
+		bool ReserveList(Value list, out int count)
+		{
+			int c;
+			double length;
+			count = 0;
+
+			if (!list.HasProperties)
+				return FailType("CreateListFromArrayLike called on non-object");
+
+			if (list.IsArray && ((JsArray)list.Object).Odd == null)
+			{
+				var o = (JsArray)list.Object;
+
+				if (o.Length > MaxStack)
+					return Fail("RangeError", "Maximum call stack size exceeded");
+
+				if (!Work(o.Length >> 2) || !Reserve(o.Length, out c))
+					return false;
+
+				for (int k = 0; k < o.Length; k++)
+					Stack[c + k].Set(ref Item(o, k));
+
+				count = o.Length;
+				return true;
+			}
+
+			if (!Spare(1, out c) || !Get(ref list, NameLength, c) || !ToNumber(ref Stack[c], out length))
+				return false;
+
+			if (length > MaxStack)
+				return Fail("RangeError", "Invalid array length");
+
+			count = length >= 1 ? (int)length : 0;
+
+			if (!Work(count) || !Reserve(count, out c))
+				return false;
+
+			for (int k = 0; k < count; k++)
+			{
+				Value key = Value.Of((double)k);
+
+				if (!ReadElement(ref list, ref key, c + k))
+					return false;
+			}
+
+			return true;
+		}
+
+		// ---- bind ----
+
+		bool Bind(int at, int n, int to)
+		{
+			if (!Stack[at].IsFunction)
+				return FailType("Bind must be called on a function");
+
+			var target = (JsFunction)Stack[at].Object;
+			int count = Math.Max(0, n - 1), c;
+
+			if (!Reserve(1, out c))
+				return false;
+
+			Charge(JsFunction.Bytes + 100 + 16 * count);
+			var bound = new BoundFunction { Target = target, This = Argument(at, n, 0), Arguments = new Value[count] };
+			Array.Copy(Stack, at + 2, bound.Arguments, 0, count);
+			var f = new JsFunction { Native = bound.Call, Constructs = target.IsConstructor, Name = "" };
+			bound.Self = f;
+			PropertiesOf(f);
+			JsObject properties = PropertiesOf(target);
+			Value on = Value.Of(target);
+			double length = 0;
+
+			if (properties.Shape.Proto != FunctionProto && !SetPrototype(f, properties.Shape.Proto))
+				return false;
+
+			if (HasOwn(properties, -1, NameLength))
+			{
+				if (!Get(ref on, NameLength, c))
+					return false;
+
+				if (Stack[c].IsNumber)
+					length = Stack[c].Number;
+
+				length = double.IsNaN(length) ? 0 : Math.Max(0, Math.Truncate(length) - count);
+			}
+
+			Define(f, NameLength, Flags.Configurable, Value.Of(length));
+
+			if (!Get(ref on, NameName, c))
+				return false;
+
+			string name = Stack[c].IsText ? Rope.TextOf(Stack[c].Object) : "";
+
+			if (!RoomForText(name.Length + 6)) // a chain of bound functions has ever longer names
+				return false;
+
+			f.Name = "bound " + name;
+			Define(f, NameName, Flags.Configurable, Value.Of(f.Name));
+			return Return(to, Value.Of(f));
+		}
+
+		public bool CallBound(BoundFunction bound, int at, int n, int to)
+		{
+			JsFunction target = NewTarget;
+			int count = bound.Arguments.Length, c;
+
+			if (!Reserve(1 + count + n, out c))
+				return false;
+
+			Stack[c] = bound.This;
+			Array.Copy(bound.Arguments, 0, Stack, c + 1, count);
+			Array.Copy(Stack, at + 1, Stack, c + 1 + count, n);
+			return target == null ? Call(bound.Target, c, count + n, to) : Construct(bound.Target, c, count + n, target == bound.Self ? bound.Target : target, to);
+		}
+
+		// new f(..) with count arguments behind Stack[at], for target, the function that new.target gives.
+		bool Construct(JsFunction f, int at, int count, JsFunction target, int to)
+		{
+			if (m_NativeDepth >= MaxNativeDepth)
+				return Fail("RangeError", "Maximum call stack size exceeded");
+
+			int top = m_NativeTop;
+			bool ok;
+			m_NativeDepth++;
+
+			if (f.Native != null)
+			{
+				m_NativeTop = at + 1 + count;
+				NewTarget = target;
+				ok = f.Native(this, at, count, to) && (target == f || Adopt(to, target));
+			}
+			else
+			{
+				if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
+					Stack[at].SetEmpty(Tag.Hole); // its super() makes the object
+				else
+				{
+					var o = new PlainObject(target.Instance ?? MakeInstance(target));
+					Charge(PlainObject.Bytes + 16 * target.InstanceSlots);
+					o.Make(target.InstanceSlots);
+					Stack[at].SetObject(Tag.Object, o);
+				}
+
+				m_NativeTop = 0;
+				ok = Enter(f, at, count, 0, true, true);
+
+				if (ok)
+				{
+					m_Frames[m_FrameCount - 1].NewTarget = target;
+					ok = RunInside();
+				}
+
+				if (ok)
+					Stack[to].Set(ref m_Result);
+			}
+
+			m_NativeDepth--;
+			m_NativeTop = top;
+			return ok;
+		}
+
+		// ---- new Function("a", "b", "return a + b") ----
+
+		bool FunctionFromText(int at, int n, int to)
+		{
+			string parameters = "", body = "", text;
+
+			for (int k = 0; k < n; k++)
+			{
+				if (!ToText(ref Stack[at + 1 + k], out text))
+					return false;
+
+				if (k == n - 1)
+					body = text;
+				else
+					parameters += (k > 0 ? "," : "") + text;
+			}
+
+			string source = "(function anonymous(" + parameters + "\n) {\n" + body + "\n})";
+
+			// Each part has to be right alone: "*/) {" and "/*" are none.
+			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(function anonymous(" + parameters + "\n) {\n})") || !CanRead("(function anonymous(\n) {\n" + body + "\n})") || !CanRead(source))
+				return false;
+
+			int c;
+
+			if (!Reserve(1, out c) || !EvaluateInside(source, c))
+				return false;
+
+			var made = (JsFunction)Stack[c].Object;
+			made.Code.Start = 1;
+			made.Code.End = source.Length - 1;
+			return Return(to, Value.Of(made));
+		}
+
+		bool CanRead(string source)
+		{
+			Parsing.ParseError error;
+			return Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error) != null || Fail("SyntaxError", error.Message);
 		}
 	}
 }

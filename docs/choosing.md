@@ -151,11 +151,11 @@ marks it.
 | Engine | On iOS | Compare it with ours by |
 |---|---|---|
 | MoonSharp, Lua-CSharp | runs as on Android: C#, compiled by IL2CPP | the same game programs, on any phone |
-| Jint 4.18.2 (JavaScript in C#) | the same | the same programs in JavaScript: 9.2 times the time of MoonSharp [on an Android phone](research/2026-12-25-engines-on-a-phone.md#javascript-and-compilers-at-run-time), 9.8 as IL2CPP code on Linux x64. Adds 4.89 MB to a download |
+| Jint 4.18.2 (JavaScript in C#) | the same | the same programs in JavaScript: 9.8 times the time of MoonSharp as IL2CPP code on Linux x64 ([numbers](../src/DevTools/Research/Rivals/README.md)) |
 | xLua-NG with Lua 5.5 | runs as on Android | the same game programs, on any phone |
-| xLua-NG with LuaJIT | without its compiler, which is 1.9 times faster than Lua 5.5 on an Android phone (with it 11 times), and Lua 5.1 as the language | the numbers with the compiler off |
-| PuerTS with QuickJS | runs as on Android; QuickJS has no JIT anywhere | 1.7 times the time of MoonSharp [on an Android phone](research/2026-12-25-engines-on-a-phone.md#javascript-and-compilers-at-run-time), and it adds 1.26 MB. QuickJS-ng 0.19.0 alone, a program in C, takes 0.97 on Linux x64 |
-| PuerTS with V8 | only as an interpreter (`--jitless`), and its library has 26 MB before the linker | without its JIT 0.48 of the time of MoonSharp [on an Android phone](research/2026-12-25-engines-on-a-phone.md#javascript-and-compilers-at-run-time), with it 0.06; adds 6.95 MB there. In PuerTS's own table `fib(40)` takes 17.5 s on an iPhone XS Max without the JIT, 20.6 s with xLua |
+| xLua-NG with LuaJIT | without its compiler: 1.3 to 2.5 times faster than Lua 5.5 in place of 2.1 to 21 (Linux x64) | the numbers with the compiler off |
+| PuerTS with QuickJS | runs as on Android; QuickJS has no JIT anywhere | the same programs in JavaScript: QuickJS-ng 0.19.0 alone, a program in C, takes 0.97 of the time of MoonSharp on Linux x64; PuerTS was not measured yet |
+| PuerTS with V8 | only as an interpreter (`--jitless`), and its library has 26 MB before the linker | V8 without its JIT. In PuerTS's own table `fib(40)` takes 17.5 s on an iPhone XS Max, 20.6 s with xLua; on Android 1.9 s and 20.8 s |
 | Luau | its interpreter; its native code does not. The Unity package that we found has no iOS build | not compared |
 | HybridCLR (C# as the script) | an interpreter inside IL2CPP, which it patches | not compared |
 

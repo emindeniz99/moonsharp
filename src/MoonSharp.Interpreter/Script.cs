@@ -847,7 +847,6 @@ namespace MoonSharp.Interpreter
 				{
 					SignalSourceCodeChange(debugger, source);
 					SignalByteCodeChange(debugger, chunk);
-					m_MainProcessor.TrapsChanged(chunk); // a debugger can set breakpoints before the chunk is whole
 				}
 			}
 

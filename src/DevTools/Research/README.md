@@ -22,7 +22,6 @@ notes from before that change have numbers of Lua 5.2.
 | [CompileBisect](CompileBisect/README.md) | `Script.LoadString` time and GCs per build; the bisect to `a700bca` | lua-csharp-own-bench.md |
 | [OtherEngines](OtherEngines/README.md) | MoonSharp fork and upstream builds against WattleScript and its history | wattlescript-measured.md, other-managed.md |
 | [RegisterVm](RegisterVm/README.md) | The register VM spike on .NET, NativeAOT and Unity's Mono; instruction counts and coverage | register-vm-spike.md |
-| [JavaScriptRegExp](JavaScriptRegExp/README.md) | A regular expression engine for JavaScript: its checks against V8, speed and size beside .NET's Regex, Jint and V8 | 2026-12-25-javascript-regexp.md |
 | [BindingSize](BindingSize/README.md) | Bytes of program for each bound type and kind of member | 2026-12-25-binding-size.md |
 | [PartSize](PartSize/README.md) | What a part of the library adds to an IL2CPP program: `json`, LINQ, the debugger's hooks and 17 others | 2026-12-25-binding-size.md |
 | [UnityLocal](UnityLocal/README.md) | The Unity test bed compiled with Unity's own compiler; workloads on Unity's Mono | register-vm-spike.md |

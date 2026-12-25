@@ -20,7 +20,6 @@ clones are named by repository and commit, not by a local path.
 | [puerts-quickjs.md](puerts-quickjs.md) | Binding and interpreter techniques from PuerTS and QuickJS |
 | [moonsharp-profile.md](moonsharp-profile.md) | Where MoonSharp spends time and allocations |
 | [UpgradeFrom2](../../src/DevTools/Research/UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet and on this library, 2026-12-24: what [upgrading.md](../upgrading.md) lists |
-| [2026-12-24-debugger-registers.md](2026-12-24-debugger-registers.md) | Debugging register code itself: what the two debug servers read, the steps to a debugger that needs no stack engine (about three weeks), the risks, and a proof: a breakpoint as a trap in register code, hit while the debugger rests |
 | [2026-12-24-debugger-traps.md](2026-12-24-debugger-traps.md) | What an attached debugger costs on both engines (6 to 12 times), where the time goes, breakpoints as traps, and a stop that suspends a script in place of freezing the game: what each takes |
 | [table-order.md](table-order.md) | Table array part and `pairs` order, measured |
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
@@ -49,7 +48,6 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-clr-calls.md](2026-12-24-clr-calls.md) | What 85 kinds of call between Lua and C# cost per binding mode, in instructions and bytes, and what was removed: callbacks per indexer and operator, boxes, `DynValue`s |
 | [2026-12-24-string-scan.md](2026-12-24-string-scan.md) | Characters that IL2CPP code reads with one call each: where they were (the pattern of a match, numerals, the hash of a key that `next`, a metamethod or `math.random` asks for), what was cut, what is left and why `fixed` is not proposed |
 | [2026-12-25-engines-on-a-phone.md](2026-12-25-engines-on-a-phone.md) | Speed and size on a Moto G Play: this repository, MoonSharp 2.0.0, xLua-NG, Tencent's xLua and Lua-CSharp, with both of Unity's build settings |
-| [2026-12-25-javascript-regexp.md](2026-12-25-javascript-regexp.md) | Regular expressions for a JavaScript engine in C#: those of .NET, Jint and Okojo compared with one of our own, which is recommended: right in 2.7 million answers of V8, 7 times as fast as Jint's as IL2CPP code, smaller |
 | [2026-12-25-text-garbage.md](2026-12-25-text-garbage.md) | What a call and a program over text allocate beside the text: builders, delegates and `DynValue`s, and what was removed |
 | [2026-12-25-library-calls.md](2026-12-25-library-calls.md) | What the call of a library function costs beside its work: a table by part, what a result straight into its register saves, what is left |
 | [2026-12-24-strings-registers.md](2026-12-24-strings-registers.md) | Eight programs that parse and build text, as register code against real Lua: where the instructions went (the call into the library, the pattern read again, garbage), what was changed, what is left |

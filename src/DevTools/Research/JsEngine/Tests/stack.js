@@ -45,5 +45,10 @@
   log("a library function after its callback", () => "aa".repeat({ valueOf() { try { f(); } catch (e) { } return -1; } }));
   log("valueOf, then an error", () => { let v = { valueOf() { return [1].map(x => x)[0]; } };
     return v + Symbol(); });
+  log("sort", () => [2, 1].sort((a, b) => { throw new Error("cmp"); }));
+  log("reduce", () => [].reduce((a, b) => a));
+  log("apply", () => o.m.apply({}));
+  log("bind", () => f.bind(null)());
+  log("json", () => JSON.parse("{", null));
   return out.join("\n");
 })()

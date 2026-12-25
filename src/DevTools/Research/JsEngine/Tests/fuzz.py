@@ -1,4 +1,4 @@
-"""fuzz.py regexp|strings|programs COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
+"""fuzz.py regexp|strings|programs|numbers COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
 import random, sys, json
 kind, count, r = sys.argv[1], int(sys.argv[2]), random.Random(int(sys.argv[3]))
 
@@ -67,6 +67,19 @@ if kind == 'regexp':
     for _ in range(count):
         p = either(0)
         if p: print('t(/%s/%s, %s);' % (p, r.choice(['g', 'g', 'gm']), json.dumps(''.join(r.choice('aaabbbc1 _\n') for _ in range(r.randrange(14))))))
+    print('return out.join("\\n"); })()')
+elif kind == 'numbers':
+    def number():
+        k = r.randrange(6)
+        if k == 0: return repr(r.randrange(10 ** r.randrange(1, 9)) / 10 ** r.randrange(5))
+        if k == 1: return '%se%d' % (r.randrange(10 ** r.randrange(1, 25)), r.randrange(-345, 310))
+        if k == 2: return '%s.%s' % (r.randrange(10 ** r.randrange(1, 30)), r.randrange(10 ** r.randrange(1, 30)))
+        if k == 3: return repr((r.randrange(4000) + .5) / 2 ** r.randrange(12))
+        # the point between two doubles, and a little beside it
+        m, q = 2 * r.randrange(2 ** 52, 2 ** 53) + 1, r.randrange(0, 1000)
+        return '%d' % ((m << q) + r.choice([0, 0, 1, -1])) if k == 4 and q < 900 else '%de-%d' % (m * 5 ** q * 100 + r.choice([0, 0, 1, -1]), q + 2)
+    print('(function () { const out = []; function t(s, k, b) { const d = +s; out.push("" + d + " " + (d < 1e21 ? d.toFixed(k) : "") + " " + d.toPrecision(k + 1) + " " + d.toExponential(k) + " " + d.toString(b) + " " + parseInt(s, b) + " " + parseFloat(s + "x") + " " + JSON.stringify(-d)); }')
+    for _ in range(count): print('t("%s", %d, %d);' % (number(), r.choice([0, 1, 2, 3, 6, r.randrange(100)]), r.randrange(2, 37)))
     print('return out.join("\\n"); })()')
 elif kind == 'strings':
     # Random calls of the methods of a text, with patterns and without.

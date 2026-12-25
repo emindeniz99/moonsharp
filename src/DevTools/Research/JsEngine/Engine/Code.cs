@@ -7,6 +7,8 @@ namespace JsEngine
 		Move,       // R(A) = R(B)
 		LoadK,      // R(A) = K[B]
 		GetGlobal,  // R(A) = the global with the name of cache C
+		SetGlobal,  // the global with the name of cache B = RK(C)
+		ToKey,      // R(A) as a key, so that a key that is an object is asked once
 		GetUp,      // R(A) = the variable B of the closure, whose name is K[C]
 		SetUp,      // the variable A of the closure, whose name is K[B], = RK(C); N = 1: that declares it
 		GetCell,    // R(A) = the variable in the cell R(B), whose name is K[C]
@@ -43,14 +45,15 @@ namespace JsEngine
 		LoopLt,     // R(A)++, to C if R(A) < RK(B)
 
 		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread, which left the end of the list in the frame. C = 1: this is undefined
-		New,        // R(B) = new R(A) ..; C = 1: super(..), for the new.target of this function
+		New,        // R(B) = new R(A) ..; C = -1: super(..), for the new.target of this function, C > 0: for the new.target R(C)
 		Spread,     // the elements of R(A) into R(A) ..; N = 1: those of the rest parameter R(B), which can be under the frame (RestOnStack)
 		Ret,        // return RK(A)
 		Throw,      // throw RK(A)
 		Fail,       // the TypeError K[A]
 		Closure,    // R(A) = function B
 		Class,      // R(A) = class B, which extends R(C) if C >= 0
-		NewObject,  // R(A) = the literal C with its values from R(B) on
+		NewObject,  // R(A) = the literal C with its values from R(B) on; N = 1: a Ret of it follows
+		Unpack,     // after a call whose result is only taken apart: R(A) = {the names of Patterns[B]}. The callee has done it if it returned a literal; else the next ones do
 		NewArray,   // R(A) = [the C values from R(B) on]
 		AddItems,   // the C values from R(B) on go to the end of the array R(A)
 		RegExp,     // R(A) = the literal K[B]
@@ -68,13 +71,14 @@ namespace JsEngine
 		SloppyThis, // R(0) = the global object if it is undefined or null
 		Callee,     // R(A) = this function
 		CheckThis,  // an error if super() has not made R(0) yet
-		SetThis,    // R(0) = R(B), what super() made
+		SetThis,    // R(0) = R(B), what super() made; N = 1: and the cell R(C); N = 2: only the variable C of the closure
+		ThisBack,   // R(0) = what is in the cell R(B)
+		DeclareGlobal, // the global B = undefined if it is not there; N = 1: = the function R(C)
 		SetHome,    // super in the function R(A) starts at the prototype of R(B)
 		GetSuper,   // R(A) = super[RK(C)] for the object R(B)
-		SuperConstructor, // R(A) = what this class extends
+		SuperConstructor, // R(A) = what this class extends, or N = 1: the class R(B)
 		GetNewTarget, // R(A) = new.target
 		GetGlobalOr, // as GetGlobal, but undefined when there is none
-		SetGlobal,  // the global with the name of cache B = RK(C)
 		DefineElem, // R(A)[RK(B)] = RK(C), as in a literal: whatever there is, setter or not
 		Method,     // the function R(C) becomes R(A)[RK(B)]; N: MemberKind, 4: static, 8: R(A) is a literal and not a class
 		SetProto,   // the prototype of the literal R(A) = R(B)
@@ -85,6 +89,8 @@ namespace JsEngine
 		IteratorRest, // R(B) = an array of those that are left
 		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
 		StartAsync, // makes the promise of this async function
+		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
+		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
 		Delegate,   // a step of yield* over the iterator R(A) with R(B), R(B + 1) as Yield left them; R(B + 2) = whether it has ended
 		AsyncOpen,  // R(A) to R(A + 3) = an iterator for `for await`
 		AsyncNext,  // R(B) = what to await for the next value of R(A)
@@ -135,6 +141,16 @@ namespace JsEngine
 		public Shape Shape;
 	}
 
+	// const {a, b} = f(): when f returns a literal, its values go straight to the registers of a and b, and nobody makes the object.
+	sealed class PatternCode
+	{
+		public Name[] Keys;
+		public int[] Registers;
+		public int After; // the instruction after those that take an object apart
+		public ObjectLiteral Last; // the literal that Places is for: where it has each key, or null if it lacks one
+		public int[] Places;
+	}
+
 	enum MemberKind : byte { Method, Getter, Setter }
 
 	sealed class ClassCode
@@ -163,6 +179,7 @@ namespace JsEngine
 		public FunctionCode[] Functions;
 		public Capture[] Captures;
 		public ObjectLiteral[] Objects;
+		public PatternCode[] Patterns;
 		public ClassCode[] Classes;
 		public int Parameters;
 		public bool HasRest; // the register after the parameters gets the array
@@ -171,6 +188,7 @@ namespace JsEngine
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;
+		public bool Eval; // from eval(..)
 		public bool IsAsync, IsGenerator;
 		public int Generator; // the register with the state of a generator or an async function, or -1
 		public int Arguments; // the register for `arguments`, or -1

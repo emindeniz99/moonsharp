@@ -54,6 +54,18 @@
   t('syntax', () => ['1.5n', '1e3n', '01n', '08n', '.5n', '1nn', '1n2', '0xn', '1_n', '1n.5', '--1n', '1n++', '-1n ** 2n', '1n.toString()', '-(1n) ** 2n', '0b12n'].map(s => { try { new Function('return ' + s); return 'yes'; } catch (e) { return e.name; } }));
   t('eval', () => [new Function('a', 'return a + 5n')(1n), (0, eval)('0xffn ** 3n')]);
 
+  // Around 32, 53, 64 and 128 bits: up to 128 the engine has ways of their own, and what they cannot hold goes another one.
+  const edges = [0n, 1n, 5n, 2n ** 31n, 2n ** 32n - 1n, 2n ** 32n + 1n, 2n ** 53n - 1n, 2n ** 53n, 2n ** 53n + 1n, 2n ** 63n - 1n, 2n ** 63n, 2n ** 63n + 1025n, 2n ** 64n - 1n, 2n ** 64n, 2n ** 64n + 1n, 0xff00000000000001n,
+    0x80000001ffffffffn, 0x8000000000000001ffffffffn, 2n ** 127n - 1n, 2n ** 127n, 2n ** 127n + 2n ** 74n + 1n, 2n ** 128n - 1n, 2n ** 128n, 2n ** 128n + 1n, 2n ** 128n - 2n ** 64n];
+  edges.push(...edges.slice(1).map(n => -n));
+  for (const a of edges) {
+    const line = [a, Number(a), -a, ~a, String(a), a.toString(16), BigInt(String(a)) === a, Object.is(a, a + 1n - 1n), new Map([[a + 1n, 1]]).has(a - 1n + 2n)];
+    for (const b of edges)
+      line.push([a + b, a - b, a * b, b ? a / b : 0n, b ? a % b : 0n, a & b, a | b, a ^ b, BigInt.asUintN(64, a * b), BigInt.asIntN(64, a + b)].map(n => n.toString(36)).join(), a < b, a >= b, a === b, a < Number(b), a > Number(b), a == Number(b));
+    for (const n of [1, 31, 32, 63, 64, 65, 96, 127, 128, 129]) line.push(a << BigInt(n), a >> BigInt(n), a << BigInt(-n), BigInt.asUintN(n, a), BigInt.asIntN(n, a));
+    out.push(line.join(' '));
+  }
+
   // Long ones: every pair of lengths around those where a multiplication takes another way, with digits that are all ones or zeros among them.
   let seed = 12345;
   const random = () => seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;

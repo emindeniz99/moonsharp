@@ -201,7 +201,7 @@ namespace JsEngine
 				radix = 10;
 
 			if (radix < 2 || radix > 36)
-				return r.Return(to, double.NaN);
+				return r.Work(from >> 2) && r.Return(to, double.NaN);
 
 			double d = Numerals.Whole(s, from, s.Length, radix, out end);
 			return r.Work(end >> 2) && r.Return(to, negative ? -d : d);

@@ -1,4 +1,4 @@
-// Checked by tsc against ../../../Unity/Types/unity.d.ts.
+// Checked by tsc against unity.d.ts, which Unity/types.sh writes.
 declare const cube: GameObject;
 export {};
 
@@ -20,6 +20,8 @@ class Mover extends JsBehaviour {
 	speed = 2;
 	private readonly t = this.transform;
 	private readonly p = new Vector3();
+	override onCollisionEnter(c: Collision) { if (c.gameObject.compareTag("Wall") && c.relativeVelocity.magnitude > 1) this.speed = 0; }
+	override onTriggerExit2D(other: Collider2D) { this.enabled = !other.isTrigger; }
 	override start() { this.gameObject.name = "mover"; }
 	override update(deltaTime: number) {
 		const p = this.t.getPosition(this.p);

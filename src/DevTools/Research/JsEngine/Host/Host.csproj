@@ -11,6 +11,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Engine/Engine.csproj" />
-    <ProjectReference Include="../Debugger/Debugger.csproj" />
   </ItemGroup>
 </Project>

@@ -515,6 +515,66 @@ namespace JsEngine
 	// not in a program that does not install it.
 	abstract class ElementView : IHeld
 	{
+		public readonly ElementType Type;
+		public readonly ByteBuffer Buffer;
+		public readonly int Offset, Shift;
+		public readonly int Count; // -1: as many as the buffer has room for
+
+		protected ElementView(ElementType type, ByteBuffer buffer, int offset, int shift, int count)
+		{
+			Type = type;
+			Buffer = buffer;
+			Offset = offset;
+			Shift = shift;
+			Count = count;
+		}
+
+		// What Length and Get do, without calls for the usual types. False: there is no such element.
+		public bool TryGet(int at, out double d)
+		{
+			byte[] bytes = Buffer.Bytes;
+			int there = bytes.Length - Offset >> Shift;
+
+			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
+			{
+				d = 0;
+				return false;
+			}
+
+			int place = Offset + (at << Shift);
+
+			switch (Type)
+			{
+				case ElementType.Uint8:
+				case ElementType.Uint8Clamped: d = bytes[place]; return true;
+				case ElementType.Int32: d = BitConverter.ToInt32(bytes, place); return true;
+				case ElementType.Float32: d = BitConverter.ToSingle(bytes, place); break;
+				case ElementType.Float64: d = BitConverter.ToDouble(bytes, place); break;
+				default: d = Get(at); return true;
+			}
+
+			// The tag of a Value is in the bits of a NaN, and a script can write any bits.
+			if (double.IsNaN(d))
+				d = double.NaN;
+
+			return true;
+		}
+
+		// Set, if there is such an element.
+		public void TrySet(int at, double value)
+		{
+			byte[] bytes = Buffer.Bytes;
+			int there = bytes.Length - Offset >> Shift;
+
+			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
+				return;
+
+			if (Type == ElementType.Uint8)
+				bytes[Offset + at] = unchecked((byte)Runtime.ToInt32(value));
+			else
+				Set(at, value);
+		}
+
 		public abstract int Length { get; } // 0 when the buffer is gone or too short now
 		public abstract bool IsOut { get; } // that one: iterators end with an error
 		public abstract double Get(int at);
@@ -522,32 +582,74 @@ namespace JsEngine
 		public abstract void Visit(MemoryMeter meter);
 	}
 
-	// A big integer: its digits of 32 bits, the lowest first and the highest one not 0, so that 0 has none. It never changes. The core knows only this class and
-	// BigIntRules: the rest, in Library/BigInt.cs, is not in a program that does not install it.
+	// A big integer: a sign and a size, whose lowest 128 bits are in High and Low. Those are all of it as long as Long is null, as in nearly every program. It never changes.
+	// The core knows only this class and BigIntRules: the rest, in Library/BigInt.cs, is not in a program that does not install it.
 	sealed class BigInt : IHeld
 	{
-		public readonly uint[] Digits;
+		public readonly ulong Low, High;
+		public readonly LongDigits Long;
 		public readonly bool IsNegative; // 0 is not
-		readonly Runtime m_Runtime; // whose time it takes to compare two of them
 
-		public BigInt(Runtime runtime, uint[] digits, bool isNegative)
+		public const int Bytes = 48;
+
+		public BigInt(ulong high, ulong low, bool isNegative)
 		{
-			m_Runtime = runtime;
-			Digits = digits;
-			IsNegative = isNegative && digits.Length > 0;
+			High = high;
+			Low = low;
+			IsNegative = isNegative && (high | low) != 0;
 		}
 
-		// With the array.
-		public static int BytesOf(int digits) { return 64 + 4 * digits; }
+		public BigInt(LongDigits digits, bool isNegative)
+		{
+			Long = digits;
+			High = (ulong)digits.Items[3] << 32 | digits.Items[2];
+			Low = (ulong)digits.Items[1] << 32 | digits.Items[0];
+			IsNegative = isNegative;
+		}
+
+		public bool IsZero { get { return (High | Low) == 0 && Long == null; } }
+
+		// The lowest 64 bits as two's complement: what goes into 64 bits of memory.
+		public long Bits { get { return IsNegative ? -(long)Low : (long)Low; } }
 
 		public static bool Same(BigInt a, BigInt b)
 		{
-			uint[] x = a.Digits, y = b.Digits;
+			return a.Low == b.Low && a.High == b.High && a.IsNegative == b.IsNegative && (a.Long == b.Long || a.Long != null && b.Long != null && a.Long.IsSame(b.Long));
+		}
 
-			if (x.Length != y.Length || a.IsNegative != b.IsNegative)
+		// For a table: equal ones have the same.
+		public int Hash()
+		{
+			ulong hash = Low * 0x9E3779B97F4A7C15 ^ High * 0xC2B2AE3D27D4EB4F ^ (IsNegative ? 1u : 0);
+			return (int)(hash ^ hash >> 32) ^ (Long != null ? Long.Hash() : 0);
+		}
+
+		public void Visit(MemoryMeter meter) { meter.Count(Bytes + (Long != null ? LongDigits.BytesOf(Long.Items.Length) : 0)); }
+	}
+
+	// All digits of a big integer of more than 128 bits, 32 bits each, the lowest first and the highest one not 0.
+	sealed class LongDigits
+	{
+		public readonly uint[] Items;
+		readonly Runtime m_Runtime; // whose time it takes to compare two of them
+
+		public LongDigits(Runtime runtime, uint[] items)
+		{
+			m_Runtime = runtime;
+			Items = items;
+		}
+
+		// With the array.
+		public static int BytesOf(int count) { return 56 + 4 * count; }
+
+		public bool IsSame(LongDigits other)
+		{
+			uint[] x = Items, y = other.Items;
+
+			if (x.Length != y.Length)
 				return false;
 
-			a.m_Runtime.CountOnly(x.Length >> 3);
+			m_Runtime.CountOnly(x.Length >> 3);
 
 			for (int k = 0; k < x.Length; k++)
 				if (x[k] != y[k])
@@ -556,19 +658,16 @@ namespace JsEngine
 			return true;
 		}
 
-		// For a table: equal ones have the same.
 		public int Hash()
 		{
-			uint hash = IsNegative ? 1u : 0;
-			m_Runtime.CountOnly(Digits.Length >> 3);
+			uint hash = 0;
+			m_Runtime.CountOnly(Items.Length >> 3);
 
-			foreach (uint digit in Digits)
+			foreach (uint digit in Items)
 				hash = (hash ^ digit) * 2654435769;
 
 			return (int)hash;
 		}
-
-		public void Visit(MemoryMeter meter) { meter.Count(BytesOf(Digits.Length)); }
 	}
 
 	// What the core asks when a value is a big integer: Runtime.BigInts, null without Library.BigInts.Install. false: an error.
@@ -586,6 +685,9 @@ namespace JsEngine
 		public abstract double ToNumber(BigInt n);
 		// A literal without its n; null is an error.
 		public abstract BigInt Read(string literal);
+		// Where the language wants a big integer: a number is none.
+		public abstract bool ToBigInt(Value v, out BigInt n);
+		public abstract BigInt FromBits(long bits, bool isSigned);
 	}
 
 	// For C# outside: what a script did not catch.
@@ -600,26 +702,25 @@ namespace JsEngine
 
 		// The functions of the script as lines of a .NET stack trace, before those of C#. Debug.LogException of Unity shows Message and this, and its Console
 		// makes a link of each `(at path:line)`: give Evaluate and ModuleSource names such as Assets/Scripts/enemy.ts.
-		public override string StackTrace
+		public override string StackTrace { get { return LinesFor(ScriptStack) + base.StackTrace; } }
+
+		public static string LinesFor(string scriptStack)
 		{
-			get
-			{
-				var text = new System.Text.StringBuilder();
+			var text = new System.Text.StringBuilder();
 
-				if (ScriptStack != null)
-					foreach (string line in ScriptStack.Split('\n'))
-					{
-						string name;
-						int from, end;
+			if (scriptStack != null)
+				foreach (string line in scriptStack.Split('\n'))
+				{
+					string name;
+					int from, end;
 
-						if (Place(line, out name, out from, out end))
-							text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
-						else if (line.StartsWith("    at ", StringComparison.Ordinal))
-							text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
-					}
+					if (Place(line, out name, out from, out end))
+						text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
+					else if (line.StartsWith("    at ", StringComparison.Ordinal))
+						text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
+				}
 
-				return text.Append(base.StackTrace).ToString();
-			}
+			return text.ToString();
 		}
 
 		// A text with the stack of an error, such as console.error gets, with links for the Console of Unity's editor. Not for a player: there they are only text.

@@ -8,7 +8,7 @@ tsc="${TS_DIR:-${TMPDIR:-/tmp}/typescript-judge}/typescript/bin/tsc"
 dotnet run -c Release --project Tests.csproj -- "$out/game.d.ts"
 for one in game unity; do
   mkdir "$out/$one"; cp types/$one.ts "$out/$one/use.ts"; cp ../../types/engine.d.ts ../../types/tsconfig.json "$out/$one/"
-  if [ $one = game ]; then cp "$out/game.d.ts" "$out/$one/"; else cp ../../Unity/Types/unity.d.ts "$out/$one/"; fi
+  if [ $one = game ]; then cp "$out/game.d.ts" "$out/$one/"; else cp types/unity.d.ts "$out/$one/"; cp ../../Unity/Editor/Types/unity.d.ts "$out/$one/more.d.ts"; fi
   sed -i 's/"skipLibCheck": true/"skipLibCheck": false/' "$out/$one/tsconfig.json"
   node "$tsc" -p "$out/$one" --strict --noImplicitOverride && echo "types/$one.ts: as tsc says"
 done

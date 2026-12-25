@@ -328,7 +328,7 @@ namespace JsEngine
 		// An array shows the elements of its prototypes where it has none. Nobody does that, so it only has to be right.
 		bool HasProtoItems(JsArray o)
 		{
-			for (JsObject p = o.Shape.Proto; p != null; p = p.Shape.Proto)
+			for (JsObject p = o.Shape.Proto; p != null; p = Above(p))
 			{
 				JsArray elements = ElementsOf(p);
 

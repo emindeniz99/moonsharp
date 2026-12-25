@@ -96,7 +96,7 @@ namespace JsEngine
 			if (!list.HasProperties)
 				return FailType("CreateListFromArrayLike called on non-object");
 
-			if (list.IsArray && ((JsArray)list.Object).Odd == null)
+			if (list.IsArray && ((JsArray)list.Object).Odd == null && !HasProtoItems((JsArray)list.Object))
 			{
 				var o = (JsArray)list.Object;
 
@@ -317,7 +317,7 @@ namespace JsEngine
 			string source = "(" + start + "          (" + parameters + "\n) {\n" + body + "\n})";
 
 			// Each part has to be right alone: "*/) {" and "/*" are none.
-			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(" + start + "(" + parameters + "\n) {\n})") || !CanRead("(" + start + "(\n) {\n" + body + "\n})") || !CanRead(source))
+			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !IsFunction("(" + start + "(" + parameters + "\n) {\n})") || !IsFunction("(" + start + "(\n) {\n" + body + "\n})") || !IsFunction(source))
 				return false;
 
 			int c;
@@ -333,8 +333,13 @@ namespace JsEngine
 			return Return(to, made);
 		}
 
-		bool CanRead(string source)
+		// And no more than one: "}); (function() {" would end it and begin another one.
+		bool IsFunction(string source)
 		{
+			if (!Room(TreeBytes(source)))
+				return false;
+
+			CountOnly((int)Math.Min(4L * source.Length, int.MaxValue / 2));
 			Parsing.ParseError error;
 			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error);
 

@@ -18,3 +18,5 @@ Refused.cs(25,17): warning JSX001: 'Refused.Money' is not there for scripts: dec
 Refused.cs(26,13): warning JSX001: 'Refused.Same' is not there for scripts: there is something else with the name 'same' already; [JsHidden] says that this is meant
 Refused.cs(32,26): error JSX002: 'WithText' cannot be exported: WithText is a struct with something else than public fields of number types
 Refused.cs(33,25): error JSX002: 'OfT<T>' cannot be exported: generic types are not there yet
+Refused.cs(34,43): error JSX002: 'Named.Twice' cannot be exported: Twin.Twice in Refused.cs also has the name Twice for scripts: put [JsName("..")] with another name at one of the two
+Refused.cs(35,42): error JSX002: 'Twin.Twice' cannot be exported: Named.Twice in Refused.cs also has the name Twice for scripts: put [JsName("..")] with another name at one of the two

@@ -1,7 +1,10 @@
 {
   "name": "JsEngine.Editor",
   "rootNamespace": "JsEngine.Editor",
-  "references": [],
+  "references": [
+    "JsEngine",
+    "JsEngine.Unity"
+  ],
   "includePlatforms": [
     "Editor"
   ],
@@ -9,7 +12,7 @@
   "allowUnsafeCode": false,
   "overrideReferences": false,
   "precompiledReferences": [],
-  "autoReferenced": false,
+  "autoReferenced": true,
   "defineConstraints": [],
   "versionDefines": [],
   "noEngineReferences": false

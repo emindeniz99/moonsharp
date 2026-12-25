@@ -17,6 +17,25 @@ namespace JavaScriptRegExp
 	}
 
 	/// <summary>
+	/// What it costs to compile a pattern, about one for each number that is looked at. A short pattern can ask for sets that take minutes, and no limit
+	/// of a script runs in here: at <see cref="Most"/>, a fifth of a second on a PC, the pattern is refused.
+	/// </summary>
+	static class Cost
+	{
+		const int Most = 1 << 25;
+		[ThreadStatic] static int s_Now;
+
+		internal static int Now { get { return s_Now; } }
+		internal static void Start() { s_Now = 0; }
+
+		internal static void Add(int count)
+		{
+			if ((s_Now += count) > Most)
+				throw new RegExpSyntaxException("Regular expression too large");
+		}
+	}
+
+	/// <summary>
 	/// A set of code points: the sorted places where membership changes, so an even index starts a range and an odd one is the
 	/// first code point after it.
 	/// </summary>
@@ -96,6 +115,21 @@ namespace JavaScriptRegExp
 			return Union(Range(first, last));
 		}
 
+		/// <summary>Ranges in any order; it sorts the two lists.</summary>
+		internal static CharSet Ranges(IntList first, IntList last)
+		{
+			CharSet set = new CharSet();
+			Array.Sort(first.Items, last.Items, 0, first.Count);
+			for (int i = 0; i < first.Count; )
+			{
+				int from = first.Items[i], to = last.Items[i];
+				for (i++; i < first.Count && first.Items[i] <= to + 1; i++)
+					to = Math.Max(to, last.Items[i]);
+				set.With(from, to);
+			}
+			return set;
+		}
+
 		internal CharSet Union(CharSet other) { return Combine(this, other, 1); }
 		internal CharSet Intersect(CharSet other) { return Combine(this, other, 2); }
 		internal CharSet Without(CharSet other) { return Combine(this, other.Invert(), 2); }
@@ -133,6 +167,7 @@ namespace JavaScriptRegExp
 			CharSet set = new CharSet();
 			int i = 0, k = 0;
 			bool inside = false;
+			Cost.Add(a.Edges.Count + b.Edges.Count);
 			while (i < a.Edges.Count || k < b.Edges.Count)
 			{
 				int x = i < a.Edges.Count ? a.Edges.Items[i] : int.MaxValue, y = k < b.Edges.Count ? b.Edges.Items[k] : int.MaxValue;
@@ -213,10 +248,19 @@ namespace JavaScriptRegExp
 		{
 			int[] runs = fold ? CaseTables.Fold : CaseTables.Upper;
 			IntList found = new IntList();
+			int low = set.Edges.Items[0], high = set.Last;
+			Cost.Add(runs.Length >> 2);
 			for (int run = 0; run < runs.Length; run += 4)
+			{
+				// Most sets are one character, or few that are near to each other.
+				int first = runs[run] + (back ? runs[run + 3] : 0);
+				if (first > high || first + (runs[run + 1] - 1) * runs[run + 2] < low)
+					continue;
+				Cost.Add(8 * runs[run + 1]);
 				for (int k = 0, c = runs[run]; k < runs[run + 1]; k++, c += runs[run + 2])
 					if (set.Contains(back ? c + runs[run + 3] : c))
 						found.Add(back ? c : c + runs[run + 3]);
+			}
 			Array.Sort(found.Items, 0, found.Count);
 			CharSet result = new CharSet();
 			for (int i = 0; i < found.Count; i++)

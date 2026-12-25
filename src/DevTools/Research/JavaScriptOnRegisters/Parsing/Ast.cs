@@ -145,6 +145,8 @@ namespace JsEngine.Parsing
 		public bool Used;
 		/// <summary>For the compiler: it is in a cell that a script, a module or a debugger holds; or a property of the global object.</summary>
 		public bool IsExternal, IsGlobal;
+		/// <summary>TypeScript: import or import a = N.b, which can stand for a type and then stands beside a value of its name.</summary>
+		internal bool IsImport;
 		/// <summary>TypeScript: it is a property of the object in this variable: what a namespace exports, a member of an enum.</summary>
 		public Variable Holder;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>
@@ -291,6 +293,23 @@ namespace JsEngine.Parsing
 			return v;
 		}
 
+		internal void Replace(Variable old, Variable v)
+		{
+			Variables[System.Array.IndexOf(Variables, old)] = v;
+
+			if (m_ByName != null)
+				m_ByName[v.Name] = v;
+		}
+
+		internal void RemoveLast()
+		{
+			Variable v = Variables[--Count];
+			Variables[Count] = null;
+
+			if (m_ByName != null)
+				m_ByName.Remove(v.Name);
+		}
+
 		internal void AddFunction(FunctionNode f)
 		{
 			if (Functions == null)
@@ -336,7 +355,12 @@ namespace JsEngine.Parsing
 		public BlockStatement() : base(NodeKind.BlockStatement) { }
 	}
 
-	internal sealed class EmptyStatement : Statement { public EmptyStatement() : base(NodeKind.EmptyStatement) { } }
+	internal sealed class EmptyStatement : Statement
+	{
+		/// <summary>TypeScript: it was an interface, a type or an import of types. A namespace of nothing else makes no object.</summary>
+		public bool IsType;
+		public EmptyStatement() : base(NodeKind.EmptyStatement) { }
+	}
 	internal sealed class DebuggerStatement : Statement { public DebuggerStatement() : base(NodeKind.DebuggerStatement) { } }
 
 	internal sealed class WithStatement : Statement
@@ -514,6 +538,8 @@ namespace JsEngine.Parsing
 	{
 		/// <summary>An expression; a function or a class with or without a name has the kind of a declaration.</summary>
 		public Expression Declaration;
+		/// <summary>TypeScript: the name of something that is only a type.</summary>
+		public bool IsType;
 		public ExportDefaultDeclaration() : base(NodeKind.ExportDefaultDeclaration) { }
 	}
 
@@ -651,6 +677,8 @@ namespace JsEngine.Parsing
 		public bool Async, Generator;
 		/// <summary>No parameter has a default, a pattern or a rest.</summary>
 		public bool SimpleParameters;
+		/// <summary>TypeScript: where a decorator of a parameter stands, or 0. Only the older decorators have that.</summary>
+		public int DecoratorAt;
 		/// <summary>A yield or an await stands in the body, not counting functions inside: the function can be suspended.</summary>
 		public bool ContainsYield, ContainsAwait;
 		public Scope Scope;
@@ -886,6 +914,7 @@ namespace JsEngine.Parsing
 		/// <summary>A variable of Scope for the object of the namespace.</summary>
 		public Variable Object;
 		internal TSModuleDeclaration Outer; // the namespace that exports it
+		internal bool HasCode;
 		public TSModuleDeclaration() : base(NodeKind.TSModuleDeclaration) { }
 	}
 
@@ -906,6 +935,8 @@ namespace JsEngine.Parsing
 		/// <summary>Identifier or MemberExpression, or null.</summary>
 		public Expression Reference;
 		public bool Export;
+		/// <summary>It names something that is only a type.</summary>
+		public bool IsType;
 		public TSImportEqualsDeclaration() : base(NodeKind.TSImportEqualsDeclaration) { }
 	}
 

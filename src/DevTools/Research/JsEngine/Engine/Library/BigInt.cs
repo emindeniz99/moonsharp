@@ -19,14 +19,14 @@ namespace JsEngine
 		sealed partial class BigIntLibrary : BigIntRules
 		{
 			readonly Runtime R;
-			readonly BigInt m_Zero, m_One, m_MinusOne;
+			readonly BigInt m_One, m_MinusOne;
+			readonly BigInt[] m_Small = new BigInt[256]; // 0 and the next ones, made when they come up first: counters and bytes
 
 			public BigIntLibrary(Runtime runtime)
 			{
 				R = runtime;
-				m_Zero = new BigInt(R, new uint[0], false);
-				m_One = new BigInt(R, new uint[] { 1 }, false);
-				m_MinusOne = new BigInt(R, new uint[] { 1 }, true);
+				m_One = Make(0, 1, false);
+				m_MinusOne = Make(0, 1, true);
 			}
 
 			public void Setup()
@@ -84,13 +84,22 @@ namespace JsEngine
 				double bits;
 				BigInt x;
 
+				// As nearly every program calls it.
+				if (n > 1 && R.Stack[at + 1].IsNumber && R.Stack[at + 2].Is(Tag.BigInt))
+				{
+					bits = R.Stack[at + 1].Number;
+
+					if (bits >= 1 && bits <= 64 && bits == (int)bits)
+						return Give(to, Wrap((int)bits, (BigInt)R.Stack[at + 2].Object, isSigned));
+				}
+
 				if (!R.WholeArgument(at, n, 0, out bits))
 					return false;
 
 				if (!(bits >= 0 && bits <= 9007199254740991))
 					return R.Fail("RangeError", "Invalid value: not (convertible to) a safe integer");
 
-				return ToBigInt(R.Argument(at, n, 1), out x) && Give(to, Wrap(bits, x, isSigned));
+				return ToBigInt(R.Argument(at, n, 1), out x) && Give(to, bits > 64 ? LongWrap(bits, x, isSigned) : bits > 0 ? Wrap((int)bits, x, isSigned) : Make(0, 0, false));
 			}
 
 			bool FromNumber(double d, out BigInt n)
@@ -100,12 +109,12 @@ namespace JsEngine
 				if (!IsWhole(d))
 					return R.Fail("RangeError", "The number " + R.NumberText(d) + " cannot be converted to a BigInt because it is not an integer");
 
-				n = Finish(DigitsOf(Math.Abs(d)), d < 0);
+				n = FromWhole(Math.Abs(d), d < 0);
 				return n != null;
 			}
 
 			// Where the language wants a big integer: a number is none.
-			bool ToBigInt(Value given, out BigInt n)
+			public override bool ToBigInt(Value given, out BigInt n)
 			{
 				Value v;
 				n = null;
@@ -116,7 +125,7 @@ namespace JsEngine
 				if (v.Is(Tag.BigInt))
 					n = (BigInt)v.Object;
 				else if (v.IsBoolean)
-					n = v.IsTrue ? m_One : m_Zero;
+					n = Make(0, v.IsTrue ? 1u : 0, false);
 				else if (!v.IsText)
 					return R.FailType("Cannot convert " + (v.Is(Tag.Symbol) ? v.Object.ToString() : R.TextOf(v)) + " to a BigInt");
 				else
@@ -150,13 +159,9 @@ namespace JsEngine
 				{
 					case 0: return Give(to, Sum(x, y, false));
 					case 1: return Give(to, Sum(x, y, true));
-					case 2: return Give(to, Finish(Multiply(x.Digits, y.Digits), x.IsNegative != y.IsNegative));
+					case 2: return Give(to, Product(x, y));
 					case 3:
-					case 4:
-						if (y.Digits.Length == 0)
-							return R.Fail("RangeError", "Division by zero");
-
-						return Give(to, Finish(Divide(x.Digits, y.Digits, op == 4), op == 4 ? x.IsNegative : x.IsNegative != y.IsNegative));
+					case 4: return y.IsZero ? R.Fail("RangeError", "Division by zero") : Give(to, Divide(x, y, op == 4));
 					case 5:
 					case 6:
 					case 7: return Give(to, Bitwise(op, x, y));
@@ -165,8 +170,8 @@ namespace JsEngine
 					case 10: return R.FailType("BigInts have no unsigned right shift, use >> instead");
 					case 11: return Give(to, Power(x, y));
 					case Negative:
-						R.Charge(BigInt.BytesOf(0));
-						return Give(to, new BigInt(R, x.Digits, !x.IsNegative));
+						R.Charge(BigInt.Bytes);
+						return Give(to, x.Long != null ? new BigInt(x.Long, !x.IsNegative) : new BigInt(x.High, x.Low, !x.IsNegative));
 					default: return Give(to, Sum(x, m_One, op == OneLess));
 				}
 			}
@@ -198,7 +203,7 @@ namespace JsEngine
 
 				if (y != null)
 				{
-					order = x.IsNegative != y.IsNegative ? x.IsNegative ? -1 : 1 : x.IsNegative ? Compare(y.Digits, x.Digits) : Compare(x.Digits, y.Digits);
+					order = Compare(x, y);
 					return true;
 				}
 

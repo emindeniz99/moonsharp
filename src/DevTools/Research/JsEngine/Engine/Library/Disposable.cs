@@ -197,34 +197,38 @@ namespace JsEngine
 
 		void DisposeAsync(Disposer d, JsObject promise)
 		{
-			int own, before;
-			bool more = false, ok = Hold(1, out own, out before) && Dispose(d, own, out more);
+			JsObject waits = null;
 
-			if (!ok)
-				return;
-
-			Value v = Stack[own];
-			m_NativeTop = before;
-			JsObject waits;
-
-			if (!more)
+			// One whose promise is none that can be awaited is an error, and the next one comes.
+			while (waits == null)
 			{
-				if (d.Failed)
-					RejectPromise(promise, d.Error);
-				else
-					FulfillPromise(promise, Value.Undefined);
+				int own, before;
+				bool more = false, ok = Hold(1, out own, out before) && Dispose(d, own, out more);
 
-				return;
-			}
-
-			if (!AsPromise(v, out waits))
-			{
-				if (m_Stopped)
+				if (!ok)
 					return;
 
-				AddError(d, Error);
-				DisposeAsync(d, promise);
-				return;
+				Value v = Stack[own];
+				m_NativeTop = before;
+
+				if (!more)
+				{
+					if (d.Failed)
+						RejectPromise(promise, d.Error);
+					else
+						FulfillPromise(promise, Value.Undefined);
+
+					return;
+				}
+
+				if (!AsPromise(v, out waits))
+				{
+					if (m_Stopped)
+						return;
+
+					AddError(d, Error);
+					waits = null;
+				}
 			}
 
 			React((PromiseData)waits.Data, new Reaction

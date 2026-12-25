@@ -1,55 +1,222 @@
-// Plays the sample of the package on stubs of Unity: imports its .ts files, runs five seconds of frames, and compares the Console and the turned cube.
+// Plays the samples of the package on stubs of Unity (UnityStub.cs), in a scratch folder with the files in Assets, and changes the scripts while they run.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using JsEngine;
 using JsEngine.Samples;
+using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
 
 static class SampleCheck
 {
-	static int Main(string[] args)
+	static int s_Bad;
+
+	internal static int Main(string[] args)
 	{
-		string folder = Path.Combine(args[0], "Samples~", "FirstScript");
-		TextWriter console = Console.Out;
-		var output = new StringWriter();
-		Console.SetOut(output);
-		var sample = new GameObject("cube").AddComponent<FirstScript>();
-		sample.game = Import(Path.Combine(folder, "game.ts"));
-		sample.modules = new[] { Import(Path.Combine(folder, "turner.ts")) };
-		Send(sample, "Start");
-		Time.deltaTime = 0.25f;
+		Directory.SetCurrentDirectory(args[1]);
+		Scene.Assemblies.Add(typeof(SampleCheck).Assembly);
+		Scene.Import = path =>
+		{
+			var asset = new AssetImportContext(path.Replace('\\', '/'));
+			new JsEngine.Editor.JsImporter().OnImportAsset(asset);
+			return asset.mainObject;
+		};
+		Copy(Path.Combine(args[0], "Samples~"), "Assets");
+		Copy(Path.Combine(args[0], "Editor", "Types"), "Packages/org.moonsharp.jsengine/Editor/Types");
 
-		for (int frame = 0; frame < 20; frame++)
-			Send(sample, "Update");
+		// JavaScript, and a change while the game runs
+		Scene.Play();
+		new GameObject("Sample").AddComponent<SpinnerSample>();
+		Frames(4);
+		Transform cube = Scene.Objects.Find(o => o.name == "Cube").transform;
+		Is("Spinner", cube.Turned + " " + Lines(), "90 Hello from Cube");
+		string spinner = "Assets/Spinner/Resources/Spinner.js", code = File.ReadAllText(spinner);
+		Change(spinner, code.Replace("90 *", "10 *"));
+		cube.Turned = 0;
+		Frames(4);
+#if UNITY_EDITOR
+		// start() comes with the next frame
+		Is("changed", (cube.Turned < 90) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
+		Frames(4);
+		Change(spinner, code.Replace("90 *", "90 * *"));
+		cube.Turned = 0;
+		Frames(4);
+		Is("a mistake", cube.Turned + " " + Lines(), "10 JsException: SyntaxError: Unexpected token '*' (" + spinner + ":13:39) |  at script () (at " + spinner + ":13)");
+		Change(spinner, code.Replace("seconds, 0)", "seconds, 0); null.x"));
+		Frames(4);
+		string error = Lines().Split("; ").Last();
+		Is("an error with its place", error, "JsException: TypeError: Cannot read properties of null (reading 'x') (" + spinner + ":13:57) |  at Spinner.update () (at " + spinner + ":13)");
+		Frames(200);
+		Is("the same error in every frame", string.Join(" | ", Lines().Split("; ").Select(l => l.Split('(')[0])),
+			"Error: 10 times: TypeError: Cannot read properties of null  | Error: 100 times: TypeError: Cannot read properties of null  | Error: " + spinner + ": update");
+		Change(spinner, code);
+		cube.Turned = 0;
+		Frames(4);
+		Is("a repaired script", (cube.Turned > 0) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
+#else
+		Is("a player reads no files", cube.Turned + Lines(), "90");
+#endif
+		Recompile();
+		cube.Turned = 0;
+		Frames(4);
+		Is("C# compiled in play mode", cube.Turned + " " + Lines() + " " + Scene.Objects.Count(o => o.name == "JavaScript"), "90 Hello from Cube 1");
+		Import(cube, "Assets/End.js", "export default class { constructor(self) { this.self = self; } onDestroy() { console.log(`end of ${this.self.transform.name}`); } }");
+		Scene.Stop();
+		Is("the end of a script", Lines(), "end of Cube");
+		Is("the end", Lines() + JsGame.Behaviours.Count + (JsGame.Runner == null), "0True");
 
-		Send(sample, "OnDestroy");
-		float turned = sample.transform.Turned;
+#if UNITY_EDITOR
+		// The debugger, which stays when a file changes and goes with the game
+		Scene.Play();
+		var debugged = new GameObject("Debugged").AddComponent<JsBehaviour>();
+		typeof(JsBehaviour).GetField("debugger", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(debugged, true);
+		File.WriteAllText("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tthis.all = seconds;\n\t}\n}");
+		debugged.Script = (JsFile)Scene.Import("Assets/Stop.js");
+		int port = int.Parse(System.Text.RegularExpressions.Regex.Match(Lines(), "port ([0-9]+)").Groups[1].Value);
 
-		// A module that is not there: one line in the Console, and no exception out of Unity's methods.
-		TextAsset game = sample.game;
-		sample = new GameObject("another").AddComponent<FirstScript>();
-		sample.game = game;
-		sample.modules = new TextAsset[0];
-		Send(sample, "Start");
-		Send(sample, "Update");
-		Send(sample, "OnDestroy");
-		Console.SetOut(console);
+		using (var editor = new CodeEditor(port, "Assets/Stop.js", 3))
+		{
+			Scene.Frame();
+			Is("a stop", string.Join(" ", editor.Stops), "update:3");
+			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('changed');\n\t}\n}");
+			Frames(3);
+			editor.Stops.Clear();
+			Scene.Frame();
+			Is("a stop in the changed file", string.Join(" ", editor.Stops) + " " + editor.Output.Contains("changed"), "update:3 True");
+			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('wrong);\n\t}\n}");
+			Frames(3);
+			editor.Stops.Clear();
+			Scene.Frame();
+			Is("a stop in the old one, since the new one has a mistake", string.Join(" ", editor.Stops), "update:3");
+			Scene.Stop();
+			Is("the port is closed", System.Threading.SpinWait.SpinUntil(() => editor.IsClosed, 5000), true);
+		}
 
-		string got = output.ToString().Replace("\r", ""), expected = "Hello from TypeScript\nOne second\nOnce around\nerror: Error: Cannot find module './turner.js' imported from game.ts\n";
-		string[] claimed = typeof(JsEngine.Editor.ScriptImporter).GetCustomAttribute<ScriptedImporterAttribute>().fileExtensions;
-		bool good = got == expected && turned == 450 && claimed.SequenceEqual(new[] { "ts", "mts", "mjs", "cjs" });
-		Console.WriteLine(good ? "UNITY_PACKAGE_PASS" : "UNITY_PACKAGE_FAIL: turned " + turned + ", claimed " + string.Join(" ", claimed) + "\n" + got);
-		return good ? 0 : 1;
+		Lines();
+#endif
+
+		// TypeScript, a module, a class of C#
+		Scene.Play();
+		new GameObject("Sample").AddComponent<ArenaSample>();
+		Frames(9);
+		Is("Arena", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + Math.Round(Scene.Objects.Find(o => o.name == "Enemy 1").transform.position.z, 4).ToString("F4"), "3 1.4861");
+#if UNITY_EDITOR
+		Lines();
+		Recompile();
+		Is("a class of the game, after C# was compiled in play mode", Lines(), "");
+#endif
+		Frames(20);
+		Is("Arena, the end", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + string.Join("; ", Lines().Split("; ").OrderBy(l => l)),
+			"0 " + string.Join("; ", new[] { 1, 2, 3 }.SelectMany(k => new[] { 0, 10, 20 }.Select(left => "Enemy " + k + " has " + left + " left"))));
+		Scene.Stop();
+
+		// New scripts, kept for the next start
+		Scene.Play();
+		var update = new GameObject("Sample").AddComponent<UpdateSample>();
+		Frames(1); Scene.Send(update, "GetNew"); Frames(2);
+		Is("new scripts", Lines() + File.Exists("scripts-1.0.bytes"), "Sample: hello from the scripts of the build; Sample: hello from new scriptsTrue");
+		Scene.Stop(); Scene.Play();
+		update = new GameObject("Sample").AddComponent<UpdateSample>(); Frames(2);
+		Is("the next start", Lines(), "Sample: hello from new scripts");
+		Scene.Send(update, "GetBroken"); Frames(3);
+		string broken = Lines();
+		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.EndsWith("the game's own start again; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
+		update.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
+		Scene.Stop();
+
+		// The importer
+		var context = new AssetImportContext("Assets/Arena/Resources/Brain.ts");
+		new JsEngine.Editor.JsImporter().OnImportAsset(context);
+		var file = (JsFile)context.mainObject;
+		Is("modules", string.Join(" ", context.Sources) + " " + file.Path + " " + file.m_Modules.Length, "Assets/Arena/Resources/steering.ts Assets/Arena/Resources/Brain.ts 2");
+		File.WriteAllText("Assets/a.ts", "import { b } from './b'; import './nothing'; export const a = b;"); File.WriteAllText("Assets/b.js", "import { a } from './a.js'; export const b = 1;");
+		file = (JsFile)Scene.Import("Assets/a.ts");
+		Is("a circle and a file that is not there", file.m_Modules.Length + Lines(), "2import: Assets/a.ts: there is no file for import \"./nothing\"");
+		File.WriteAllText("Assets/c.d.ts", "declare const x: ;"); File.WriteAllText("Assets/d.ts", "let = ;");
+		Scene.Import("Assets/c.d.ts");
+		Scene.Import("Assets/d.ts");
+		Is("mistakes", Lines(), "import: SyntaxError: Unexpected strict mode reserved word (Assets/d.ts:1:1)");
+		typeof(JsEngine.Editor.JsImporter).Assembly.GetType("JsEngine.Editor.JsFiles").GetMethod("OnPostprocessAllAssets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+			.Invoke(null, new object[] { new[] { "Assets/b.js", "Assets/a.ts", "Assets/WebGLTemplates/x/y.js", "Packages/p/q.js" }, null, null, null });
+		Is(".js", string.Join(" ", AssetDatabase.Overridden), "Assets/b.js");
+
+#if UNITY_EDITOR
+		foreach (string wrong in new[] { "Assets/a.ts", "Assets/b.js", "Assets/d.ts", "Assets/Stop.js" }) File.Delete(wrong);
+		JsScripts all = JsEngine.Editor.ScriptExport.All("3");
+		Is("the scripts of the project", string.Join(" ", all.Files.Keys), "Assets/Arena/Resources/Brain.ts Assets/Arena/Resources/steering.ts Assets/End.js Assets/Spinner/Resources/Spinner.js Assets/Update/Resources/Greeter.js");
+		string types = JsEngine.Editor.ScriptTypes.Text();
+		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
+			Is(line, types.Contains("\n" + line), true);
+#endif
+
+		s_Bad += UnityTests.RunAll();
+		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
+		return s_Bad;
 	}
 
-	static TextAsset Import(string path)
+	// C# was compiled in play mode: static fields begin anew, fields that Unity cannot keep are empty, and OnEnable is called, but not Awake.
+	static void Recompile()
 	{
-		var context = new AssetImportContext(path);
-		new JsEngine.Editor.ScriptImporter().OnImportAsset(context);
-		return (TextAsset)context.mainObject;
+		JsGame.End();
+		JsGame.Behaviours.Clear();
+		((List<Action<Engine>>)typeof(JsGame).GetField("s_Exports", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null)).RemoveAll(add => add.Method.DeclaringType.Assembly != typeof(JsGame).Assembly);
+
+		foreach (Component c in Scene.Objects.SelectMany(o => o.Components).ToArray())
+		{
+			foreach (string name in new[] { "m_IsOpen", "IsOn", "IsWaiting", "m_Module", "m_Instance", "StartOnce", "UpdateEach", "FixedEach", "LateEach", "m_Enable", "m_Disable", "m_Destroy" })
+			{
+				FieldInfo f = c.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+
+				if (f != null)
+					f.SetValue(c, f.FieldType.IsValueType ? Activator.CreateInstance(f.FieldType) : null);
+			}
+
+			Scene.Send(c, "OnEnable");
+		}
 	}
 
-	static void Send(MonoBehaviour to, string message) { to.GetType().GetMethod(message, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(to, null); }
+	static void Frames(int count) { for (int k = 0; k < count; k++) Scene.Frame(); }
+
+	static string Lines()
+	{
+		string all = string.Join("; ", Debug.Lines);
+		Debug.Lines.Clear();
+		return all;
+	}
+
+	static void Change(string path, string code)
+	{
+		File.WriteAllText(path, code);
+		File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(++s_Changes * 10));
+	}
+
+	static int s_Changes;
+
+	static void Import(Transform to, string path, string code)
+	{
+		File.WriteAllText(path, code);
+		to.gameObject.AddComponent<JsBehaviour>().Script = (JsFile)Scene.Import(path);
+	}
+
+	static void Copy(string from, string to)
+	{
+		foreach (string file in Directory.GetFiles(from, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".meta")))
+		{
+			string target = Path.Combine(to, Path.GetRelativePath(from, file));
+			Directory.CreateDirectory(Path.GetDirectoryName(target));
+			File.Copy(file, target);
+		}
+	}
+
+	static void Is(string what, object got, object wanted)
+	{
+		if (Equals(got, wanted))
+			return;
+
+		s_Bad++;
+		Console.WriteLine("FAILED " + what + "\n  got    " + got + "\n  wanted " + wanted);
+	}
 }

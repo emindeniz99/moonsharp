@@ -286,7 +286,7 @@ namespace JsEngine
 				if (!r.OpenFlat(c, true, "Iterator.from"))
 					return false;
 
-				for (JsObject o = r.ObjectOf(ref r.Stack[c]).Shape.Proto; o != null; o = o.Shape.Proto)
+				for (JsObject o = r.ObjectOf(ref r.Stack[c]).Shape.Proto; o != null; o = r.Above(o))
 					if (o == r.IteratorProto)
 						return r.Return(to, r.Stack[c]);
 

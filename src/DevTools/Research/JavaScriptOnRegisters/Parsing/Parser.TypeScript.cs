@@ -191,7 +191,10 @@ namespace JsEngine.Parsing
 
 			SkipParameterTypes();
 			Expect(T.Arrow);
+			bool no = m_NoConditional;
+			m_NoConditional = false;
 			SkipResultType();
+			m_NoConditional = no;
 		}
 
 		// (this: A, b?: B, { c }: C, ...rest: D[]) of a type
@@ -219,6 +222,16 @@ namespace JsEngine.Parsing
 
 				if (L.Kind == T.Colon)
 					SkipTypeAnnotation();
+
+				if (Eat(T.Assign))
+				{
+					// a value that nobody takes: the checker of TypeScript complains
+					int refs = m_RefCount, scopes = m_ScopeCount, at = L.Start;
+					ParseMaybeAssign(false);
+					CheckCover(at);
+					m_RefCount = refs;
+					m_ScopeCount = scopes;
+				}
 
 				if (L.Kind != T.RParen)
 					Expect(T.Comma);
@@ -821,8 +834,15 @@ namespace JsEngine.Parsing
 
 			LexerState state = L.Save();
 			int depth = m_Depth;
+
+			if (m_NoResultTypes != null && m_NoResultTypes.Contains(state.Start))
+				return;
+
 			L.Next();
 			SkipResultType();
+
+			if (!Failed && L.Kind == T.Arrow)
+				m_ResultTypeAt = state.Start;
 
 			if (Failed)
 			{
@@ -833,6 +853,60 @@ namespace JsEngine.Parsing
 
 			if (Failed || L.Kind != T.Arrow)
 				Rewind(state, depth);
+		}
+
+		// The colon of the last result type of an arrow function, and those that are none.
+		int m_ResultTypeAt;
+		HashSet<int> m_NoResultTypes;
+
+		// Behind the ? of a condition. In a ? (b) : c => d the b is no parameter, although (b): c => d could be a function: then no : follows it.
+		Expression ParseConsequent()
+		{
+			LexerState state = L.Save();
+			int depth = m_Depth, refs = m_RefCount, scopes = m_ScopeCount, covers = m_CoverCount, sp = m_Sp, at = L.Start, errorAt = 0, before = m_ResultTypeAt;
+			Scope scope = m_Scope;
+			string error = null;
+
+			for (; ; )
+			{
+				m_ResultTypeAt = -1;
+				Expression e = ParseMaybeAssign(false);
+
+				bool isWhole = !Failed && L.Kind == T.Colon;
+				int last = m_ResultTypeAt;
+
+				if (last < at)
+					m_ResultTypeAt = before;
+
+				if (isWhole)
+					return e;
+
+				if (error == null && Failed)
+				{
+					error = L.Error;
+					errorAt = L.ErrorAt;
+				}
+
+				if (last < at)
+				{
+					if (Failed)
+					{
+						L.Error = error;
+						L.ErrorAt = errorAt;
+					}
+
+					return e;
+				}
+
+				m_NoResultTypes ??= new HashSet<int>();
+				m_NoResultTypes.Add(last);
+				Rewind(state, depth);
+				m_RefCount = refs;
+				m_ScopeCount = scopes;
+				m_CoverCount = covers;
+				m_Sp = sp;
+				m_Scope = scope;
+			}
 		}
 
 		// Why the last result type could not be read, and the colon before it.
@@ -963,6 +1037,9 @@ namespace JsEngine.Parsing
 			if ((object)name == n_abstract)
 				return PeekSameLine() == T.Class;
 
+			if ((object)name == n_global)
+				return PeekSameLine() == T.LBrace;
+
 			if ((object)name == n_declare)
 			{
 				T next = PeekSameLine();
@@ -988,6 +1065,7 @@ namespace JsEngine.Parsing
 			if (IsName(n_type))
 			{
 				L.Next();
+				NoteType(L.Value);
 				L.Next();
 
 				if (L.Kind == T.Less)
@@ -996,12 +1074,13 @@ namespace JsEngine.Parsing
 				Expect(T.Assign);
 				SkipType();
 				Semicolon();
-				return Finish(new EmptyStatement(), start);
+				return Finish(new EmptyStatement { IsType = true }, start);
 			}
 
 			if (IsName(n_interface))
 			{
 				L.Next();
+				NoteType(L.Value);
 				L.Next();
 
 				if (L.Kind == T.Less)
@@ -1014,7 +1093,7 @@ namespace JsEngine.Parsing
 				}
 
 				SkipObjectBody();
-				return Finish(new EmptyStatement(), start);
+				return Finish(new EmptyStatement { IsType = true }, start);
 			}
 
 			if (IsName(n_abstract))
@@ -1025,51 +1104,138 @@ namespace JsEngine.Parsing
 
 			if (IsName(n_declare))
 			{
-				// what is declared exists somewhere else: read it in a scope of its own and drop it
 				L.Next();
-				Scope scope = m_Scope;
-				int refs = m_RefCount, scopes = m_ScopeCount;
-				Scope items = m_ItemScope;
-				List<Statement> holders = m_Holders;
-				m_Holders = null;
-				m_Scope = new Scope { Kind = ScopeKind.Function, Strict = m_Strict };
-				m_Scope.Function = m_Scope;
-				m_ItemScope = m_Scope.Parent == null && items == scope ? m_Scope : null;
-
-				m_Ambient++;
-
-				if (IsName(n_global) && Peek() == T.LBrace)
-				{
-					L.Next();
-					SkipAmbientBody();
-				}
-				else if (IsName(n_module) && Peek() == T.String)
-				{
-					L.Next();
-					L.Next();
-
-					if (L.Kind == T.LBrace)
-						SkipAmbientBody();
-					else
-						Semicolon();
-				}
-				else
-					ParseStatementListItem();
-
-				m_Ambient--;
-
-				m_Scope = scope;
-				m_ItemScope = items;
-				m_Holders = holders;
-				m_RefCount = refs;
-				m_ScopeCount = scopes;
-				return Finish(new EmptyStatement(), start);
+				return ParseAmbient(start);
 			}
+
+			if (IsName(n_global) || IsName(n_module) && Peek() == T.String)
+				return ParseAmbient(start);
 
 			return ParseNamespace(start);
 		}
 
+		// What is declared exists somewhere else: it is read in a scope of its own and dropped.
+		Statement ParseAmbient(int start)
+		{
+			Scope scope = m_Scope;
+			int refs = m_RefCount, scopes = m_ScopeCount;
+			Scope items = m_ItemScope;
+			List<Statement> holders = m_Holders;
+			m_Holders = null;
+			m_Scope = new Scope { Kind = ScopeKind.Function, Strict = m_Strict };
+			m_Scope.Function = m_Scope;
+			m_ItemScope = m_Scope.Parent == null && items == scope ? m_Scope : null;
+
+			m_Ambient++;
+
+			if (IsName(n_global) && Peek() == T.LBrace)
+			{
+				L.Next();
+				SkipAmbientBody();
+			}
+			else if (IsName(n_module) && Peek() == T.String)
+			{
+				L.Next();
+				L.Next();
+
+				if (L.Kind == T.LBrace)
+					SkipAmbientBody();
+				else
+					Semicolon();
+			}
+			else
+				ParseStatementListItem();
+
+			m_Ambient--;
+
+			for (int k = 0; k < m_Scope.Count; k++)
+				NoteType(m_Scope.Variables[k].Name, scope);
+
+			m_Scope = scope;
+			m_ItemScope = items;
+			m_Holders = holders;
+			m_RefCount = refs;
+			m_ScopeCount = scopes;
+			return Finish(new EmptyStatement(), start);
+		}
+
 		int m_Ambient;
+
+		// What the module declares and that has no value: `export { A }` of such a name says nothing.
+		HashSet<string> m_TypeNames;
+
+		// The same in any scope, to ask for a name that nothing has.
+		HashSet<string> m_AllTypes;
+		List<Statement> m_CanBeTypes; // import a = N.b and export default a
+
+		void NoteType(string name) { NoteType(name, m_Scope); }
+
+		void CanBeType(Statement s)
+		{
+			m_CanBeTypes ??= new List<Statement>();
+			m_CanBeTypes.Add(s);
+		}
+
+		// After all names are resolved.
+		void FindTypes()
+		{
+			foreach (Identifier twin in m_Twins ?? new List<Identifier>())
+				if (twin.Variable.IsImport && twin.Variable.Used)
+					FailAt("Identifier '" + twin.Name + "' has already been declared", twin.Start);
+
+			foreach (Statement s in m_CanBeTypes ?? new List<Statement>())
+			{
+				var a = s as TSImportEqualsDeclaration;
+				Expression e = a != null ? a.Reference : ((ExportDefaultDeclaration)s).Declaration;
+
+				while (e is MemberExpression)
+					e = ((MemberExpression)e).Object;
+
+				if (!(e is Identifier) || ((Identifier)e).Variable != null || m_AllTypes == null || !m_AllTypes.Contains(((Identifier)e).Name))
+					continue;
+
+				if (a != null)
+					a.IsType = true;
+				else
+					((ExportDefaultDeclaration)s).IsType = true;
+			}
+		}
+
+		void NoteType(string name, Scope scope)
+		{
+			if (name == null)
+				return;
+
+			m_AllTypes ??= new HashSet<string>();
+			m_AllTypes.Add(name);
+
+			if (scope.Kind != ScopeKind.Module)
+				return;
+
+			m_TypeNames ??= new HashSet<string>();
+			m_TypeNames.Add(name);
+		}
+
+		// The token is the name of a function that is there already: does the declaration end without a body?
+		bool IsOverload()
+		{
+			LexerState state = L.Save();
+			int depth = m_Depth;
+			L.Next();
+
+			if (L.Kind == T.Less)
+				SkipTypeParameters();
+
+			if (L.Kind == T.LParen)
+				SkipBalanced();
+
+			if (L.Kind == T.Colon)
+				SkipReturnType();
+
+			bool result = !Failed && L.Kind != T.LBrace;
+			Rewind(state, depth);
+			return result;
+		}
 
 		// declare module "x" { } and declare global { }
 		void SkipAmbientBody()
@@ -1083,15 +1249,34 @@ namespace JsEngine.Parsing
 			Expect(T.RBrace);
 		}
 
-		// A namespace or an enum may be declared again, and adds to a class or a function of its name.
+		// A namespace or an enum may be declared again, and adds to a class or a function of its name. As tsc writes them: var, and in a block let.
 		void DeclareMerging(Identifier id)
 		{
 			Variable v = m_Scope.FindHere(id.Name);
 
 			if (v == null)
-				v = m_Scope.Add(id.Name, VariableKind.Let, id.Start);
+			{
+				v = m_Scope.Add(id.Name, m_Scope == m_Scope.Function ? VariableKind.Var : VariableKind.Let, id.Start);
+				v.LastVar = m_Scope == m_Scope.Function ? id.Start : -1;
+			}
 
 			id.Variable = v;
+		}
+
+		// Whether a namespace has anything that is no type.
+		static bool HasCode(TSModuleDeclaration n)
+		{
+			foreach (Statement s in n.Body)
+			{
+				Statement d = s is ExportNamedDeclaration && ((ExportNamedDeclaration)s).Declaration != null ? ((ExportNamedDeclaration)s).Declaration : s;
+				bool isType = d is EmptyStatement ? ((EmptyStatement)d).IsType : d is TSModuleDeclaration ? !((TSModuleDeclaration)d).HasCode
+					: d is TSImportEqualsDeclaration && !((TSImportEqualsDeclaration)d).Export;
+
+				if (!isType)
+					return true;
+			}
+
+			return false;
 		}
 
 		// The token is `namespace` or `module`, or the name after a dot.
@@ -1113,7 +1298,6 @@ namespace JsEngine.Parsing
 
 			n.Id = new Identifier { Name = L.Value, Start = L.Start, End = L.End };
 			L.Next();
-			DeclareMerging(n.Id);
 			Scope scope = OpenScope(ScopeKind.Function);
 			Scope items = m_ItemScope;
 			m_ItemScope = scope;
@@ -1140,6 +1324,15 @@ namespace JsEngine.Parsing
 			m_ItemScope = items;
 			n.Scope = scope;
 			m_Depth--;
+			n.HasCode = HasCode(n);
+
+			if (!n.HasCode)
+			{
+				NoteType(n.Id.Name);
+				return Finish(new EmptyStatement { IsType = true }, start);
+			}
+
+			DeclareMerging(n.Id);
 			AddHolder(n, start);
 			return n;
 		}
@@ -1171,11 +1364,18 @@ namespace JsEngine.Parsing
 			v.Captured = true;
 		}
 
+		// A namespace or an enum, and what it gives its other blocks.
+		sealed class HolderNames
+		{
+			public Statement Statement;
+			public List<string> Names;
+		}
+
 		// `export let x` of a namespace is no variable but a property of its object, inside too: both sides see each change. The same for the
 		// members of an enum. What another block of the same namespace or enum has can be used without its name.
 		void ResolveHolders()
 		{
-			var blocks = new Dictionary<string, List<KeyValuePair<Statement, List<string>>>>();
+			var blocks = new Dictionary<string, List<HolderNames>>();
 			var numbers = new Dictionary<Variable, int>();
 
 			foreach (Statement s in m_Holders)
@@ -1225,24 +1425,24 @@ namespace JsEngine.Parsing
 				}
 
 				string key = KeyOfHolder(s, numbers);
-				List<KeyValuePair<Statement, List<string>>> same;
+				List<HolderNames> same;
 
 				if (!blocks.TryGetValue(key, out same))
-					blocks.Add(key, same = new List<KeyValuePair<Statement, List<string>>>());
+					blocks.Add(key, same = new List<HolderNames>());
 
-				same.Add(new KeyValuePair<Statement, List<string>>(s, names));
+				same.Add(new HolderNames { Statement = s, Names = names });
 			}
 
-			foreach (List<KeyValuePair<Statement, List<string>>> same in blocks.Values)
-				foreach (KeyValuePair<Statement, List<string>> to in same)
+			foreach (List<HolderNames> same in blocks.Values)
+				foreach (HolderNames to in same)
 				{
-					var n = to.Key as TSModuleDeclaration;
-					Scope scope = n != null ? n.Scope : ((TSEnumDeclaration)to.Key).Scope;
+					var n = to.Statement as TSModuleDeclaration;
+					Scope scope = n != null ? n.Scope : ((TSEnumDeclaration)to.Statement).Scope;
 
-					foreach (KeyValuePair<Statement, List<string>> from in same)
-						foreach (string name in from.Value)
-							if (from.Key != to.Key && scope.FindHere(name) == null)
-								Hold(scope.Add(name, VariableKind.Let, 0), n != null ? n.Object : ((TSEnumDeclaration)to.Key).Object);
+					foreach (HolderNames from in same)
+						foreach (string name in from.Names)
+							if (from != to && scope.FindHere(name) == null)
+								Hold(scope.Add(name, VariableKind.Let, 0), n != null ? n.Object : ((TSEnumDeclaration)to.Statement).Object);
 				}
 		}
 
@@ -1376,6 +1576,7 @@ namespace JsEngine.Parsing
 				{
 					if (L.Kind == T.Name)
 					{
+						NoteType(L.Value);
 						L.Next();
 
 						if (Eat(T.Assign))
@@ -1393,7 +1594,7 @@ namespace JsEngine.Parsing
 								Unexpected();
 
 							Semicolon();
-							statement = Finish(new EmptyStatement(), start);
+							statement = Finish(new EmptyStatement { IsType = true }, start);
 							return true;
 						}
 
@@ -1401,7 +1602,7 @@ namespace JsEngine.Parsing
 						{
 							SkipFrom();
 							Semicolon();
-							statement = Finish(new EmptyStatement(), start);
+							statement = Finish(new EmptyStatement { IsType = true }, start);
 							return true;
 						}
 
@@ -1413,6 +1614,7 @@ namespace JsEngine.Parsing
 						if (!EatName(n_as) || L.Kind != T.Name)
 							Unexpected();
 
+						NoteType(L.Value);
 						L.Next();
 					}
 					else if (L.Kind == T.LBrace)
@@ -1420,7 +1622,7 @@ namespace JsEngine.Parsing
 
 					SkipFrom();
 					Semicolon();
-					statement = Finish(new EmptyStatement(), start);
+					statement = Finish(new EmptyStatement { IsType = true }, start);
 					return true;
 				}
 
@@ -1443,10 +1645,12 @@ namespace JsEngine.Parsing
 			{
 				if (!SkipTypeOnlySpecifier())
 				{
-					ParseModuleName();
+					Node name = ParseModuleName();
 
 					if (EatName(n_as))
-						ParseModuleName();
+						name = ParseModuleName();
+
+					NoteType((name as Identifier)?.Name);
 				}
 
 				if (L.Kind != T.RBrace)
@@ -1468,7 +1672,10 @@ namespace JsEngine.Parsing
 		// The token is the name before the =.
 		Statement ParseImportEquals(int start, bool export)
 		{
+			m_IsAlias = true;
 			var n = new TSImportEqualsDeclaration { Export = export, Id = ParseBindingIdentifier(VariableKind.Const) };
+			m_IsAlias = false;
+			CanBeType(n);
 			Expect(T.Assign);
 
 			if (IsName(n_require) && Peek() == T.LParen)
@@ -1599,11 +1806,12 @@ namespace JsEngine.Parsing
 				return false; // type as X: the value named type
 			}
 
-			ParseModuleName();
+			Node name = ParseModuleName();
 
 			if (EatName(n_as))
-				ParseModuleName();
+				name = ParseModuleName();
 
+			NoteType((name as Identifier)?.Name);
 			return true;
 		}
 	}

@@ -262,9 +262,9 @@ namespace JsEngine
 		}
 
 		// The text of a property that is plain data, without calling anything.
-		static string PlainText(JsObject o, Name name, string missing)
+		string PlainText(JsObject o, Name name, string missing)
 		{
-			for (; o != null; o = o.Shape.Proto)
+			for (; o != null; o = Above(o))
 			{
 				int slot = o.Shape.Find(name);
 
@@ -284,6 +284,8 @@ namespace JsEngine
 		string TraceText(string header, TraceFrame[] frames)
 		{
 			var text = new StringBuilder(header);
+			Charge(2 * header.Length);
+			CountOnly(header.Length >> 4);
 
 			foreach (TraceFrame f in frames)
 			{
@@ -333,7 +335,7 @@ namespace JsEngine
 			if (tag.Length > 0)
 				return tag;
 
-			for (JsObject p = o.Kind == ObjectKind.Function ? null : o.Shape.Proto; p != null; p = p.Shape.Proto)
+			for (JsObject p = o.Kind == ObjectKind.Function ? null : o.Shape.Proto; p != null; p = Above(p))
 			{
 				int slot = p.Shape.Find(NameConstructor);
 
@@ -636,10 +638,28 @@ namespace JsEngine
 
 		static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
 
-		// An object by its class: #<Object>.
+		// An object by its class: #<Object>, or [object Date] if it has a toString of its own.
+		string ClassOf(JsObject o)
+		{
+			if (o.Kind == ObjectKind.Error)
+				return HeaderOf(o);
+
+			int slot = -1;
+			JsObject from = o;
+
+			for (; from != null && (slot = from.Shape.Find(NameToString)) < 0; from = from.Shape.Proto) { }
+
+			if (from == ObjectProto)
+				return "#<" + TypeName(o) + ">";
+
+			Value inner = Unbox(Value.Of(o));
+			string kind = o.Kind == ObjectKind.RegExp ? "RegExp" : inner.IsText ? "String" : inner.IsNumber ? "Number" : inner.IsBoolean ? "Boolean" : inner.Type == Tag.Symbol ? "Symbol" : o.Data is DateData ? "Date" : "Object";
+			return "[object " + PlainText(o, SymbolToStringTag, kind) + "]";
+		}
+
 		string NameOfObject(ref Value v)
 		{
-			return v.IsArray ? "[object Array]" : v.IsObject && Unbox(v).IsText ? "[object String]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? "#<" + TypeName((JsObject)v.Object) + ">" : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
+			return v.IsArray ? "[object Array]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? ClassOf((JsObject)v.Object) : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
 		}
 
 		string NameOfObject(JsObject o)
@@ -753,9 +773,13 @@ namespace JsEngine
 
 			JsFunction f = m_ThrownIn;
 			int pc = m_ThrownPc;
+			bool isLimit = m_Stopped && trace != null;
 			m_Stopped = false;
 
-			if ((text = ToText(ref error)) == null)
+			// The error of a limit has no time and no memory left for a method.
+			text = isLimit ? HeaderOf((JsObject)error.Object) : ToText(ref error);
+
+			if (text == null)
 				text = "an error without a text";
 
 			if (trace != null)

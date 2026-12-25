@@ -13,10 +13,10 @@ namespace JsEngine
 		{
 			public readonly HashSet<Variable> Made = new HashSet<Variable>(); // enums and namespaces whose object is made
 			// The members of the enums so far whose value is known, for `B = A | 2`, and of a const enum for its uses.
-			public readonly Dictionary<Variable, Dictionary<string, Value>> Enums = new Dictionary<Variable, Dictionary<string, Value>>();
+			public readonly Dictionary<Variable, Dictionary<string, Cell>> Enums = new Dictionary<Variable, Dictionary<string, Cell>>();
 			public readonly HashSet<Variable> ConstEnums = new HashSet<Variable>();
 			// const x = "a": an enum member with this value has no way back from the value to its name.
-			public readonly Dictionary<Variable, Value> Constants = new Dictionary<Variable, Value>();
+			public readonly Dictionary<Variable, Cell> Constants = new Dictionary<Variable, Cell>();
 		}
 
 		TypeScriptFile m_Types;
@@ -26,7 +26,7 @@ namespace JsEngine
 			Value v;
 
 			if (id != null && id.Variable != null && d.Init != null && EnumValue(d.Init, null, out v))
-				m_Types.Constants[id.Variable] = v;
+				m_Types.Constants[id.Variable] = new Cell { Value = v };
 		}
 
 		static void RefuseForms(Program program, string source, string file)
@@ -62,7 +62,7 @@ namespace JsEngine
 				return false;
 
 			foreach (ModuleSpecifier one in i.Specifiers)
-				if (scope.FindHere(NameOf(one.Local)).Used)
+				if (((Identifier)one.Local).Variable.Used)
 					return false;
 
 			return true;
@@ -89,7 +89,7 @@ namespace JsEngine
 		{
 			Variable v = id.Variable;
 			bool isLet = v.Kind != VariableKind.Class && v.Kind != VariableKind.Function;
-			bool isNew = holder == null && m_Types.Made.Add(v) && isLet;
+			bool isNew = holder == null && m_Types.Made.Add(v) && isLet && v.Scope.Kind != ScopeKind.Script; // another script can have it
 			int o = Temporary(), save = m_Next, over = -1;
 
 			if (!isNew)
@@ -105,14 +105,15 @@ namespace JsEngine
 			m_Objects.Add(new ObjectLiteral { Keys = new Name[0] });
 			Emit(Op.NewObject, o, 0, m_Objects.Count - 1);
 
+			// Only a new one: a class can have inherited the namespace that is there.
+			if (holder != null)
+				Emit(Op.SetField, ReadVariable(holder, Temporary()), Cache(id.Name), o);
+
 			if (over >= 0)
 				Patch(over, Here);
 
 			if (isLet)
 				Write(id, o, true);
-
-			if (holder != null)
-				Emit(Op.SetField, ReadVariable(holder, Temporary()), Cache(id.Name), o);
 
 			m_Next = save;
 			return o;
@@ -120,19 +121,31 @@ namespace JsEngine
 
 		// ---- enum ----
 
+		static bool IsTextMember(Expression x, TSEnumDeclaration e, HashSet<string> texts)
+		{
+			var id = x as Identifier;
+			var b = x as BinaryExpression;
+
+			if (b != null && b.Operator == Operator.Add)
+				return IsTextMember(b.Left, e, texts) || IsTextMember(b.Right, e, texts);
+
+			return id != null ? id.Variable != null && id.Variable.Holder == e.Object && texts.Contains(id.Name) : IsText(x);
+		}
+
 		void Enum(TSEnumDeclaration e, Variable holder = null)
 		{
 			int o = SharedObject(e.Id, holder);
-			Dictionary<string, Value> known = null;
+			Dictionary<string, Cell> known = null;
 
 			if (!m_Types.Enums.TryGetValue(e.Id.Variable, out known))
-				m_Types.Enums.Add(e.Id.Variable, known = new Dictionary<string, Value>());
+				m_Types.Enums.Add(e.Id.Variable, known = new Dictionary<string, Cell>());
 
 			if (e.Const)
 				m_Types.ConstEnums.Add(e.Id.Variable);
 
 			EnterScope(e.Scope);
 			WriteVariable(e.Object, o, true);
+			var texts = new HashSet<string>(); // the members that are texts by the look of it, which have no way back from the value to the name
 			Value next = Value.Of(0.0); // of a member without a value; undefined after one that is no known number
 
 			foreach (TSEnumMember m in e.Members)
@@ -144,13 +157,15 @@ namespace JsEngine
 				next = isKnown && value.IsNumber ? Value.Of(value.Number + 1) : Value.Undefined;
 
 				if (isKnown)
-					known[name] = value;
+					known[name] = new Cell { Value = value };
 				else
 					known.Remove(name);
 
 				Emit(Op.DefineElem, o, ~Constant(Value.Of(name)), rk);
 
-				if (isKnown ? !value.IsText : !IsText(m.Initializer))
+				if (isKnown ? value.IsText : IsTextMember(m.Initializer, e, texts))
+					texts.Add(name);
+				else
 					Emit(Op.DefineElem, o, rk, ~Constant(Value.Of(name)));
 
 				m_Next = save;
@@ -176,9 +191,9 @@ namespace JsEngine
 						}
 
 						if (inside != null && id.Variable.Holder == inside.Object)
-							return m_Types.Enums[inside.Id.Variable].TryGetValue(id.Name, out v);
+							return Known(m_Types.Enums[inside.Id.Variable], id.Name, out v);
 
-						return m_Types.Constants.TryGetValue(id.Variable, out v);
+						return Known(m_Types.Constants, id.Variable, out v);
 					}
 				case NodeKind.MemberExpression: return IsEnumMember((MemberExpression)e, false, out v);
 				case NodeKind.TemplateLiteral:
@@ -239,6 +254,14 @@ namespace JsEngine
 			return false;
 		}
 
+		static bool Known<T>(Dictionary<T, Cell> values, T key, out Value v) where T : class
+		{
+			Cell cell;
+			bool isThere = values.TryGetValue(key, out cell);
+			v = isThere ? cell.Value : Value.Undefined;
+			return isThere;
+		}
+
 		static bool Calculate(Operator o, double x, double y, out Value v)
 		{
 			int i = Runtime.ToInt32(x), n = Runtime.ToInt32(y);
@@ -266,11 +289,11 @@ namespace JsEngine
 		{
 			var id = m.Object as Identifier;
 			var text = m.Property as StringLiteral;
-			Dictionary<string, Value> known;
+			Dictionary<string, Cell> known;
 			v = Value.Undefined;
 
 			return id != null && id.Variable != null && !m.Optional && (m.Name != null || text != null) && (!onlyConst || m_Types.ConstEnums.Contains(id.Variable))
-				&& m_Types.Enums.TryGetValue(id.Variable, out known) && known.TryGetValue(m.Name ?? text.Value, out v);
+				&& m_Types.Enums.TryGetValue(id.Variable, out known) && Known(known, m.Name ?? text.Value, out v);
 		}
 
 		bool IsConstEnumMember(MemberExpression m, out Value v)
@@ -284,14 +307,6 @@ namespace JsEngine
 		// namespace N { .. } is a function that is called with the object of N. Without code in it there is no N either.
 		void Namespace(TSModuleDeclaration n, Variable holder = null)
 		{
-			if (!HasCode(n))
-			{
-				if (holder == null && n.Id.Variable.Kind == VariableKind.Let && !m_Types.Made.Contains(n.Id.Variable))
-					Write(n.Id, ~Constant(Value.Undefined), true);
-
-				return;
-			}
-
 			int o = SharedObject(n.Id, holder), f = Temporary(3);
 			var inner = new Compiler(m_Runtime, this, n.Scope, FunctionKind.Function) { m_Position = n.Start };
 			int target = inner.Temporary();
@@ -336,22 +351,13 @@ namespace JsEngine
 			Emit(Op.Call, f, f, 1, 1);
 		}
 
-		static bool HasCode(TSModuleDeclaration n)
-		{
-			foreach (Statement s in n.Body)
-			{
-				Statement d = s is ExportNamedDeclaration ? ((ExportNamedDeclaration)s).Declaration : s;
-
-				if (d != null && d.Kind != NodeKind.EmptyStatement && (d.Kind != NodeKind.TSModuleDeclaration || HasCode((TSModuleDeclaration)d)))
-					return true;
-			}
-
-			return false;
-		}
-
 		// import a = N.b.c: a constant. When N has only types there is none, and no code can use it.
 		void Alias(TSImportEqualsDeclaration a)
 		{
+			// It can stand for a type.
+			if (a.IsType || !a.Id.Variable.Used && !a.Export)
+				return;
+
 			int save = m_Next;
 			Write(a.Id, Operand(a.Reference), true);
 			m_Next = save;

@@ -72,7 +72,8 @@ namespace JsEngine
 					|| !r.Stack[end].IsUndefined && (message = r.ToText(ref r.Stack[end])) == null)
 					return false;
 
-				return r.Return(to, message.Length == 0 ? name : name.Length == 0 ? message : name + ": " + message);
+				return message.Length == 0 || name.Length == 0 ? r.Return(to, name.Length == 0 ? message : name)
+					: r.RoomForText((long)name.Length + message.Length + 2) && r.Return(to, name + ": " + message);
 			});
 		}
 

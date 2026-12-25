@@ -48,6 +48,11 @@ namespace JsEngine.Generator
 
 			var writer = new Writer(types, (member, reason) => Report(context, member, reason));
 			var ready = new List<INamedTypeSymbol>();
+			var names = new Dictionary<string, INamedTypeSymbol>();
+
+			foreach (INamedTypeSymbol t in types.Elsewhere)
+				if (t.TypeKind != TypeKind.Delegate)
+					names[types.NameOf(t)] = t;
 
 			foreach (INamedTypeSymbol t in types.Exported.OrderBy(t => t.ToDisplayString(), System.StringComparer.Ordinal).ToList())
 			{
@@ -62,6 +67,20 @@ namespace JsEngine.Generator
 
 				if (reason == null && t.TypeKind != TypeKind.Delegate && s_Taken.Contains(types.NameOf(t)))
 					reason = "scripts have a " + types.NameOf(t) + " of JavaScript; give it another name with [JsName] or JsExport's Name";
+
+				if (reason == null && t.TypeKind != TypeKind.Delegate)
+				{
+					if (names.TryGetValue(types.NameOf(t), out INamedTypeSymbol first) && !SymbolEqualityComparer.Default.Equals(first, t))
+					{
+						// At both, since nobody knows which one is to change.
+						reason = Twice(types.NameOf(t), t, first);
+
+						if (Place(first) != null)
+							context.ReportDiagnostic(Diagnostic.Create(s_Type, Place(first), first.ToDisplayString(), Twice(types.NameOf(t), first, t)));
+					}
+					else
+						names[types.NameOf(t)] = t;
+				}
 
 				if (reason == null && types.Only.TryGetValue(t, out HashSet<string> only))
 				{
@@ -85,6 +104,12 @@ namespace JsEngine.Generator
 				context.ReportDiagnostic(Diagnostic.Create(s_Foreign, null, left.Key, string.Join("; ", left.Value)));
 
 			m_Foreign.Clear();
+		}
+
+		static string Twice(string name, INamedTypeSymbol here, INamedTypeSymbol other)
+		{
+			string file = Place(other) != null ? Place(other).SourceTree.FilePath.Replace('\\', '/') : "the assembly " + other.ContainingAssembly.Name;
+			return other.ToDisplayString() + " in " + file + " also has the name " + name + " for scripts: put [JsName(\"..\")] with another name at one of the two";
 		}
 
 		readonly Dictionary<string, List<string>> m_Foreign = new Dictionary<string, List<string>>();

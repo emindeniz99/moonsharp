@@ -28,6 +28,9 @@ namespace JsEngine.Debugging
 		public int Port { get { return ((IPEndPoint)m_Listener.LocalEndpoint).Port; } }
 		public Action<string> Log;
 
+		// Another runtime takes the place of the one so far, which loads its files again: an editor stays connected and keeps its breakpoints. On the thread of both, while neither runs.
+		public void Follow(Runtime runtime) { m_Session.Follow(runtime.Debugger as Runtime.ScriptDebugger ?? new Runtime.ScriptDebugger(runtime)); }
+
 		// Waits until an editor has connected and sent its breakpoints. False: the time is over.
 		public bool WaitForClient(int ms) { return m_Session.WaitForClient(ms); }
 
@@ -47,7 +50,7 @@ namespace JsEngine.Debugging
 				while (true)
 				{
 					// AcceptSocket needs memory, and the script has to give way for that: see GivesWay.
-					while (!m_Listener.Server.Poll(200000, SelectMode.SelectRead)) { }
+					while (!HasInput(m_Listener.Server)) { }
 
 					m_Session.Works(true);
 					Socket client = m_Listener.AcceptSocket();
@@ -83,12 +86,23 @@ namespace JsEngine.Debugging
 			try
 			{
 				using (var stream = new NetworkStream(client, true))
-					m_Session.Serve(stream);
+					m_Session.Serve(stream, () => HasInput(client));
 			}
 			catch (Exception e) { Say(e.Message); } // it has gone, or it sent nonsense: the next one can connect
 
 			Close(client);
 			m_Client = null;
+		}
+
+		// A program that ends with this server still there: IL2CPP ends its threads first, and can do that only while they sleep or wait for each other. A thread that waits for a
+		// socket would keep the program from ending.
+		static bool HasInput(Socket s)
+		{
+			if (s.Poll(200000, SelectMode.SelectRead))
+				return true;
+
+			Thread.Sleep(1);
+			return false;
 		}
 
 		void Say(string text)
@@ -124,7 +138,7 @@ namespace JsEngine.Debugging
 
 		const int ThreadId = 1;
 		readonly object m_Lock = new object();
-		readonly Runtime.ScriptDebugger m_Debugger;
+		Runtime.ScriptDebugger m_Debugger;
 		readonly Queue<Fields> m_Waiting = new Queue<Fields>();
 		readonly Dictionary<int, Reference> m_References = new Dictionary<int, Reference>();
 		readonly Dictionary<string, Breakpoint[]> m_Breakpoints = new Dictionary<string, Breakpoint[]>();
@@ -139,6 +153,31 @@ namespace JsEngine.Debugging
 			m_Debugger = debugger;
 			debugger.Stopped = Stopped;
 			debugger.FileLoaded = FileLoaded;
+		}
+
+		public void Follow(Runtime.ScriptDebugger next)
+		{
+			lock (m_Lock)
+			{
+				Runtime.ScriptDebugger before = m_Debugger;
+				before.Stopped = null;
+				before.FileLoaded = null;
+				next.StopsAtAll = before.StopsAtAll;
+				next.StopsAtUncaught = before.StopsAtUncaught;
+				next.IsOn = before.IsOn;
+				before.ClearBreakpoints();
+				before.IsOn = false;
+				m_Debugger = next;
+				next.Stopped = Stopped;
+				next.FileLoaded = FileLoaded;
+
+				// New ones: the old have places in the old code.
+				foreach (string path in new List<string>(m_Breakpoints.Keys))
+				{
+					m_Breakpoints[path] = Array.ConvertAll(m_Breakpoints[path], b => new Breakpoint { Id = b.Id, Line = b.Line, Column = b.Column, Condition = b.Condition });
+					next.SetBreakpoints(path, m_Breakpoints[path]);
+				}
+			}
 		}
 
 		public bool WaitForClient(int ms)
@@ -416,7 +455,7 @@ namespace JsEngine.Debugging
 						Value v = Evaluate(of.Frame, a.Text("value") ?? "");
 						DebugVariable one = VariablesOf(of).Find(x => x.Name == a.Text("name"));
 
-						if (one.Set == null || !one.Set(v))
+						if (one == null || one.Set == null || !one.Set(v))
 							throw new ArgumentException("'" + a.Text("name") + "' cannot be set");
 
 						return Shown(v, of.Frame, "value");

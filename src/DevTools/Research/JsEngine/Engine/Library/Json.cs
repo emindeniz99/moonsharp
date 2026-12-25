@@ -396,6 +396,7 @@ namespace JsEngine
 					return false;
 			}
 
+			CountOnly(at - start >> 2);
 			d = Numerals.Read(json, start, at, out end);
 			return true;
 		}

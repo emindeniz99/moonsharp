@@ -1,0 +1,16 @@
+{
+  "name": "JsEngine.Unity",
+  "rootNamespace": "JsEngine",
+  "references": [
+    "JsEngine"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

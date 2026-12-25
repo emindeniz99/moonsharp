@@ -312,6 +312,9 @@ namespace JsEngine
 
 		int Function(FunctionNode f, string name, ClassNode c = null)
 		{
+			if (f.DecoratorAt > 0)
+				Refuse("Decorators are not supported", f.DecoratorAt, m_Source, m_SourceName);
+
 			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c, m_IsAsync = f.Async, m_IsGenerator = f.Generator };
 			m_Functions.Add(inner.Body(f, name));
 			return m_Functions.Count - 1;
@@ -334,6 +337,10 @@ namespace JsEngine
 				if (f.Params[k].Kind == NodeKind.TSParameterProperty)
 				{
 					f.Params[k] = ((TSParameterProperty)f.Params[k]).Parameter;
+
+					if (!(Target(f.Params[k]) is Identifier))
+						Refuse("A parameter property needs a name and not a pattern", f.Params[k].Start, m_Source, m_SourceName);
+
 					m_ParameterFields.Add((Identifier)Target(f.Params[k]));
 				}
 
@@ -371,6 +378,7 @@ namespace JsEngine
 				Emit(Op.StartAsync, 0, 0, 0);
 
 			int start = Here;
+			CountLong(f);
 
 			// In code that is not strict arguments[0] is the first parameter itself: if both can be seen, the parameters are in cells and the object holds these.
 			bool mapped = m_Arguments >= 0 && m_Kind != FunctionKind.Arrow && !m_Strict && f.SimpleParameters && count > 0;
@@ -651,9 +659,6 @@ namespace JsEngine
 
 		void Field(PropertyDefinition p, int self)
 		{
-			if (p.Accessor)
-				throw NotYet("an accessor field");
-
 			int save = m_Next;
 			Scope outer = m_Scope;
 
@@ -1356,6 +1361,10 @@ namespace JsEngine
 						m_Position = position;
 						if (pattern != null)
 							pattern.After = Here;
+
+						// Not for `v = { x } = a.b`, which has a value.
+						if (declares)
+							MarkPassing(Here - 1 - properties.Length, from, properties.Length);
 					}
 					break;
 				case NodeKind.ArrayPattern:
@@ -1487,7 +1496,7 @@ namespace JsEngine
 
 		void Try(TryStatement t)
 		{
-			Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Statement(t.Finalizer) : (Action<int>)null);
+			Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Finally(t.Finalizer) : (Action<int>)null);
 		}
 
 		// A return from here has more to do than to go.
@@ -1719,6 +1728,7 @@ namespace JsEngine
 						Condition(w.Test, false, loop.Breaks);
 						m_Next = after;
 						int body = Here;
+						CountLong(w);
 						Statement(w.Body);
 						Patch(loop.Continues, Here);
 						Note(w.Test.Start);
@@ -1733,6 +1743,7 @@ namespace JsEngine
 						Loop loop = Open(true, false);
 						var yes = new Rows<int>();
 						int body = Here;
+						CountLong(w);
 						Statement(w.Body);
 						Patch(loop.Continues, Here);
 						Note(w.Test.Start);
@@ -2055,14 +2066,7 @@ namespace JsEngine
 			Emit(Op.LoadK, kind, Constant(EnteredByError), 0);
 			Patch(first, Here);
 			Patch(last.Entries, Here);
-			int completion = m_Completion;
-
-			// The value of a script is not that of a finally, unless it ends there.
-			if (completion >= 0)
-				m_Completion = Move(Temporary(), completion);
-
 			finalizer(kind);
-			m_Completion = completion;
 			int next = Emit(Op.EqJf, kind, ~Constant(EnteredByError), 0);
 			Emit(Op.Throw, kind + 1, 0, 0, 1);
 			Patch(next, Here);
@@ -2109,6 +2113,22 @@ namespace JsEngine
 			Close(loop);
 		}
 
+		// The value of a program is that of the try, unless the finally leaves it with another one.
+		void Finally(Statement n)
+		{
+			int save = m_Next, kept = m_Completion >= 0 ? Temporary() : -1;
+
+			if (kept >= 0)
+				Move(kept, m_Completion);
+
+			Statement(n);
+
+			if (kept >= 0)
+				Move(m_Completion, kept);
+
+			m_Next = save;
+		}
+
 		void For(ForStatement f)
 		{
 			var step = f.Update as UnaryExpression;
@@ -2147,6 +2167,7 @@ namespace JsEngine
 
 			m_Next = save;
 			int body = Here;
+			CountLong(f);
 			Statement(f.Body);
 			Patch(loop.Continues, Here);
 			Note((f.Update ?? f.Test ?? (Node)f).Start);
@@ -2182,6 +2203,16 @@ namespace JsEngine
 			}
 
 			Close(loop);
+		}
+
+		// The limits are looked at after some thousand jumps back and calls, whatever is between two of them. So thousands of instructions there count too: by the
+		// length of the source, which is known before them. What is shorter has no instruction for it.
+		void CountLong(Node n)
+		{
+			int steps = n.End - n.Start >> 7;
+
+			if (steps >= 16)
+				Emit(Op.Steps, Math.Min(steps, short.MaxValue), 0, 0);
 		}
 
 		void NextCells(Scope scope)
@@ -2286,6 +2317,8 @@ namespace JsEngine
 			}
 			else
 				loop.Breaks.Add(Emit(Op.ForOf, state, to, 0));
+
+			CountLong(f);
 
 			int start = Here;
 

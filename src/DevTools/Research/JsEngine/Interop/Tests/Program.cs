@@ -106,11 +106,13 @@ static class InteropTests
 
 	static int Main(string[] args)
 	{
+#if JS_EXPORT_TYPES
 		if (args.Length == 1) // types FILE
 		{
 			System.IO.File.WriteAllText(args[0], JsExports.TypeScript);
 			return 0;
 		}
+#endif
 
 		s_Engine = Make();
 		var enemy = new Enemy { Name = "orc" };
@@ -326,7 +328,7 @@ static class InteropTests
 		JsRegistry registry = JsRegistry.Of(parts);
 		registry.Add(new More("Enemy", typeof(Enemy)));
 		Equal("more members of a type", parts.Run("const e = new Enemy('x'); [e.more(), e.name, e instanceof Unit, Enemy.twice(4)].join()").AsString(), "more,x,true,8");
-		Equal("two types with one name", Thrown(() => registry.Add(new More("Enemy", typeof(Loose)))), "InvalidOperationException: two classes have the name Enemy for scripts: Game.Enemy of interop-tests and Foreign.Loose of interop-tests. [JsName(\"..\")] gives one of them another name");
+		Equal("two types with one name", Thrown(() => registry.Add(new More("Enemy", typeof(Loose)))), "InvalidOperationException: two classes have the name Enemy for scripts: Game.Enemy of X and Foreign.Loose of X. [JsName(\"..\")] gives one of them another name".Replace(" X", " " + typeof(Enemy).Assembly.GetName().Name));
 
 		// TypeScript
 		s_Engine.Global.Set("ts", s_Engine.Export(new Enemy("typed")));
@@ -360,10 +362,18 @@ static class InteropTests
 		Equal("second", second.Run("e.hp = 5; e === e && e instanceof Enemy").AsBoolean(), true);
 		Js("e.hp", "5"); Js("e instanceof Enemy", "true");
 
-		// a script that saw an object does not keep it
-		WeakReference seen = See(hp);
-		GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-		Equal("an object goes after the call", seen.IsAlive, false);
+		// a script that saw an object does not keep it. Unity's collector takes any number on the stack for a pointer and may keep one by chance; what the engine
+		// keeps it keeps in each round.
+		bool isGone = false;
+
+		for (int k = 0; k < 20 && !isGone; k++)
+		{
+			WeakReference seen = See(hp);
+			GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+			isGone = !seen.IsAlive;
+		}
+
+		Equal("an object goes after the call", isGone, true);
 
 		// garbage
 		var calls = s_Engine.Run("calls").To<Runner>(); var props = s_Engine.Run("props").To<Runner>();

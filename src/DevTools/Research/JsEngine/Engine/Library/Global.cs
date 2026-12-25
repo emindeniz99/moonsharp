@@ -8,7 +8,7 @@ namespace JsEngine
 			m_Eval = Method(Global, "eval", 1, (r, at, n, to) =>
 			{
 				Value text = r.Argument(at, n, 0);
-				return text.IsText ? r.EvaluateInside(Rope.TextOf(text.Object), to) : r.Return(to, text);
+				return text.IsText ? r.CanEvaluate() && r.EvaluateInside(Rope.TextOf(text.Object), to) : r.Return(to, text);
 			});
 			Define(Global, NameOf("NaN", true), Flags.None, Value.Of(double.NaN));
 			Define(Global, NameOf("Infinity", true), Flags.None, Value.Of(double.PositiveInfinity));

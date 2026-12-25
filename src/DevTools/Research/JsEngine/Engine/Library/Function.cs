@@ -305,6 +305,9 @@ namespace JsEngine
 			string parameters = "", body = "", text;
 			long held = m_HeldBytes;
 
+			if (!CanEvaluate())
+				return false;
+
 			for (int k = 0; k < n; k++)
 			{
 				if ((text = ToText(ref Stack[at + 1 + k])) == null || !HoldText(text))

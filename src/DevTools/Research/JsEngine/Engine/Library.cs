@@ -112,13 +112,7 @@ namespace JsEngine
 				foreach (Name symbol in m_SymbolsByKey.Values)
 					meter.Add(symbol);
 
-			if (m_Timers != null)
-				foreach (string label in m_Timers.Keys)
-					meter.Add(label);
-
-			if (m_Counters != null)
-				foreach (string label in m_Counters.Keys)
-					meter.Add(label);
+			VisitConsole(meter);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);

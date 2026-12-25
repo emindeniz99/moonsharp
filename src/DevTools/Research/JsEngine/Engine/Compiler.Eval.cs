@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_EVAL // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 using JsEngine.Parsing;
@@ -412,6 +413,7 @@ namespace JsEngine
 		sealed class EvalVariables { }
 
 		JsFunction m_Eval;
+		bool CanEvaluate() { return true; }
 
 		// this, arguments and new.target are in Stack[special] .. isList: eval(...all), whose arguments begin at the register `argument`.
 		bool DirectEval(EvalSite site, int bp, Value text, bool isList, int argument, int special, int to)
@@ -509,7 +511,7 @@ namespace JsEngine
 				return false;
 
 			if (!found && !orUndefined && m_Frames[m_FrameCount - 1].Function.Code.Strict)
-				return Fail("ReferenceError", name + " is not defined");
+				return Fail("ReferenceError", LeftOut.NotDefined(name.ToString()));
 
 			return found ? Get(ref holder, name, to) : Return(to, Value.Undefined);
 		}
@@ -522,9 +524,64 @@ namespace JsEngine
 				return false;
 
 			if (!found && m_Frames[m_FrameCount - 1].Function.Code.Strict)
-				return Fail("ReferenceError", name + " is not defined");
+				return Fail("ReferenceError", LeftOut.NotDefined(name.ToString()));
 
 			return Put(ref holder, name, ref value);
 		}
 	}
 }
+#else // left out
+using System.Collections.Generic;
+using JsEngine.Parsing;
+
+namespace JsEngine
+{
+	sealed class EvalSite
+	{
+		public readonly Dictionary<string, Name> Private = null;
+		public EvalSite With(Dictionary<Name, Name> names) { throw LeftOut.Never(); }
+	}
+
+	// The parser marks no call and no name for it: ParserOptions.HasEval.
+	sealed partial class Compiler
+	{
+		static readonly Many<EvalSite> m_Sites = new Many<EvalSite>();
+		readonly EvalSiteOfText m_Site = null;
+		sealed class EvalSiteOfText { public readonly bool HasArguments = false; }
+
+		int Holder(Identifier id) { return -1; }
+		int ReadFrom(int holder, Identifier id, int to, bool orUndefined = false) { return ReadPlain(id, to, orUndefined); }
+		void WriteTo(int holder, Identifier id, int rk, bool declares) { WritePlain(id, rk, declares); }
+		int DynamicAssignment(AssignmentExpression a, Identifier id, Operator o, int to) { throw LeftOut.Never(); }
+		void DeleteDynamic(Identifier id, int to) { throw LeftOut.Never(); }
+		void DynamicCallee(Identifier id, int f) { throw LeftOut.Never(); }
+		void With(WithStatement w) { throw LeftOut.Never(); }
+		void OpenToEval(Scope scope) { throw LeftOut.Never(); }
+		int DirectEval(EvalPlace place, int f, int special, int to, int count) { throw LeftOut.Never(); }
+		void DeclareOutside(FunctionNode f, int value) { throw LeftOut.Never(); }
+
+		int ReadArguments(int to)
+		{
+			if (m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
+				return to < 0 ? m_Arguments : Move(to, m_Arguments);
+
+			if (to < 0)
+				to = Temporary();
+
+			Emit(Op.GetUp, to, CaptureOf(s_Arguments), 0);
+			return to;
+		}
+	}
+
+	sealed partial class Runtime
+	{
+		sealed class EvalVariables { }
+		JsFunction m_Eval;
+		bool CanEvaluate() { return Fail("EvalError", LeftOut.Why("Code from a text (eval, new Function)")); }
+		bool FindName(Value of, Name name, int to) { throw LeftOut.Never(); }
+		bool GetHeld(Value holder, Name name, bool orUndefined, int to) { throw LeftOut.Never(); }
+		bool SetHeld(Value holder, Name name, Value value) { throw LeftOut.Never(); }
+		bool DirectEval(EvalSite site, int bp, Value text, bool isList, int argument, int special, int to) { throw LeftOut.Never(); }
+	}
+}
+#endif

@@ -7,12 +7,6 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
-		Pattern PatternOf(RegExpLiteral e)
-		{
-			try { return new Pattern(e.Pattern, e.Flags); }
-			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw Refused(error.Message); }
-		}
-
 		// ---- conditions ----
 
 		// Jumps when the truth of e is `when`.

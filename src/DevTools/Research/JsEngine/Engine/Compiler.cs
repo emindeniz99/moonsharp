@@ -317,6 +317,37 @@ namespace JsEngine
 				SetSource(inner, source, file);
 		}
 
+		static void Refuse(string message, int offset, string source, string file) { throw RefusedAt(message, offset, source, file); }
+
+		public static JsError RefusedAt(string message, int offset, string source, string file)
+		{
+			var error = new ParseError { Message = message, Offset = offset };
+			error.Line = SourceText.LineOf(source, offset, out error.Column);
+			return Refused(error, file);
+		}
+
+		static bool Calculate(Operator o, double x, double y, out Value v)
+		{
+			int i = Runtime.ToInt32(x), n = Runtime.ToInt32(y);
+			v = Value.Undefined;
+
+			switch (o)
+			{
+				case Operator.Add: v = Value.Of(x + y); return true;
+				case Operator.Subtract: v = Value.Of(x - y); return true;
+				case Operator.Multiply: v = Value.Of(x * y); return true;
+				case Operator.Divide: v = Value.Of(x / y); return true;
+				case Operator.BitOr: v = Value.Of((double)(i | n)); return true;
+				case Operator.BitAnd: v = Value.Of((double)(i & n)); return true;
+				case Operator.BitXor: v = Value.Of((double)(i ^ n)); return true;
+				case Operator.ShiftLeft: v = Value.Of((double)(i << (n & 31))); return true;
+				case Operator.ShiftRight: v = Value.Of((double)(i >> (n & 31))); return true;
+				case Operator.ShiftRightUnsigned: v = Value.Of((double)((uint)i >> (n & 31))); return true;
+			}
+
+			return false; // % and ** give a number when they run, which is enough
+		}
+
 		static readonly EvalSite[] s_NoSites = new EvalSite[0];
 
 		static Exception NotYet(string what) { return new NotSupportedException(what + " is not there yet"); }
@@ -977,7 +1008,7 @@ namespace JsEngine
 		Value BigIntOf(BigIntLiteral e)
 		{
 			if (m_Runtime.BigInts == null)
-				throw Refused("BigInt is not available"); // without Library.BigInts.Install
+				throw Refused(Library.BigInts.Missing);
 
 			// A long one takes time and memory, and a script can compile a text.
 			m_Runtime.StartClock();
@@ -1506,6 +1537,9 @@ namespace JsEngine
 		// A block with `using`: what it declares is disposed of at its end, however it ends.
 		void Using(bool isAsync, Action body)
 		{
+			if (!Runtime.HasUsing)
+				throw Refused(LeftOut.Why("using"));
+
 			int outer = m_Using, own = Temporary(2);
 			Emit(Op.Using, own, 0, 0);
 			m_Using = own;

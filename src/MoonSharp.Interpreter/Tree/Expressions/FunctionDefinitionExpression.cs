@@ -183,12 +183,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				else
 				{
 					CheckMatch(lcontext, openBracketToken, closeToken, isLambda ? "|" : ")");
-					break;
+					return;
 				}
 			}
 
-			if (lcontext.Lexer.Current.Type == closeToken)
-				lcontext.Lexer.Next();
+			lcontext.Lexer.Next();
 		}
 
 		// More parameters than this are compared through a set of their names.

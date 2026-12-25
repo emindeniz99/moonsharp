@@ -138,6 +138,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (handler.Type != DataType.Function && handler.Type != DataType.ClrFunction && GetMetamethod(handler, "__call") == null)
 				throw new ScriptRuntimeException("attempt to call a {0} value (metamethod 'close')", handler.Type.ToLuaTypeString());
 
+			Processor runs = context.Processor; // not this one for coroutine.close
+			bool recovers = runs.BeginRecovery();
+
+			try
+			{
+				CallClose(context, handler, v, error, location);
+			}
+			finally
+			{
+				if (recovers)
+					runs.EndRecovery();
+			}
+		}
+
+		private void CallClose(ScriptExecutionContext context, DynValue handler, DynValue v, DynValue error, SourceRef location)
+		{
 			// The host's own clean-up (a file, a lock) runs at the last level of the native stack too, where a
 			// call is refused: the level that opened the value has room for one C# function.
 			if (handler.Type == DataType.ClrFunction)
@@ -266,6 +282,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// coroutine.close for this coroutine, which is suspended, not started or dead: closes what it has
 		/// waiting and leaves it dead. Returns the error it died of or that a __close raised, or null.
 		/// </summary>
+		// Whether coroutine.close runs the __close handlers of this coroutine now.
+		internal bool IsBeingClosed;
+
 		internal DynValue Coroutine_Close(ScriptExecutionContext caller)
 		{
 			DynValue error = m_DeathError;
@@ -276,6 +295,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// host leaves in the middle.
 			m_State = CoroutineState.Running;
 			m_AwaitRequest = null; // of a coroutine that waited for C# work, which goes on
+			IsBeingClosed = true;
 
 			try
 			{
@@ -295,6 +315,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			finally
 			{
+				IsBeingClosed = false;
 				m_State = CoroutineState.Dead;
 				DropPendingCloses(-1);
 				LetGo(false);

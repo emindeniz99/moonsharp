@@ -1,0 +1,19 @@
+Fault: the profiler loses the time after an error in a C# function
+Test: unit ScriptProfilerTests.Profiler_LosesNoTimeAfterAnErrorInCSharp
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Profiler.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Profiler.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Profiler.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Profiler.cs
+@@ -49,12 +49,10 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					? callback.InvokeOnStack(ctx, inPlace, m_ValueStack, first, count, isMethodCall)
+ 					: callback.InvokeFromProcessor(ctx, args, isMethodCall);
+ 			}
+ 			finally
+ 			{
+-				if (result == null && m_Debug.Profiler == profiler)
+-					profiler.AbandonClr(ref call);
+ 			}
+ 
+ 			// the function can have turned it off
+ 			if (result != null && m_Debug.Profiler == profiler)
+ 				profiler.EndClr(this, ref call, callback, self != null ? self.Descriptor : null);

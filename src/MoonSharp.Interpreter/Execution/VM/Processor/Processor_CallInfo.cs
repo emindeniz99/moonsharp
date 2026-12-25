@@ -162,7 +162,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Call:
 				case OpCode.ThisCall:
 					string nameKind;
-					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind);
+					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind, out _);
 
 					if (name != null)
 						kind = nameKind;
@@ -250,7 +250,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Call:
 				case ROp.CallT:
 					string nameKind;
-					string name = RegisterName(function, p, pc, i.A, out nameKind);
+					string name = RegisterName(function, p, pc, i.A, out nameKind, out _);
 
 					if (name != null)
 						kind = nameKind;
@@ -284,6 +284,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			kind = "metamethod";
 			return metamethod;
+		}
+
+		/// <summary>
+		/// Lua 5.5's error for a metamethod that cannot be called, "attempt to call a number value (metamethod 'add')",
+		/// when the instruction before <paramref name="returnAddress"/> is an operator; else null.
+		/// </summary>
+		private ScriptRuntimeException MetamethodIsNoFunction(DataType type, int returnAddress)
+		{
+			int address = StackAddress(returnAddress - 1);
+			string kind = null;
+
+			if (!m_Lua55 || address < 0 || address >= m_RunningChunk.Count)
+				return null;
+
+			string name = CalleeName(m_RunningChunk, address, 0, ref kind);
+
+			return kind != "metamethod" ? null
+				: new ScriptRuntimeException("attempt to call a {0} value (metamethod '{1}')", type.ToErrorTypeString(), name.Substring(2));
 		}
 
 		// The address of the Meta instruction of a closure's function. Closures start at it, or at the Nop

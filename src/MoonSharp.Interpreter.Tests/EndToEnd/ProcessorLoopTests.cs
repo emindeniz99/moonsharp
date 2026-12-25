@@ -179,7 +179,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// a coroutine that yields by itself and the code that resumes it.
 			Script s = new Script();
 			var seen = new List<long>();
-			s.Options.InterruptHandler = n => { seen.Add(n); return false; };
+			// After a slow C# function, as step() can be the first time, it gets its last count again.
+			s.Options.InterruptHandler = n => { if (seen.Count == 0 ? n > 1 : n != seen[seen.Count - 1]) seen.Add(n); return false; };
 			DynValue co = s.CreateCoroutine(s.DoString("return function() while true do end end"));
 			co.Coroutine.AutoYieldCounter = 100;
 			s.Globals["step"] = DynValue.NewCallback((ctx, args) => { co.Coroutine.Resume(); return DynValue.Nil; });

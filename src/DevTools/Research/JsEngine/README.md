@@ -128,7 +128,7 @@ script walk up to the functions of the game that called it, and both need a look
 
 A write into a hole does not call a setter that a script put at that place of `Array.prototype` or `Object.prototype`, since the loop would have to look at the hole before each write; a write behind the end does.
 
-Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; generators inside generators go 200 deep.
+Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; `Math.floor(f())` looks for a `Math.floor` of the script after `f` has run, not before; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; generators inside generators go 200 deep.
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
   items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says
@@ -373,7 +373,8 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 299 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 174 faults, one at a time, and says which test notices each.
+`limits.sh` has 299 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 198 faults, one at a time, and says which test notices each.
+`robust.sh` runs a minute of random programs against Node, broken texts and hosts that call at the wrong time; its first run, over some hundred thousand of each, is in [Tests](Tests/README.md#what-the-random-programs-found).
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
 

@@ -201,7 +201,7 @@ namespace JsEngine
 
 			if (w.Scope != null)
 			{
-				w.Scope.Dynamic = new Variable { Name = "the object of a with", Kind = VariableKind.Const, Scope = w.Scope, Captured = true, Assigned = w.Scope.HasEval, Writes = w.Scope.HasEval ? 2 : 0 };
+				w.Scope.Dynamic = w.Scope.Dynamic ?? new Variable { Name = "the object of a with", Kind = VariableKind.Const, Scope = w.Scope, Captured = true, Assigned = w.Scope.HasEval, Writes = w.Scope.HasEval ? 2 : 0 };
 				NewVariable(w.Scope.Dynamic);
 				WriteVariable(w.Scope.Dynamic, o, true);
 				m_Scope = w.Scope;
@@ -218,12 +218,13 @@ namespace JsEngine
 			if (!scope.DeclaresByEval || scope.Kind > ScopeKind.Arrow || scope.Kind < ScopeKind.Function)
 				return;
 
-			scope.Dynamic = EvalVariables(scope);
+			scope.Dynamic = EvalVariables(scope, scope.Dynamic);
 		}
 
-		Variable EvalVariables(Scope scope)
+		// before: the condition of a loop is compiled twice, and what is in both finds the same one.
+		Variable EvalVariables(Scope scope, Variable before = null)
 		{
-			var made = new Variable { Name = "the variables of eval", Kind = VariableKind.Const, Scope = scope, Captured = true, Assigned = true, Writes = 2 };
+			Variable made = before ?? new Variable { Name = "the variables of eval", Kind = VariableKind.Const, Scope = scope, Captured = true, Assigned = true, Writes = 2 };
 			NewVariable(made);
 			int save = m_Next, o = Temporary();
 			Emit(Op.EvalVariables, o, 0, 0);

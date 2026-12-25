@@ -375,7 +375,10 @@ namespace JsEngine
 						GetMember(r, to);
 
 						if (((MemberExpression)e).Object.Kind == NodeKind.MemberExpression)
+						{
 							MarkPassing(from, r.Object, 1);
+							Fuse(r.Object);
+						}
 					}
 					break;
 				case NodeKind.CallExpression:
@@ -383,6 +386,7 @@ namespace JsEngine
 					break;
 				case NodeKind.NewExpression:
 					{
+						LeaveRoom();
 						int f = Temporary(2);
 
 						if (m_Reload != null && m_Parent == null)
@@ -605,36 +609,80 @@ namespace JsEngine
 			return b != null && b.Operator == Operator.Add && depth <= DeepLook && (IsText(b.Right, depth + 1) || IsText(b.Left, depth + 1));
 		}
 
+		// Whether an expression can give more than a number, a text and such.
+		static bool CanBeObject(Expression e)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.StringLiteral:
+				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
+				case NodeKind.BooleanLiteral:
+				case NodeKind.NullLiteral:
+				case NodeKind.TemplateLiteral:
+				case NodeKind.UnaryExpression:
+				case NodeKind.UpdateExpression:
+				case NodeKind.BinaryExpression:
+					return false;
+				default:
+					return true;
+			}
+		}
+
+		// Whether an expression neither calls nor changes anything, nor sees a change.
+		bool IsQuiet(Expression e, int depth = 0)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.StringLiteral:
+				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
+				case NodeKind.BooleanLiteral:
+				case NodeKind.NullLiteral:
+				case NodeKind.ThisExpression:
+					return true;
+				case NodeKind.Identifier:
+					{
+						Variable v = Of((Identifier)e);
+						return v != null && !((Identifier)e).Dynamic && !InCell(v) && IsOwn(v);
+					}
+				case NodeKind.BinaryExpression:
+					{
+						var b = (BinaryExpression)e;
+						return depth < 6 && !CanBeObject(b.Left) && !CanBeObject(b.Right) && IsQuiet(b.Left, depth + 1) && IsQuiet(b.Right, depth + 1);
+					}
+				default:
+					return false;
+			}
+		}
+
 		// Texts and other values as one text. asText: as in a template, where an object is asked for its text and not for its value.
 		void Join(List<Expression> parts, int to, bool asText)
 		{
-			int first = m_Next, count = 0;
+			int first = m_Next, count = 0, active = parts.Count - 1;
 
-			// a + b + c(): a and b are no objects any more when c, which can see that or change them, is called.
-			var open = new Rows<int>();
+			while (active > 0 && IsQuiet(parts[active]))
+				active--;
 
 			for (int k = 0; k < parts.Count; k++)
 			{
-				if (k > (asText ? 0 : 1) && !IsWithoutCalls(parts[k], 0))
+				Expr(parts[k], Temporary());
+
+				// `${list} ${list.sort()}`: an object is asked for its text before the next part runs, and the first two of a sum after both are there.
+				if (k < active && (asText || k > 0))
 				{
-					for (int i = 0; i < open.Count; i++)
-						Emit(Op.Primitive, open.Items[i], asText ? 1 : 0, 0);
+					if (!asText && k == 1 && CanBeObject(parts[0]))
+						Emit(Op.ToOperand, m_Next - 2, 0, 0);
 
-					open.Clear();
+					if (CanBeObject(parts[k]))
+						Emit(Op.ToOperand, m_Next - 1, asText ? 1 : 0, 0);
 				}
-
-				int r = Temporary();
-				Expr(parts[k], r);
-
-				if (!IsSimple(parts[k]))
-					open.Add(r);
 
 				if (++count == 60)
 				{
 					Emit(Op.Concat, first, first, count, asText ? 1 : 0);
 					m_Next = first + 1;
 					count = 1;
-					open.Clear();
 				}
 			}
 
@@ -926,6 +974,40 @@ namespace JsEngine
 					return;
 
 			m_Code.Items[at].N = 2;
+		}
+
+		static bool IsRead(Op op) { return op == Op.GetField || op == Op.GetElem || op == Op.GetLength; }
+
+		// `list[i].pos.x`: the read before the last one put a value into this register that nobody else reads. See Op.Through.
+		void Fuse(int register)
+		{
+			int at = Here - 2;
+
+			if (at < 0 || !IsRead(m_Code.Items[at].Op) || !IsRead(m_Code.Items[at + 1].Op) || m_Code.Items[at].A != register || m_Code.Items[at + 1].B != register
+				|| m_Code.Items[at + 1].Op == Op.GetElem && m_Code.Items[at + 1].C == register)
+				return;
+
+			// One Through for all reads of a.b.c.d.
+			for (int k = at - 1; k >= 0 && k > at - 100; k--)
+				if (m_Code.Items[k].Op == Op.Through)
+				{
+					if (m_Code.Items[k].N != at - k)
+						break;
+
+					m_Code.Items[k].N++;
+					return;
+				}
+				else if (!IsRead(m_Code.Items[k].Op))
+					break;
+
+			// Nothing jumps behind the first of the two.
+			Instr first = m_Code.Items[at], second = m_Code.Items[at + 1];
+			int position = m_Positions.Items[at], next = m_Positions.Items[at + 1];
+			m_Code.Items[at] = new Instr { Op = Op.Through, N = 2 };
+			m_Code.Items[at + 1] = first;
+			m_Positions.Items[at + 1] = position;
+			m_Code.Add(second);
+			m_Positions.Add(next);
 		}
 
 		void GetMember(Reference r, int to)
@@ -1260,6 +1342,9 @@ namespace JsEngine
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
+			if (callee.Kind == NodeKind.MemberExpression)
+				LeaveRoom();
+
 			// Before the arguments: behind them stand those that a ... has more of.
 			int math = template == null && !optional && eval == null ? MathOf(callee, arguments) : -1, special = eval != null ? Temporary(5) : 0, f = Temporary(2), place;
 			Op known;
@@ -1310,15 +1395,6 @@ namespace JsEngine
 			var inner = callee as ChainExpression;
 			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
 
-			// Math.floor(f()): the arguments can change Math, so it is looked at before them.
-			int usual = m != null && inner == null && !m.Computed && !m.Optional && !optional && template == null && m.Object is Identifier standard && standard.Name == "Math" && !standard.Dynamic && Of(standard) == null
-				? System.Array.IndexOf(Runtime.MathNames, m.Name) : -1;
-
-			if (usual >= 0 && (arguments.Length != Runtime.MathArguments(usual) || System.Array.Exists(arguments, a => a.Kind == NodeKind.SpreadElement)))
-				usual = -1;
-
-			int start = usual >= 0 ? Emit(Op.MathStart, f, 0, 0, usual) : -1;
-
 			if (m != null)
 			{
 				int save = m_Next;
@@ -1366,9 +1442,6 @@ namespace JsEngine
 			if (template != null)
 				Emit(Op.LoadK, Temporary(), Constant(m_Runtime.TemplateObject(template.Cooked, template.Raw)), 0);
 
-			if (start >= 0)
-				Patch(start, Here);
-
 			int n = Arguments(arguments);
 
 			if (template != null)
@@ -1377,9 +1450,7 @@ namespace JsEngine
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
 			int done = eval != null ? DirectEval(eval, f, special, to, n) : -1;
 
-			if (usual >= 0)
-				done = Emit(Op.MathEnd, f, to, 0, usual);
-			else if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
+			if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
 				Emit(Op.KnownCall, f, to, 0, m.Name == "push" ? 0 : 1);
 
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
@@ -1405,7 +1476,6 @@ namespace JsEngine
 				{
 					Emit(Op.AsyncDelegate, state, t, 0);
 					waits = Emit(Op.Await, t, t, 0);
-					AwaitAgain(state, t);
 					Emit(Op.AsyncDelegated, state, t, 0);
 				}
 				else
@@ -1414,6 +1484,14 @@ namespace JsEngine
 				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
 				Emit(Op.Yield, t, t, 0, m_IsAsync ? 0 : 1);
+
+				// return(p) waits for p before the inner iterator hears of it.
+				if (m_IsAsync)
+				{
+					Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), begin);
+					Emit(Op.Await, t, t, 0);
+				}
+
 				int over = Emit(Op.Jmp, 0, 0, begin);
 				// throw() goes to the inner iterator first.
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });

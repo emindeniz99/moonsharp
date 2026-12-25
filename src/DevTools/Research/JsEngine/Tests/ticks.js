@@ -1,0 +1,52 @@
+// After how many jobs an async function goes on: for await, yield* and the rest, with iterators that are async and that are not, that end, throw, have no return() and give what they should not.
+(function () {
+const out = []; 
+function t(name, f) { const l = []; let n = 0, on = true; (async () => { while (on && n < 40) { await null; n++; } })(); const p = x => l.push(x + '@' + n); try { const r = f(p); if (r && r.then) r.then(() => { p('end'); }, () => p('err')); } catch (e) { p('throw'); } return new Promise(r => { let k = 0; const w = () => k++ < 45 ? Promise.resolve().then(w) : r(); w(); }).then(() => out.push(name + ': ' + l.join(' '))); }
+const T = [
+['array', async p => { for await (const x of [1, 2]) p(x); p('after'); }],
+['empty', async p => { for await (const x of []) p(x); p('after'); }],
+['break', async p => { for await (const x of [1, 2]) { p(x); break; } p('after'); }],
+['generator', async p => { for await (const x of (function* () { yield 1; yield 2; })()) p(x); p('after'); }],
+['generator break', async p => { for await (const x of (function* () { try { yield 1; } finally { p('f'); } })()) { p(x); break; } p('after'); }],
+['async generator', async p => { for await (const x of (async function* () { yield 1; yield 2; })()) p(x); p('after'); }],
+['async generator break', async p => { for await (const x of (async function* () { try { yield 1; yield 2; } finally { p('f'); } })()) { p(x); break; } p('after'); }],
+['promises', async p => { for await (const x of [Promise.resolve(1), 2]) p(x); p('after'); }],
+['in a generator', async p => { const g = (async function* () { for await (const x of [1, 2]) p(x); p('after'); })(); await g.next(); p('done'); }],
+['in a generator, for of await', async p => { const g = (async function* () { for (const x of [1, 2]) p(await x); p('after'); })(); await g.next(); p('done'); }],
+['empty in a generator', async p => { const g = (async function* () { for await (const x of []) p(x); p('after'); })(); await g.next(); p('done'); }],
+['yield', async p => { const g = (async function* () { p('a'); yield 1; p('b'); yield 2; p('c'); })(); g.next().then(() => p('n1')); g.next().then(() => p('n2')); await g.next(); p('n3'); }],
+['return', async p => { const g = (async function* () { p('a'); return 1; })(); await g.next(); p('n1'); }],
+['return await', async p => { const g = (async function* () { try { return Promise.resolve(1); } finally { p('f'); } })(); await g.next(); p('n1'); }],
+['g.return', async p => { const g = (async function* () { yield 1; })(); await g.return(1); p('n1'); await g.return(1); p('n2'); }],
+['g.return in yield', async p => { const g = (async function* () { try { yield 1; } finally { p('f'); } })(); await g.next(); p('n'); await g.return(1); p('n1'); }],
+['g.throw', async p => { const g = (async function* () { try { yield 1; } catch (e) { p('c'); } })(); await g.next(); p('n'); await g.throw(1); p('n1'); }],
+['yield*', async p => { for await (const x of (async function* () { yield* [1, 2]; p('i'); })()) p(x); p('after'); }],
+['yield* async', async p => { for await (const x of (async function* () { yield* (async function* () { yield 1; yield 2; })(); p('i'); })()) p(x); p('after'); }],
+['async return promise', async p => { const f = async () => Promise.resolve(1); await f(); p('a'); }],
+['async return', async p => { const f = async () => 1; await f(); p('a'); }],
+['await thenable', async p => { await { then(r) { p('t'); r(1); } }; p('a'); }],
+['await in finally', async p => { try { throw 1; } catch (e) { await 1; p('c'); } finally { await 1; p('f'); } }],
+['throw in for await', async p => { try { for await (const x of [1, 2]) throw 1; } catch (e) { p('c'); } }],
+['throw in for await gen', async p => { try { for await (const x of (function* () { try { yield 1; } finally { p('f'); } })()) throw 1; } catch (e) { p('c'); } }],
+['rejected', async p => { try { for await (const x of [Promise.reject(1), 2]) p(x); } catch (e) { p('c'); } }],
+['nested', async p => { for await (const x of [1, 2]) for await (const y of [3]) p(x + y); p('after'); }],
+['label', async p => { l: for await (const x of [1, 2]) for await (const y of [3, 4]) { p(x + y); continue l; } p('after'); }],
+['return in it', async p => { const f = async () => { for await (const x of [1, 2]) return x; }; p(await f()); }],
+['return in it gen', async p => { const f = async () => { for await (const x of (function* () { try { yield 1; } finally { p('f'); } })()) return x; }; p(await f()); }],
+['all', async p => { await Promise.all([1, 2]); p('a'); }], ['race', async p => { await Promise.race([1, 2]); p('a'); }], ['allSettled', async p => { await Promise.allSettled([1, Promise.reject(1)]); p('a'); }], ['any', async p => { await Promise.any([Promise.reject(1), 2]); p('a'); }],
+['finally', async p => { await Promise.resolve(1).finally(() => p('f')); p('a'); }], ['resolve promise', async p => { await new Promise(r => r(Promise.resolve(1))); p('a'); }], ['fromAsync', async p => { await Array.fromAsync([1, 2]); p('a'); }],
+['async method', async p => { class A { async m() { return this; } } await new A().m(); p('a'); }], ['next throws', async p => { try { for await (const x of { [Symbol.iterator]() { return { next() { throw 1; } }; } }) p(x); } catch (e) { p('c'); } }],
+['next gives 1', async p => { try { for await (const x of { [Symbol.iterator]() { return { next() { return 1; } }; } }) p(x); } catch (e) { p('c'); } }],
+['return throws', async p => { try { for await (const x of { [Symbol.iterator]() { return { next() { return { value: 1 }; }, return() { throw 1; } }; } }) break; } catch (e) { p('c'); } }],
+['return gives a rejected one', async p => { try { for await (const x of { [Symbol.iterator]() { return { next() { return { value: 1 }; }, return() { return { value: Promise.reject(2) }; } }; } }) break; p('none'); } catch (e) { p('c' + e); } }],
+['return gives 1', async p => { try { for await (const x of { [Symbol.iterator]() { return { next() { return { value: 1 }; }, return() { return 1; } }; } }) break; p('none'); } catch (e) { p('c' + e.name); } }],
+['no return', async p => { for await (const x of { [Symbol.iterator]() { return { next() { return { value: 1 }; } }; } }) break; p('b'); }],
+['throw into yield*', async p => { const g = (async function* () { yield* (function* () { try { yield 1; } catch (e) { p('i'); yield 2; } })(); })(); await g.next(); p('a'); await g.throw(1); p('b'); await g.next(); p('c'); }],
+['return into yield*', async p => { const g = (async function* () { yield* (function* () { try { yield 1; } finally { p('i'); } })(); })(); await g.next(); p('a'); await g.return(1); p('b'); }],
+['return into yield* of array', async p => { const g = (async function* () { yield* [1]; })(); await g.next(); p('a'); await g.return(1); p('b'); }],
+['throws in yield*', async p => { const g = (async function* () { yield* (function* () { throw 1; })(); })(); try { await g.next(); } catch (e) { p('b'); } }],
+['then chain', async p => { Promise.resolve().then(() => p(1)).then(() => p(2)); await 0; p('a'); await 0; p('b'); }],
+];
+(async () => { for (const [n, f] of T) await t(n, f); })();
+return () => out.join('\n');
+})()

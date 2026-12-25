@@ -339,8 +339,9 @@ namespace JsEngine
 						var from = (JsArray)Stack[bp + i.B].Object;
 						int count = from.Length;
 
+						// The holes of a literal stay holes; those of a list that was spread are undefined.
 						for (int k = 0; k < count; k++)
-							if (!SetItem(list, list.Length, ref Item(from, k)))
+							if (!SetItem(list, list.Length, ref i.N == 1 ? ref from.Items[k] : ref Item(from, k)))
 								return false;
 
 						return Work(count >> 2);

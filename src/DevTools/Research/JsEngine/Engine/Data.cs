@@ -6,17 +6,25 @@ namespace JsEngine
 {
 	// A literal that is only numbers, texts and other such literals: a table of a game. It is one constant, and one instruction copies it, so its length does not
 	// count for the code of the function.
-	sealed class DataLiteral
+	sealed class DataLiteral : IHeld
 	{
 		public Value[] Items; // a DataLiteral inside has the Tag.Literal
 		public ObjectLiteral Object; // null for an array
 		public int Count; // of all values, those inside too
 
 		public const int Fewest = 32; // with less, separate instructions are as good
+
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(80 + (Object != null ? 100 + 8L * Items.Length : 0));
+			meter.Add(Items, Items.Length);
+		}
 	}
 
 	sealed partial class Compiler
 	{
+		Node m_NoData; // the last thing that is no data: no literal around it needs a look, or each level would look through all inside
+
 		// The value of e when it is data, else null for what is none.
 		bool IsData(Expression e, out Value v, ref int count)
 		{
@@ -25,9 +33,19 @@ namespace JsEngine
 			count++;
 
 			if (a == null && o == null)
-				return IsConstant(e, out v);
+			{
+				if (IsConstant(e, out v))
+					return true;
+
+				m_NoData = e;
+				return false;
+			}
 
 			v = Value.Undefined;
+
+			if (m_NoData != null && e.Start <= m_NoData.Start && m_NoData.End <= e.End)
+				return false;
+
 			int before = count - 1;
 			var d = new DataLiteral { Items = new Value[a != null ? a.Elements.Length : o.Properties.Length] };
 			var names = o != null ? new HashSet<string>() : null;
@@ -42,14 +60,13 @@ namespace JsEngine
 				else
 				{
 					var p = o.Properties[k] as Property;
+					string key = p == null || p.Computed || p.PropertyKind != PropertyKind.Init || p.Method ? null : KeyText(p.Key);
 
-					if (p == null || p.Computed || p.PropertyKind != PropertyKind.Init || p.Method)
+					if (key == null || Runtime.IndexOf(key) >= 0 || key == "__proto__" || !names.Add(key))
+					{
+						m_NoData = o.Properties[k];
 						return false;
-
-					string key = KeyText(p.Key);
-
-					if (Runtime.IndexOf(key) >= 0 || key == "__proto__" || !names.Add(key))
-						return false;
+					}
 
 					keys[k] = m_Runtime.NameOf(key, true);
 					one = p.Value as Expression;
@@ -131,8 +148,7 @@ namespace JsEngine
 				return Value.Of(MakeArray(items, items.Length));
 			}
 
-			Shape shape = d.Object.Shape ?? MakeLiteral(d.Object);
-			var o = new PlainObject(shape.IsOwn ? shape.Copy() : shape); // one with many names belongs to one object
+			var o = new PlainObject(d.Object.Shape ?? MakeLiteral(d.Object));
 			o.Make(d.Items.Length);
 
 			for (int k = 0; k < d.Items.Length; k++)

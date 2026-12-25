@@ -220,6 +220,7 @@ stops "$T" 200 $all 'new RegExp("[a-c]".repeat(240000) + "d").test("a".repeat(10
 L="$(python3 -c 'print("[" + "1,[2,{a:3}]," * 5000 + "]")')"
 stops "$T" 200 $all "while (true) $L;"
 stops "$M" 9000 10000000 "const a = []; while (true) a.push($L);"
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return [" + "1,".repeat(20000) + a.length + "]"));'
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'

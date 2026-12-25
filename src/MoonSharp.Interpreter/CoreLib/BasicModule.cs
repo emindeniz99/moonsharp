@@ -148,30 +148,13 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			DynValue message = args.AsType(0, "error", DataType.String, false);
 
-			Coroutine cor = executionContext.GetCallingCoroutine();
-
-			WatchItem[] stacktrace = cor.GetStackTrace(0, executionContext.CallingLocation);
-			executionContext.LibraryWork(stacktrace.Length);
-
 			var e = new ScriptRuntimeException(message.String);
 
 			// The frame of the level. pcall calls error without a frame, so level 1, the caller, is on top then.
-			int frame = level - (executionContext.LentByProcessor ? 0 : 1);
+			SourceRef location = level > 0 ? executionContext.LocationOfLevel(level - (executionContext.LentByProcessor ? 0 : 1)) : null;
 
-			// A function that ended in a tail call has no frame in Lua: "return raise(msg)" with error(msg, 2)
-			// in raise names the caller of the function that says so, not that function. A tail call of a C function
-			// keeps the frame, in Lua too.
-			for (int i = 1; i <= frame && i < stacktrace.Length; i++)
-			{
-				if (stacktrace[i].FrameIndex >= 0 && stacktrace[i].Address >= 0 && cor.CalledAsTailCall(stacktrace[i - 1]))
-					frame++;
-			}
-
-			WatchItem wi = level > 0 && frame < stacktrace.Length ? stacktrace[frame] : null;
-
-			// The location of a C# function (address -1) is the call of it, which is not where the error is.
-			if (wi != null && wi.Location != null && (wi.Address >= 0 || wi.Location.IsClrLocation))
-				e.DecorateMessage(executionContext.GetScript(), wi.Location);
+			if (location != null)
+				e.DecorateMessage(executionContext.GetScript(), location);
 			else
 				e.DoNotDecorateMessage = true;
 

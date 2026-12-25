@@ -33,9 +33,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (name == null || (kind == "constant" && operation == ArithmeticOperation && !negation))
 				return null;
 
-			// Lua 5.4 put the type first.
-			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}'){4}" : "attempt to {0} {1} '{2}' (a {3} value){4}", operation, kind, name, typeName ?? type.ToLuaTypeString(),
-				type == DataType.Nil ? MissingModule(kind, name, of) : "")
+			typeName = typeName ?? type.ToLuaTypeString();
+
+			// Lua 5.4 put the type first. Joined: string.Format took a sixth of an error that a pcall catches.
+			string message = m_Lua55 ? "attempt to " + operation + " a " + typeName + " value (" + kind + " '" + name + "')"
+				: "attempt to " + operation + " " + kind + " '" + name + "' (a " + typeName + " value)";
+
+			return new ScriptRuntimeException(type == DataType.Nil ? message + MissingModule(kind, name, of) : message)
 				{ VariableKind = kind, VariableName = name == UnknownKey ? null : name };
 		}
 

@@ -384,7 +384,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (27)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (28)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -413,6 +413,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`debug.getlocal` and `debug.setlocal` refuse a negative level](#debuggetlocal-and-debugsetlocal-refuse-a-negative-level)
 - [`debug.getlocal` and `debug.setlocal` exist](#debuggetlocal-and-debugsetlocal-exist)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
+- [An error that a script catches has no list of its calls](#an-error-that-a-script-catches-has-no-list-of-its-calls)
 
 </details>
 <details><summary><b>The language</b> (37)</summary>
@@ -6054,6 +6055,17 @@ that a coroutine keeps after an error: the text of `debug.traceback(co)` is as b
 and `debug.getinfo(co, level)` knows 200 levels. For code that runs, a debugger, `debug.traceback` and `GetStackTrace` still see every call.
 
 **Affected:** hosts that count the items of `CallStack` to know the depth, or that expect a `Location` or a function in each.
+
+## An error that a script catches has no list of its calls
+
+**Before:** every `InterpreterException` got its `CallStack` and `ScriptStack` when it left the function that raised it, also when a `pcall` of
+the script caught it.
+
+**After:** an exception that a `pcall` or `xpcall` catches in the same run of the script gets none: `CallStack` is null and `ScriptStack` empty. Only C# code that
+threw the exception itself and kept it can see that. What the script gets is as before, and so is `debug.traceback` in a message handler. An
+error that reaches the host, or a C# function that called the script, has both lists, and so has every error while a debugger is attached.
+
+**Affected:** hosts that throw a `ScriptRuntimeException` from a C# function, keep it, and read its calls after the script caught it.
 
 ## A pattern counts towards the memory limit
 

@@ -94,7 +94,7 @@ here, and Tencent's xLua 2.9 times as long as xLua-NG.
 
 | Added to the download, in MB | Unity's default build | Unity's "Faster (smaller) builds" |
 |---|---:|---:|
-| MoonSharp | 1.34 | 1.22 |
+| MoonSharp | 1.21 | 1.11 |
 | xLua-NG, default; minimal preset | 0.80; 0.60 | 0.67; 0.53 |
 | MoonSharp 2.0.0 | 1.20 | 1.04 |
 | Tencent's xLua | 1.28 | 1.18 |
@@ -102,26 +102,27 @@ here, and Tencent's xLua 2.9 times as long as xLua-NG.
 
 The smaller build costs the games of our two engines 1 to 8% of speed on that phone.
 
-The rows below about calls and the start of a game are older: 2026-12-24 in the morning, Linux x64, with MoonSharp's stack engine and Lua 5.2. On the
-phone, with today's engine, a script calls a C# method in 454 ns with MoonSharp and 283 with xLua-NG, and reads a property in 194 and 302.
+The rows below about calls and the start of a game are from Linux x64, not from a phone: IL2CPP code on 2026-12-25, with Lua 5.5 in both and Unity's
+incremental collector on, as in a new project. On the phone a script calls a C# method in 454 ns with MoonSharp and 283 with xLua-NG, and reads a
+property in 194 and 302.
 
 A cell names its source. "M" is `docs/` here, "X" is xLua-NG's repository. A cell without a number says why. Rows without a
-source have the one of the game programs: 2026-12-24, one machine, the best of 25 runs.
+source have the one of the game programs on Linux x64: 2026-12-25, one machine, the best of ten runs in each of four link orders.
 
 | | MoonSharp | xLua-NG |
 |---|---|---|
-| Download added to an Android app: bundletool's size for an arm64 phone from the AAB, 2026-12-25 (Unity 6000.3.27f2, an empty project, IL2CPP, release, incremental collector, one script and one bound type) | 1.34 MB with stripping level High, 1.21 MB with Medium ([its parts](research/2026-12-25-binding-size.md#its-parts)) | with Lua 5.5, at `b75ae0e1`: default 0.80 and 0.72 MB, minimal preset 0.60 and 0.50 MB |
+| Download added to an Android app: bundletool's size for an arm64 phone from the AAB, 2026-12-25 (Unity 6000.3.27f2, an empty project, IL2CPP, release, incremental collector, one script and one bound type) | at `6dfd86d1`, before 0.13 MB were saved: 1.34 MB with stripping level High, 1.21 MB with Medium ([its parts](research/2026-12-25-binding-size.md#its-parts)) | with Lua 5.5, at `b75ae0e1`: default 0.80 and 0.72 MB, minimal preset 0.60 and 0.50 MB |
 | Size added to an iOS app | not measured: needs a Mac with Xcode | 0.39 to 0.77 MB, zipped `.app` ([X](https://github.com/emindeniz99/xlua-ng/blob/main/build/SIZE.md)) |
 | Nine game programs on an Android phone, 2026-12-25 | 2.4 times the time of xLua-NG, geometric mean; 2.0 to 3.2 ([M](research/2026-12-25-engines-on-a-phone.md)) | with Lua 5.5 |
-| The same, Linux x64, stack engine, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.5 to 4.6 times that of xLua-NG with Lua 5.5, **with "Use incremental GC" off**. Unity has it on, and MoonSharp then takes about 1.2 times as long ([why](research/2026-12-24-collection-length.md#implemented-write-barriers)); xLua-NG was not measured with it | with LuaJIT 2.1 to 21 times faster than with Lua 5.5, in eight of the nine; 1.3 to 2.5 times with its compiler off, as on iOS |
+| The same, Linux x64, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.2 times the time of xLua-NG with Lua 5.5, 1.7 to 3.4. With "Use incremental GC" off, which is not Unity's default, 1.7 times, 1.5 to 2.3 ([why](research/2026-12-24-collection-length.md#implemented-write-barriers)) | the setting changes nothing. With LuaJIT 2.0 to 21 times faster than with Lua 5.5, in eight of the nine; 1.4 to 2.5 times with its compiler off, as on iOS |
 | 18 small loops on an Android phone, October 2026 | 4.8 times that of xLua-NG, geometric mean; 0.8 to 13.8 ([M](comparison-xlua-ng.md#pure-lua-on-the-phone)) | LuaJIT not measured on a phone |
-| Lua calls a C# method with two numbers | 266 ns, 0 bytes of garbage | 73 ns, 0 bytes |
-| Lua reads, writes a C# number property | 173 and 176 ns, 0 bytes | 70 and 66 ns, 0 bytes |
-| Lua passes a string to C# and gets one back | 213 ns, 0 bytes | 167 ns, 64 bytes |
-| Lua passes a struct of three floats and gets one back | 369 ns, 96 bytes | 192 ns, 0 bytes |
-| C# calls a Lua function: two numbers; an object | 163 ns, 0 bytes; 192 ns, 64 bytes | 55 ns, 0 bytes; 96 ns, 0 bytes |
-| C# reads a number from a Lua table | 31 ns, 0 bytes | 82 ns, 0 bytes |
-| Start of a game: 50 C# types with generated bindings and 204 KB of Lua, IL2CPP code on Linux x64, medians ([X](https://github.com/emindeniz99/xlua-ng/blob/main/docs/research/2026-12-24-game-start.md)) | 43.3 ms with source, 22.8 ms with bytecode | 15.3 ms with source, 10.7 ms with bytecode |
+| Lua calls a C# method with two numbers | 85 ns, 0 bytes of garbage | 55 ns, 0 bytes |
+| Lua reads, writes a C# number property | 28 and 38 ns, 0 bytes | 57 and 51 ns, 0 bytes |
+| Lua passes a string to C# and gets one back | 89 ns, 0 bytes | 82 ns, 0 bytes for a short text that comes again; else a new C# string |
+| Lua passes a struct of three floats and gets one back | 227 ns, 96 bytes | 124 ns, 0 bytes |
+| C# calls a Lua function: two numbers; an object | 170 ns, 0 bytes; 253 ns, 64 bytes | 40 ns, 0 bytes; 65 ns, 0 bytes |
+| C# reads a number from a Lua table | 24 ns, 0 bytes | 26 ns, 0 bytes |
+| Start of a game: 50 C# types with generated bindings and 204 KB of Lua, medians ([M](../src/DevTools/Research/PageNumbers/README.md)) | 39 ms with source, 28 ms with bytecode | 16 ms with source, 11 ms with bytecode |
 | Ran in a Unity player | Android phone, 2026-12-25. As IL2CPP code on Linux x64, about 2,260 tests pass and 2 to 4 fail, for reasons outside the library ([M](research/2026-12-24-incremental-collector.md#result)) | Android phone, iOS Simulator, macOS, WebGL; not Windows or Linux ([X](https://github.com/emindeniz99/xlua-ng#supported-versions-and-platforms)) |
 | Ran outside Unity | .NET, Mono, NativeAOT (Linux x64), browser, JVM (Linux x64) ([M](hosting.md)) | .NET and Mono, with a library built for the system |
 | New Lua code after release | yes, as text or bytecode | yes, as text or bytecode |
@@ -131,16 +132,16 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 
 ## Other Lua engines in C#
 
-The same nine game programs as IL2CPP code on Linux x64 with Unity's default collector, 2026-12-24. The time is a multiple of the stack engine's
-at noon of that day; lower is faster. On a phone Lua-CSharp takes 3.4 times as long as MoonSharp ([all numbers](research/2026-12-25-engines-on-a-phone.md)).
+The same nine game programs as IL2CPP code on Linux x64 with Unity's default collector, 2026-12-25. The time is a multiple of MoonSharp's; lower is
+faster. On a phone Lua-CSharp takes 3.4 times as long as MoonSharp ([all numbers](research/2026-12-25-engines-on-a-phone.md)).
 
+| MoonSharp | MoonSharp with its older engine (`RegisterVm = false`) | Lua-CSharp 0.5.8 |
+|---:|---:|---:|
+| 1 | 1.7 | 4.2 |
 
-| MoonSharp, register engine, that evening | MoonSharp, stack engine, noon | Lua-CSharp 0.5.8 | NovaSharp 3.0.0 | Lunil 0.22.2 |
-|---:|---:|---:|---:|---:|
-| 0.44 | 1 | 1.77 | 4.45 | 8.8 |
-
-Part of the way from 1 to 0.44 is the cheaper work for Unity's collector, which both engines have now. On .NET 10 Lua-CSharp needs 1.18 of the time
-at noon, the register engine 0.81. Lua-CSharp loads a script of 5 KB in 0.6 of MoonSharp's time and writes a float as text in a third. Calls, garbage, sizes and correctness: [the report](../src/DevTools/Research/Rivals/README.md).
+NovaSharp 3.0.0 and Lunil 0.22.2 were not measured again: on 2026-12-24 they took 2.5 and 5.0 times as long as Lua-CSharp. On .NET 10 Lua-CSharp
+takes 1.6 times as long as MoonSharp. It loads a script of 5 KB in 0.9 of MoonSharp's time and takes 4.5 times as long to write a float as text. Calls,
+garbage, sizes and correctness, all of 2026-12-24: [the report](../src/DevTools/Research/Rivals/README.md).
 
 ## Engines on iOS
 
@@ -175,7 +176,7 @@ No engine here was measured on an iPhone by us yet.
 - Stop an endless loop, or cap the memory, of a script in a `LuaEnv`.
 - Turn a Lua function into most C# delegate types in an IL2CPP player without its source generator, which Unity 2021.3 on
   Windows and Linux cannot load.
-- Pass a string without a copy: each Lua string that reaches C# is a new C# string.
+- Pass every string without a copy: a Lua string that reaches C# is a new C# string, unless it is ASCII, up to 32 bytes long and came shortly before.
 
 A script moves from one to the other when it stays within what both have. Both run Lua 5.5 unless you choose another version;
 [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md) has the differences between the versions.

@@ -33,7 +33,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Any thread adds one, under the lock of the list.
 			// Weak: a chunk can go before its turn comes.
 			public readonly List<WeakReference<ByteCode>> StaleTraps = new List<WeakReference<ByteCode>>();
-			public volatile bool TrapsStale;
+			// Written under that lock, and not volatile: each call from the host asks it, and il2cpp makes a full memory barrier of a
+			// volatile read, which was a fifth of the time of such a call. Seen late, it is seen at the next checkpoint.
+			public bool TrapsStale;
 			// Whether the last checkpoint showed its instruction to the debugger.
 			public bool Listened;
 			// Register code runs the instruction of a trap; the checkpoint that follows is only there to read Run again.

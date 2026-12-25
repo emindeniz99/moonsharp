@@ -2,26 +2,27 @@
 
 What a game pays before its first frame of Lua, and what to do about it. Two things matter most:
 
-1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua load in 24 ms instead of 41, and take half
-   the memory. The scripts run on the same [engine](register-code.md) as source.
-2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 5.5 ms instead of 16.
+1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua load in 20 ms instead of 32, and take two
+   thirds of the memory. The scripts run on the same [engine](register-code.md) as source.
+2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 4.5 ms instead of 13.
 
 Measured on 2026-12-25 on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine, with the incremental collector on.
-**Not measured on a phone**, where everything takes longer. The first time in a process, medians of 21. "At first" is the package before the
-changes of 2026-12-24, measured that day with the incremental collector off.
+The first time in a process, medians of 40. "At first" is the package before the changes of 2026-12-24, measured that day with the incremental
+collector off. **A phone takes longer:** on a Moto G Play (2024) a script of 199 KB loads in 80 ms from source, in 54 from bytecode, and in 33 from
+bytecode that your game has verified itself ([`LoadVerifiedDump`](script-updates.md)); medians of 160 loads.
 
 | | Time, ms, at first | Now | Memory taken, MB, at first | Now |
 |---|---:|---:|---:|---:|
-| the first `new Script`, with any preset | 7 | 2.4 to 3.0 | 0.5 | 0.2 to 0.3 |
-| register 50 types by reflection, and use each once | 18 | 16 | 3.0 | 1.6 |
-| register 50 types with generated bindings, and use each once | 7 | 5.5 | 1.4 | 0.6 |
-| load 200 KB of source | 52 | 41 | 21 | 17 |
-| load the same as bytecode | 16 | 24 | 10 | 7.5 |
+| the first `new Script`, default preset | 7 | 2.7 | 0.5 | 0.3 |
+| register 50 types by reflection, and use each once | 18 | 13 | 3.0 | 1.9 |
+| register 50 types with generated bindings, and use each once | 7 | 4.5 | 1.4 | 0.8 |
+| load 200 KB of source | 52 | 32 | 21 | 12 |
+| load the same as bytecode | 16 | 20 | 10 | 7.4 |
 
 Bytecode takes longer to load than at first because it holds the code of the register engine too, and each function of it is
 [checked](safe-scripts.md) before it runs. In return its scripts run in about two thirds of the time.
 
-Two copies of one program differed by up to 7%.
+Two copies of one program differed by up to 2%. The numbers of "Now" come from [PageNumbers](../src/DevTools/Research/PageNumbers/README.md).
 
 How it was measured, and what the memory is made of: [research/2026-12-24-game-start.md](research/2026-12-24-game-start.md).
 

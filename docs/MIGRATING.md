@@ -970,6 +970,8 @@ own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
 - After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
   the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
   host that keeps dumps compiles its source again when it is false.
+- The register code in a dump has a number of its own, 4: calls with more than 120 arguments, `{ f(), x = g() }` and
+  `a, t[f()] = 1, 2` need instructions that it did not have. A dump whose register code has another number is "bad binary format (Invalid register code)": make it again.
 - A flag that this version does not know is "bad binary format (Invalid
   flags)".
 - Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
@@ -3131,7 +3133,8 @@ loops always gave each round its own locals.
 `{ read(), size = read() }` the second `read()` ran first.
 
 **After:** the calls run as they are written, as in Lua. The order that `pairs` gives does not change: named fields
-first, then the positional ones.
+first, then the positional ones. A constructor that needs this order and has more than 2,000 values stores them in parts of that
+size, each with its named fields first.
 
 **Affected:** scripts that mix both kinds of fields in one constructor and call functions with side effects in
 them, such as a reader of a stream or a counter.
@@ -5053,6 +5056,8 @@ that register code does not have run as before ([register-code.md](register-code
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
+- Operators of rising priority inside each other, more than about 38 times `x or x and x == x .. x + x * -x ^ (`, are the syntax error "chunk
+  has too many syntax levels". Stack code took five times as many, Lua takes 22.
 - The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
   NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
 

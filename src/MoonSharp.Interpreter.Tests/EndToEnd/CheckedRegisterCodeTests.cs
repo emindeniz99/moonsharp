@@ -673,6 +673,48 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						statement.Pc++;
 				}
 			}));
+
+			// 130 variables: the number is in the call.
+			string many = "local t, n = ..., 0 for " + string.Join(", ", new string[130].Select((x, k) => "v" + k).ToArray()) + " in pairs(t) do n = n + v1 end return n";
+			StringAssert.Contains("without the call of its iterator", Changed(many, f => f.The("ForEach").N--));
+			StringAssert.Contains("without the call of its iterator", Changed(many, f => f.The("IterCall").C = 126));
+			StringAssert.Contains("registers the function does not have", Changed(many, f => f.The("IterCall").C = 20000));
+			StringAssert.Contains("without a value", Changed(many.Replace("v1 end", "v129 end"), f => f.The("IterCall").C = 129));
+		}
+
+		// More than 120 arguments are open values: all of them have a value, and the call takes them where they are.
+		[Test]
+		public void CheckedRegisters_OpenArgumentsHaveValues()
+		{
+			string source = "local f = ... return f(" + string.Join(", ", new string[121].Select((x, k) => "f").ToArray()) + ")";
+
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").B++));
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").A++));
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").A--));
+			StringAssert.Contains("a negative count", Changed(source, f => f.The("Open").N = 2));
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.The("Open").N = 1));
+		}
+
+		// { f(), x = v }: all the values of f are one value until the table takes them, and no other instruction can have it.
+		[Test]
+		public void CheckedRegisters_SeveralValuesAsOneGoWhereTheyBelong()
+		{
+			const string source = "local f, a = ... local t = { a, f(), x = f(a) } return t, a";
+
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.The("Pack").B++));
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.Code[f.At("Pack") - 1].C = 1));
+			StringAssert.Contains("values where the locals are", Changed(source, f => f.The("Pack").A = 1));
+			StringAssert.Contains("INITNAME: takes several values as one", Changed(source, f => f.The("InitName").C = f.The("Pack").A));
+			StringAssert.Contains("INITARRAY: takes several values as one", Changed(source, f => f.The("InitArray").N = 0));
+			StringAssert.Contains("INITARRAY: takes several values as one", Changed(source, f => { f.The("InitArray").B = f.The("Pack").A; f.FrameSize += 2; }));
+			StringAssert.Contains("CALL: takes several values as one", Changed("local f, a = ... local t = { f(), x = f(a), y = a } return t",
+				f => f.Code.Insert(f.At("Pack") + 1, new RIns { Op = RegisterBlock.Op("Call"), Address = f.The("Call").Address, A = f.The("Pack").A })));
+
+			const string target = "local f, a = ... a, a[f()] = 1, 2 return a";
+			StringAssert.Contains("SETTABLEM: takes values that the instruction before it did not leave there", Changed(target, f => f.The("SetTableM").N = 0));
+			StringAssert.Contains("SETTABLEM: not several values as one", Changed(target, f => f.The("SetTableM").B--));
+			StringAssert.Contains("SETTABLEM: unknown kind", Changed(target, f => f.The("SetTableM").N = 2));
+			StringAssert.Contains("SETTABLE: takes several values as one", Changed(target, f => f.The("SetTableM").Op = RegisterBlock.Op("SetTable")));
 		}
 
 		[Test]

@@ -22,8 +22,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		SetField,   // R(A) [name B] = RK(C)
 		GetTable,   // R(A) = R(B) [RK(C)]
 		SetTable,   // R(A) [RK(B)] = RK(C)
-		GetTableM,  // R(A) = R(B) [the values that the last call or ... left from R(C) on]
-		SetTableM,  // R(A) [the values that the last call or ... left from R(B) on] = RK(C)
+		GetTableM,  // R(A) = R(B) [the values that the last call or ... left from R(C) on]; N = 1: of the Pack in R(C)
+		SetTableM,  // R(A) [the values that the last call or ... left from R(B) on] = RK(C); N = 1: of the Pack in R(B)
 		Self,       // R(A + 1) = R(B), R(A) = R(B) [name C]
 
 		AddRR, SubRR, MulRR, DivRR, ModRR, PowRR, FloorDivRR,   // R(A) = R(B) op R(C)
@@ -69,7 +69,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		ForLoop,    // counter += step; while in range R(B) = counter, to C
 		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau
 		ForEach,    // a step over next or the iterator of ipairs into R(B) .. R(B+N-1), past the next two
-		            // instructions, or to C at the end; the next instruction for any other iterator
+		            // instructions, or to C at the end; the next instruction for any other iterator. N = ManyVariables: as many as
+		            // the IterCall that follows has results
 		IterCall,   // Call of R(A) with R(A+1), R(A+2): the copies of R(A-3) .. R(A-1) that ForEach made
 		IterTest,   // R(A+2) = R(B), the new control value; to C when it is nil
 
@@ -88,11 +89,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		InitArray,  // the next C positional values of table R(A) from R(B); N = 1: the last ones
 		VarArg,     // C values of the '...' in R(B) into R(A) ..; C = -1: all
 		LastArgs,   // the last argument R(A) of the call that follows is the ... in R(B): C# functions read it in place
+		Open,       // the B values from R(A) on are the open values of the instruction that follows; N = 1: with the open values behind them
+		Pack,       // R(A) = one value for all that the last call or ... left from R(B) on: the last value of an InitArray, or a key
 		Trap,       // only in RegisterProto.Run: asks the debugger (Processor.RegisterTrap), then runs the instruction of Code
 	}
 
 	internal struct RInstr
 	{
+		public const sbyte ManyVariables = sbyte.MaxValue;
+
 		public ROp Op;
 		public sbyte N;
 		public short A, B, C;

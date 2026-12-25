@@ -899,24 +899,416 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The list in docs/register-code.md. Who adds a construct that has no register code adds it to both.
+		// Script.LoadFunction with a table: the function has _ENV as a local, which it reads from its upvalue when it starts.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void RegisterVm_AFunctionWithItsOwnEnvironment(bool registers)
+		{
+			Script script = new Script();
+			script.Options.RegisterVm = registers;
+			Table globals = new Table(script);
+			globals["b"] = 10;
+			script.Globals["b"] = 1000;
+
+			Func<string, object[], string> call = (code, arguments) =>
+			{
+				DynValue result = script.Call(script.LoadFunction(code, globals), arguments);
+				return string.Join(", ", (result.Type == DataType.Tuple ? result.Tuple : new[] { result }).Select(v => v.ToPrintString()).ToArray());
+			};
+
+			Assert.AreEqual("12", call("function(a) return a + b end", new object[] { 2 }));
+			Assert.AreEqual("3, 13, 2", call("function(a, ...) local n = #{ ... } return a, a + b, n end", new object[] { 3, 4, 5 }));
+			Assert.AreEqual("16", call("function(a) local function inner(x) return x + b end return inner(a) end", new object[] { 6 }));
+			Assert.AreEqual("false, 7", call("function(a) c = a return _ENV == nil, c end", new object[] { 7 }));
+			Assert.AreEqual(7.0, globals.Get("c").Number, "a global of the function is a field of its table");
+			Assert.AreEqual("5", call("function(a) local _ENV = { b = 4 } return a + b end", new object[] { 1 }));
+
+			var error = Assert.Throws<ScriptRuntimeException>(() => call("function(a) return a + missing end", new object[] { 1 }));
+			StringAssert.Contains("global 'missing'", error.DecoratedMessage);
+		}
+
+		// The count of a call is a byte: from 121 arguments on they are open values (ROp.Open).
+		[TestCase(true)]
+		[TestCase(false)]
+		public void RegisterVm_ACallWithManyArguments(bool registers)
+		{
+			foreach (int count in new[] { 119, 120, 121, 130, 300 })
+			{
+				string arguments = string.Join(", ", new string[count].Select((x, k) => (k + 1).ToString()).ToArray());
+				Script script = new Script(CoreModules.Preset_Complete);
+				script.Options.RegisterVm = registers;
+				script.Options.BinaryChunks = BinaryChunks.Allowed;
+				script.DoString(@"
+					function sum(...) local s = 0 for _, v in ipairs({ ... }) do s = s + v end return s, select('#', ...) end
+					function two() return 1000, 2000 end
+					o = { base = 5 } function o:m(...) return self.base + select('#', ...), (select(-1, ...)) end");
+
+				var fallbacks = Fallbacks(() => script.DoString("function calls(...) return "
+					+ "{ sum(" + arguments + ") }, { select('#', " + arguments + ") }, { o:m(" + arguments + ") }, "
+					+ "{ sum(" + arguments + ", two()) }, { sum(" + arguments + ", ...) }, { select(" + count + ", " + arguments + ", ...) } end"));
+
+				if (registers)
+					Assert.AreEqual(0, fallbacks.Count, string.Join(", ", fallbacks.Keys.ToArray()));
+
+				int total = count * (count + 1) / 2;
+				string expected = total + " " + count + ", " + count + ", " + (5 + count) + " " + count + ", "
+					+ (total + 3000) + " " + (count + 2) + ", " + (total + 15) + " " + (count + 2) + ", " + count + " 7 8";
+
+				foreach (string calls in new[] { "calls", "load(string.dump(calls))" })
+				{
+					DynValue result = script.DoString("local r = { " + calls + "(7, 8) } for k = 1, #r do r[k] = table.concat(r[k], ' ') end return table.concat(r, ', ')");
+					Assert.AreEqual(expected, result.String, count + " " + calls);
+				}
+			}
+		}
+
+		static string TextOf(DynValue r)
+		{
+			return string.Join(", ", (r.Type == DataType.Tuple ? r.Tuple : new[] { r }).Select(v => v.ToPrintString()).ToArray());
+		}
+
+		// Runs each source, from the source and, unless it has a third part that says why not, from its dump, and asks for its result; as
+		// register code nothing may stay stack code.
+		private static void AssertRuns(bool registers, string before, IEnumerable<string[]> cases)
+		{
+			UserData.RegisterType<Grid>();
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Options.RegisterVm = registers;
+			script.Options.BinaryChunks = BinaryChunks.Allowed;
+			script.Options.LuauFeatures = LuauFeatures.CompoundAssignment;
+			script.Globals["grid"] = new Grid();
+			script.DoString(before);
+
+			foreach (string[] c in cases)
+			{
+				DynValue f = null;
+				var fallbacks = Fallbacks(() => f = script.LoadString(c[0]));
+
+				if (registers)
+					Assert.AreEqual("", string.Join(", ", fallbacks.Keys.ToArray()), c[0]);
+
+				Assert.AreEqual(c[1], TextOf(script.Call(f)), c[0]);
+
+				if (c.Length > 2)
+					continue;
+
+				script.Globals["chunk"] = f;
+				Assert.AreEqual(c[1], TextOf(script.DoString("return load(string.dump(chunk))()")), c[0] + ", from its dump");
+			}
+		}
+
+		// { f(), x = g() }: all the values of f have to wait while g runs, as one (ROp.Pack).
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_ACallBeforeANamedField(bool registers)
+		{
+			const string before = @"
+				function none() end
+				function one() return 1 end
+				function two() return 1, 2 end
+				function many() return table.unpack(list, 1, 100) end
+				list = {} for i = 1, 100 do list[i] = i end
+				log = ''
+				function note(x, ...) log = log .. x return ... end
+				function show(t) local keys = {} for k, v in pairs(t) do keys[#keys + 1] = tostring(k) .. '=' .. tostring(v) end return #t .. ' ' .. table.concat(keys, ' ') end";
+
+			AssertRuns(registers, before, new[]
+			{
+				new[] { "return show({ none(), x = one() })", "0 x=1" },
+				new[] { "return show({ one(), x = one() })", "1 x=1 1=1" },
+				new[] { "return show({ two(), x = two() })", "2 x=1 1=1 2=2" },
+				new[] { "local t = { many(), x = two() } return #t, t[1], t[50], t[100], t.x", "100, 1, 50, 100, 1" },
+				new[] { "return show({ 7, 8, two(), x = two() })", "4 x=1 1=7 2=8 3=1 4=2" },
+				new[] { "return show({ two(), two(), 9, two(), x = two() })", "5 x=1 1=1 2=1 3=9 4=1 5=2" },
+				new[] { "return show({ x = two(), two(), [one()] = 'no', y = two() })", "2 x=1 1=1 y=1 2=2" },
+				new[] { "return show({ two(), [2] = one(), [3] = two() })", "3 2=2 3=1 1=1" },
+				new[] { "return show({ 5, none(), x = one() })", "1 x=1 1=5" },
+				new[] { "local function f(...) return show({ ..., x = one() }) end return f(4, nil, 6) .. ' ' .. f() .. ' ' .. f(3)", "3 x=1 1=4 3=6 0 x=1 1 x=1 1=3" },
+				new[] { "return show({ ({ two(), x = one() })[2], two(), y = ({ two(), x = one() }).x })", "3 y=1 1=2 2=1 3=2" },
+				new[] { "log = '' local t = { note('a', 1), note('b', 1, 2), x = note('c', 3), [note('d', 'y')] = note('e', 4) } return log, show(t)", "abcde, 3 x=3 y=4 1=1 2=1 3=2" },
+				// The table goes to a local that the fields can see, and the call yields while the values wait.
+				new[] { "local t = { 5, 6 } t = { table.unpack(t), x = #t, y = t[1] } return show(t)", "2 x=2 y=5 1=5 2=6" },
+				new[] { "local co = coroutine.wrap(function() return show({ two(), x = coroutine.yield(1), y = coroutine.yield(2) }) end) co() co(8) return co(9)", "2 x=8 y=9 1=1 2=2" },
+			});
+		}
+
+		// Says which indexes it got.
+		public class Grid
+		{
+			public string Log = "";
+			public int this[int a] { get { Log += "get " + a + ";"; return a; } set { Log += "set " + a + "=" + value + ";"; } }
+			public int this[int a, int b] { get { Log += "get " + a + "," + b + ";"; return a * b; } set { Log += "set " + a + "," + b + "=" + value + ";"; } }
+			public int this[int a, int b, int c] { get { Log += "get " + a + "," + b + "," + c + ";"; return a; } set { Log += "set " + a + "," + b + "," + c + "=" + value + ";"; } }
+			public string Taken() { string log = Log; Log = ""; return log; }
+		}
+
+		// a, t[f()] = 1, 2: an object gets all the values of f as indexes, a table the first.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_ACallAsAnIndexAmongSeveralTargets(bool registers)
+		{
+			const string before = @"
+				function none() end
+				function two() return 1, 2 end
+				log = ''
+				function note(x, ...) log = log .. x return ... end";
+
+			AssertRuns(registers, before, new[]
+			{
+				new[] { "local t, a = {} a, t[two()] = 5, 6 return a, t[1], t[2]", "5, 6, nil" },
+				new[] { "local t = {} t[two()], t[(two())] = 5, 6 return t[1], t[2]", "5, nil" },
+				new[] { "local t = {} t.x, t[two()], y = two() return t.x, t[1], y", "1, 2, nil" },
+				new[] { "local a a, grid[two()] = 5, 6 return a, grid.Taken()", "5, set 1,2=6;" },
+				new[] { "local t = {} grid[two()], t[two()], grid[3] = 5, 6, 7 return t[1], grid.Taken()", "6, set 3=7;set 1,2=5;" },
+				new[] { "local function f(...) grid[...], grid[(...)] = 5, 6 return grid.Taken() end return f(3, 4) .. ' ' .. f(8)", "set 3=6;set 3,4=5; set 8=6;set 8=5;" },
+				new[] { "log = '' local t = {} note('a', t)[note('b', 1, 2)], note('c', t)[note('d', 3)] = note('e', 5), note('f', 6) return log, t[1], t[3]", "abcdef, 5, 6" },
+				new[] { "local t = {} local ok, e = pcall(function() local a a, t[none()] = 1, 2 end) return ok, e:match('table index is nil')", "false, table index is nil" },
+				// The one target of a compound assignment is read and written.
+				new[] { "local t = { 5 } t[two()] += 2 return t[1]", "7" },
+				new[] { "grid[two()] *= 5 return grid.Taken()", "get 1,2;set 1,2=10;" },
+				new[] { "local co = coroutine.wrap(function() local a, t = 0, {} a, t[coroutine.yield(1)], grid[coroutine.yield(2)] = coroutine.yield(3), 7, 8 return a, t[4], grid.Taken() end) co() co(4) co(5, 6) return co(9)", "9, 7, set 5,6=8;" },
+			});
+		}
+
+		private static string Repeat(string s, int count)
+		{
+			return new StringBuilder().Insert(0, s, count).ToString();
+		}
+
+		// A chain parses in a loop into a tree as deep as the chain is long. The register compiler goes down 32 operands at a time
+		// (RegisterCompiler.Shorten) and gave a function up at 100.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_ChainsOfAnyLength(bool registers)
+		{
+			const string before = "function counter() local c = 0 return function(a) c = c + (a or 1) return c end end t = { n = 5 } t.a = t t[1] = t";
+			string point = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? ".0" : "";
+			var cases = new List<string[]>();
+
+			foreach (int n in new[] { 31, 32, 33, 64, 65, 66, 97, 100, 129, 1000, 3000 })
+			{
+				// The first operand goes on: the second ones have to run in their order.
+				cases.Add(new[] { "local x = 2 return x" + Repeat(" + x", n), (2 * n + 2).ToString() });
+				cases.Add(new[] { "local g = counter() return g()" + Repeat(" - g() * 2", n), (1 - (n + 1) * (n + 2) + 2).ToString() });
+				cases.Add(new[] { "local x = 8 return (x" + Repeat(" / 2 * 2", n) + ")", "8" + point });
+				cases.Add(new[] { "return t" + Repeat(".a", n) + ".n, t" + Repeat("[1]", n) + ".n", "5, 5" });
+				cases.Add(new[] { "local n, f = 0 function f(a) n = n + a return f end f" + Repeat("(2)", n) + " return n", (2 * n).ToString() });
+				cases.Add(new[] { "local o = { n = 0 } function o:m(a) self.n = self.n + a return self end return o" + Repeat(":m(2)", n) + ".n", (2 * n).ToString() });
+				cases.Add(new[] { "local x = 1 return x == 0" + Repeat(" == false", n % 2 == 0 ? n : n + 1), "false" });
+				// ... and stop where the result is known.
+				cases.Add(new[] { "local g = counter() return g() > 40" + Repeat(" or g() > 40 and 'at' .. g()", n) + ", g()", n < 40 ? "false, " + (n + 2) : "at42, 43" });
+				cases.Add(new[] { "local g, r = counter() if g() == 0" + Repeat(" or g() == 70", n) + " then r = 'yes' else r = 'no' end return r, g()", (n >= 69 ? "yes, 71" : "no, " + (n + 2)) });
+				cases.Add(new[] { "local g, r = counter() if g() ~= 0" + Repeat(" and g() ~= 70", n) + " then r = 'yes' else r = 'no' end return r, g()", (n >= 69 ? "no, 71" : "yes, " + (n + 2)) });
+				cases.Add(new[] { "local g, n = counter(), 0 while g() < 500" + Repeat(" and n < 5", n) + " do n = n + 1 end return n, g()", "5, 7" });
+				cases.Add(new[] { "local x, g = 1, counter() local function f(...) return select('#', ...), (select(3, ...)), (select(-1, ...)) end return f(0, x" + Repeat(" + x", n) + ", g()" + Repeat(" + g()", n) + ", x"
+					+ Repeat(" - x", n) + ")", "4, " + ((n + 1) * (n + 2) / 2) + ", " + (1 - n) });
+				// The other way round: a .. (b .. c), a ^ (b ^ c)
+				cases.Add(new[] { "local x, g = 1, counter() return x" + Repeat(" ^ g()", n) + ", g(), 2 ^ x" + Repeat(" ^ 1", n), "1" + point + ", " + (n + 1) + ", 2" + point });
+				cases.Add(new[] { "local g = counter() local s = 0" + Repeat(" .. g() .. ','", n) + " return #s, s:sub(1, 9), s:match(',(%d+),$')", null });
+				cases.Add(new[] { "local ok, e = pcall(function() return t" + Repeat(".a", n) + ".b.c end) return ok, (e:gsub('^.-: ', ''))", Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55
+					? "false, attempt to index a nil value (field 'b')" : "false, attempt to index field 'b' (a nil value)" });
+			}
+
+			foreach (string[] c in cases)
+				c[1] = c[1] ?? OfTheStackEngine(before, c[0]);
+
+			AssertRuns(registers, before, cases);
+		}
+
+		private static string OfTheStackEngine(string before, string source)
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Options.RegisterVm = false;
+			script.DoString(before);
+			return TextOf(script.DoString(source));
+		}
+
+		// What the parser takes has register code: Lua's 200 levels.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_NestingAsDeepAsTheParserTakes(bool registers)
+		{
+			var cases = new List<string[]>();
+
+			foreach (int n in new[] { 45, 60, 90, 97 })
+				foreach (string[] c in new[] {
+					new[] { "return ", "(", "x", ")", "3" }, new[] { "return ", "x + (", "x", ")", (3 * n + 3).ToString() }, new[] { "return ", "x ~= (", "x", ")", null }, new[] { "return ", "not (", "x", ")", n % 2 == 0 ? "true" : "false" },
+					new[] { "return ", "x and (", "x", ")", "3" }, new[] { "return ", "f(", "x", ")", (3 + n).ToString() }, new[] { "return #", "{ ", "x", " }", "1" }, new[] { "if ", "x == 3 and (", "x > 5", ") then return 'yes' end return 'no'", "no" } })
+					cases.Add(new[] { "local x = 3 " + c[0] + Repeat(c[1], n) + c[2] + (c[3].StartsWith(")") ? Repeat(")", n) + c[3].Substring(1) : Repeat(c[3], n)), c[4] });
+
+			foreach (int n in new[] { 60, 101, 150, 195 })
+				foreach (string[] c in new[] {
+					new[] { "do ", "4" }, new[] { "if x then ", "4" }, new[] { "for i = 1, 1 do local y = i ", "4" }, new[] { "for _, v in ipairs({ 1 }) do ", "4" }, new[] { "while x == 3 do ", "4" } })
+				{
+					string source = "local x = 3 " + Repeat(c[0], n) + "x = x + 1" + Repeat(" end", n) + " return x";
+					cases.Add(c[0].StartsWith("for") && n > 60 ? new[] { source, c[1], "its dump is refused: too costly to check" } : new[] { source, c[1] });
+				}
+
+			cases.Add(new[] { "local x = 3 return " + Repeat("(function() return ", 60) + "x" + Repeat(" end)()", 60), "3" });
+
+			foreach (string[] c in cases)
+				c[1] = c[1] ?? OfTheStackEngine("", c[0]);
+
+			AssertRuns(registers, "function f(x) return x + 1 end", cases);
+		}
+
+		// Eight operators of rising priority in each other are one level for the parser here and eight for Lua, which takes 22 of these.
+		// The register compiler takes more, and then ends the load as the parser does.
+		[Test]
+		public void RegisterVm_OperatorsNestedTooDeepAreASyntaxError()
+		{
+			foreach (int n in new[] { 22, 30, 190 })
+			{
+				Script script = new Script(CoreModules.Preset_Complete);
+				string source = "local x = 3 return " + Repeat("x or x and x == x .. x + x * -x ^ (", n) + "x" + Repeat(")", n);
+
+				if (n < 100)
+				{
+					Assert.AreEqual(3, script.DoString(source).Number);
+					continue;
+				}
+
+				var ex = Assert.Throws<SyntaxErrorException>(() => script.DoString("\n" + source, null, "deep"));
+				Assert.AreEqual("chunk has too many syntax levels", ex.Message);
+				StringAssert.StartsWith("deep:", ex.DecoratedMessage);
+				Assert.AreEqual(1, script.DoString("return 1").Number, "the script works");
+			}
+		}
+
+		// Calls among the positional values and the named fields of a constructor run as they are written, so the values wait in registers. There
+		// was a limit of 100 for them; with 3,300 of them the table gets its values in parts.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_ALongConstructorWithCalls(bool registers)
+		{
+			const string before = @"
+				function none() end
+				function two() return 1, 2 end
+				log = 0
+				function f(x, ...) log = (log * 31 + x) % 1000003 return x, ... end
+				function show(t) local keys = {} for k, v in pairs(t) do keys[#keys + 1] = tostring(k) .. '=' .. tostring(v) end return #t .. ' ' .. table.concat(keys, ' ') end";
+
+			var cases = new List<string[]>
+			{
+				new[] { "return show({ f(1), x = f(2), f(3), f(4), y = f(5), [f(6)] = f(7), f(8, 9, 10) })", "6 x=2 y=5 6=10 1=1 2=3 3=4 4=8 5=9" },
+				new[] { "local u = 1 local function up() u = u + 1 return u end return show({ u, up(), a = u, up(), b = up(), [u] = 'k', u, up() })", "5 a=2 b=4 4=4 1=1 2=2 3=3 5=5" },
+				new[] { "return show({ f(1), nil, a = f(2), none(), nil, b = f(3), 'e' })", Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "5 a=2 b=3 1=1 5=e" : "5 a=2 b=3 1=1 5=e" },
+			};
+
+			foreach (int pairs in new[] { 49, 50, 101, 130, 1100 })
+				foreach (string last in new[] { "", "7", "two()", "none()", "two(), z = f(9)" })
+				{
+					var constructor = new StringBuilder();
+					int log = 0;
+
+					for (int k = 1; k <= pairs; k++)
+					{
+						constructor.Append("f(" + k + "), x" + k + " = f(" + (k + 5) + "), ");
+						log = (int)((log * 31L + k) % 1000003 * 31 + k + 5) % 1000003;
+					}
+
+					int more = last == "" || last == "none()" ? 0 : last == "7" ? 1 : 2;
+
+					if (last.EndsWith("f(9)"))
+						log = (int)((log * 31L + 9) % 1000003);
+
+					cases.Add(new[] { "log = 0 local t = { " + constructor + last + " } local named, sum = 0, 0 for k, v in pairs(t) do if type(k) == 'string' then named = named + 1 sum = sum + v end end "
+						+ "return log, #t, t[1], t[" + pairs + "], t[" + (pairs + 2) + "], t.x1, t.x" + pairs + ", named, sum",
+						log + ", " + (pairs + more) + ", 1, " + pairs + ", " + (more == 2 ? "2" : "nil") + ", 6, " + (pairs + 5) + ", " + (pairs + (last.EndsWith("f(9)") ? 1 : 0))
+						+ ", " + (pairs * (pairs + 1) / 2 + 5 * pairs + (last.EndsWith("f(9)") ? 9 : 0)) });
+				}
+
+			AssertRuns(registers, before, cases);
+		}
+
+		// The count of the variables is a byte of the instruction: from 127 on it is in the one that follows.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_AGenericForWithManyVariables(bool registers)
+		{
+			const string before = @"
+				function count(...) local n = 0 for k = 1, select('#', ...) do if select(k, ...) ~= nil then n = n + 1 end end return n end
+				function numbers(n) return function(_, k) if k < 3 then local r = {} for i = 1, n do r[i] = k + i end return table.unpack(r, 1, n) end end, nil, 0 end";
+
+			foreach (int variables in new[] { 100, 101, 126, 127, 128, 300 })
+			{
+				string names = string.Join(", ", new string[variables].Select((x, k) => "v" + (k + 1)).ToArray());
+				string loop = "local n, last = 0 local list = setmetatable({ 7, 8, 9 }, { __index = function() end }) for " + names + " in {0} do n = n * 10 + count(" + names + ") last = v" + variables + " v"
+					+ variables + ", v3 = 5, 6 end return n, last";
+
+				AssertRuns(registers, before, new[]
+				{
+					new[] { loop.Replace("{0}", "pairs({ 7, 8, 9 })"), "222, nil" },
+					new[] { loop.Replace("{0}", "ipairs({ 7, 8, 9 })"), "222, nil" },
+					new[] { loop.Replace("{0}", "ipairs(list)"), "222, nil" },
+					new[] { loop.Replace("{0}", "('ab'):gmatch('(.)()')"), "22, nil" },
+					new[] { loop.Replace("{0}", "coroutine.wrap(function() coroutine.yield(1, 2, 3) coroutine.yield(4) end)"), "31, nil" },
+					new[] { loop.Replace("{0}", "numbers(" + variables + ")"), ((variables * 10 + variables) * 10 + variables) + ", " + (2 + variables) },
+				});
+			}
+		}
+
+		// Lua 5.2 here takes f(..., a), which Lua refuses: '...' is one of the parameters then, with one value.
+		[TestCase(true)]
+		[TestCase(false)]
+		[Lua52]
+		public void RegisterVm_AParameterAfterVarArgs(bool registers)
+		{
+			AssertRuns(registers, "", new[]
+			{
+				new[] { "local function f(..., a) return a, ..., a end return f(1, 2, 3)", "2, 1, 2" },
+				new[] { "local function f(..., a) return a, ... end return f(1), select('#', f())", "nil, 2" },
+				new[] { "local function f(a, ..., b) return select('#', ...), ..., b, #{ ... }, a end return f(4, 5, 6, 7)", "1, 5, 6, 1, 4" },
+				new[] { "local function f(..., a) local t = { ... } local x, y = ... return #t, x, y, a, (...) end return f(1, 2, 3)", "1, 1, nil, 2, 1" },
+				new[] { "local function f(..., a) return function() a = a + 1 return a end, ... end local g, x = f(7, 8) g() return g(), x", "10, 7" },
+				new[] { "local o = { n = 5 } function o:f(..., a) return self.n, a, ... end return o:f(1, 2)", "5, 2, 1" },
+				// Of two, the last one has the values.
+				new[] { "local function f(..., a, ...) return a, ... end return f(1, 2, 3, 4)", "2, 3, 4" },
+				new[] { "local function f(..., a) return (...).x end return select(2, pcall(f, nil, 1)):match('attempt to index .*')", "attempt to index a nil value" },
+			});
+		}
+
+		// x[1, 2]: only a C# object takes several indexes.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_SeveralIndexes(bool registers)
+		{
+			const string before = @"
+				function none() end
+				function two() return 1, 2 end
+				function wrong(f, ...) return (select(2, pcall(f, ...)):match('cannot multi%-index.*')) end";
+
+			AssertRuns(registers, before, new[]
+			{
+				new[] { "local x = false if x then x[1, 2] = 3 end return 4", "4" },
+				new[] { "return grid[3, 4], grid[two(), 5], grid[7, two()], grid.Taken()", "12, 5, 7, get 3,4;get 1,5;get 7,1,2;" },
+				new[] { "return grid[8, none()], grid[(two()), (two())], grid.Taken()", "8, 1, get 8;get 1,1;" },
+				new[] { "grid[3, 4] = 5 grid[5, two()] = two() grid[6, none()] = 7 return grid.Taken()", "set 3,4=5;set 5,1,2=1;set 6=7;" },
+				new[] { "local a a, grid[3, 4], grid[two()] = 1, 2, 3 return a, grid.Taken()", "1, set 1,2=3;set 3,4=2;" },
+				new[] { "local function f(...) grid[9, ...], grid[...] = grid[..., 3], 5 return grid.Taken() end return f(2)", "get 2,3;set 2=5;set 9,2=6;" },
+				new[] { "grid[3, 4] += 2 return grid.Taken()", "get 3,4;set 3,4=14;" },
+				new[] { "local g = grid local function change() g = nil return 6 end return g[2, change()], g, grid.Taken()", "12, nil, get 2,6;" },
+				new[] { "return wrong(function(t) return t[1, 2] end, {}), wrong(function(t) t[1, 2] = 3 end, {})", "cannot multi-index a table. userdata expected, cannot multi-index a table. userdata expected" },
+				new[] { "local t = setmetatable({}, { __index = function() end, __newindex = function() end }) return wrong(function() return t[1, 2] end), wrong(function() t[1, 2] = 3 end)",
+					"cannot multi-index through metamethods. userdata expected, cannot multi-index through metamethods. userdata expected" },
+				new[] { "local t = setmetatable({}, { __index = grid, __newindex = grid }) t[4, 5] = 6 return t[2, 3], grid.Taken()", "6, set 4,5=6;get 2,3;" },
+				new[] { "local ok, e = pcall(function() local n n[1, 2] = 3 end) return ok, e:match('attempt to index .*')", Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55
+					? "false, attempt to index a nil value (local 'n')" : "false, attempt to index local 'n' (a nil value)" },
+				new[] { "local co = coroutine.wrap(function() return grid[coroutine.yield(1), coroutine.yield(2)] end) co() co(4) return co(5), grid.Taken()", "20, get 4,5;" },
+			});
+		}
+
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
-			string arguments = string.Join(", ", new string[130].Select((x, k) => k.ToString()).ToArray());
-			string names = string.Join(", ", new string[101].Select((x, k) => "v" + k).ToArray());
-			var ifs = new StringBuilder();
-
-			for (int k = 0; k < 110; k++)
-				ifs.Append("if x then ");
-
 			var cases = new[] {
-				new[] { "call before a named field", "local function two() return 1, 2 end local t = { two(), x = two() } return t[1], t[2], t.x" },
-				new[] { "t[f()] among several targets", "local function one() return 1 end local t, a = {} a, t[one()] = 5, 6 return a, t[1]" },
-				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
-				new[] { "call with many arguments", "return select('#', " + arguments + ")" },
-				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
-				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
-				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
 				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
 			};
 
@@ -926,7 +1318,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				for (int k = 0; k < 2; k++)
 				{
-					Script s = new Script(CoreModules.Preset_Complete, c[0] == "order of the parameters" ? LuaVersion.Lua52 : LuaVersion.Lua55);
+					Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 					s.Options.RegisterVm = k == 1;
 					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
 
@@ -937,13 +1329,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(results[0], results[1], c[0]);
 			}
 
-			// An environment of its own.
+			// An environment of its own is no reason.
 			Script env = new Script();
 			Table globals = new Table(env);
 			globals["b"] = 1;
 			env.Options.RegisterVm = true;
 			var loaded = Fallbacks(() => Assert.AreEqual(3, env.Call(env.LoadFunction("function(a) return a + b end", globals), 2).Number));
-			Assert.AreEqual("LoadFunction", string.Join(", ", loaded.Keys.ToArray()));
+			Assert.AreEqual("", string.Join(", ", loaded.Keys.ToArray()));
 
 			// Nothing else in the programs of the test suite.
 			if (System.IO.Directory.Exists("TestMore"))
@@ -1002,33 +1394,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_BothKindsOfCodeCallEachOther()
 		{
-			// even has no register code (docs/register-code.md), odd has. 200 calls deep, with something of each frame still
-			// to do after its call: arguments, results, varargs and locals of both have to survive what happens at the bottom.
-			const string src = @"
-				local even, odd
-				local function none() end
-				local steps = 0
-				local up = 0
+			// even is stack code: its chunk is loaded with the option off. odd is register code. 200 calls deep, with something of each
+			// frame still to do after its call: arguments, results, varargs and locals of both have to survive what happens at the bottom.
+			const string evenSource = @"
+				local odd
+				local steps, up = 0, 0
+				function link(f) odd = f end
+				function counts() return steps, up end
 				function even(n, bottom, ...)
-					if n < 0 then local _ = { none(), x = none() } end
 					local a, b = n * 2, ...
 					if n == 0 then return bottom(...) end
 					local function add() up = up + a end
 					local x, y, z = odd(n - 1, bottom, b, n, ...)
 					steps = steps + 1 add()
 					return x, (y or 0) + a, z, select('#', ...)
-				end
+				end";
+			const string src = @"
+				local even, odd = even
+				local steps, up = 0, 0
 				function odd(n, bottom, ...)
 					local a, b = n * 3, ...
 					if n == 0 then return bottom(...) end
+					local function add() up = up + a end
 					local t = { even(n - 1, bottom, b, ...) }
-					steps = steps + 1
+					steps = steps + 1 add()
 					if n % 7 == 0 then return (table.unpack(t)), t[2] + a, #t end
 					return t[1], (t[2] or 0) + a, ...
 				end
+				link(odd)
 				local function show(...)
 					local o = {} for i = 1, math.min(select('#', ...), 12) do o[i] = tostring((select(i, ...))) end
-					return select('#', ...) .. ':' .. table.concat(o, ',') .. ' steps ' .. steps .. ' up ' .. up
+					return select('#', ...) .. ':' .. table.concat(o, ',') .. ' steps ' .. steps .. ' up ' .. up .. ' of even ' .. table.concat({ counts() }, ' ')
 				end
 				function run(how, n)
 					if how == 'plain' then return show(even(n, function(...) return ... end, 'p', nil, 'q')) end
@@ -1079,6 +1475,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					s.Options.InterruptHandler = n => stop && n > 100000;
 					s.Globals["host"] = (Func<Closure, double, DynValue>)((f, x) => f.Call(x));
 					s.Globals["debugit"] = (Action)(() => s.AttachDebugger(new Leaver { Script = s, Stops = int.Parse(run[2]) }));
+					bool registers = s.Options.RegisterVm;
+					s.Options.RegisterVm = false;
+					s.DoString(evenSource);
+					s.Options.RegisterVm = registers;
 					s.DoString(src);
 
 					if (run[0] == "memory")
@@ -1931,9 +2331,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void RegisterVm_LetsGoOfWhatBlocksHeld()
 		{
 			string[] programs = {
-				"do local t = new() use(t) end WAIT", "use(new(), new()) WAIT", "for i = 1, 3 do local t = new() use(t) end WAIT", "for k, v in pairs({ new(), new() }) do use(v) end WAIT",
+				"do local t = new() use(t) end WAIT", "use(new(), new()) WAIT", "for i, v in ipairs({ new() }) do use(v) end WAIT", "local m = {} setmetatable({ new() }, m) WAIT", "local function make() return setmetatable({ new() }, {}) end make() WAIT", "for i = 1, 3 do local t = new() use(t) end WAIT", "for k, v in pairs({ new(), new() }) do use(v) end WAIT",
 				"do local t = new() keep = function() return t end end keep = nil WAIT", "if new() then local a, b = new(), new() use(a, b) end WAIT",
 				"local function late() WAIT end do local t = new() end late()", "local function middle() do local t = new() end WAIT end middle()", "local t = new() t = nil local n = #{ new(), x = new() } WAIT",
+				"local n = #{ new(), x = new(), 5 } WAIT", "local n = #{ 1, { 2, { 3, { 4, { new(), new() }, new() } } } } WAIT", "for i = 1, 2 do use(1, 2, 3, 4, { new(), new() }) end WAIT",
 				"local function deep(n) local t = new() if n > 0 then deep(n - 1) end end deep(20) local a, b, c = 1 WAIT",
 				"repeat local t = new() local f = function() return t end until f() WAIT",
 			};

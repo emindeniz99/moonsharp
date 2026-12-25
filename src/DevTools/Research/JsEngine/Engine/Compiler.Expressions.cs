@@ -8,7 +8,7 @@ namespace JsEngine
 	{
 		Pattern PatternOf(RegExpLiteral e)
 		{
-			try { return new Pattern(e.Pattern, e.Flags); }
+			try { return m_Runtime.PatternOf(e.Pattern, e.Flags); }
 			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw Refused(error.Message); }
 		}
 

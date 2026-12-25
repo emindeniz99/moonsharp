@@ -9,13 +9,14 @@ namespace JsEngine
 	sealed class Pattern : IHeld
 	{
 		public readonly RegExpProgram Program;
-		public readonly string Flags; // in the order of the flags property
+		public readonly string Flags, Asked; // in the order of the flags property, and as they were given
 		public readonly bool Moves; // g or y: lastIndex counts
 		public Shape Groups; // of the object with the named groups
 
 		public Pattern(string source, string flags)
 		{
 			Program = new RegExpProgram(source, flags);
+			Asked = flags;
 			RegExpFlags all = Program.Flags;
 			Moves = (all & (RegExpFlags.Global | RegExpFlags.Sticky)) != 0;
 			Flags = "";
@@ -348,6 +349,24 @@ namespace JsEngine
 			return (source.IsUndefined || (text = ToText(ref source)) != null) && (flags.IsUndefined || (letters = ToText(ref flags)) != null) && MakePattern(text, letters, out p);
 		}
 
+		// The last short patterns: scripts write new RegExp("\\b" + word) into a loop, and load a file again.
+		readonly Pattern[] m_Patterns = new Pattern[512];
+
+		public Pattern PatternOf(string source, string flags)
+		{
+			ref Pattern known = ref m_Patterns[Names.HashOf(source) & (m_Patterns.Length - 1)];
+
+			if (known != null && known.Program.Source == source && known.Asked == flags)
+				return known;
+
+			var p = new Pattern(source, flags);
+
+			if (source.Length + p.Program.Code.Length + p.Program.Data.Length < 1000)
+				known = p;
+
+			return p;
+		}
+
 		// For a pattern that a script makes. The compiled program is up to some 40 bytes for a character.
 		bool MakePattern(string source, string flags, out Pattern p)
 		{
@@ -358,7 +377,7 @@ namespace JsEngine
 
 			try
 			{
-				p = new Pattern(source, flags);
+				p = PatternOf(source, flags);
 			}
 			catch (RegExpSyntaxException e)
 			{

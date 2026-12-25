@@ -1,0 +1,4 @@
+// Two expressions made from the same text share the compiled pattern and nothing else; and to make one again and again is fast.
+(function(){ const out=[]; for (const f of ["g","gi","ig","","y"]) { const a = new RegExp("a+", f), b = new RegExp("a+", f); a.lastIndex = 1; a.x = 1; out.push(a.flags, b.lastIndex, b.x, a === b, a.exec("baa")?.index, b.exec("baa")?.index, a.source); }
+try { new RegExp("a", "gg"); } catch (e) { out.push(e.message); } try { new RegExp("(", ""); } catch (e) { out.push(e.name); } const g = /(?<n>a)|(?<m>b)/, h = new RegExp("(?<n>a)|(?<m>b)"); out.push(JSON.stringify(g.exec("b").groups), JSON.stringify(h.exec("a").groups)); 
+const t = Date.now(); let n = 0; for (let k = 0; k < 200000; k++) if (new RegExp("\\b(?:one|two|three)\\s+[a-z]{2,5}$", "i").test("one two")) n++; out.push(n, Date.now() - t < 2500); return out.join(); })()

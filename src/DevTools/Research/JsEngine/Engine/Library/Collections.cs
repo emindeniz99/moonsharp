@@ -524,13 +524,15 @@ namespace JsEngine
 		public Value[] Values; // null for a Set
 		public int Count, End; // without and with the holes
 		public readonly bool IsMap;
-		int[] m_Next = new int[0], m_Hashes = new int[0]; // m_Next: the next one with the same bucket, or -1
-		int[] m_Buckets = { -1 };
+		int[] m_Next = s_None, m_Hashes = s_None; // m_Next: the next one with the same bucket, or -1
+		int[] m_Buckets = s_NoBuckets;
 		int m_LastAt; // where the last key was: a script that sets a key has often asked for it just before
 		// What the next squeeze will write into. A walk holds the one that was current when it last looked, and follows from there.
-		public Squeeze Last = new Squeeze();
+		public Squeeze Last; // null until there is a walk
 
-		public const int Bytes = 120;
+		public const int Bytes = 80;
+		// Those of all empty ones. Nobody writes into them.
+		static readonly int[] s_None = new int[0], s_NoBuckets = { -1 };
 		static readonly Value[] None = new Value[0];
 
 		public Table(bool isMap)
@@ -642,7 +644,7 @@ namespace JsEngine
 		// Room for one more: the holes go if they are many, or the table gets twice as large.
 		bool Grow(Runtime runtime)
 		{
-			int size = Count > End / 2 || End < 8 ? Math.Max(8, 2 * End) : End;
+			int size = Count > End / 2 || End < 8 ? Math.Max(4, 2 * End) : End;
 
 			if (!runtime.Room((IsMap ? 44L : 28L) * size - (size == End ? 0 : (IsMap ? 44L : 28L) * End)) || !runtime.Work(End >> 1))
 				return false;
@@ -676,7 +678,7 @@ namespace JsEngine
 			End = to;
 
 			if (gone != null)
-				Last = Last.Becomes(gone);
+				Last = Last?.Becomes(gone);
 
 			if (m_Buckets.Length < size)
 				m_Buckets = new int[size];
@@ -716,10 +718,10 @@ namespace JsEngine
 		{
 			Keys = None;
 			Values = IsMap ? None : null;
-			m_Next = m_Hashes = new int[0];
-			m_Buckets = new[] { -1 };
+			m_Next = m_Hashes = s_None;
+			m_Buckets = s_NoBuckets;
 			Count = End = 0;
-			Last = Last.Becomes(null);
+			Last = Last?.Becomes(null);
 		}
 	}
 
@@ -746,7 +748,7 @@ namespace JsEngine
 		public TablePlace(Table table)
 		{
 			m_Table = table;
-			m_Seen = table.Last;
+			m_Seen = table.Last ?? (table.Last = new Squeeze());
 		}
 
 		public bool Next()

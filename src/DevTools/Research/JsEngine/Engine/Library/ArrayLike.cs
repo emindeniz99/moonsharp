@@ -247,7 +247,7 @@ namespace JsEngine
 		{
 			double length, from, count = 0;
 			int c, added = Math.Max(0, n - 2);
-			JsArray gone = r.MakeArray(new Value[0], 0);
+			JsArray gone = r.MakeArray(JsObject.None, 0);
 
 			if (!r.LengthOf(at, out length) || !r.PlaceIn(at, n, 0, 0, length, out from) || n > 1 && !r.WholeArgument(at, n, 1, out count) || !r.Reserve(3, out c))
 				return false;
@@ -357,7 +357,7 @@ namespace JsEngine
 		{
 			double length, from, end;
 			int c;
-			JsArray result = r.MakeArray(new Value[0], 0);
+			JsArray result = r.MakeArray(JsObject.None, 0);
 
 			if (!r.LengthOf(at, out length) || !r.PlaceIn(at, n, 0, 0, length, out from) || !r.PlaceIn(at, n, 1, length, length, out end) || !r.Reserve(3, out c))
 				return false;

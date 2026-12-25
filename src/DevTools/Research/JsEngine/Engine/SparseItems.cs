@@ -214,7 +214,7 @@ namespace JsEngine
 		{
 			int c, own;
 			double length = ((JsArray)Stack[at].Object).Size;
-			items = MakeArray(new Value[0], 0);
+			items = MakeArray(JsObject.None, 0);
 
 			if (!Reserve(2, out own) || !Return(own, items))
 				return false;

@@ -785,7 +785,7 @@ namespace JsEngine
 				return false;
 
 			// The values stand in a register too, where the meter of the memory sees them: a getter can have made each.
-			JsArray held = MakeArray(new Value[0], 0);
+			JsArray held = MakeArray(JsObject.None, 0);
 			Stack[c + 1].SetObject(Tag.Array, held);
 			Value self = Value.Of(x);
 			int place;

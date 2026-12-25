@@ -32,7 +32,7 @@ namespace JsEngine
 			ObjectShape = new Shape(ObjectProto);
 			FunctionProto = new JsFunction { Name = "", Native = (r, at, n, to) => r.Return(to, Value.Undefined), Shape = ObjectShape, IsProto = true };
 			FunctionShape = new Shape(FunctionProto);
-			ArrayProto = new JsArray(ObjectShape, new Value[0], 0) { IsProto = true };
+			ArrayProto = new JsArray(ObjectShape, JsObject.None, 0) { IsProto = true };
 			StringProto = (PlainObject)NewProto();
 			SymbolProto = NewProto();
 			NumberProto = NewProto();

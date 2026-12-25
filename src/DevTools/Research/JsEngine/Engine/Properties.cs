@@ -836,7 +836,7 @@ namespace JsEngine
 		JsArray AddElements(JsObject o)
 		{
 			Charge(JsArray.Bytes);
-			var elements = new JsArray(ArrayShape, new Value[0], 0);
+			var elements = new JsArray(ArrayShape, JsObject.None, 0);
 
 			if (o.Data == null)
 				o.Data = elements;

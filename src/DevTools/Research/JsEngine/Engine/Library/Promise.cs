@@ -585,7 +585,7 @@ namespace JsEngine
 			if (!NewCapability(c, out target))
 				return false;
 
-			var state = new Combined { Kind = kind, Target = target, Values = MakeArray(new Value[0], 0) };
+			var state = new Combined { Kind = kind, Target = target, Values = MakeArray(JsObject.None, 0) };
 			bool ok = CombineAll(c, Argument(at, count, 0), state, kind);
 
 			if (!ok && (m_Stopped || !Settle(ref target, false, Error)))

@@ -24,6 +24,7 @@ namespace JsEngine
 		const int MaxFrames = 20000, MaxStack = 4000000, MaxNativeDepth = 200;
 
 		public Value[] Stack = new Value[1024];
+		readonly Value[] m_NoItems = JsObject.None; // no check for the start of a class
 		Frame[] m_Frames = new Frame[64];
 		int m_FrameCount;
 		int m_Pc; // behind the instruction of the top frame that called something here; one of another frame is in it
@@ -607,7 +608,7 @@ namespace JsEngine
 		JsArray ArrayOf(int first, int count)
 		{
 			Charge(JsArray.Bytes + 16 * count);
-			var items = new Value[count];
+			Value[] items = count == 0 ? JsObject.None : new Value[count];
 
 			for (int k = 0; k < count; k++)
 				items[k].Set(ref Stack[first + k]);
@@ -2125,7 +2126,7 @@ namespace JsEngine
 					case Op.NewArray:
 						{
 							Charge(JsArray.Bytes + 16 * i.C);
-							var items = new Value[i.C];
+							Value[] items = i.C == 0 ? m_NoItems : new Value[i.C];
 
 							for (int k = 0; k < items.Length; k++)
 								items[k].Set(ref stack[bp + i.B + k]);

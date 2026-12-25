@@ -1,5 +1,18 @@
 #!/usr/bin/env bash
 
+# The names of the Unity packages, for everything in tools/upm and for upm-release.yml. The one other place in code is
+# src/MoonSharp.UnityImporter/PackageLinkXml.cs; check-package.sh fails when it has another name. The names on NuGet are
+# the PackageId of the two projects. docs/release-readiness.md says how to change them.
+UPM_CORE_NAME="${UPM_CORE_NAME:-org.moonsharp.moonsharp}"
+# shellcheck disable=SC2034 # for the scripts that source this file
+UPM_DEBUGGER_NAME="${UPM_DEBUGGER_NAME:-org.moonsharp.debugger.vscode}"
+
+# What the GUIDs of the .meta files are made from. Not the names above: projects store these GUIDs, so they stay when a
+# package gets another name.
+UPM_CORE_GUIDS="org.moonsharp.moonsharp"
+# shellcheck disable=SC2034
+UPM_DEBUGGER_GUIDS="org.moonsharp.debugger.vscode"
+
 make_guid() {
   local rel_path="$1"
   if command -v shasum >/dev/null 2>&1; then

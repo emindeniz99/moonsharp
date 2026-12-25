@@ -5884,3 +5884,14 @@ With some limits (one in ten in a test) every allocation after it failed too, un
 **After:** the stacks are given back when the error is caught, as Lua does.
 
 **Affected:** nobody who relied on it; such scripts work now.
+
+## The parser takes three texts as Lua does
+
+**Before:** `\n\r` was two line ends, `1.0local` was a number and a keyword in every script, and a second `)` after the parameters of a function was
+skipped: `function f(a)) end` loaded. So was the second `|` of `|a| |b| a + b`, which did not load.
+
+**After:** `\n\r` is one line end, as `\r\n` and `\r` are. In a Lua 5.5 script a letter, a `_` or a second dot right after a number is "malformed
+number near '1.0l'", as Lua 5.5 says; so are `1e` and `0x`, which were other errors. A Lua 5.2 script still reads `1.0local`, because old minified
+scripts have it. The second `)` is an error, "unexpected symbol near ')'", and a lambda can return a lambda.
+
+**Affected:** Lua 5.5 scripts without a space after a number, scripts with a `)` too many, and line numbers in files with `\n\r`.

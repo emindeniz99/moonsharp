@@ -351,6 +351,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Debug.Executed = 0;
 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
+				m_Debug.AfterTrap = false;
 
 				if (m_Debug.TrapsStale)
 					ApplyTraps();

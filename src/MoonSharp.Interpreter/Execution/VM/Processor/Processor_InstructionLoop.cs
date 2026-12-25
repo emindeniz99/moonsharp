@@ -1383,6 +1383,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DebugContext debug = m_Debug;
 			debug.Rearm(1);
 
+			if (debug.AfterTrap)
+			{
+				debug.AfterTrap = false;
+
+				if (debug.Executed < debug.NextInterruptCheck && !debug.TrapsStale && debug.AutoYielding == 0 && debug.Watcher == null)
+				{
+					debug.Listened = false;
+					debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
+					return false;
+				}
+			}
+
 			if (debug.LibraryWork >= INTERRUPT_INTERVAL)
 				LibraryWork(0);
 

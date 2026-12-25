@@ -1309,19 +1309,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				ref RInstr ins = ref code[pc++];
 
-			traps_done:
 				switch (ins.Op)
 				{
-					case ROp.Trap:
-						address = RegisterTrap(p, pc - 1, open);
-
-						if (address != NO_ADDRESS)
-							return address;
-
-						items = m_ValueStack.Items;
-						code = p.Run;
-						ins = ref p.Code[pc - 1];
-						goto traps_done;
 					case ROp.Move:
 						items[bp + ins.A].Set(ref items[bp + ins.B]);
 						continue;
@@ -2711,7 +2700,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto leave;
 
 					default:
-						throw new InternalErrorException("register opcode {0}", ins.Op);
+						// Not a case of its own, and no way back into the switch: either made every script slower.
+						if (ins.Op != ROp.Trap)
+							throw new InternalErrorException("register opcode {0}", ins.Op);
+
+						address = RegisterTrap(p, pc - 1, open);
+
+						if (address != NO_ADDRESS)
+							return address;
+
+						// The instruction that the trap stands for, from Code. The checkpoint after it gives the loop Run back.
+						items = m_ValueStack.Items;
+						code = p.Code;
+						pc--;
+						debug.PassTrap();
+						continue;
 				}
 
 			arithmetic:

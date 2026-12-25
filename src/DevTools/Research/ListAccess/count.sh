@@ -9,7 +9,7 @@ cp "$here/ListAccess.cs" "$copy/MoonSharp.Interpreter/"
 cp "$src/../LICENSE" "$src/../THIRD-PARTY-NOTICES.md" "$WORK/list/"
 loop="$copy/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs"; table="$copy/MoonSharp.Interpreter/DataTypes/Table.cs"
 sed -i 's/^\(\t*\)ref RInstr ins = ref code\[pc++\];/&\n\1ListAccess.Count(p, pc - 1, items, bp);/' "$loop"
-sed -i 's/^\t\t\(LuaValue\[\] m_Array;\|long\[\] m_List;\|int m_Prefix;\|int m_Count;\|byte m_Flags;\|List<int> m_Pending;\|DataType ListType$\|const byte LengthOpenFlag\)/\t\tinternal \1/' "$table"
+sed -i 's/^\t\t\(LuaValue\[\] m_Array;\|long\[\] m_List;\|int m_Prefix;\|int m_Count;\|byte m_Flags;\|GrowingArray<int> m_Pending;\|DataType ListType$\|const byte LengthOpenFlag\)/\t\tinternal \1/' "$table"
 [ "$(grep -c 'ListAccess.Count' "$loop")" = 1 ] || { echo "count.sh: the loop has changed" >&2; exit 1; }
 dotnet build "$copy/MoonSharp.Interpreter" -c Release -f netstandard2.0 -p:MinVerSkip=true -o "$WORK/list/dll" -nologo -v q -clp:ErrorsOnly
 dotnet build "$here" -c Release -p:MoonSharpDll="$WORK/list/dll/MoonSharp.Interpreter.dll" -p:BaseIntermediateOutputPath="$WORK/list/obj/" \

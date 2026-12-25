@@ -3,14 +3,24 @@ Test: unit InteropCacheTests.Interop_Cache_BaseRegisteredAfterDerivedPushIsSeen
 Test: unit InteropCacheTests.Interop_Cache_RegistrationPolicyChangeIsSeen
 
 diff --git a/src/MoonSharp.Interpreter/Interop/UserDataRegistries/TypeDescriptorRegistry.cs b/src/MoonSharp.Interpreter/Interop/UserDataRegistries/TypeDescriptorRegistry.cs
-index 80c9ddb2..2ce0b3c1 100755
+index b91edff85..6db02f6a9 100755
 --- a/src/MoonSharp.Interpreter/Interop/UserDataRegistries/TypeDescriptorRegistry.cs
 +++ b/src/MoonSharp.Interpreter/Interop/UserDataRegistries/TypeDescriptorRegistry.cs
-@@ -384,7 +384,6 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
- 			if (s_ObjectTypes.Count > 0)
+@@ -470,17 +470,16 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
+ 		private static void ClearResolvedCache()
+ 		{
+ 			s_ResolvedWithInterfaces.Clear();
+ 			s_ResolvedWithoutInterfaces.Clear();
+ 
+ 			if (s_ObjectTypes != null && s_ObjectTypes.Count > 0)
  			{
  				s_ObjectTypes.Clear();
 -				Volatile.Write(ref s_Recent, new ObjectType[8]);
  			}
  		}
+ 
+ 		private static IUserDataDescriptor ResolveDescriptorForUnregisteredType(Type type, bool searchInterfaces, out bool usedGenerator)
+ 		{
+ 			IUserDataDescriptor typeDescriptor = null;
+ 			usedGenerator = false;
  

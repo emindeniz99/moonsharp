@@ -328,6 +328,9 @@ positions of errors.
 
 ### Fixed
 
+- **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
+  index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
+  ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).
 - **A script could call private C# through a Unity component.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
   `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour`, and so did the static members of
   `UnityEngine.Object`. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]` shows one

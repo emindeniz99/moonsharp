@@ -725,7 +725,7 @@ namespace JsEngine
 		{
 			int[] registers = pattern.Registers;
 
-			if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
+			if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o) || HasReturn()) // Data: of a sparse array there is more
 				return false;
 
 			Value[] items = o.Items;

@@ -25,7 +25,7 @@ function show(x, d = 0) {
   for (const k of Object.keys(x)) { if (n++ > 8) break; const at = Object.getOwnPropertyDescriptor(x, k); s += k + ':' + (at && 'value' in at ? show(at.value, d + 1) : 'get') + ' '; }
   return s + '}';
 }
-function p(x) { if (++said > 900) throw new RangeError('said'); if (line.length < 9000) line += show(x) + ' '; return x; }
+function p(x) { if (++said > 900 || (typeof x === 'string' || Array.isArray(x)) && x.length > 5000) throw new RangeError('said'); if (line.length < 9000) line += show(x) + ' '; return x; }
 function few() { return ++fews < 50; } // before what can call itself through C#: the engines end that at other depths
 function tick() { if (++steps > 4000) throw new RangeError('steps'); return true; }
 function tag(t, ...v) { return t.raw.join('|') + v.map(x => typeof x).join(); }

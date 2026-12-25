@@ -62,7 +62,8 @@ namespace JsEngine
 				if (id.Variable != null && id.Variable.Scope == s && s.Kind != ScopeKind.With && id.Variable.Kind != VariableKind.FunctionName)
 					break;
 
-				if (s.Dynamic != null)
+				// The variable of a function in a block is that of the function around, whatever a `with` between them has.
+				if (s.Dynamic != null && !(id.PassesCatch && s.Kind == ScopeKind.With))
 					LookInto(s.Dynamic, id, found, ref holder);
 
 				if (id.Variable != null && id.Variable.Scope == s && s.Kind != ScopeKind.With)
@@ -442,6 +443,10 @@ namespace JsEngine
 		{
 			Variable v = around.FindHere(name);
 
+			// What the body declares is not there yet for a text in a default.
+			if (v != null && v.Kind != VariableKind.Parameter && InDefault(around))
+				return null;
+
 			// A var of the body is another variable than the parameter.
 			return v == null || v.Body == null && (v.Kind == VariableKind.FunctionName || v.Kind == VariableKind.Parameter && around.BodyDynamic != null && !InDefault(around)) ? null : v.Body ?? v;
 		}
@@ -457,7 +462,8 @@ namespace JsEngine
 				throw NotYet("a var in an eval at this place");
 
 			int save = m_Next;
-			Emit(Op.DeclareIn, ReadVariable(dynamic, Temporary()), Cache(name), value < 0 ? 0 : value, value < 0 ? 0 : 1);
+			bool isArguments = value < 0 && name == "arguments" && around.Kind == ScopeKind.Function && HasArguments(); // a var of this name is the object that is there
+			Emit(Op.DeclareIn, ReadVariable(dynamic, Temporary()), Cache(name), isArguments ? ReadArguments(Temporary()) : value < 0 ? 0 : value, isArguments ? 2 : value < 0 ? 0 : 1);
 			m_Next = save;
 		}
 
@@ -624,8 +630,8 @@ namespace JsEngine
 		void DeleteDynamic(Identifier id, int to) { throw LeftOut.Never(); }
 		void DynamicCallee(Identifier id, int f) { throw LeftOut.Never(); }
 		void With(WithStatement w) { throw LeftOut.Never(); }
+		Variable EvalVariables(Scope scope, Variable before) { throw LeftOut.Never(); }
 		void OpenToEval(Scope scope) { throw LeftOut.Never(); }
-		Variable EvalVariables(Scope scope) { throw LeftOut.Never(); }
 		int DirectEval(EvalPlace place, int f, int special, int to, int count) { throw LeftOut.Never(); }
 		void DeclareOutside(FunctionNode f, int value) { throw LeftOut.Never(); }
 
@@ -646,7 +652,7 @@ namespace JsEngine
 	{
 		sealed class EvalVariables { }
 		JsFunction m_Eval;
-		bool CanEvaluate() { return Fail("EvalError", LeftOut.Why("Code from a text (eval, new Function)")); }
+		bool CanEvaluate() { return Fail("EvalError", LeftOut.Why("Code from a text (eval, new Function)", LeftOut.Eval)); }
 		bool FindName(Value of, Name name, int to) { throw LeftOut.Never(); }
 		bool GetHeld(Value holder, Name name, bool orUndefined, int to) { throw LeftOut.Never(); }
 		bool SetHeld(Value holder, Name name, Value value) { throw LeftOut.Never(); }

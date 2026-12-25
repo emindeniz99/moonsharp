@@ -1,4 +1,4 @@
-#if !JSENGINE_NO_TYPED_ARRAYS // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_TYPED_ARRAYS || JSENGINE_ATOMICS || JSENGINE_WEB // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -75,7 +75,7 @@ namespace JsEngine
 				case ElementType.Uint32: Set32(bytes, at, little, Runtime.WholeOf(d)); break;
 				case ElementType.Float16: Set16(bytes, at, little, ToHalf(d)); break;
 				case ElementType.Float32: Set32(bytes, at, little, double.IsNaN(d) ? 0x7FC00000 : BitConverter.SingleToInt32Bits((float)d)); break;
-				default: Set64(bytes, at, little, double.IsNaN(d) ? 0x7FF8000000000000 : BitConverter.DoubleToInt64Bits(d)); break;
+				default: Set64(bytes, at, little, double.IsNaN(d) ? 0x7FF8L << 48 : BitConverter.DoubleToInt64Bits(d)); break; // the same NaN on every processor
 			}
 		}
 
@@ -121,7 +121,7 @@ namespace JsEngine
 
 		public static ushort ToHalf(double d)
 		{
-			int sign = BitConverter.DoubleToInt64Bits(d) < 0 ? 0x8000 : 0;
+			int sign = !double.IsNaN(d) && BitConverter.DoubleToInt64Bits(d) < 0 ? 0x8000 : 0;
 			double size = Math.Abs(d);
 
 			if (double.IsNaN(d))
@@ -1722,6 +1722,7 @@ namespace JsEngine
 	{
 		public readonly byte[] Bytes = null;
 		public readonly bool IsDetached = false;
+		public readonly int Most = -1;
 		public void Visit(MemoryMeter meter) { }
 	}
 
@@ -1739,7 +1740,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		public bool ViewBytes(ArraySegment<byte> bytes, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array")); }
+		public bool ViewBytes(ArraySegment<byte> bytes, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array", LeftOut.TypedArrays)); }
 
 		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
 		{

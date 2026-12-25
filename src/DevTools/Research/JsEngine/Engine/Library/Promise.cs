@@ -377,7 +377,16 @@ namespace JsEngine
 			m_AwaitsTwice = false;
 
 			if (!AsPromise(v, out promise))
-				return false;
+			{
+				if (!twice || m_Stopped)
+					return false;
+
+				// The promise that such an iterator is in is rejected, and that is waited for.
+				twice = false;
+				promise = NewPromise();
+				((PromiseData)promise.Data).Handled = true;
+				RejectPromise(promise, Error);
+			}
 
 			React((PromiseData)promise.Data, new Reaction { Awaiter = g, Twice = twice });
 			return true;
@@ -727,7 +736,7 @@ namespace JsEngine
 				if (!r.Stack[at].HasProperties)
 					return r.FailType("Promise.try called on non-object");
 
-				if (!r.NewCapability(r.Stack[at], out made) || !r.Reserve(Math.Max(1, n), out c))
+				if (!r.Reserve(Math.Max(1, n), out c))
 					return false;
 
 				r.Stack[c].SetEmpty(Tag.Undefined);
@@ -736,7 +745,12 @@ namespace JsEngine
 					r.Stack[c + k].Set(ref r.Stack[at + 1 + k]);
 
 				bool ok = f.IsFunction ? r.Call((JsFunction)f.Object, c, Math.Max(0, n - 1), c) : r.FailType(r.TextOf(f) + " is not a function");
-				return (ok || !r.m_Stopped) && r.Settle(ref made, ok, ok ? r.Stack[c] : r.Error) && r.Return(to, ValueOf(made.Promise));
+
+				if (ok)
+					return r.PromiseResolve(r.Stack[at], r.Stack[c], to);
+
+				Value error = r.Error;
+				return !r.m_Stopped && r.NewCapability(r.Stack[at], out made) && r.Settle(ref made, false, error) && r.Return(to, ValueOf(made.Promise));
 			});
 			Method(m_Promise, "withResolvers", 0, (r, at, n, to) =>
 			{

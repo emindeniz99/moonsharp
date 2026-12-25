@@ -261,12 +261,10 @@ test array.js
 + found = at >= 0 ? FindItem(o, at, out item) : name != null && o.Shape.Find(name) >= 0;
 
 == property-closed: a class field on an object that is not extensible
-file Engine/Properties.cs
+file Engine/Rare.cs
 test objects.js
-- if (slot < 0 && o.IsClosed)
-- return FailType("Cannot define property " + name + ", object is not extensible");
-+ if (slot < 0 && o.IsClosed && name.IsPrivate)
-+ return FailType("Cannot define property " + name + ", object is not extensible");
+- return !o.IsClosed || FailType("Cannot define property " + name + ", object is not extensible");
++ return true;
 
 == property-primitive: a write to a number goes to its prototype
 file Engine/Properties.cs
@@ -913,7 +911,7 @@ test api
 file Engine/Api/Outside.cs
 test api
 - m_Stopped |= isLimit;
-+ 
++ m_Stopped = false;
 
 # ---- the debugger ----
 
@@ -1120,11 +1118,11 @@ test mixed.js
 - scope.Dynamic = EvalVariables(scope, scope.Dynamic);
 + scope.Dynamic = EvalVariables(scope);
 
-== keys-regrown: for (k in list) gives a place that is empty since the list was shorter for a while
-file Engine/Properties.cs
+== keys-shorter: for (k in list) gives places that went when the list became shorter
+file Engine/Rare.cs
 test mixed.js
-- m_Deletes++; // for (k in list): there can have been something before the list was made shorter
-+
+- if (at != -2 && Deletes == r.m_Deletes && o.Size >= Length)
++ if (at != -2 && Deletes == r.m_Deletes)
 
 == keys-holes: for (k in list) does not see that reverse() moved a hole
 file Engine/Rare.cs
@@ -1242,14 +1240,14 @@ test pairs.js
 == speed-unpack-iterator: [a, b] of an array with an iterator of its own
 file Engine/Runtime.cs
 test pairs.js
-- if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
-+ if (pattern.Keys != null || HasReturn())
+- if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o) || HasReturn()) // Data: of a sparse array there is more
++ if (pattern.Keys != null || o.Data != null || HasReturn())
 
 == speed-unpack-return: [a, b] of an array does not call a return that the script gave to its iterators
 file Engine/Runtime.cs
 test engines.js
-- if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
-+ if (pattern.Keys != null || !IteratesPlainly(o))
+- if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o) || HasReturn()) // Data: of a sparse array there is more
++ if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o))
 
 == core-math-hidden: a const Math of a later script is not seen by Math.floor before it
 file Engine/Scripts.cs
@@ -1288,14 +1286,14 @@ test zeros.js
 == speed-pair-iterator: for (const [k, v] of map) after a change of how arrays are iterated
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
-+ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction)
+- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next) || !ArraysIteratePlainly()
++ if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next)
 
 == speed-pair-next: for (const [k, v] of map) after a change of the iterator's next
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next))
-+ if (iterator == null)
+- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next) || !ArraysIteratePlainly()
++ if (iterator == null || !ArraysIteratePlainly()
 
 == speed-pair-third: the third variable of a pair keeps what its register had
 file Engine/Library/Iterator.cs

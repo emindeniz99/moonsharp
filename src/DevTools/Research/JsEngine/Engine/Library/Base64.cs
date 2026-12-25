@@ -1,4 +1,4 @@
-#if !JSENGINE_NO_TYPED_ARRAYS // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_TYPED_ARRAYS || JSENGINE_ATOMICS || JSENGINE_WEB // a tick of a Unity game: LeftOut.cs
 using System;
 
 namespace JsEngine

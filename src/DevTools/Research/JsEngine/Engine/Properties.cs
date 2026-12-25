@@ -199,6 +199,12 @@ namespace JsEngine
 		// The shape without names of objects with this prototype.
 		internal Shape NewRoot(JsObject proto)
 		{
+			// The characters of new String("..") are read-only for its heirs too.
+			var elements = proto != null ? proto.Data as JsArray : null;
+
+			if (elements != null && elements.Odd != null && elements.Odd.Text != null && elements.Odd.Text.Value.IsText && Rope.LengthOf(elements.Odd.Text.Value.Object) > 0)
+				m_HasOdd = true;
+
 			if (proto != null && !proto.IsProto)
 			{
 				// Until now nothing told the caches about changes of this object.
@@ -387,6 +393,11 @@ namespace JsEngine
 		bool Adopt(int at, JsFunction target)
 		{
 			JsObject o = ObjectOf(ref Stack[at]);
+
+			// new.target is nothing to the constructor Proxy.
+			if (m_HasProxy && ProxyOf(o) != null)
+				return true;
+
 			Shape shape = target.Instance ?? (target == m_ReadFor ? m_ReadShape : MakeInstance(target, o.Shape.Proto));
 			m_ReadFor = null;
 			return shape != null && (shape.Proto == o.Shape.Proto || SetPrototype(o, shape.Proto));
@@ -406,9 +417,13 @@ namespace JsEngine
 
 			if (slot < 0 || (Global.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
 			{
-				for (JsObject o = Global; o != null; o = Above(o))
-					if (o.Shape.Find(name) >= 0)
-						return GetFrom(o, Value.Of(Global), name, to);
+				bool found;
+
+				if (!HasGlobal(name, out found))
+					return false;
+
+				if (found)
+					return GetFrom(Global, Value.Of(Global), name, to);
 
 				return Fail("ReferenceError", LeftOut.NotDefined(name.ToString()));
 			}
@@ -447,10 +462,10 @@ namespace JsEngine
 
 			if (slot < 0 && (strict || m_Frames[m_FrameCount - 1].Function.Code.IsStrictAt(m_Pc)))
 			{
-				bool found = false;
+				bool found;
 
-				for (JsObject o = Global; o != null && !found; o = Above(o))
-					found = o.Shape.Find(name) >= 0;
+				if (!HasGlobal(name, out found))
+					return false;
 
 				if (!found)
 					return Fail("ReferenceError", LeftOut.NotDefined(name.ToString()));
@@ -1187,7 +1202,7 @@ namespace JsEngine
 			int epoch = Epoch;
 			int slot = before.Find(name);
 
-			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength) && !(defines && name.IsPrivate))
+			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength) && !(defines && (name.IsPrivate || before.FlagsOf(slot) != Flags.All)))
 			{
 				Remember(ref c, before, null, slot, null, epoch);
 				RememberSecond(ref c, before, name, kind);
@@ -1200,15 +1215,15 @@ namespace JsEngine
 				if (name.IsPrivate && slot >= 0)
 					return FailType("Cannot initialize " + name + " twice on the same object");
 
-				if (slot < 0 && o.IsClosed)
-					return FailType("Cannot define property " + name + ", object is not extensible");
-
 				if (m_HasProxy && !name.IsPrivate && ProxyOf(o) != null)
 				{
 					bool done;
 					var d = new Descriptor { Has = Parts.Value | (Parts)Flags.All, Flags = Flags.All, Value = value };
 					return DefineOwn(o, -1, name, ref d, true, out done);
 				}
+
+				if (!CanDefine(o, name))
+					return false;
 
 				Define(o, name, Flags.All, value);
 			}
@@ -1453,6 +1468,11 @@ namespace JsEngine
 				}
 
 				int length = Math.Max(at + 1, o.Items.Length < 4 ? 4 : 2 * o.Items.Length);
+
+				// new Array(5000000).fill(0) knows how much it will have.
+				if (at < o.Size)
+					length = (int)Math.Min(length, o.Size);
+
 				Value copy = value;
 
 				if (!Room(16L * (length - o.Items.Length) + 24))
@@ -1498,7 +1518,6 @@ namespace JsEngine
 				else
 				{
 					o.Items[o.Length].SetEmpty(Tag.Hole);
-					m_Deletes++; // for (k in list): there can have been something before the list was made shorter
 				}
 			}
 

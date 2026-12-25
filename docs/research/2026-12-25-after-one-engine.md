@@ -80,7 +80,7 @@ Not run: a phone, ARM64, Unity itself.
 
 ### A whole start
 
-The numbers of [game-start.md](../game-start.md) are from `af03d33f`, the last batch in which a load made stack code and register code. Against that, with all of `next` and this
+The numbers of [game-start.md](../game-start.md) were from `af03d33f`, when a load made stack code and register code. Against that, with all of `next` and this
 branch, 204 KB of source load in 15.9 ms and not 25.6, as bytecode in 7.9 and not 16.2, and a start with 50 bound types takes 21.7 ms and not 31.6, with bytecode 13.6 and not 22.3
 (one machine, incremental collector on, [results](../../src/DevTools/Research/PageNumbers/results-2026-12-25-start.md)) [C]. Most of that is the stack code that a load
 no longer makes; a tenth of the load is from here.
@@ -109,3 +109,21 @@ Six developer tools name internal members or patch the source, and five of them 
 `research.patch`. They work again, and `tools/check-devtools.py` runs the census too. With them, on this code [C]: 24,000 damaged dumps with poisoned registers gave no wrong result
 (`CheckedBytecode`), and 700 random programs gave the same with a value stack that moves at every push (`StackStress`).
 
+## The suites after it
+
+On Linux x64, 2026-12-25, with `next` of that evening (0e362921) merged in [C]. IL2CPP ran on `87a3abc7`, NativeAOT and Java on `b5cb0dc6`, .NET on `ef4dbb43`
+and again on `87a3abc7`, Mono and the other runners on `5162c4c6`, which has two unused parameters more.
+
+| Where | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| .NET 10, Lua 5.5 and 5.2, each | 3,026 | 0 | 2 |
+| NativeAOT | 3,001 | 0 | 27 |
+| Mono, `net45` | 2,823 | 0 | 128 |
+| IL2CPP of Unity 6000.0.85f1, Minimal, incremental collector (`UnityLocal/unity-il2cpp.sh`) | 2,751 | 0 | 107 |
+| Java hosts: worker, CoreCLR, NativeAOT | 1,471 | 0 | 0 |
+
+Also: 135 planted faults, all noticed. 95,520 answers of programs with odd values, the same as before. 3,000 random programs against Lua 5.5.1, none differs;
+1,190,340 yields in 700 programs, 2,076 runs out of memory and 389 stops, no finding. 33 of 33 developer tools. The write barriers of
+Unity's incremental collector are those of before; the list that `VmLoops/barriers.sh` compares with was still that of stack code and is new.
+
+No phone, no editor of Unity, no browser, no macOS and no Windows ran it.

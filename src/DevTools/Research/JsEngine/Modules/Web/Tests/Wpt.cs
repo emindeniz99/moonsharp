@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using JsEngine;
 
 // Runs tests of https://github.com/web-platform-tests/wpt that need no page: each file, and each variant of it, in an engine of its own.
@@ -30,36 +29,33 @@ static class Wpt
 			{
 				files++;
 				string name = test + variant;
-				JsonElement? result = One(wpt, test, variant, text, meta, make, out string wrong);
+				bool isFile = true;
 
-				if (result == null || result.Value.GetProperty("status").GetInt32() != 0)
+				foreach (string t in One(wpt, test, variant, text, meta, make).Split('\n'))
 				{
-					failed++;
-					got.Add(name + "\t(the file)\t" + (wrong ?? result.Value.GetProperty("message").ToString()));
-				}
+					if (!t.StartsWith("0\t"))
+					{
+						failed++;
+						got.Add(name + t.Substring(t.IndexOf('\t')));
+					}
+					else if (!isFile)
+						passed++;
 
-				if (result != null)
-					foreach (JsonElement t in result.Value.GetProperty("tests").EnumerateArray())
-						if (t[1].GetInt32() == 0)
-							passed++;
-						else
-						{
-							failed++;
-							got.Add(name + "\t" + t[0] + "\t" + t[2]);
-						}
+					isFile = false;
+				}
 			}
 		}
 
 		if (Option("--out") != null)
-			File.WriteAllLines(Option("--out"), got.Select(l => l.Replace('\n', ' ')));
+			File.WriteAllLines(Option("--out"), got);
 
-		string Key(string l) { string[] parts = l.Replace('\n', ' ').Split('\t'); return parts[0] + "\t" + parts[1]; }
+		string Key(string l) { string[] parts = l.Split('\t'); return parts[0] + "\t" + parts[1]; }
 		var known = new HashSet<string>(File.Exists(expectedFile) ? File.ReadAllLines(expectedFile).Where(l => l.Length > 0 && l[0] != '#' && l.Contains(only)).Select(Key) : new string[0]);
 		var now = new HashSet<string>(got.Select(Key));
 		string[] worse = got.Where(l => !known.Contains(Key(l))).ToArray(), better = known.Where(l => !now.Contains(l)).ToArray();
 
 		foreach (string l in worse.Take(40))
-			Console.WriteLine("WORSE: " + (l.Length > 330 ? l.Substring(0, 330) : l).Replace('\n', ' '));
+			Console.WriteLine("WORSE: " + (l.Length > 330 ? l.Substring(0, 330) : l));
 
 		foreach (string l in better.Take(20))
 			Console.WriteLine("better: " + l);
@@ -68,7 +64,8 @@ static class Wpt
 		return worse.Length > 0 || better.Length > 0 ? 1 : 0;
 	}
 
-	static JsonElement? One(string wpt, string test, string variant, string text, string[] meta, Func<Action<string>, JsLibrary[], Engine> make, out string wrong)
+	// The report of harness.js.
+	static string One(string wpt, string test, string variant, string text, string[] meta, Func<Action<string>, JsLibrary[], Engine> make)
 	{
 		string report = null, folder = Path.GetDirectoryName(test), unhandled = null;
 		string Find(string path) { return Path.Combine(wpt, path.StartsWith("/") ? path.Substring(1) : Path.Combine(folder, path)); }
@@ -102,11 +99,9 @@ static class Wpt
 		}
 		catch (JsException e)
 		{
-			wrong = e.Message;
-			return null;
+			return "9\t(the file)\t" + e.Message.Replace('\n', ' ');
 		}
 
-		wrong = report == null ? "it does not end" + (unhandled != null ? ": " + unhandled : "") : null;
-		return report == null ? (JsonElement?)null : JsonDocument.Parse(report).RootElement;
+		return report ?? "9\t(the file)\tit does not end" + (unhandled != null ? ": " + unhandled : "").Replace('\n', ' ');
 	}
 }

@@ -50,3 +50,321 @@ WebCryptoAPI/getRandomValues.any.js	Large length: Uint8ClampedArray	assert_throw
 WebCryptoAPI/getRandomValues.any.js	Large length: Uint16Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw ob
 WebCryptoAPI/getRandomValues.any.js	Large length: Uint32Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw ob
 WebCryptoAPI/getRandomValues.any.js	Large length: BigUint64Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw
+url/historical.any.js	URL: no structured serialize/deserialize support	assert_throws_dom: function "() => self.structuredClone(new URL("about:blank"))" threw object "TypeError: self.structuredClone is not a function" that is not a DOMExcept
+url/historical.any.js	URLSearchParams: no structured serialize/deserialize support	assert_throws_dom: function "() => self.structuredClone(new URLSearchParams())" threw object "TypeError: self.structuredClone is not a function" that is not 
+url/urlencoded-parser.any.js	request.formData() with input: test	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: test	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: ﻿test=﻿	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: ﻿test=﻿	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %EF%BB%BFtest=%EF%BB%BF	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %EF%BB%BFtest=%EF%BB%BF	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %EF%BF%BF=%EF%BF%BF	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %EF%BF%BF=%EF%BF%BF	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %FE%FF	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %FE%FF	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %FF%FE	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %FF%FE	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: †&†=x	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: †&†=x	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %C2	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %C2	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %C2x	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %C2x	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: _charset_=windows-1252&test=%C2x	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: _charset_=windows-1252&test=%C2x	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: 	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: 	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a=b	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a=b	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a=	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a=	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: =b	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: =b	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: &	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: &	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: &a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: &a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a&	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a&	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a&a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a&a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a&b&c	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a&b&c	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a=b&c=d	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a=b&c=d	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a=b&c=d&	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a=b&c=d&	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: &&&a=b&&&&c=d&	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: &&&a=b&&&&c=d&	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a=a&a=b&a=c	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a=a&a=b&a=c	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a==a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a==a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: a=a+b+c+d	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: a=a+b+c+d	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %=a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %=a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %a=a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %a=a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %a_=a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %a_=a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %61=a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %61=a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: %61+%4d%4D=	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: %61+%4d%4D=	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: id=0&value=%	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: id=0&value=%	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: b=%2sf%2a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: b=%2sf%2a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: b=%2%2af%2a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: b=%2%2af%2a	Response is not defined
+url/urlencoded-parser.any.js	request.formData() with input: b=%%2a	Request is not defined
+url/urlencoded-parser.any.js	response.formData() with input: b=%%2a	Response is not defined
+url/urlsearchparams-constructor.any.js	URLSearchParams constructor, FormData.	FormData is not defined
+url/IdnaTestV2.any.js	ToASCII("a‌b") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("A‌B") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("A‌b") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("a‍b") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("A‍B") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("A‍b") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("a⒈com") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("A⒈COM") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("A⒈Com") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("1.aß‌‍b‌‍cßßßßdςσßßßßßßßßeßßßßßßßßßßxßßßßßßßßßßyßßßßßßßß̂ßz") C1; C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`
+url/IdnaTestV2.any.js	ToASCII("1.ASS‌‍B‌‍CSSSSSSSSDΣΣSSSSSSSSSSSSSSSSESSSSSSSSSSSSSSSSSSSSXSSSSSSSSSSSSSSSSSSSSYSSSSSSSSSSSSSSSŜSSZ") C1; C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`
+url/IdnaTestV2.any.js	ToASCII("1.ASS‌‍B‌‍CSSSSSSSSDΣΣSSSSSSSSSSSSSSSSESSSSSSSSSSSSSSSSSSSSXSSSSSSSSSSSSSSSSSSSSYSSSSSSSSSSSSSSSŜSSZ") C1; C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)
+url/IdnaTestV2.any.js	ToASCII("1.ass‌‍b‌‍cssssssssdσσssssssssssssssssessssssssssssssssssssxssssssssssssssssssssysssssssssssssssŝssz") C1; C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)
+url/IdnaTestV2.any.js	ToASCII("1.ass‌‍b‌‍cssssssssdσσssssssssssssssssessssssssssssssssssssxssssssssssssssssssssysssssssssssssssŝssz") C1; C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`
+url/IdnaTestV2.any.js	ToASCII("1.Ass‌‍b‌‍cssssssssdσσssssssssssssssssessssssssssssssssssssxssssssssssssssssssssysssssssssssssssŝssz") C1; C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`
+url/IdnaTestV2.any.js	ToASCII("1.Ass‌‍b‌‍cssssssssdσσssssssssssssssssessssssssssssssssssssxssssssssssssssssssssysssssssssssssssŝssz") C1; C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)
+url/IdnaTestV2.any.js	ToASCII("1.Aß‌‍b‌‍cßßßßdςσßßßßßßßßeßßßßßßßßßßxßßßßßßßßßßyßßßßßßßß̂ßz") C1; C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`
+url/IdnaTestV2.any.js	ToASCII("‌x‍n‌-‍-bß") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌X‍N‌-‍-BSS") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌x‍n‌-‍-bss") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌X‍n‌-‍-Bss") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌X‍n‌-‍-Bß") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ஹ‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ஹ‌") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ۯ‌ۯ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍≠ᢙ≯.솣-ᡴႠ") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍≠ᢙ≯.솣-ᡴႠ") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍≠ᢙ≯.솣-ᡴⴀ") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍≠ᢙ≯.솣-ᡴⴀ") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ß۫。‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("SS۫。‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ss۫。‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ss۫。‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ㅤ्Ⴀ័.᠋") V6; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᅠ्Ⴀ័.᠋") V6; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᅠ्ⴀ័.᠋") V6; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ㅤ्ⴀ័.᠋") V6; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌긃.榶-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌긃.榶-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Å둄-．‌") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Å둄-．‌") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Å둄-.‌") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Å둄-.‌") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("å둄-.‌") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("å둄-.‌") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("å둄-．‌") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("å둄-．‌") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ꡦᡑ‍⒈。𐋣-") C2; V7; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ꡦᡑ‍1.。𐋣-") C2; V3 (ignored); A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("⒈䰹‍-。웈") C2; V7; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("⒈䰹‍-。웈") C2; V7; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("1.䰹‍-。웈") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("1.䰹‍-。웈") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌.≯") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌.≯") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≯⒈。ß") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≯⒈。ß") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≯⒈。SS") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≯⒈。SS") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≯⒈。ss") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≯⒈。ss") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≯⒈。Ss") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≯⒈。Ss") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌｡≠") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌｡≠") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌。≠") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌。≠") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("︅︒。𦀾᳠") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡙ‌｡≯𐋲≠") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡙ‌｡≯𐋲≠") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡙ‌。≯𐋲≠") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡙ‌。≯𐋲≠") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("-3.‍ヌᢕ") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ⅎ្‍｡≠‍‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ⅎ្‍｡≠‍‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ⅎ្‍。≠‍‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ⅎ្‍。≠‍‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ⅎ្‍。≠‍‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ⅎ្‍。≠‍‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ⅎ្‍｡≠‍‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ⅎ្‍｡≠‍‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ς-。‌𝟭-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ς-。‌1-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Σ-。‌1-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("σ-。‌1-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Σ-。‌𝟭-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("σ-。‌𝟭-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡯ⚉姶🄉．۷‍🎪‍") C2; U1 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡯ⚉姶8,.۷‍🎪‍") C2; U1 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𝟵隁⯮．᠍‌") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("9隁⯮.᠍‌") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌。ﾠ྄ྖ") C1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌。ᅠ྄ྖ") C1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡌ．︒ᢑ") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("︒｡Ⴃ≯") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("︒｡Ⴃ≯") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("︒｡ⴃ≯") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("︒｡ⴃ≯") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ڹ．ᡳᅟ")	assert_equals: expected "xn--skb.xn--g9e" but got "xn--skb.xn--osd737a"
+url/IdnaTestV2.any.js	ToASCII("ڹ.ᡳᅟ")	assert_equals: expected "xn--skb.xn--g9e" but got "xn--skb.xn--osd737a"
+url/IdnaTestV2.any.js	ToASCII("㨛𘱎.︒𝟕ഁ") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ß‌꫶ᢥ．⊶ჁႶ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ß‌꫶ᢥ.⊶ჁႶ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ß‌꫶ᢥ.⊶ⴡⴖ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("SS‌꫶ᢥ.⊶ჁႶ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ss‌꫶ᢥ.⊶ⴡⴖ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ss‌꫶ᢥ.⊶Ⴡⴖ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ß‌꫶ᢥ．⊶ⴡⴖ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("SS‌꫶ᢥ．⊶ჁႶ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ss‌꫶ᢥ．⊶ⴡⴖ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ss‌꫶ᢥ．⊶Ⴡⴖ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("-｡‍") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("-。‍") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ς‍-.Ⴣ𦟙") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ς‍-.ⴣ𦟙") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Σ‍-.Ⴣ𦟙") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("σ‍-.ⴣ𦟙") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍.j") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍.J") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ⴍ𿣍ꡨ֮.ⴞ")	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("Ⴍ𿣍ꡨ֮.Ⴞ")	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("Ⴍ𿣍ꡨ֮.ⴞ")	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("鱊。‌") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌Ⴚ｡ς") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌Ⴚ。ς") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ⴚ。ς") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌Ⴚ。Σ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ⴚ。σ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ⴚ｡ς") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌Ⴚ｡Σ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ⴚ｡σ") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍。‌") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌｡︒") C1; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌。。") C1; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡲ-𝟹.ß-‌-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡲ-3.ß-‌-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡲ-3.SS-‌-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡲ-3.ss-‌-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡲ-3.Ss-‌-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡲ-𝟹.SS-‌-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡲ-𝟹.ss-‌-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ᡲ-𝟹.Ss-‌-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍₅⒈。≯𝟴‍") C2; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍₅⒈。≯𝟴‍") C2; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍51.。≯8‍") C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍51.。≯8‍") C2; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𝟙｡‍𝟸‍⁷") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("1。‍2‍7") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌Ⴁ畝‍．≮") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌Ⴁ畝‍．≮") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌Ⴁ畝‍.≮") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌Ⴁ畝‍.≮") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ⴁ畝‍.≮") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ⴁ畝‍.≮") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ⴁ畝‍．≮") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ⴁ畝‍．≮") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("🕼．ﾠ") A4_2 (ignored)	assert_equals: expected "xn--my8h." but got "xn--my8h.xn--psd"
+url/IdnaTestV2.any.js	ToASCII("🕼.ᅠ") A4_2 (ignored)	assert_equals: expected "xn--my8h." but got "xn--my8h.xn--psd"
+url/IdnaTestV2.any.js	ToASCII("𲤱⒛⾳．ꡦ⒈") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌.ßႩ-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌.ßⴉ-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌.SSႩ-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌.ssⴉ-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌.Ssⴉ-") C1; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𲮚９ꍩ៓．‍ß") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𲮚9ꍩ៓.‍ß") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𲮚9ꍩ៓.‍SS") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𲮚9ꍩ៓.‍ss") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𲮚９ꍩ៓．‍SS") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𲮚９ꍩ៓．‍ss") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𲮚9ꍩ៓.‍Ss") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𲮚９ꍩ៓．‍Ss") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ⴏ󠅋-．‍Ⴉ") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Ⴏ󠅋-.‍Ⴉ") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ⴏ󠅋-.‍ⴉ") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ⴏ󠅋-．‍ⴉ") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("ς．ﷁ🞛⒈") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("Σ．ﷁ🞛⒈") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("σ．ﷁ🞛⒈") V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("︒Ⴖͦ．‌") C1; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("。Ⴖͦ.‌") C1; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("。ⴖͦ.‌") C1; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("︒ⴖͦ．‌") C1; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍攌꯭。ᢖ-Ⴘ") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍攌꯭。ᢖ-ⴘ") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ꖨ．⒗３툒۳") C1; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ꖨ．⒗３툒۳") C1; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ꖨ.16.3툒۳") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌ꖨ.16.3툒۳") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𝟏𝨙⸖.‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("1𝨙⸖.‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌‌｡⒈≯𝟵") C1; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌‌｡⒈≯𝟵") C1; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌‌。1.≯9") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌‌。1.≯9") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("-‍.Ⴞ𐋷") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("-‍.ⴞ𐋷") C2; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≠．‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≠．‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≠.‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("≠.‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("-｡︒") V7; V3 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍.F") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍.f") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍㨲｡ß") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍㨲。ß") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍㨲。SS") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍㨲。ss") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍㨲。Ss") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍㨲｡SS") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍㨲｡ss") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍㨲｡Ss") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("璼𝨭｡‌󠇟") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("璼𝨭。‌󠇟") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‌.‌") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𝟠4󠇗𝈻．‍𐋵⛧‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("84󠇗𝈻.‍𐋵⛧‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍‌󠆪｡ß𑓃") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍‌󠆪。ß𑓃") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍‌󠆪。SS𑓃") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍‌󠆪。ss𑓃") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍‌󠆪。Ss𑓃") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍‌󠆪｡SS𑓃") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍‌󠆪｡ss𑓃") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("‍‌󠆪｡Ss𑓃") C1; C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("︒‌ヶ䒩.ꡪ") C1; V7	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("。‌ヶ䒩.ꡪ") C1; A4_2 (ignored)	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𝅵。9𞀈䬺1.") A4_2 (ignored)	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("𾢬。ܩ。쯙5")	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("𾢬。ܩ。쯙5")	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("𾢬.ܩ.쯙5")	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("𾢬.ܩ.쯙5")	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("឴.쮇-") V3 (ignored); A4_2 (ignored)	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("឴.쮇-") V3 (ignored); A4_2 (ignored)	Invalid URL
+url/IdnaTestV2.any.js	ToASCII("梉。‌") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2.any.js	ToASCII("𐋷。‍") C2	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ㅤ‍ς") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ᅠ‍ς") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ᅠ‍Σ") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ᅠ‍σ") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ㅤ‍Σ") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ㅤ‍σ") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
+url/IdnaTestV2-removed.any.js	ToASCII("ᡯ⚉姶🄉．۷‍🎪‍") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw

@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using JsEngine;
 
 static class WebTests
@@ -28,6 +27,7 @@ static class WebTests
 		options.Libraries.Add(JsPackage.Global("DOMException", Text("dom-exception.js")));
 		options.Libraries.Add(JsPackage.Global("atob btoa", Text("base64.js")));
 		options.Libraries.Add(s_InJavaScript ? JsPackage.Global("TextEncoder TextDecoder", Text("encoding.js")) : JsWeb.Encoding(Text("encoding.js")));
+		options.Libraries.Add(JsPackage.Global("URL URLSearchParams", Text("url.js")));
 		options.Libraries.Add(JsWeb.Performance(Text("performance.js")));
 		options.Libraries.Add(JsWeb.Crypto(Text("crypto.js")));
 		options.Libraries.Add(JsPackage.Global("Event CustomEvent EventTarget AbortController AbortSignal", Text("events.js")));

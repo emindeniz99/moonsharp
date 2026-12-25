@@ -1154,10 +1154,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			rest:
-			for (int k = 2; k < variables; k++)
-				items[first + k].SetNil();
+			if (variables > 2)
+				ClearVariables(first, 2, variables);
 
 			return 1;
+		}
+
+		/// <summary>
+		/// Nil for the variables of a generic for that a step has no value for. SavedPc is that of the IterCall.
+		/// </summary>
+		private void ClearVariables(int first, int from, int variables)
+		{
+			if (variables == RInstr.ManyVariables)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				variables = frame.Function.Register.Code[frame.SavedPc].C;
+				RegisterWork(variables >> 2);
+			}
+
+			LuaValue[] items = m_ValueStack.Items;
+
+			for (int k = from; k < variables; k++)
+				items[first + k].SetNil();
 		}
 
 		/// <summary>

@@ -673,6 +673,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						statement.Pc++;
 				}
 			}));
+
+			// 130 variables: the number is in the call.
+			string many = "local t, n = ..., 0 for " + string.Join(", ", new string[130].Select((x, k) => "v" + k).ToArray()) + " in pairs(t) do n = n + v1 end return n";
+			StringAssert.Contains("without the call of its iterator", Changed(many, f => f.The("ForEach").N--));
+			StringAssert.Contains("without the call of its iterator", Changed(many, f => f.The("IterCall").C = 126));
+			StringAssert.Contains("registers the function does not have", Changed(many, f => f.The("IterCall").C = 20000));
+			StringAssert.Contains("without a value", Changed(many.Replace("v1 end", "v129 end"), f => f.The("IterCall").C = 129));
 		}
 
 		// More than 120 arguments are open values: all of them have a value, and the call takes them where they are.

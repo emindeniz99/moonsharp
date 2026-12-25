@@ -69,7 +69,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		ForLoop,    // counter += step; while in range R(B) = counter, to C
 		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau
 		ForEach,    // a step over next or the iterator of ipairs into R(B) .. R(B+N-1), past the next two
-		            // instructions, or to C at the end; the next instruction for any other iterator
+		            // instructions, or to C at the end; the next instruction for any other iterator. N = ManyVariables: as many as
+		            // the IterCall that follows has results
 		IterCall,   // Call of R(A) with R(A+1), R(A+2): the copies of R(A-3) .. R(A-1) that ForEach made
 		IterTest,   // R(A+2) = R(B), the new control value; to C when it is nil
 
@@ -95,6 +96,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 	internal struct RInstr
 	{
+		public const sbyte ManyVariables = sbyte.MaxValue;
+
 		public ROp Op;
 		public sbyte N;
 		public short A, B, C;

@@ -1190,7 +1190,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.ForEach:
 					{
 						// The short way of a step goes past the two instructions that call any other iterator.
-						if (i.N < 1 || m_R[pc + 1].Op != ROp.IterCall || m_R[pc + 1].A != i.A + 3 || m_R[pc + 1].B != i.B || m_R[pc + 1].C != i.N
+						int variables = m_R[pc + 1].C;
+
+						if (i.N < 1 || i.N != Math.Min(variables, RInstr.ManyVariables) || m_R[pc + 1].Op != ROp.IterCall || m_R[pc + 1].A != i.A + 3 || m_R[pc + 1].B != i.B
 							|| m_R[pc + 1].N != 2 || m_R[pc + 2].Op != ROp.IterTest || m_R[pc + 2].A != i.A || m_R[pc + 2].B != i.B)
 							throw RBad(pc, "without the call of its iterator", op);
 
@@ -1201,10 +1203,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						bool hidden = KindOf(i.A) == RHidden;
 
-						if (i.B < 0 || i.B + i.N > m_RFrame)
+						if (i.B < 0 || i.B + variables > m_RFrame)
 							throw RBad(pc, "registers the function does not have", op);
 
-						Jump(pc, pc + 3, pending, i.B, i.N);
+						RWork(pc, variables);
+						Jump(pc, pc + 3, pending, i.B, variables);
 						Jump(pc, i.C, pending);
 						Write(pc, i.A + 3, hidden ? RHidden : 0);
 						Write(pc, i.A + 4);
@@ -1212,7 +1215,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 					return true;
 				case ROp.IterCall:
-					if (pc == 0 || m_R[pc - 1].Op != ROp.ForEach || m_R[pc - 1].A + 3 != i.A || m_R[pc - 1].B != i.B || m_R[pc - 1].N != i.C || i.N != 2)
+					if (pc == 0 || m_R[pc - 1].Op != ROp.ForEach || m_R[pc - 1].A + 3 != i.A || m_R[pc - 1].B != i.B || m_R[pc - 1].N != Math.Min(i.C, RInstr.ManyVariables) || i.N != 2)
 						throw RBad(pc, "the call of an iterator outside its loop", op);
 
 					CallOf(ref fn, pc, openAt, openKind);

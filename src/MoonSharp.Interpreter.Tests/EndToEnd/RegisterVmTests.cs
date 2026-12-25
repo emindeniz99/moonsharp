@@ -1067,6 +1067,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		// The count of the variables is a byte of the instruction: from 127 on it is in the one that follows.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_AGenericForWithManyVariables(bool registers)
+		{
+			const string before = @"
+				function count(...) local n = 0 for k = 1, select('#', ...) do if select(k, ...) ~= nil then n = n + 1 end end return n end
+				function numbers(n) return function(_, k) if k < 3 then local r = {} for i = 1, n do r[i] = k + i end return table.unpack(r, 1, n) end end, nil, 0 end";
+
+			foreach (int variables in new[] { 100, 101, 126, 127, 128, 300 })
+			{
+				string names = string.Join(", ", new string[variables].Select((x, k) => "v" + (k + 1)).ToArray());
+				string loop = "local n, last = 0 local list = setmetatable({ 7, 8, 9 }, { __index = function() end }) for " + names + " in {0} do n = n * 10 + count(" + names + ") last = v" + variables + " v"
+					+ variables + ", v3 = 5, 6 end return n, last";
+
+				AssertRuns(registers, before, new[]
+				{
+					new[] { loop.Replace("{0}", "pairs({ 7, 8, 9 })"), "222, nil" },
+					new[] { loop.Replace("{0}", "ipairs({ 7, 8, 9 })"), "222, nil" },
+					new[] { loop.Replace("{0}", "ipairs(list)"), "222, nil" },
+					new[] { loop.Replace("{0}", "('ab'):gmatch('(.)()')"), "22, nil" },
+					new[] { loop.Replace("{0}", "coroutine.wrap(function() coroutine.yield(1, 2, 3) coroutine.yield(4) end)"), "31, nil" },
+					new[] { loop.Replace("{0}", "numbers(" + variables + ")"), ((variables * 10 + variables) * 10 + variables) + ", " + (2 + variables) },
+				});
+			}
+		}
+
 		// x[1, 2]: only a C# object takes several indexes.
 		[TestCase(true)]
 		[TestCase(false)]
@@ -1101,14 +1129,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
-			string names = string.Join(", ", new string[101].Select((x, k) => "v" + k).ToArray());
 			var ifs = new StringBuilder();
 
 			for (int k = 0; k < 110; k++)
 				ifs.Append("if x then ");
 
 			var cases = new[] {
-				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
 				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
 				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },

@@ -1224,9 +1224,6 @@ namespace MoonSharp.Interpreter.Tree
 				if (s.m_Names[k].i_Index != first + k)
 					throw new Unsupported("order of the variables of for");
 
-			if (variables > 100)
-				throw new Unsupported("for with many variables");
-
 			int state = Temporary(6);
 			int wanted = s.ToCloseAddress >= 0 ? 4 : 3; // Lua 5.5: and a value to close
 			Expression[] values = s.m_RValues;
@@ -1257,7 +1254,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Next = state + 3;
 			Mark(s.LoopAddress);
 			m_Next = state + 6;
-			Jump(ref end, ROp.ForEach, state, first, variables);
+			Jump(ref end, ROp.ForEach, state, first, Math.Min(variables, RInstr.ManyVariables));
 			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
 			Jump(ref end, ROp.IterTest, state, first);
 

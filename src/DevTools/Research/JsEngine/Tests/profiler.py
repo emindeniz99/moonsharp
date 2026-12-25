@@ -31,7 +31,7 @@ def run(text, *limits, **env):
     return p.stdout.strip(), table, json.load(open(OUT)), p.stderr
 
 
-def near(what, got, expected, part=0.25, ms=15):
+def near(what, got, expected, part=0.25, ms=20): # ms: a function of 30 ms has 30 samples
     check(what, abs(got - expected) <= max(part * expected, ms), f"{got} and not {expected}")
 
 
@@ -55,7 +55,8 @@ JSON.stringify(times);"""
 printed, table, profile, text = run(SPEED)
 times = json.loads(printed)
 for name, ms in times.items():
-    near("total of " + name, table[name]["total"], ms)
+    # On IL2CPP sums loses up to a quarter to garbage, which runs before it: ../Profiler.md.
+    near("total of " + name, table[name]["total"], ms, 0.35 if name == "sums" else 0.25)
 near("C# has a line of its own", table["spin"]["self"], times["hurt"])
 check("and is C#", table["spin"]["place"] == "C#" and table["Math.max"]["place"] == "C#", table)
 check("a function without a loop is there", table["leaf"]["self"] > 0.1 * times["callsLeaf"], table["leaf"])
@@ -116,6 +117,9 @@ printed, table, profile, text = run("async function w(k) { let s = 0; for (let i
 check("async functions and generators", printed == "1000000" and table["w"]["self"] > 5 and "g" in table, table)
 printed, table, profile, text = run(SPEED, JS_PROFILE_COUNT="1")
 check("without a thread", table["heavy"]["self"] > 0 and table["leaf"]["self"] > 0, table)
+
+# Functions with samples and no time: the clock of IL2CPP has steps of 100 ns, and each of these arrays is a sample of garbage.
+run("".join(f"function big{k}() {{ return new Array(40000).fill(0); }} big{k}();" for k in range(300)))
 
 print(f"profiler: {count} checks, " + ("some failed" if bad else "all as expected"))
 sys.exit(bad)

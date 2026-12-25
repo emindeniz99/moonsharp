@@ -59,3 +59,10 @@ PROGRAM=". ../Zones" ../../Tests/il2cpp.sh DATA OUT     # the tests as an IL2CPP
 | texts that are nearly right (`texts.js`) | 1,000,000: the same as in Node, where the grammar of the standard, written as patterns, says which texts are good. Node itself takes `P1Y2Y` and what follows a `]` |
 | offsets of 597 zones against Python's reader of IANA's files | 597,000: the same |
 | as an IL2CPP program (Unity 6000.0.85f1, x64) and on Unity's Mono | the side of the host passes, and 80,000 random and hostile calls give what .NET gives |
+
+## What is open
+
+- **How much history `zones.txt` has:** the lead decides, with the sizes in [Zones](../Zones/README.md). Then the file is committed, `stage.sh` puts it into the package, and a line in `THIRD-PARTY-NOTICES.md` says that it is IANA's and in the public domain.
+- **`toLocaleString` in the player's language** is the work of `Intl`, with `TemporalValue.cs` of [Zones](../Zones/README.md): 374 runs of test262 wait for that or for other calendars.
+- **The runner of `research/javascript-conformance`** knows no modules yet. `Tests/test262.sh` gives it Temporal from outside. When it compiles `Modules/**/*.cs` itself, `feature Temporal` goes out of `left-out/new-engine.txt`.
+- **On a phone** nothing was run yet: neither the times nor the way to the player's zone in [guide.md](guide.md).

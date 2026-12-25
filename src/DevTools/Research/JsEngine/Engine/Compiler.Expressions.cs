@@ -361,10 +361,14 @@ namespace JsEngine
 					Class((ClassNode)e, TakeName(((ClassNode)e).Id), to);
 					break;
 				case NodeKind.ArrayExpression:
-					Array(((ArrayExpression)e).Elements, to);
+					if (!Data(e, to))
+						Array(((ArrayExpression)e).Elements, to);
+
 					break;
 				case NodeKind.ObjectExpression:
-					Object((ObjectExpression)e, to);
+					if (!Data(e, to))
+						Object((ObjectExpression)e, to);
+
 					break;
 				case NodeKind.TemplateLiteral:
 					{
@@ -1177,9 +1181,34 @@ namespace JsEngine
 			bool simple = elements.Length <= 50 && !System.Array.Exists(elements, e => e != null && e.Kind == NodeKind.SpreadElement);
 			int made = simple ? to : Temporary(), first = m_Next, count = 0;
 			bool isMade = false;
+			int look = simple ? elements.Length : 0; // where a run of data can begin
 
 			for (int k = 0; k <= elements.Length; k++)
 			{
+				int next;
+				DataLiteral run = null;
+
+				if (k == look && k < elements.Length)
+				{
+					run = Run(elements, k, out next);
+					look = next + (run == null ? 1 : 0);
+				}
+
+				if (run != null)
+				{
+					if (count > 0 || !isMade)
+						Emit(isMade ? Op.AddItems : Op.NewArray, made, first, count);
+
+					isMade = true;
+					m_Next = first;
+					count = 0;
+					EmitData(run, Temporary());
+					Emit(Op.AddList, made, first, 0, 1);
+					m_Next = first;
+					k = look - 1;
+					continue;
+				}
+
 				Expression e = k < elements.Length ? elements[k] : null;
 				bool spread = e != null && e.Kind == NodeKind.SpreadElement;
 
@@ -1230,7 +1259,8 @@ namespace JsEngine
 				var p = o.Properties[count] as Property;
 				string key = p == null || p.Computed || p.PropertyKind != PropertyKind.Init || UsesSuper(p.Value) ? null : KeyText(p.Key);
 
-				if (key == null || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.Exists(n => n.Text == key))
+				// What has more names goes on one by one: each takes a register here.
+				if (key == null || count == 200 || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.Exists(n => n.Text == key))
 					break;
 
 				keys.Add(m_Runtime.NameOf(key, true));

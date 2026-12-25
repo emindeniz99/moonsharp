@@ -56,7 +56,9 @@ static class SampleCheck
 		cube.Turned = 0;
 		Frames(4);
 		Is("a repaired script", (cube.Turned > 0) + Lines(), "True" + took);
+		Is("Unity's Profiler", string.Join(" ", Unity.Profiling.ProfilerMarker.Seen.Distinct()) + " " + Unity.Profiling.ProfilerMarker.Open.Count, "Spinner 0");
 #else
+		Is("a player that is finished has no markers", Unity.Profiling.ProfilerMarker.Seen.Count.ToString(), "0");
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif
 		Recompile();

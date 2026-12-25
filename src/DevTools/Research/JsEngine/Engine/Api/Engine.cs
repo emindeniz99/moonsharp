@@ -364,6 +364,9 @@ namespace JsEngine
 			if (m_Registry != null)
 				m_Registry.Dispose();
 
+			if (m_Runtime != null && m_Runtime.Watcher != null)
+				m_Runtime.Watcher.End();
+
 			CloseDebugger();
 			m_Runtime = null;
 			LetGo();

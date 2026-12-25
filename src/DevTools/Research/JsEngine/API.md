@@ -206,6 +206,21 @@ double runs = script.Run().AsNumber();
 
 `Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Today only the typed arrays can be left out that way.
 
+## Which function takes the time?
+
+```csharp
+JsProfile profile = engine.StartProfiling();
+
+for (int frame = 0; frame < 300; frame++)
+	update.Call(0.016);
+
+profile.Stop();
+Debug.Log(profile.ToString(10));                                         // the ten most expensive functions, with their lines
+System.IO.File.WriteAllText(path + ".cpuprofile", profile.ToCpuProfile()); // for VS Code, or Chrome's page Performance
+```
+
+It looks at the scripts about a thousand times a second and costs next to nothing; before `StartProfiling` and after `Stop` it costs nothing at all. [Profiler.md](Profiler.md) says how to read the numbers.
+
 ## Threads
 
 An engine is for one thread at a time, and it does not care which. Two engines share nothing that changes, so two threads can each have their own.
@@ -325,22 +340,23 @@ Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
-Engine.Reload(string name): public bool
 Engine.NewArray(): public JsValue
 Engine.NewBytes(ArraySegment<byte> bytes): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
+Engine.Reload(string name): public bool
 Engine.Run(string code, string fileName = "script.js"): public JsValue
 Engine.StartDebugger(int port = 0): public int
+Engine.StartProfiling(): public JsProfile
 Engine.Tick(double deltaSeconds = 0): public void
 Engine.WaitForDebugger(int milliseconds): public bool
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }
+EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.Libraries: public IList<JsLibrary> { get; }
 EngineOptions.MemoryLimit: public long { get; set; }
-EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.ModuleLoader: public Func<string, string, JsSource> { get; set; }
 EngineOptions.RandomSeed: public long? { get; set; }
 EngineOptions.TimeLimitMs: public int { get; set; }
@@ -378,6 +394,12 @@ JsLibrary: sealed class
 JsNameAttribute..ctor(string name): public constructor
 JsNameAttribute.Name: public string { get; }
 JsNameAttribute: sealed class : Attribute
+JsProfile.Milliseconds: public double { get; }
+JsProfile.Stop(): public void
+JsProfile.ToCpuProfile(string folder = null): public string
+JsProfile.ToString(): public override string
+JsProfile.ToString(int count): public string
+JsProfile: sealed class
 JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }

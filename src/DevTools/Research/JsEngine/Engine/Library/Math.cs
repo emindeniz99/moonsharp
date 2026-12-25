@@ -87,7 +87,6 @@ namespace JsEngine
 			Method(math, "min", 2, (r, at, n, to) => r.Extreme(at, n, to, true));
 			Method(math, "hypot", 2, Hypot);
 			Method(math, "random", 0, (r, at, n, to) => r.Return(to, r.NextRandom()));
-			NoteMath(math);
 			Define(math, SymbolToStringTag, Flags.Configurable, Value.Of("Math"));
 
 			for (int k = 0; k < m_MathFunctions.Length; k++)
@@ -102,6 +101,7 @@ namespace JsEngine
 			"random", "floor", "ceil", "round", "trunc", "abs", "sign", "sqrt", "sin", "cos", "tan", "atan", "exp", "log", "min", "max", "pow", "atan2", "imul", "hypot",
 		};
 
+		JsFunction m_Push, m_CharCodeAt; // of the library, for Op.KnownCall
 		readonly object[] m_MathFunctions = new object[MathNames.Length];
 
 		public static int MathArguments(int math) { return math == 0 ? 0 : math < 14 ? 1 : 2; }

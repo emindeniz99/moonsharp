@@ -2,6 +2,7 @@
 // headless Chromium with an empty cache several times, then reports:
 // - the bytes the page fetches before the runtime is ready, counted as brotli (the .br file next to each
 //   published file, which a production server sends) and raw;
+// - the bytes of the playground's editor, which it asks for once the runtime is ready (editor.mjs checks that);
 // - the desktop start time: navigation to a usable runtime (window.moonsharp), median of the runs;
 // - the first load the target's assumptions give for a mid-range phone on slow 4G;
 // - the first paint (the page is usable for typing while the runtime downloads);
@@ -75,6 +76,8 @@ async function emulateSlow4g() {
   }
 }
 
+// The editor's first requests can be among them: they start when the runtime is ready, and this looks every 10 ms.
+files = files.filter(f => !f.startsWith("/monaco/"));
 const size = f => (fs.existsSync(f) ? fs.statSync(f).size : 0);
 let raw = 0, brotli = 0;
 for (const url of files) {
@@ -82,6 +85,9 @@ for (const url of files) {
   raw += size(file);
   brotli += fs.existsSync(file + ".br") ? size(file + ".br") : size(file);
 }
+
+const editorBytes = (fs.existsSync(path.join(root, "monaco")) ? fs.readdirSync(path.join(root, "monaco")) : [])
+  .filter(f => /\.(js|css|ttf)\.br$/.test(f)).reduce((sum, f) => sum + size(path.join(root, "monaco", f)), 0);
 
 starts.sort((a, b) => a - b);
 paints.sort((a, b) => a - b);
@@ -99,6 +105,7 @@ if (startMs > enforced.desktopStartMs) failures.push(`desktop start ${startMs} m
 const rows = [
   ["Files fetched before the runtime is ready", `${files.length}`, ""],
   ["Bytes, brotli", `${brotli.toLocaleString("en-US")}`, `${enforced.brotliBytes.toLocaleString("en-US")}`],
+  ["Bytes, brotli, of the playground's editor, after that", `${editorBytes.toLocaleString("en-US")}`, ""],
   ["Bytes, raw", `${raw.toLocaleString("en-US")}`, ""],
   [`Desktop start, headless Chromium ${browser.version()}, median of ${runs} (${starts.join(", ")} ms)`, `${startMs} ms`, `${enforced.desktopStartMs} ms`],
   [`Desktop first paint, median of ${runs}`, `${paintMs} ms`, ""],

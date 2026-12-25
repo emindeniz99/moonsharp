@@ -1,6 +1,8 @@
-import { createMoonSharp, HostResult, MoonSharpRuntime, ScriptContext } from "./moonsharp.js";
+import { createMoonSharp, HostError, HostResult, MoonSharpRuntime, ScriptContext } from "./moonsharp.js";
 import { runSuite, runSuites } from "./fixtures.js";
 import { WorkerClient } from "./worker-client.js";
+import { Checker } from "./checker.js";
+import { loadMonaco, Mark, ScriptEditor, textBoxEditor } from "./editor.js";
 
 const samples: Record<string, { fn: string; args: string; source: string }> = {
   "a script (Run)": {
@@ -79,8 +81,26 @@ let runtime: MoonSharpRuntime;
 let context: ScriptContext;
 let worker: WorkerClient | null = null;
 let workerContext = 0;
+let editor: ScriptEditor = textBoxEditor($<HTMLTextAreaElement>("source"));
+
+// What is wrong with the text: a mark in it and the message below. null: nothing is.
+function showProblem(error: HostError | null) {
+  // An error in a function of the library or of another module: the call in this script that led there.
+  const place = error && [error, ...error.frames].find(f => "chunk" in f && f.chunk === moduleId() && f.line !== null) as Omit<Mark, "message"> | undefined;
+  const message = error?.message.replace(/^[^\n]*?:\(\d+,\d+(-\d+)?(,\d+-\d+)?\): /, "") ?? "";   // the place is said already
+  editor.mark(place ? [{ message, line: place.line, column: place.column, endLine: place.endLine, endColumn: place.endColumn }] : []);
+  $("problem").textContent = place ? `Line ${place.line}${place.column !== null ? `, column ${place.column}` : ""}: ${message}` : "";
+}
+
+const checker = new Checker(() => options(), showProblem);
+
+function textChanged() {
+  showProblem(null);   // it was about the text before
+  checker.textChanged(moduleId(), source());
+}
 
 function show(r: HostResult, label: string) {
+  showProblem(r.ok ? null : r.error);
   output.textContent = r.output;
   if (r.ok) {
     const t = r.timing.compileMs ?? r.timing.runMs;
@@ -97,7 +117,7 @@ function show(r: HostResult, label: string) {
 
 const moduleId = () => $<HTMLInputElement>("module").value;
 const fnName = () => $<HTMLInputElement>("function").value;
-const source = () => $<HTMLTextAreaElement>("source").value;
+const source = () => editor.value;
 
 function args(): { json: string } {
   const text = $<HTMLTextAreaElement>("args").value.trim();
@@ -138,6 +158,8 @@ $("luau").onchange = () => {
   context = runtime.createContext(options());
   worker?.terminate();
   worker = null;
+  checker.reset();
+  textChanged();
 };
 
 $("load").onclick = load;
@@ -176,7 +198,7 @@ function escape(s: string) {
 
 function selectSample(name: string) {
   const s = samples[name];
-  $<HTMLTextAreaElement>("source").value = s.source;
+  editor.value = s.source;
   $<HTMLTextAreaElement>("args").value = s.args;
   $<HTMLInputElement>("function").value = s.fn;
 }
@@ -196,6 +218,13 @@ async function main() {
   status.className = "status ok";
   status.textContent = `Runtime ready in ${(performance.now() - start).toFixed(0)} ms`;
   (window as any).moonsharp = { runtime, runSuite, runSuites };   // used by the Playwright smoke test
+
+  // After the runtime, so that the first load is no larger (test/budget.mjs).
+  const monaco = await loadMonaco($<HTMLTextAreaElement>("source"), $("editor"));
+  if (monaco) editor = monaco;
+  editor.onChange = textChanged;
+  textChanged();
+  (window as any).playground = { get editor() { return editor; } };   // used by test/editor.mjs
 }
 
 main().catch(err => {

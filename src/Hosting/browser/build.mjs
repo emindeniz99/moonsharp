@@ -1,0 +1,18 @@
+// npm run build: the TypeScript of the package (tsc), and Monaco for the playground as one file (esbuild). dotnet publish takes both
+// from wwwroot. The package itself, wwwroot/js/moonsharp.js and what it needs, has no part of Monaco.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import { build } from "esbuild";
+
+const tsc = project => execFileSync(process.execPath, ["node_modules/typescript/bin/tsc", "-p", project], { stdio: "inherit" });
+tsc("tsconfig.json");
+tsc("monaco/tsconfig.json");
+
+fs.rmSync("wwwroot/monaco", { recursive: true, force: true });
+await build({
+  entryPoints: { monaco: "monaco/monaco.ts", "editor.worker": "node_modules/monaco-editor/esm/vs/editor/editor.worker.js" },
+  outdir: "wwwroot/monaco", bundle: true, minify: true, format: "esm", target: "es2022", loader: { ".ttf": "file" }, assetNames: "[name]",
+  legalComments: "none", logLevel: "warning",
+});
+// Monaco is under the MIT licence, and the notices name what it contains.
+for (const name of ["LICENSE", "ThirdPartyNotices.txt"]) fs.copyFileSync(`node_modules/monaco-editor/${name}`, `wwwroot/monaco/${name}`);

@@ -937,7 +937,7 @@ operations above.
   ```sh
   cd src/Hosting/browser
   dotnet workload install wasm-tools --version 10.0.402
-  npm ci && npx tsc -p tsconfig.json && dotnet publish -c Release
+  npm ci && npm run build && dotnet publish -c Release
   node test/serve.mjs bin/Release/net10.0/publish/wwwroot ../fixtures   # http://127.0.0.1:8080/
   ```
 - The build trims `MoonSharp.Interpreter` like any other assembly. MoonSharp
@@ -955,7 +955,8 @@ operations above.
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
   The playground uses a 5 s time limit and a 64 MB memory limit. Its button Run runs a script as it is, and a switch turns on
-  Luau's syntax.
+  Luau's syntax. Its editor is Monaco, which the page loads once the runtime is ready (0.8 MB brotli); the package has no part of it. `npx tsc -p tsconfig.json`
+  alone builds the package and a playground with a plain text box.
 
 ## Two browser builds
 
@@ -967,7 +968,7 @@ same file names outside `_framework` (owner decision, ROADMAP.md, 2026-10-29):
 | Interpreter (default) | `dotnet publish -c Release` | `bin/Release/net10.0/publish/wwwroot` | most pages: short rules and client logic, where the first load matters most |
 | AOT | `dotnet publish -c Release -p:RunAOTCompilation=true` | `bin/Release-aot/net10.0/publish/wwwroot` | pages that run heavy scripts after loading and accept a slower first visit |
 
-Run `npm ci` and `npx tsc -p tsconfig.json` first; both builds need the
+Run `npm ci` and `npm run build` first; both builds need the
 `wasm-tools` workload ("Browser budget" below). `RunAOTCompilation` is the
 SDK's own switch, so no project-specific name is needed. With it, the project
 uses `bin/Release-aot` and `obj/Release-aot`, so the two builds never share

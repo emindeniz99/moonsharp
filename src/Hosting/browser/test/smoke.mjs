@@ -104,13 +104,15 @@ async function smoke(browser, host) {
   console.log(`${misspelledOk ? "pass" : "FAIL"}  ${host} a misspelled option of createContext is an error`);
   if (!misspelledOk) { failed++; console.log(misspelled); }
 
+  // The editor of the playground has a test of its own, editor.mjs.
+  await page.waitForFunction(() => window.playground, null, { timeout: 60000 });
   // The playground itself: Run, and the switch for Luau's syntax, on the page and in the Web Worker.
   for (const inWorker of [false, true]) {
     await page.locator("#use-worker").setChecked(inWorker);
     const seen = [];
     for (const luau of [false, true]) {
       await page.locator("#luau").setChecked(luau);
-      await page.locator("#source").fill("local n = 1 n += 1 print('n', n) return n");
+      await page.evaluate(() => { window.playground.editor.value = "local n = 1 n += 1 print('n', n) return n"; });
       await page.locator("#status").evaluate(e => { e.textContent = ""; });
       await page.locator("#run").click();
       await page.waitForFunction(() => document.getElementById("status").textContent !== "");

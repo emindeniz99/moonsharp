@@ -28,7 +28,8 @@
         <label><input type="checkbox" id="luau" autocomplete="off" disabled> Luau's syntax</label>
       </div>
       <label for="source">Lua source</label>
-      <textarea id="source" spellcheck="false"></textarea>
+      <div id="editor"><textarea id="source" spellcheck="false"></textarea></div>
+      <p id="problem" role="status"></p>
       <label for="args">Arguments (JSON array)</label>
       <textarea id="args" class="short" spellcheck="false"></textarea>
       <div class="row">

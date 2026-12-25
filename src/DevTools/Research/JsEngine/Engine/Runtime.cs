@@ -161,6 +161,9 @@ namespace JsEngine
 			bool ok;
 			m_NativeDepth++;
 
+			if (at + 1 + count > m_Used)
+				m_Used = at + 1 + count;
+
 			if (f.Native != null)
 			{
 				m_NativeTop = at + 1 + count;

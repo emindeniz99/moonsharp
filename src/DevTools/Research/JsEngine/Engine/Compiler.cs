@@ -204,7 +204,7 @@ namespace JsEngine
 
 		HashSet<Variable> m_Waiting; // the parameters, and the variables of a loop, that have no value yet where the code is
 
-		static bool IsPlain(Expression e) { return e.Kind == NodeKind.NumericLiteral || e.Kind == NodeKind.StringLiteral || e.Kind == NodeKind.BooleanLiteral || e.Kind == NodeKind.NullLiteral || e.Kind == NodeKind.Identifier; }
+		static bool IsPlain(Expression e) { return e.Kind == NodeKind.NumericLiteral || e.Kind == NodeKind.StringLiteral || e.Kind == NodeKind.BooleanLiteral || e.Kind == NodeKind.NullLiteral || e.Kind == NodeKind.Identifier || e.Kind == NodeKind.MemberExpression && !((MemberExpression)e).Computed && (((MemberExpression)e).Object.Kind == NodeKind.ThisExpression || IsPlain(((MemberExpression)e).Object)); }
 
 		FunctionCode Body(FunctionNode f, string name)
 		{
@@ -1574,11 +1574,16 @@ namespace JsEngine
 			// for (let x of x): the inner one, which has no value there.
 			for (int k = 0; f.Scope != null && k < f.Scope.Count; k++)
 			{
-				if (f.Scope.Variables[k].NeedsCheck)
-					NewVariable(f.Scope.Variables[k]);
+				Variable v = f.Scope.Variables[k];
+
+				if (v.Captured && !IsPlain(f.Right))
+					v.NeedsCheck = true; // a function in there can hold it
+
+				if (v.NeedsCheck)
+					NewVariable(v);
 
 				m_Waiting = m_Waiting ?? new HashSet<Variable>();
-				m_Waiting.Add(f.Scope.Variables[k]);
+				m_Waiting.Add(v);
 			}
 
 			Expr(f.Right, state);

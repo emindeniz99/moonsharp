@@ -314,7 +314,7 @@ namespace JsEngine
 			if (slot < 0)
 				return !o.IsClosed || FailType("Cannot define property " + name + ", object is not extensible");
 
-			return (o.Shape.FlagsOf(slot) & Flags.Configurable) != 0 || FailType("Cannot redefine property: " + name);
+			return (o.Shape.FlagsOf(slot) & Flags.Configurable) != 0 || FailType(name == NamePrototype && o is JsFunction && ((JsFunction)o).IsClass ? "Classes may not have a static property named 'prototype'" : "Cannot redefine property: " + name);
 		}
 
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.

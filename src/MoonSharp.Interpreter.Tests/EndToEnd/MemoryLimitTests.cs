@@ -946,11 +946,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// Three and four instructions, and what they refer to. .NET 8 held 372 and 534 bytes, before the 144 of the two
 			// caches that x.y=z gets once it runs; and the text, 2 bytes per character.
-			AssertAboutCode(350, "a=1 ");
-			AssertAboutCode(413 + 144, "x.y=z ");
+			AssertAboutCode(350, "a=1 ", false);
+			AssertAboutCode(413 + 144, "x.y=z ", false);
+			// Register code, once it has run: 96 bytes of it for each cache, one and three. .NET 10 held 195 and 445.
+			AssertAboutCode(195, "a=1 ", true);
+			AssertAboutCode(445, "x.y=z ", true);
 		}
 
-		static void AssertAboutCode(double expected, string statement)
+		static void AssertAboutCode(double expected, string statement, bool registers)
 		{
 			const int count = 5000;
 			StringBuilder text = new StringBuilder();
@@ -959,7 +962,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				text.Append(statement);
 
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = false; // the stack code alone
+			s.Options.RegisterVm = registers;
 			long before = s.MeasureMemory();
 			s.Globals["held"] = s.LoadString(text.ToString());
 			double measured = (double)(s.MeasureMemory() - before) / count - statement.Length;

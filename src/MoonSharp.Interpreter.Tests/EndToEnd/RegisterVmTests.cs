@@ -459,9 +459,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				held[k] = s.MeasureMemory() - before;
 			}
 
-			// Two instructions of 12 bytes, a constant and a position for each statement, but none of the 6 of stack code.
-			Assert.Greater(held[1], 1000 * (2 * 12 + 40));
-			Assert.Less(held[1], held[0] / 2);
+			// For each statement two instructions of 12 bytes and three names of 112, each with its cache, but none of the 6 instructions of
+			// 36 bytes that stack code has.
+			Assert.Greater(held[1], 1000 * (2 * 12 + 3 * 112));
+			Assert.Less(held[1], held[0] - 1000 * 6 * 36);
 		}
 
 		[Test]

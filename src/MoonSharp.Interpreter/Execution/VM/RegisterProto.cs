@@ -208,7 +208,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// What it holds, for <see cref="MemoryMeter"/>.
+		/// What it holds, for <see cref="MemoryMeter"/>, with the cache that each name gets when it runs.
 		/// </summary>
 		public int Bytes
 		{
@@ -222,7 +222,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int k = 0; Functions != null && k < Functions.Length; k++)
 					upvalues += 48 + 8 * Functions[k].Upvalues.Length;
 
-				return 256 + names + upvalues + MemoryMeter.SymbolBytes * Locals + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + 12 * Statements.Length + 24 * Scopes.Length;
+				return 256 + names + upvalues + MemoryMeter.SymbolBytes * Locals + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8 + MemoryMeter.FieldCacheBytes) * Caches.Length + 12 * Statements.Length + 24 * Scopes.Length;
 			}
 		}
 	}

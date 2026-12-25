@@ -257,7 +257,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				DynValue co = s.CreateCoroutine(body);
 				Assert.Catch<System.Exception>(() => co.Coroutine.Resume());
 
+#pragma warning disable 618 // obsolete, and works until it goes
 				DynValue recycled = s.RecycleCoroutine(co.Coroutine, other);
+#pragma warning restore 618
 				recycled.Coroutine.Resume(1, 2, 3);
 
 				Assert.AreEqual("old", s.Call(s.Globals.Get("captured")).String, stop);

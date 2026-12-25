@@ -192,6 +192,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Changed
 
+- `Script.RecycleCoroutine` and `CoroutineType.Recycled`, new since MoonSharp 2.0.0, are obsolete and go in a later version: use `CreateCoroutine`
+  ([MIGRATING](docs/MIGRATING.md#scriptrecyclecoroutine-is-obsolete)).
 - A Lua 5.5 script gets one value of a call or `...` that a named field follows, `{f(), x = 1}`, as Lua gives; a Lua 5.2 script keeps all of them
   ([MIGRATING](docs/MIGRATING.md#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)).
 - A script with a debugger attached runs as fast as without while there is nothing to look for: no step and no pause.

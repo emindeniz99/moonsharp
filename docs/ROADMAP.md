@@ -395,11 +395,8 @@ For app or game logic that a server sends and every client runs. The owner wante
   8. Cost: half a day with tests and the LuaCATS and Luau sides [U].
   9. Can it wait? Yes: until then the line is a comment, so a later version adds a refusal only for files that carry it. What cannot be repaired later is a mod of today without a line.
   10. Until it does something, the documentation for users does not name it.
-- **Fourteen names to take out of the promise or to change now** ([list](research/2026-12-24-promised-api-regrets.md), the most urgent first).
-  The first four are new since MoonSharp 2.0.0 and are free to change only until the first release.
-- **Bytecode from scripts:** `BinaryChunks` starts as `FromScriptLoader`: a text is source, and `load(string.dump(f))` returns nil unless the
-  host sets `Allowed` ([MIGRATING](MIGRATING.md#a-text-is-never-bytecode-unless-the-host-says-so)). Keep that, or `Allowed` as in Lua? It is the one
-  commit `3592a800`, and it cannot change after a release.
+- **Ten names of 2.0.0 to take out of the promise** ([5 to 14 of the list](research/2026-12-24-promised-api-regrets.md), the most urgent first). They stay
+  public either way.
 - **Decisions on Lua 5.5 that were taken without the owner**, to confirm or change
   ([list](research/2026-12-24-lua-5.5.md#decisions-taken-without-the-owner)): 5.5 and not 5.4; no `|x| expr`; a `ulong` above
   `long.MaxValue` becomes a float; `ToObject()` of an integer gives a `long`; no `int64` module; after a stop by the host no `__close`

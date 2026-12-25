@@ -56,8 +56,8 @@ the exceptions, callbacks and modules, the script loaders, JSON, the base classe
 [promised.txt](../src/TestRunners/ApiCheck/Lists/promised.txt). Their public members do not change and do not go within a major version; new
 ones may come. **Every other public type is public because another assembly needs it, and may change in any version**: the classes of the
 standard library (`MoonSharp.Interpreter.CoreLib`: a script calls them, C# does not), symbols, platform accessors, the descriptors of single
-members, performance counters, and `IDebugger`, which follows the instruction loop. So may two members, `ScriptOptions.RegisterVm`, which chooses
-nothing any more, and `CallbackFunction.UsesArgumentsOnlyDuringCall`. Nothing that MoonSharp 2.0.0 had was hidden for this.
+members, performance counters, and `IDebugger`, which follows the instruction loop. So may four members: `ScriptOptions.RegisterVm`, which chooses
+nothing any more, `CallbackFunction.UsesArgumentsOnlyDuringCall`, and `Script.RecycleCoroutine` with `CoroutineType.Recycled`, which are obsolete. Nothing that MoonSharp 2.0.0 had was hidden for this.
 
 `InterpreterException.InstructionPtr`, and the instruction address that `IDebugger.GetAction` gets, are numbers for the library itself: what
 they mean may change in any version. So is the number of instructions that `InterruptHandler` gets: promised is that the handler is called and

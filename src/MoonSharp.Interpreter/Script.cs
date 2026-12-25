@@ -1763,6 +1763,7 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		/// <exception cref="InvalidOperationException">The coroutine is not dead or was not made from a Lua function, or
 		/// the new function is not a Lua function.</exception>
+		[Obsolete("Use CreateCoroutine. This method goes in a later version.")]
 		public DynValue RecycleCoroutine(Coroutine coroutine, DynValue function)
 		{
 			this.CheckScriptOwnership(coroutine);

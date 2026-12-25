@@ -170,3 +170,22 @@ among them all 11 of the loops and the arithmetic. Of the other 8, six were hole
 
 Two make no difference that a script or a host was seen to notice: a parameter that a later one of its name hides has that name and not `a@0` in
 the list of locals, and an interrupt gets its place from the message's position already [S], in the eight kinds of loop that were tried.
+
+## The code of the last batch of 2026-12-25
+
+The same search in what came new with calls of C# functions from register code, arguments read in place, lists that lose their last value,
+hidden accessors and old bindings, and the list of weak tables: 83 faults by hand, each against the test fixtures of its area as Lua 5.5, not
+against the whole suite [S]. 53 were noticed, among them 16 of the 18 in the lists. Of the other 30, 12 were holes. A test for one,
+a result that the VM kept until the next call, came with another branch meanwhile; the other 11 have one now:
+
+| What could break unseen | Test |
+|---|---|
+| `c.Return(1, 2); return c.Return("x", "y")` gave the script 1 and 2 | `ClrCall_TheLastOfTwoReturnsCounts` |
+| `local x = table.insert(t, f())` gave `x` a value that is not nil | `ClrCall_NoResultOfTheLibraryIsNil` |
+| A method that a script got from another script worked for the wrong one of the two | `ClrCall_AFunctionOfAnotherScriptKeepsItsOwn` |
+| Several long strings as results did not count as work for the limits; several results stayed on the value stack and in memory | `ClrCall_LongResultsAreWork`, `ClrCall_LetsGoOfSeveralResults` |
+| An old binding was not refused for the accessors of a hidden event, for a member that a base class hides by name, or when a private method has the name too; it was refused for a member that `[MoonSharpShowMember]` shows, or for the visible one of two overloads | `SandboxBindings_AnOldBindingThatShowsAHiddenMethodIsRefused` |
+| A weak table was lost from the list when it moved into the place of another, so its entries stayed for good | `Weak_TheListStaysInProportion` |
+
+The other 18 make no difference that was seen [S]: a flag of a frame that nothing reads, work that is counted at its source too, values that are
+adjusted before they come there, and checks that the caller has made already. Six faults stand in `tools/controls`.

@@ -1206,11 +1206,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int address = instructionPtr;
 
-				// Register code: straight into register code, without the instruction loop around it.
-				EnterTopChunk();
+				Closure called = m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().Function : null;
+
+				if (called != null)
+					EnterChunk(called);
+				else
+					EnterTopChunk();
+
 				ByteCode chunk = m_RunningChunk;
 
-				if (chunk.Registers.Length != 0)
+				// Register code: straight into register code, without the instruction loop around it. Nearly every call from C# is
+				// one of a function that has run before.
+				if (called != null && called.Register != null && address == called.EntryPointByteCodeLocation && m_Debug.Watcher == null)
+				{
+					instructionPtr = address + 2; // after the BeginFn
+					RegisterStart(called.Register);
+					address = RegisterLoop(ref instructionPtr, false);
+				}
+				else if (chunk.Registers.Length != 0)
 				{
 					ref CodeInstruction start = ref chunk.Code[address];
 

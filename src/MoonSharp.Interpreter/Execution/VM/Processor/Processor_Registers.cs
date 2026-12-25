@@ -135,7 +135,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
 			int arguments = frame.ArgCount;
 			int from = frame.BasePointer - arguments;
-			int bp = p.VarArgs >= 0 ? frame.BasePointer : from;
+			bool varArgs = p.VarArgs >= 0; // the parameters are copies then
+			int bp = varArgs ? frame.BasePointer : from;
 			int top = bp + p.FrameSize;
 
 			if (top > m_ValueStack.Items.Length)
@@ -143,18 +144,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			LuaValue[] items = m_ValueStack.Items;
 			int parameters = p.Parameters;
-			int given = Math.Min(arguments, parameters);
+			int parameter = 0;
 
-			for (int k = 0; k < given; k++)
+			for (; parameter < arguments && parameter < parameters; parameter++)
 			{
-				if (from != bp || !items[from + k].IsSingle)
-					RegisterResults(from + k, bp + k, 1);
+				if (varArgs || !items[from + parameter].IsSingle)
+					RegisterResults(from + parameter, bp + parameter, 1);
 			}
 
-			for (int k = given; k < parameters; k++)
-				items[bp + k].SetNil();
+			for (; parameter < parameters; parameter++)
+				items[bp + parameter].SetNil();
 
-			if (p.VarArgs >= 0)
+			if (varArgs)
 			{
 				RegisterStartVarArgs(p, from, bp, arguments);
 			}

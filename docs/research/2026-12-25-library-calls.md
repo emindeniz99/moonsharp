@@ -93,11 +93,19 @@ error, the way from before goes on from there, so nothing is written or read twi
 Instructions before are those after the first step, times before those of the base, in ns, the least of 40 rounds (20 as Lua 5.2, 25 for the last two).
 The same text as before for 18,000 random formats, half of them in each version, with wrong and long ones among them: `"%.0s"` before a format sends it the other way [C].
 
+## table.concat, and the join with the batch
+
+`table.concat(t, ",")` made a `DynValue` for each of its four arguments, twice as Lua 5.5: 3,144 instructions and 216 bytes for three values are 2,281 and 136 now [C].
+
+After the join with batch/2026-12-25-d (d0 = 310ad361), instructions against that batch: the 18 calls 0.82, `string.format("%d/%d")` 0.59, `text_hud` 0.66,
+`text_concat` 0.96, the eight programs 0.93 [C]. A call out of register code does what the general call does there: every argument counts by its length, the clock
+is looked at for the time limit, and while a profiler is on the general call runs.
+
 ## What is left
 
 - **Enter**, 394 of the 490: the frame is cleared and then filled, the context and the arguments object are found by the depth of the call, the
   function is called through a delegate.
-- **`rawequal`, `table.concat` and `tostring`** read an argument as a `DynValue`: 157 to 377 instructions [C].
+- **`rawequal` and `tostring`** read an argument as a `DynValue`: 266 and 157 instructions [C].
 - **`string.upper`** shows 390 instructions for the case of five letters, but that is this program: it is built with `InvariantGlobalization`,
   where .NET reads its tables for each letter [C]. Its other builds have a short way for ASCII [U].
 - **`return f(x)` and `g(f(x))`** of a library function take the way from before.

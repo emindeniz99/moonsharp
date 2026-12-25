@@ -588,7 +588,9 @@ namespace JsEngine.Parsing
 									if (commaAtEnd && arguments.Length > 0 && arguments[arguments.Length - 1].Kind == NodeKind.RestElement)
 										Fail("Rest parameter must be last formal parameter");
 
-									m_RefCount = RemoveRef(name, refMark);
+									int left = RemoveRef(name, refMark);
+									refMark -= m_RefCount - left; // those of the parameters have moved
+									m_RefCount = left;
 									return ParseArrow(start, arguments, true, refMark, scopeMark);
 								}
 

@@ -1,0 +1,10 @@
+{
+  "suite": "load-time-limit",
+  "description": "The per-call time limit also covers compiling the source that the host brings, about 4 MB here: 0.2 to 1 second without a limit. No case expects a value: a collection after such a source can take longer than the limit.",
+  "context": { "lua": ["5.2", "5.5"], "timeLimitMs": 20 },
+  "cases": [
+    {"name": "validate of a long source is interrupted", "op": "validate", "chunk": "long.lua", "source": "goto x a = 1 ", "repeat": 300000, "expectError": {"kind": "interrupted", "messageContains": "time limit of 20 ms exceeded"}, "note": "compiled to its end, whatever the limit was. The label x is missing: the bytecode run hands a source with an error to the host as it is"},
+    {"name": "run of a long source is interrupted", "op": "run", "chunk": "long.lua", "source": "goto x a = 1 ", "repeat": 300000, "expectError": {"kind": "interrupted", "messageContains": "time limit of 20 ms exceeded"}},
+    {"name": "load of a long source is interrupted", "op": "load", "chunk": "long.lua", "source": "goto x a = 1 ", "repeat": 300000, "expectError": {"kind": "interrupted", "messageContains": "time limit of 20 ms exceeded"}}
+  ]
+}

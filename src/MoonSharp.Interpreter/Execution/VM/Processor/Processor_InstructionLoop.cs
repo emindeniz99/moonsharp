@@ -1206,11 +1206,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int address = instructionPtr;
 
-				// Register code: straight into register code, without the instruction loop around it.
-				EnterTopChunk();
+				Closure called = m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().Function : null;
+
+				if (called != null)
+					EnterChunk(called);
+				else
+					EnterTopChunk();
+
 				ByteCode chunk = m_RunningChunk;
 
-				if (chunk.Registers.Length != 0)
+				// Register code: straight into register code, without the instruction loop around it. Nearly every call from C# is
+				// one of a function that has run before.
+				if (called != null && called.Register != null && address == called.EntryPointByteCodeLocation && m_Debug.Watcher == null)
+				{
+					instructionPtr = address + 2; // after the BeginFn
+					RegisterStart(called.Register);
+					address = RegisterLoop(ref instructionPtr, false);
+				}
+				else if (chunk.Registers.Length != 0)
 				{
 					ref CodeInstruction start = ref chunk.Code[address];
 
@@ -1624,6 +1637,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if ((m_Debug.LibraryWork += steps) >= INTERRUPT_INTERVAL)
 				m_Debug.Rearm(1);
+		}
+
+		/// <summary>
+		/// Stops the script when its time is over, without the interrupt handler, which can call Lua.
+		/// </summary>
+		internal void CheckTime()
+		{
+			if (m_Debug.EntryDepth > 0 && IsOver(ref m_Debug.Deadline, ref s_CallHadMore))
+				throw Stop(LastCount(m_Debug));
 		}
 
 		/// <summary>

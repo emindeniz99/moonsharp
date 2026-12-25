@@ -99,6 +99,9 @@ the word `__mode`. What the design had not seen:
 - **A key that only C# holds** does the same, and the walk cannot see it: `cache[gameObject] = { owner = enemy }` in a weak table of `enemy`, with `enemy` in a weak
   registry, kept 50 of 50 [C]. So the entries of a table that is behind a weak entry stay in it for the first collection. If the table lives, a second one asks for them.
 - **The list of tables is weak**, or a weak table with a field that leads to its own key in another one stays [C].
+- **A table is in the list once**, which a bit in it says. Without that a loop over `setmetatable(t, mt)` took a process of 1 GB down, sandbox or not [C]. Each new
+  table looks at two places of the list and clears what is dead: with 24,000,000 tables that nothing holds the list had at most 37,000 on Mono, and on .NET as many
+  as fit into what it lets pile up before a collection (54,000 with 4 MB, 2,300,000 with the 250 MB and more of a large machine) [C].
 - **`setmetatable` registers the table.** The walk cannot find one that only a handler of a C# event uses [C].
 - **Keys of cleared fields** are weak in every table: `enemies[obj] = nil` keeps the key until the next new one, and so the entry in the cache [C].
 - **The boxes are emptied** after the collection: .NET keeps those of a dropped `ConditionalWeakTable` until its finalizer ran [C].

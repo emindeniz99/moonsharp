@@ -72,6 +72,8 @@ namespace MoonSharp.Interpreter
 		// Of the string library: the patterns it used last, and the match state when no match runs (LuaPatterns).
 		internal CoreLib.StringLib.LuaPatternCode[] Patterns;
 		internal CoreLib.StringLib.LuaPatterns FreePatternState;
+		// The builder of concat, rep and char when none of them runs (LongText.Rent).
+		internal System.Text.StringBuilder FreeBuilder;
 		// What a pattern takes that is being taken apart.
 		internal long PatternBytes;
 		// The numbers of the objects that the script shows (RefIdObject): the last one given, and which script counted.
@@ -329,7 +331,7 @@ namespace MoonSharp.Interpreter
 
 		// Weak tables that only C# reaches, through a function that it holds, are not found from the globals.
 		readonly List<WeakReference> m_WeakTables = new List<WeakReference>();
-		int m_WeakTablesLimit = 16;
+		int m_NextWeakTable;
 
 		/// <summary>
 		/// Whether the code of this script, or a metatable that a table got, has the word __mode.
@@ -338,18 +340,36 @@ namespace MoonSharp.Interpreter
 
 		internal void AddWeakTable(Table table)
 		{
+			Charge(MemoryMeter.WeakTableBytes);
 			HasWeakTables = true;
 
-			if (m_WeakTables.Count >= m_WeakTablesLimit)
-				ForgetWeakTables();
+			bool isPlaced = false;
 
-			m_WeakTables.Add(new WeakReference(table));
-		}
+			// Two looks for each new table: it goes into the place of one that is gone, and a second such place goes away. So the
+			// list is at most twice as long as what lives in it.
+			for (int i = 0; i < 2 && m_WeakTables.Count > 0; i++)
+			{
+				m_NextWeakTable = (m_NextWeakTable + 1) % m_WeakTables.Count;
+				WeakReference place = m_WeakTables[m_NextWeakTable];
 
-		void ForgetWeakTables()
-		{
-			m_WeakTables.RemoveAll(t => !t.IsAlive);
-			m_WeakTablesLimit = Math.Max(16, m_WeakTables.Count * 2);
+				if (place.IsAlive)
+					continue;
+
+				if (!isPlaced)
+				{
+					place.Target = table;
+					isPlaced = true;
+				}
+				else
+				{
+					int last = m_WeakTables.Count - 1;
+					m_WeakTables[m_NextWeakTable] = m_WeakTables[last];
+					m_WeakTables.RemoveAt(last);
+				}
+			}
+
+			if (!isPlaced)
+				m_WeakTables.Add(new WeakReference(table));
 		}
 
 		/// <summary>
@@ -374,7 +394,7 @@ namespace MoonSharp.Interpreter
 			try
 			{
 				int gone = WeakEntries.Collect(this, m_WeakTables);
-				ForgetWeakTables();
+				m_WeakTables.RemoveAll(t => !t.IsAlive);
 				return gone;
 			}
 			finally

@@ -22,7 +22,8 @@ namespace DocSamples
 	/// - C#: compiled with the references of this project and the source generator, and run.
 	/// - Both C# and Lua run twice, with Lua 5.5 and with Lua 5.2 as the default of the process: a reader has one or the other.
 	/// - Lua: run. A line "print(...)   -- now: x" or "--> x" must print x.
-	/// - JSON: read. Shell: the files of the repository that it names must exist. Other languages are listed.
+	/// - JSON: read. Shell: the files of the repository that it names must exist.
+	/// - A text that shows what a program prints: a program of Contexts.cs must print it. The others are listed.
 	/// </summary>
 	static class Program
 	{
@@ -33,7 +34,7 @@ namespace DocSamples
 			if (args.Length == 3)
 			{
 				Script.DefaultOptions.LanguageVersion = args[2] == "5.2" ? LuaVersion.Lua52 : LuaVersion.Lua55;
-				return args[0] == "--run-cs" ? RunAssembly(args[1]) : RunLua(args[1], args[0] == "--run-luau");
+				return args[0] == "--run-cs" ? RunAssembly(args[1]) : RunLua(args[1], args[0]);
 			}
 
 			string root = AppContext.BaseDirectory;
@@ -68,7 +69,7 @@ namespace DocSamples
 					Context context = Contexts.All.GetValueOrDefault(key) ?? new Context();
 					string error;
 
-					if (context.Skip != null || !(lang is "csharp" or "lua" or "json" or "sh"))
+					if (context.Skip != null || !(lang is "csharp" or "lua" or "json" or "sh" || context.Program != null))
 					{
 						others.Add(where + ": " + (context.Skip ?? "no check for " + (lang.Length > 0 ? lang : "plain text")));
 						continue;
@@ -78,6 +79,8 @@ namespace DocSamples
 					{
 						error = lang switch
 						{
+							_ when context.Program != null => CheckText(code, context, work),
+							_ when context.Generated != null => CheckGenerated(code, context),
 							"csharp" => CheckCSharp(code, context, work),
 							"lua" => CheckLua(code, context, work),
 							"json" => CheckJson(code),
@@ -113,6 +116,38 @@ namespace DocSamples
 
 			Console.WriteLine("doc samples: " + ok + " ok, " + failed + " failed, " + others.Count + " not run");
 			return failed == 0 && ok > 0 ? 0 : 1;
+		}
+
+		// A text that a program prints, up to "...". Of "before: x now: y" that is y.
+		static string CheckText(string code, Context context, string work)
+		{
+			int now = code.IndexOf("now:"), rest = code.IndexOf("...");
+			context.Output = Unspaced(code.Substring(Math.Max(now, 0), (rest < 0 ? code.Length : rest) - Math.Max(now, 0)));
+			return CheckCSharp(context.Program, context, work);
+		}
+
+		static string Unspaced(string s)
+		{
+			return string.Join("\n", s.Trim().Split('\n').Select(Words)) + (s.EndsWith("\n") ? "\n" : "");
+		}
+
+		static string CheckGenerated(string code, Context context)
+		{
+			var types = CSharpSyntaxTree.ParseText("using MoonSharp.Interpreter; " + context.Generated, new CSharpParseOptions(LanguageVersion.CSharp9));
+			Compilation compilation = CSharpCompilation.Create("Sample", new[] { types }, References(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+			CSharpGeneratorDriver.Create(new ISourceGenerator[] { new MoonSharp.SourceGenerator.UserDataGenerator() }, parseOptions: (CSharpParseOptions)types.Options)
+				.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out _);
+
+			// Without the comments of the sample, and "global::" in what it leaves short.
+			Func<string, string> bare = s => Regex.Replace(Regex.Replace(s, "//[^\n]*", "").Replace("global::", ""), @"\s+|case \d+:", "");
+			string written = string.Join("\n", compilation.SyntaxTrees.Skip(1));
+			return bare(written).Contains(bare(code)) ? null : "the generator writes something else:\n" + written;
+		}
+
+		static IEnumerable<MetadataReference> References()
+		{
+			return ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator)
+				.Where(p => !p.Contains("CodeAnalysis")).Select(p => MetadataReference.CreateFromFile(p));
 		}
 
 		static string CheckCSharp(string code, Context context, string work)
@@ -154,9 +189,7 @@ namespace DocSamples
 				source = source.Replace("(" + context.Port + ")", "(0)");
 			}
 
-			var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator)
-				.Where(p => !p.Contains("CodeAnalysis")).Select(p => MetadataReference.CreateFromFile(p));
-			Compilation compilation = CSharpCompilation.Create("Sample", new[] { CSharpSyntaxTree.ParseText(source, options) }, references,
+			Compilation compilation = CSharpCompilation.Create("Sample", new[] { CSharpSyntaxTree.ParseText(source, options) }, References(),
 				new CSharpCompilationOptions(OutputKind.ConsoleApplication));
 			CSharpGeneratorDriver.Create(new ISourceGenerator[] { new MoonSharp.SourceGenerator.UserDataGenerator() }, parseOptions: options)
 				.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out var warnings);
@@ -181,7 +214,7 @@ namespace DocSamples
 			File.WriteAllText(path, context.Before + shown + context.After);
 
 			var expected = Regex.Matches(code, @"(?:-->|\bnow:)(?<out>[^\n]*)").Select(m => Words(m.Groups["out"].Value)).ToList();
-			return Execute(context.Luau ? "--run-luau" : "--run-lua", path, context, work, context.Unchecked ? null : expected);
+			return Execute(context.Luau ? "--run-luau" : context.Objects ? "--run-objects" : "--run-lua", path, context, work, context.Unchecked ? null : expected);
 		}
 
 		// An error is compared without its position.
@@ -231,7 +264,7 @@ namespace DocSamples
 				if (p.ExitCode != 0)
 					return "Lua " + version + ": " + error.Result + output.Result;
 
-				if (wanted != null && !output.Result.Contains(wanted))
+				if (wanted != null && !(context.Program != null ? Unspaced(output.Result) : output.Result).Contains(wanted))
 					return "Lua " + version + ": expected the output \"" + wanted + "\", got:\n" + output.Result;
 
 				if (expected == null)
@@ -250,7 +283,7 @@ namespace DocSamples
 			return 0;
 		}
 
-		static int RunLua(string path, bool luau)
+		static int RunLua(string path, string mode)
 		{
 			var script = new Script(CoreModules.Preset_Complete);
 			script.DoString(@"function show(f)
@@ -258,7 +291,10 @@ namespace DocSamples
 				if r[1] then print(table.unpack(r, 2, r.n)) else print('error ' .. r[2]) end
 			end");
 
-			if (luau)
+			if (mode == "--run-objects")
+				Objects.AddTo(script);
+
+			if (mode == "--run-luau")
 				script.Options.LuauFeatures = LuauFeatures.All;
 
 			script.DoString(File.ReadAllText(path), null, "main");

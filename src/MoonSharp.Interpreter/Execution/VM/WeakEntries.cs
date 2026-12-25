@@ -84,6 +84,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The walk through what the script holds, and a second one through what is only behind weak entries.
 		readonly MemoryMeter m_Held, m_Behind;
 		readonly List<Table> m_Tables = new List<Table>();
+		// The steps of the walk, but not from the roots on: which of those live is up to the collector, and a limit of instructions
+		// stops a script at the same one each time, but for the few entries that Mono and IL2CPP let go later.
+		int m_Work;
+		// What a full collection counts as: it takes a millisecond or more.
+		const int CollectionWork = 100000;
 		internal readonly GrowingArray<Part> Parts = new GrowingArray<Part>();
 
 		WeakEntries(MemoryMeter held)
@@ -144,14 +149,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			WeakEntries weak = new WeakEntries(script.NewMeter());
 			tables = weak.Walk(roots, again);
+			script.MainProcessor.CountMeasurement(CollectionWork + weak.m_Work);
 			parts = weak.Parts.ToArray();
 			var taken = new WeakReference[parts.Length];
 
-			// Everything is allocated before the first table changes.
+			// Everything is allocated before the first table changes, and a script whose time is over stops before.
 			for (int t = 0, i = 0; t < tables.Length; t++)
 			{
+				if (tables[t].End > i)
+					weak.m_Tables[t].ReserveRemovals(tables[t].End - i);
+
 				for (Table table = weak.m_Tables[t]; i < tables[t].End; i++)
 				{
+					if ((i & 4095) == 0)
+						script.MainProcessor.CheckTime();
+
 					Box box = new Box(), first;
 					table.WeakPlace(ref parts[i], ref box.Object, ref box.Value, false);
 					object owner = box.Object is UserData userData ? userData.Object : box.Object;
@@ -195,6 +207,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// What is behind a weak entry shows before the roots, where each weak table is.
 			for (int round = again ? 1 : 0; round < 2; round++)
 			{
+				if (round == 1 && !again)
+					m_Work = m_Held.Steps + m_Behind.Steps;
+
 				for (int i = 0; round == 1 && i < roots.Count; i++)
 					m_Behind.Add(roots[i].Target);
 

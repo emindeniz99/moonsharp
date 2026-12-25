@@ -316,7 +316,7 @@ namespace JsEngine
 					Stack[a].SetObject(Tag.Function, MakeClosure(CodeFor(function.Functions[i.B], c.Object as Dictionary<Name, Name>), bp, self.Cells, self));
 					return true;
 				case Op.StartAsync:
-					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self, State = GeneratorState.Running, Promise = NewPromise() });
+					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self.ForLater(), State = GeneratorState.Running, Promise = NewPromise() });
 					return true;
 				case Op.Delegate:
 					return Delegate(a, bp + i.B);

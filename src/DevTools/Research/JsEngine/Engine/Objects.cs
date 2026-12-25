@@ -501,6 +501,9 @@ namespace JsEngine
 		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
+
+		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
+		public JsFunction ForLater() { return Code.Living == null ? this : new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name }; }
 	}
 
 	// C# objects of the library that a script object has as its Data, or a library function as the target of its Native, and that hold memory of the script: the entries of a Map ..

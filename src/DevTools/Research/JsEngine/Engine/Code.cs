@@ -192,6 +192,7 @@ namespace JsEngine
 		public int[] Functions;
 		public MemberKind[] Kinds;
 		public bool[] Statics;
+		public int Init = -1; // the function with its static fields and blocks
 		public Name[] Privates; // its private names and their brand, or null
 		public bool WasMade; // the next time these names are other ones
 
@@ -243,6 +244,9 @@ namespace JsEngine
 			return copy;
 		}
 
+		// For Reload.cs, else null: the functions with this code, and the variables behind their Cells and Values.
+		public Living Living;
+		public Parsing.Variable[] Captured, Taken;
 		public string Name;
 		public Instr[] Code;
 		public Value[] K;

@@ -27,6 +27,12 @@ namespace JsEngine
 		/// </summary>
 		public Func<string, string, JsSource> ModuleLoader { get; set; }
 
+		/// <summary>
+		/// For <see cref="Engine.Reload"/>: each module can get another text while its objects live. It costs time and memory for each function that a script
+		/// makes, so it is for the editor and not for players.
+		/// </summary>
+		public bool HotReload { get; set; }
+
 		/// <summary>The local time of Date: minutes east of Greenwich. 0 is UTC.</summary>
 		public int TimeZoneMinutes { get; set; }
 

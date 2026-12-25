@@ -200,6 +200,30 @@ static partial class Tests
 		Check.Same("of C#", host.Run("f(1.5)").ToString());
 	}
 
+	static void ElementsOf64Bits()
+	{
+		const string Names = "[typeof ArrayBuffer, typeof BigInt64Array, typeof BigUint64Array, 'getBigInt64' in (globalThis.DataView || Object).prototype].join()";
+		JsLibrary views = JsLibrary.TypedArrays, big = JsLibrary.BigIntegers;
+
+		string Of(params JsLibrary[] libraries)
+		{
+			var options = new EngineOptions();
+
+			foreach (JsLibrary l in libraries)
+				options.Libraries.Add(l);
+
+			using var engine = new Engine(options);
+			return engine.Run(Names).AsString() + (engine.Run("typeof BigInt64Array").AsString() == "function" ? engine.Run("new BigInt64Array([-5n]).join()").AsString() : "");
+		}
+
+		Check.Same("undefined,undefined,undefined,false", Of());
+		Check.Same("undefined,undefined,undefined,false", Of(big));
+		Check.Same("function,undefined,undefined,false", Of(views));
+		Check.Same("function,function,function,true-5", Of(views, big));
+		Check.Same("function,function,function,true-5", Of(big, views));
+		Check.Same("function,function,function,true-5", Of(big, views, big, views));
+	}
+
 	static void Limits()
 	{
 		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50, MemoryLimit = 4000000 });

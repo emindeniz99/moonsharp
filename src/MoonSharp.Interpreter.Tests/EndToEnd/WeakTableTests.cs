@@ -395,6 +395,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						+ "for _, x in ipairs(keep) do if not t[x] then return false end end return n >= #keep").Boolean, "limit " + limit);
 				}
 
+				// Twice: this thread filled the table, and on ARM64 its stack kept 42 of 540,000 entries for one collection, 3 for the next.
+				Left(s, "");
 				Assert.LessOrEqual(Left(s, ""), 30000 + Few);
 			}
 		}

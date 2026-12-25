@@ -425,8 +425,45 @@ namespace JsEngine
 			if (length == s.Length)
 				return s;
 
+			if (length <= LongestPiece && (m_PieceLuck > 0 || (++m_PieceTurn & 63) == 0))
+				return ShortPiece(s, from, length);
+
 			Charge(24 + 2 * length);
 			return s.Substring(from, length);
+		}
+
+		// The last short pieces, by their length and three of their characters. Who takes texts apart gets the same words again and again: then there is
+		// nothing to allocate, and a piece that is the name of a property is the very text of the name, which is found at once.
+		const int LongestPiece = 12;
+		readonly string[] m_Pieces = new string[256];
+		int m_PieceLuck, m_PieceTurn; // so often in a row there may be a new one: after that only one of 64 pieces looks, until one is known
+
+		string ShortPiece(string s, int from, int length)
+		{
+			ReadOnlySpan<char> all = s;
+			uint hash = (uint)(((all[from] * 31 + all[from + (length >> 1)]) * 31 + all[from + length - 1]) * 31 + length) * 2654435761;
+			ref string known = ref m_Pieces[hash >> 24];
+
+			if (known != null && known.Length == length)
+			{
+				ReadOnlySpan<char> old = known;
+				int k = 0;
+
+				while (k < old.Length && old[k] == all[from + k])
+					k++;
+
+				if (k == length)
+				{
+					m_PieceLuck = 64;
+					return known;
+				}
+			}
+
+			m_PieceLuck--;
+			Charge(24 + 2 * length);
+			string piece = s.Substring(from, length);
+			Name name = NameOf(piece, false);
+			return known = name != null ? name.Text : piece;
 		}
 
 		void SetGroup(ref Value v, string s, int group)

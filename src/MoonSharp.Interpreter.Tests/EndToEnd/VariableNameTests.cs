@@ -100,6 +100,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Dumps keep the symbols, with and without source locations.
+		// Register code names an operand by its register, as Lua does, so the code of the other operand does not
+		// matter. Stack code walks back over the instructions and gives up at a comparison or a jump: it has no name
+		// here. The messages are the output of lua 5.2.4.
+		[Lua52]
+		[Test]
+		public void VariableNames_BesideAComparison_FromRegisterCode()
+		{
+			string[,] cases =
+			{
+				{ "local t, x; t[1] = (x == nil)", "attempt to index local 't' (a nil value)" },
+				{ "local a, c; return a + ((c == nil) and 1 or 2)", "attempt to perform arithmetic on local 'a' (a nil value)" },
+				{ "local u; local function f() u.k[1] = not (u == 1) end f()", "attempt to index upvalue 'u' (a nil value)" },
+				{ "local a, b = {}; a.x.y = (b ~= 1)", "attempt to index field 'x' (a nil value)" },
+				{ "g1 = nil; return g1 .. ((g1 == nil) and 'a' or 'b')", "attempt to concatenate global 'g1' (a nil value)" },
+				{ "local s = {}; return #s.n + ((s == nil) and 1 or 2)", "attempt to get length of field 'n' (a nil value)" },
+			};
+
+			if (!Script.DefaultOptions.RegisterVm)
+				return;
+
+			for (int k = 0; k < cases.GetLength(0); k++)
+			{
+				Script script = new Script();
+				Assert.AreEqual(cases[k, 1], MessageOf(script, script.LoadString(cases[k, 0])), cases[k, 0]);
+			}
+		}
+
 		[Lua52]
 		[Test]
 		public void VariableNames_FromBytecode()

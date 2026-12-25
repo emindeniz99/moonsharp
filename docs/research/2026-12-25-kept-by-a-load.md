@@ -1,7 +1,8 @@
 # What a loaded script keeps
 
 **Done since, on `perf/kept-by-a-load`:** the shared empty array (5) and the text as bytes (the second way of 3). Bytes for each KB of
-source: 22,713 to 21,452 on .NET, 30,067 to 28,587 as IL2CPP code, both measured on the heap [C]. The tables below are from before.
+source: 22,713 to 21,452 on .NET, 30,067 to 28,587 as IL2CPP code, both measured on the heap [C]. Smaller positions and fewer symbols came after
+it: 25,361 as IL2CPP code ([load time](2026-12-25-load-time.md)). The tables below are from before.
 
 A load pays for it. Loading the 45 files and keeping them, IL2CPP x64, 16 runs in turns, two series: 1.009 and 1.007 of the time [C]. A
 text of 5 KB that is loaded again and again and dropped: 1.04 of the time with 1.008 of the instructions outside the collector, four link

@@ -2,7 +2,7 @@
 
 For a game that runs on the original MoonSharp 2.0.0 and puts this package in its place. The list was made by doing it, last on 2026-12-25: the 32
 tutorials of the original, a host of 400 lines (registered types, events, coroutines, a loader, both debuggers, JSON, bytecode, code that Hardwire
-2.0.0 wrote, a script of 120 lines) and 251 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
+2.0.0 wrote, a script of 120 lines) and 268 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
 ([the programs and their outputs](../src/DevTools/Research/UpgradeFrom2/README.md)). The small cases ran on .NET 10 too. **Nobody did this in Unity.**
 
 The page is in the order in which you need it: one line to write first, then what gives another result **without an error**, then what gives an
@@ -15,8 +15,8 @@ A new `Script` runs Lua 5.5; 2.0.0 ran Lua 5.2. This line, before the first `new
 
 `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
 
-With it, the second table of part 2 and the first of part 3 are not for you. Of the 251 small cases, 74 give another result without an error with the
-line and 102 without it; 4 and 11 give an error that 2.0.0 did not give.
+With it, the second table of part 2 and the first of part 3 are not for you. Of the 268 small cases, 75 give another result without an error with the
+line and 101 without it; 8 and 25 give an error that 2.0.0 did not give.
 
 ## 2. Another result, and no error
 
@@ -131,8 +131,9 @@ In Lua 5.5 only; the line of part 1 brings the old behaviour back:
 | Error | Who meets it | Write |
 |---|---|---|
 | `InvalidCastException` in C# at `(double)value.ToObject()` or `(double)table["hp"]` | every host that reads numbers as `object` | `value.Number`, `value.ToObject<double>()`, or the converter for `object` above |
-| `bad value for 'Health' (number 99.9 has no integer representation: use // or math.floor)` | scripts that give a fraction to an `int` of C#; the same for `("%d"):format(3.7)` | `math.floor(x)`; for C#, or the converter for `int` above |
-| `attempt to call a nil value (global 'unpack')`, the same for `loadstring`, `math.pow`, `bit32` | old scripts | `table.unpack`, `load`, `x ^ y`, `&` `\|` `<<` |
+| `bad value for 'Health' (number 99.9 has no integer representation: use // or math.floor)` | scripts that give a fraction to an `int` of C# | `math.floor(x)`, or the converter for `int` above |
+| `bad argument #1 to 'format' (number has no integer representation)` for `("%d"):format(3.7)`; it gave 3. The same for every function of the library that takes a whole number: `s:sub(1, #s / 2)` with a text of 5, `s:rep(2.5)`, `math.random(x / 2)`, `string.char`, `select`, `table.concat` | scripts that show or count with the result of a division | `math.floor(x)`, or `//`. `("%.0f"):format(x)` rounds: 3.7 gives 4 |
+| `attempt to call a nil value (global 'unpack')`, `attempt to call a nil value (field 'pow')` for `math.pow`, `attempt to index a nil value (global 'bit32')` | old scripts | `table.unpack`, `x ^ y`, `&` `\|` `<<` `>>` `~` |
 | A whole file does not load: `attempt to assign to const variable 'i'` | a script that changes the variable of its `for` loop | a second variable |
 | `unexpected symbol near '\|'` | scripts with the lambda `\|x\| x * 2` | `function(x) return x * 2 end` |
 | `attempt to perform 'n%0'` | `x % 0` with whole numbers; it was nan | test for 0 |
@@ -144,7 +145,8 @@ With Lua 5.2 set too:
 | Error | Who meets it | The old behaviour back |
 |---|---|---|
 | `attempt to index a nil value (global 'io'): this script was created without files; ...`, the same for `os.exit`, `os.remove`, `os.rename`, `os.tmpname`, `os.getenv`, `os.execute` | .NET servers and tools whose scripts use files or the system after a plain `new Script()`, `Script.RunString` or `RunFile` | `new Script(CoreModules.Preset_Default)`. `require` and `dofile` still read Lua files from the disk: for a script that you do not trust, [`Script.CreateSandboxed()`](safe-scripts.md) has none of it |
-| `cannot convert a number to a clr type System.Byte` for 300, `System.UInt32` for -1; they wrapped to 44 and 4294967295 | scripts with a number outside the type of C# | a wider type, or a converter: `typeof(byte), v => unchecked((byte)(long)v.Number)` |
+| `cannot convert a number to a clr type System.Byte` for 300, `System.UInt32` for -1; they wrapped to 44 and 4294967295. A Lua 5.5 script and `DynValue.NewNumber(300).ToObject<byte>()` say `integer 300 is out of range for Byte` | scripts and hosts with a number outside the type of C# | a wider type, or a converter: `typeof(byte), v => unchecked((byte)(long)v.Number)` |
+| `cannot convert a number to a clr type System.Char`; 65 gave `6`, the first character of its text | scripts that give a number to a `char` of C# | a text: `string.char(65)`, or `tostring(x)` for what it was |
 | `bad binary format (Invalid version)` | games that ship `Script.Dump` output | none: dump again; bytecode belongs to one version of the library and of Lua |
 | `attempt to load a binary chunk (mode is 't')`, a `SyntaxErrorException` of `DoString(dumpAsText)` | hosts that keep bytecode as text | load your own dump with `DoStream`, `DoFile` or `require`, or `script.Options.BinaryChunks = BinaryChunks.Allowed;` when no text comes from a player |
 | `SendMessage is a method of UnityEngine.GameObject that reaches C# by a name in text`, the same for `Invoke`, `InvokeRepeating` and `BroadcastMessage`; `StartCoroutine("Name")` is a bad argument | Unity: scripts that call these on a component or a `GameObject` | `[assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")]`, or a method of your own ([why](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)) |
@@ -160,6 +162,8 @@ Messages that changed, old first:
 | `function call doesn't match any overload`, for a missing argument | `bad argument #1 'damage' to 'Hit' (int expected, got no value)` |
 | `cannot access field Speed of userdata<Hero>` | the same and `: it has no public member of that name` |
 | `function is not a function and has no __call metamethod.` (`ArgumentException` of `script.Call`) | `a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?` |
+| `bad argument #1 to 'error' (string expected, got table)`, the `Message` of the exception for `error({code = 1})` | `(error object is a table value)`, or the text of its `__tostring`. The table is in `ScriptRuntimeException.ErrorValue` |
+| `cannot convert clr type System.Random` | the same and `: it is not registered, call UserData.RegisterType for it first` |
 | an empty `Message` when a dead coroutine is resumed | `cannot resume dead coroutine` |
 | `unexpected symbol near '='` for `if x = 1 then`, `unexpected symbol near '<eof>'` for a block without its `end` | Lua's texts: `'then' expected near '='`, `'end' expected (to close 'if' at line 1) near <eof>`; `<eof>` has no quotes |
 | `table: 0000002A` from `tostring(t)` or `print(t)`, the same for functions, coroutines and userdata; `file (0000002A)` | `table: 0x0000002a`, `file (0x0000002a)`, as Lua writes an address |

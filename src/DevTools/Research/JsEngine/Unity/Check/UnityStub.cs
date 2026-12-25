@@ -350,7 +350,7 @@ namespace UnityEngine
 	public struct Hash128
 	{
 		string m_Hash;
-		public static Hash128 Compute(string data) { return new Hash128 { m_Hash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.Unicode.GetBytes(data))).ToLowerInvariant() }; }
+		public static Hash128 Compute(string data) { using (var md5 = System.Security.Cryptography.MD5.Create()) return new Hash128 { m_Hash = BitConverter.ToString(md5.ComputeHash(System.Text.Encoding.Unicode.GetBytes(data))).Replace("-", "").ToLowerInvariant() }; }
 		public override string ToString() { return m_Hash ?? new string('0', 32); }
 		public static bool operator ==(Hash128 a, Hash128 b) { return a.ToString() == b.ToString(); }
 		public static bool operator !=(Hash128 a, Hash128 b) { return !(a == b); }

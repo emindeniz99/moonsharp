@@ -8,6 +8,11 @@ System.Action`1::Void Invoke(!0)
 System.Action`2
 System.Action`2::Void .ctor(Object, IntPtr)
 System.Action`2::Void Invoke(!0, !1)
+System.Activator
+System.Activator::static !!0 CreateInstance`1()
+System.AppDomain
+System.AppDomain::System.Reflection.Assembly[] GetAssemblies()
+System.AppDomain::static System.AppDomain get_CurrentDomain()
 System.ArgumentException
 System.ArgumentException::Void .ctor(String)
 System.ArgumentException::Void .ctor(String, String)
@@ -55,6 +60,7 @@ System.BitConverter::static Int32 ToInt32(Byte[], Int32)
 System.BitConverter::static Int64 DoubleToInt64Bits(Double)
 System.BitConverter::static Single Int32BitsToSingle(Int32)
 System.BitConverter::static Single ToSingle(Byte[], Int32)
+System.BitConverter::static String ToString(Byte[])
 System.Boolean
 System.Buffer
 System.Buffer::static Void BlockCopy(System.Array, Int32, System.Array, Int32, Int32)
@@ -189,6 +195,9 @@ System.Collections.Generic.SortedDictionary`2
 System.Collections.Generic.SortedDictionary`2+Enumerator
 System.Collections.Generic.SortedDictionary`2+Enumerator::Boolean MoveNext()
 System.Collections.Generic.SortedDictionary`2+Enumerator::System.Collections.Generic.KeyValuePair`2<!0, !1> get_Current()
+System.Collections.Generic.SortedDictionary`2::!1 get_Item(!0)
+System.Collections.Generic.SortedDictionary`2::Boolean ContainsKey(!0)
+System.Collections.Generic.SortedDictionary`2::Boolean Remove(!0)
 System.Collections.Generic.SortedDictionary`2::Int32 get_Count()
 System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+Enumerator<!0, !1> GetEnumerator()
 System.Collections.Generic.SortedDictionary`2::Void .ctor(System.Collections.Generic.IComparer`1<!0>)
@@ -198,6 +207,7 @@ System.Collections.Generic.Stack`1::!0 Pop()
 System.Collections.Generic.Stack`1::Int32 get_Count()
 System.Collections.Generic.Stack`1::Void .ctor()
 System.Collections.Generic.Stack`1::Void Push(!0)
+System.Collections.IEnumerable
 System.Collections.IEnumerator
 System.Collections.IEnumerator::Boolean MoveNext()
 System.Comparison`1
@@ -210,11 +220,18 @@ System.DateTime
 System.DateTime::Int64 get_Ticks()
 System.DateTime::System.DateTime AddMilliseconds(Double)
 System.DateTime::Void .ctor(Int32, Int32, Int32, Int32, Int32, Int32, System.DateTimeKind)
+System.DateTime::static Boolean op_Equality(System.DateTime, System.DateTime)
+System.DateTime::static Boolean op_GreaterThan(System.DateTime, System.DateTime)
+System.DateTime::static Boolean op_Inequality(System.DateTime, System.DateTime)
 System.DateTime::static System.DateTime get_UtcNow()
 System.DateTime::static System.TimeSpan op_Subtraction(System.DateTime, System.DateTime)
 System.DateTimeKind
 System.Delegate
 System.Delegate::Object get_Target()
+System.Delegate::static System.Delegate Combine(System.Delegate, System.Delegate)
+System.Delegate::static System.Delegate CreateDelegate(System.Type, Object, System.Reflection.MethodInfo)
+System.Delegate::static System.Delegate CreateDelegate(System.Type, System.Reflection.MethodInfo)
+System.Delegate::static System.Delegate Remove(System.Delegate, System.Delegate)
 System.Diagnostics.DebuggableAttribute
 System.Diagnostics.DebuggableAttribute+DebuggingModes
 System.Diagnostics.DebuggableAttribute::Void .ctor(System.Diagnostics.DebuggableAttribute+DebuggingModes)
@@ -238,6 +255,7 @@ System.Environment::static Int32 get_CurrentManagedThreadId()
 System.Exception
 System.Exception::String get_Message()
 System.Exception::String get_StackTrace()
+System.Exception::System.Type GetType()
 System.Exception::Void .ctor(String)
 System.Exception::Void .ctor(String, System.Exception)
 System.FlagsAttribute
@@ -276,8 +294,12 @@ System.IO.BinaryWriter::Void .ctor(System.IO.Stream)
 System.IO.BinaryWriter::Void Write(Byte[])
 System.IO.BinaryWriter::Void Write(Int32)
 System.IO.BinaryWriter::Void Write(String)
+System.IO.Directory
+System.IO.Directory::static String[] GetFiles(String, String, System.IO.SearchOption)
 System.IO.File
 System.IO.File::static Boolean Exists(String)
+System.IO.File::static String ReadAllText(String)
+System.IO.File::static System.DateTime GetLastWriteTimeUtc(String)
 System.IO.IOException
 System.IO.InvalidDataException
 System.IO.InvalidDataException::Void .ctor(String)
@@ -288,6 +310,8 @@ System.IO.MemoryStream::Void .ctor(Byte[])
 System.IO.Path
 System.IO.Path::static Boolean IsPathRooted(String)
 System.IO.Path::static String Combine(String, String)
+System.IO.Path::static String GetFileNameWithoutExtension(String)
+System.IO.SearchOption
 System.IO.Stream
 System.IO.Stream::Int32 Read(Byte[], Int32, Int32)
 System.IO.Stream::Void Dispose()
@@ -308,6 +332,12 @@ System.InvalidCastException
 System.InvalidCastException::Void .ctor(String)
 System.InvalidOperationException
 System.InvalidOperationException::Void .ctor(String)
+System.Linq.Enumerable
+System.Linq.Enumerable::static !!0 Single`1(System.Collections.Generic.IEnumerable`1<!!0>)
+System.Linq.Enumerable::static !!0[] ToArray`1(System.Collections.Generic.IEnumerable`1<!!0>)
+System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!0> OfType`1(System.Collections.IEnumerable)
+System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!0> Where`1(System.Collections.Generic.IEnumerable`1<!!0>, System.Func`2<!!0, Boolean>)
+System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!1> SelectMany`2(System.Collections.Generic.IEnumerable`1<!!0>, System.Func`2<!!0, System.Collections.Generic.IEnumerable`1<!!1>>)
 System.Math
 System.Math::static Double Abs(Double)
 System.Math::static Double Acos(Double)
@@ -403,7 +433,11 @@ System.ReadOnlySpan`1::Int32 get_Length()
 System.ReadOnlySpan`1::Void .ctor(!0[], Int32, Int32)
 System.ReadOnlySpan`1::Void CopyTo(System.Span`1<!0>)
 System.Reflection.Assembly
+System.Reflection.Assembly::Boolean get_IsDynamic()
 System.Reflection.Assembly::System.Reflection.AssemblyName GetName()
+System.Reflection.Assembly::System.Type GetType(String)
+System.Reflection.Assembly::System.Type[] GetTypes()
+System.Reflection.Assembly::static Boolean op_Equality(System.Reflection.Assembly, System.Reflection.Assembly)
 System.Reflection.AssemblyCompanyAttribute
 System.Reflection.AssemblyCompanyAttribute::Void .ctor(String)
 System.Reflection.AssemblyConfigurationAttribute
@@ -418,10 +452,20 @@ System.Reflection.AssemblyProductAttribute
 System.Reflection.AssemblyProductAttribute::Void .ctor(String)
 System.Reflection.AssemblyTitleAttribute
 System.Reflection.AssemblyTitleAttribute::Void .ctor(String)
+System.Reflection.Binder
+System.Reflection.BindingFlags
+System.Reflection.CustomAttributeExtensions
+System.Reflection.CustomAttributeExtensions::static !!0 GetCustomAttribute`1(System.Reflection.MemberInfo)
 System.Reflection.DefaultMemberAttribute
 System.Reflection.DefaultMemberAttribute::Void .ctor(String)
 System.Reflection.MemberInfo
 System.Reflection.MemberInfo::String get_Name()
+System.Reflection.MethodBase
+System.Reflection.MethodBase::Object Invoke(Object, Object[])
+System.Reflection.MethodInfo
+System.Reflection.MethodInfo::static Boolean op_Equality(System.Reflection.MethodInfo, System.Reflection.MethodInfo)
+System.Reflection.MethodInfo::static Boolean op_Inequality(System.Reflection.MethodInfo, System.Reflection.MethodInfo)
+System.Reflection.ParameterModifier
 System.Runtime.CompilerServices.CompilationRelaxationsAttribute
 System.Runtime.CompilerServices.CompilationRelaxationsAttribute::Void .ctor(Int32)
 System.Runtime.CompilerServices.CompilerGeneratedAttribute
@@ -451,8 +495,12 @@ System.RuntimeFieldHandle
 System.RuntimeTypeHandle
 System.Security.Cryptography.HashAlgorithm
 System.Security.Cryptography.HashAlgorithm::Byte[] ComputeHash(Byte[])
+System.Security.Cryptography.MD5
+System.Security.Cryptography.MD5::static System.Security.Cryptography.MD5 Create()
 System.Security.Cryptography.SHA256
 System.Security.Cryptography.SHA256::static System.Security.Cryptography.SHA256 Create()
+System.Single
+System.Single::String ToString()
 System.Span`1
 System.Span`1::!0& get_Item(Int32)
 System.Span`1::Int32 get_Length()
@@ -493,6 +541,7 @@ System.String::String ToLowerInvariant()
 System.String::String Trim()
 System.String::String TrimEnd(Char)
 System.String::String[] Split(Char, System.StringSplitOptions)
+System.String::String[] Split(Char[])
 System.String::Void .ctor(Char, Int32)
 System.String::Void .ctor(Char[])
 System.String::Void .ctor(Char[], Int32, Int32)
@@ -510,6 +559,7 @@ System.String::static String Concat(String, String)
 System.String::static String Concat(String, String, String)
 System.String::static String Concat(String, String, String, String)
 System.String::static String Concat(String[])
+System.String::static String Format(String, Object[])
 System.String::static String Join(String, String[])
 System.String::static String Join(String, System.Collections.Generic.IEnumerable`1<String>)
 System.String::static System.ReadOnlySpan`1<Char> op_Implicit(String)
@@ -522,6 +572,7 @@ System.Text.Encoding::Byte[] GetBytes(String)
 System.Text.Encoding::String GetString(Byte[], Int32, Int32)
 System.Text.Encoding::static System.Text.Encoding get_ASCII()
 System.Text.Encoding::static System.Text.Encoding get_UTF8()
+System.Text.Encoding::static System.Text.Encoding get_Unicode()
 System.Text.NormalizationForm
 System.Text.StringBuilder
 System.Text.StringBuilder::Char get_Chars(Int32)
@@ -541,6 +592,8 @@ System.Text.StringBuilder::Void .ctor(String, Int32, Int32, Int32)
 System.Text.StringBuilder::Void set_Length(Int32)
 System.ThreadStaticAttribute
 System.ThreadStaticAttribute::Void .ctor()
+System.Threading.Interlocked
+System.Threading.Interlocked::static !!0 CompareExchange`1(!!0&, !!0, !!0)
 System.Threading.Monitor
 System.Threading.Monitor::static Boolean Wait(Object)
 System.Threading.Monitor::static Boolean Wait(Object, Int32)
@@ -567,7 +620,12 @@ System.Type::Boolean IsInstanceOfType(Object)
 System.Type::String get_AssemblyQualifiedName()
 System.Type::String get_FullName()
 System.Type::System.Reflection.Assembly get_Assembly()
+System.Type::System.Reflection.MethodInfo GetMethod(String)
+System.Type::System.Reflection.MethodInfo GetMethod(String, System.Reflection.BindingFlags)
+System.Type::System.Reflection.MethodInfo GetMethod(String, System.Reflection.BindingFlags, System.Reflection.Binder, System.Type[], System.Reflection.ParameterModifier[])
+System.Type::System.Reflection.MethodInfo[] GetMethods(System.Reflection.BindingFlags)
 System.Type::System.Type get_BaseType()
+System.Type::field System.Type[] EmptyTypes
 System.Type::static Boolean op_Equality(System.Type, System.Type)
 System.Type::static Boolean op_Inequality(System.Type, System.Type)
 System.Type::static System.Type GetTypeFromHandle(System.RuntimeTypeHandle)

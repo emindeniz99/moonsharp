@@ -17,18 +17,12 @@ namespace JsEngine.Parsing
 		public override string ToString() { return "SyntaxError: " + Message + " (" + Line + ":" + Column + ")"; }
 	}
 
-	internal sealed class ParserOptions
+	internal sealed partial class ParserOptions
 	{
 		/// <summary>The file is a module: strict, with import and export, and await at the top.</summary>
 		public bool Module;
 		/// <summary>The file is TypeScript: types are read and dropped.</summary>
 		public bool TypeScript;
-		/// <summary>What reads JSX in this file, a new one for each. Null: a &lt; where an expression begins is a mistake.</summary>
-		public JsxReader Jsx;
-		/// <summary>Not null: the text is the body of a function with these parameters, such as a module of CommonJS. The program is an expression with the function.</summary>
-		public string[] Parameters;
-		/// <summary>The file, for a mistake that has to do with its name.</summary>
-		public string File;
 		/// <summary>How deep statements and expressions may nest. An error beyond it, not a stack overflow.</summary>
 		public int MaxDepth = 200;
 		/// <summary>Asked after each 1,024 words and signs. False: the time or the memory is over, and the parse ends with an error.</summary>
@@ -58,7 +52,6 @@ namespace JsEngine.Parsing
 		internal readonly Lexer L; // internal: what a JsxReader uses
 		internal readonly NameTable m_Names;
 		internal readonly bool m_TS, m_Module;
-		readonly JsxReader m_Jsx;
 		readonly Func<string, bool> m_IsTaken;
 		readonly int m_MaxDepth;
 		internal int m_Depth;
@@ -93,9 +86,9 @@ namespace JsEngine.Parsing
 		Parser(string source, ParserOptions options)
 		{
 			m_Names = options.Names ?? new NameTable();
-			m_Jsx = options.Jsx;
-			m_Parameters = options.Parameters;
-			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript && m_Jsx == null, GoesOn = options.GoesOn };
+			SetJsx(options);
+			SetParameters(options);
+			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript && !HasJsx, GoesOn = options.GoesOn };
 			m_Refs = new Identifier[source.Length / 8 + 16]; // about as many as a script that is not minified has
 			m_RefScopes = new Scope[m_Refs.Length];
 			m_TS = options.TypeScript;
@@ -152,7 +145,7 @@ namespace JsEngine.Parsing
 				return program;
 			}
 
-			error = p.NoJsx(options.File) ?? new ParseError { Message = p.L.Error, Offset = p.L.ErrorAt };
+			error = p.NoJsx(options) ?? new ParseError { Message = p.L.Error, Offset = p.L.ErrorAt };
 			error.Line = SourceText.LineOf(source, error.Offset, out error.Column);
 			return null;
 		}
@@ -698,7 +691,7 @@ namespace JsEngine.Parsing
 			int mark = m_Sp, octalAt = -1;
 			bool directives = true;
 
-			if (m_Parameters != null)
+			if (HasParameters)
 				Push(ParseWhole());
 
 			while (L.Kind != T.EOF)
@@ -711,8 +704,8 @@ namespace JsEngine.Parsing
 			program.Body = Take<Statement>(mark);
 			program.Scope = m_Scope;
 
-			if (m_Jsx != null && !Failed)
-				m_Jsx.End(this, program);
+			if (HasJsx && !Failed)
+				EndJsx(program);
 
 			program.Scope.Strict = m_Strict;
 
@@ -740,27 +733,6 @@ namespace JsEngine.Parsing
 				program.UseCount = m_RefCount;
 
 			return program;
-		}
-
-		readonly string[] m_Parameters;
-
-		Statement ParseWhole()
-		{
-			var f = new FunctionNode(NodeKind.FunctionExpression) { Params = new Node[m_Parameters.Length], SimpleParameters = true };
-			Outer outer = EnterFunction(false, false, false);
-			OpenScope(ScopeKind.Function);
-
-			for (int k = 0; k < m_Parameters.Length; k++)
-			{
-				var id = new Identifier { Name = m_Names.Intern(m_Parameters[k]) };
-				Declare(id, VariableKind.Parameter);
-				f.Params[k] = id;
-			}
-
-			f.Body = ParseFunctionBody(f, true);
-			f.Scope = CloseScope();
-			LeaveFunction(outer);
-			return Finish(new ExpressionStatement { Expression = Finish(f, 0) }, 0);
 		}
 
 		// "use strict" at the start of a body. False when the statement ends the directives.

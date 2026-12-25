@@ -273,8 +273,9 @@ namespace JsEngine
 
 		public static ParserOptions OptionsFor(Runtime runtime, string file, bool typeScript)
 		{
-			bool isJsx = runtime.Jsx != null && (file.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase));
-			return new ParserOptions { TypeScript = typeScript, File = file, Jsx = isJsx ? runtime.Jsx() : null, GoesOn = runtime.CompilesOn };
+			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn };
+			SetJsx(options, runtime, file);
+			return options;
 		}
 
 		// All functions of a script are asked for before anything of it is declared.

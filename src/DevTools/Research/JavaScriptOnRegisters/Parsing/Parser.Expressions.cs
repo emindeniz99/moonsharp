@@ -344,11 +344,11 @@ namespace JsEngine.Parsing
 				return n;
 			}
 
-			if (L.Kind == T.Less && (m_TS || m_Jsx != null))
+			if (L.Kind == T.Less && (m_TS || HasJsx))
 			{
-				if (m_Jsx != null && !(m_TS && m_ArrowAt == start && m_Jsx.IsArrow(this)))
+				if (HasJsx && !(m_TS && m_ArrowAt == start && IsArrowInJsx()))
 				{
-					Expression element = m_Jsx.Element(this);
+					Expression element = JsxElement();
 
 					if (operand)
 						return element;
@@ -679,7 +679,7 @@ namespace JsEngine.Parsing
 					case T.Less:
 					case T.Shl:
 						// async <const T,>(a: T) => a
-						if (m_TS && m_ArrowAt == start && e.Kind == NodeKind.Identifier && (object)((Identifier)e).Name == n_async && !((Identifier)e).Parenthesized && (m_Jsx == null || m_Jsx.IsArrow(this)) && TrySkipArrowTypeParameters())
+						if (m_TS && m_ArrowAt == start && e.Kind == NodeKind.Identifier && (object)((Identifier)e).Name == n_async && !((Identifier)e).Parenthesized && (!HasJsx || IsArrowInJsx()) && TrySkipArrowTypeParameters())
 							continue;
 
 						if (m_TS && TrySkipTypeArgumentsInExpression())

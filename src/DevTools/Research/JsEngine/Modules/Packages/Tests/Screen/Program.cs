@@ -10,6 +10,9 @@ static class Program
 {
 	static int Main(string[] args)
 	{
+		if (args[0] == "api")
+			return Api.RunAll();
+
 		string packages = args[0], app = Path.Combine(AppContext.BaseDirectory, "app");
 		var source = new JsPackages(path => File.Exists(Path.Combine(app, path)) || File.Exists(Path.Combine(packages, path)),
 			path => File.ReadAllText(File.Exists(Path.Combine(app, path)) ? Path.Combine(app, path) : Path.Combine(packages, path)));

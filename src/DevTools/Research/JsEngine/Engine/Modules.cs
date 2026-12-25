@@ -16,20 +16,9 @@ namespace JsEngine
 
 	enum ModuleState : byte { New, Linked, Running, Done, Failed }
 
-	// A module whose exports C# makes when its turn comes, such as one of CommonJS (Modules/Packages). What it exports is not known before.
-	abstract class ModuleBody
-	{
-		public abstract bool Run(Runtime r); // false: r.Error
-		public abstract Cell Export(Runtime r, string name, string importer); // null: there is none
-		public abstract void AddNames(Runtime r, HashSet<string> names);
-		public abstract bool IsOfNode(string importer); // for whom `default` is another one than for others, so they get a namespace object of their own
-		public abstract void Visit(MemoryMeter meter);
-	}
-
-	sealed class Module
+	sealed partial class Module
 	{
 		public string Name;
-		public ModuleBody Body; // else null
 		public FunctionCode Code;
 		public List<string> Requests = new List<string>(); // as the source has them
 		public List<string> Types = new List<string>(); // of each: with { type: "json" }, or null
@@ -40,9 +29,8 @@ namespace JsEngine
 		public List<int> Stars = new List<int>(); // export * from
 		public Dictionary<string, Cell> Own = new Dictionary<string, Cell>();
 		public JsFunction Function;
-		public JsObject Namespace, NodeNamespace; // the second: ModuleBody.IsOfNode
+		public JsObject Namespace;
 		public ModuleState State;
-		public bool IsUnsure; // what it imports is looked for again before it runs: s_Later
 		public Value Error;
 		public JsObject Promise; // while it waits for an await at its top
 		public HashSet<string> Unfinished; // after a new text of it failed (Reload.cs): what has to run again
@@ -96,13 +84,11 @@ namespace JsEngine
 	}
 
 	// What a host gives for a specifier.
-	sealed class ModuleSource
+	sealed partial class ModuleSource
 	{
 		public string Name; // one name for one module: a path. import.meta.url, and what is given back as the referrer
 		public string Text;
 		public bool IsTypeScript;
-		public ModuleBody Body; // in place of the text
-		public string Mistake;  // why there is no such module; the other fields count for nothing
 	}
 
 	sealed partial class Runtime
@@ -113,9 +99,6 @@ namespace JsEngine
 
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
 		public Func<string, string, ModuleSource> ModuleLoader;
-
-		// The reader of a .jsx or .tsx file, which JsJsx sets (Modules/Jsx). Null: such a file with JSX in it is a mistake.
-		public Func<JsEngine.Parsing.JsxReader> Jsx;
 
 		// Loads a module with all that it imports and runs it. The promise of its namespace; call RunJobs after it. A module that is wrong is a rejection too.
 		public JsObject ImportModule(string specifier, string referrer = "")
@@ -140,33 +123,13 @@ namespace JsEngine
 				meter.Count(200);
 				meter.Add(m.Function);
 				meter.Add(m.Namespace);
-				meter.Add(m.NodeNamespace);
 				meter.Add(m.Promise);
 				meter.Add(m.Error.Object);
-
-				if (m.Body != null)
-					m.Body.Visit(meter);
+				VisitBody(m, meter);
 
 				foreach (Cell cell in m.Own.Values)
 					meter.Add(cell);
 			}
-		}
-
-		// For the body of a module that loads others itself.
-		public bool FindModule(string name, out Module m)
-		{
-			m = null;
-			return m_Modules != null && m_Modules.TryGetValue(name, out m);
-		}
-
-		public void KeepModule(Module m, bool keep)
-		{
-			m_Modules = m_Modules ?? new Dictionary<string, Module>();
-
-			if (keep)
-				m_Modules[m.Name] = m;
-			else
-				m_Modules.Remove(m.Name);
 		}
 
 		// Stack[to] = the promise that import(specifier) is.
@@ -307,8 +270,11 @@ namespace JsEngine
 			if (source == null)
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));
 
-			if (source.Mistake != null)
-				return Fail("Error", source.Mistake);
+			if (MistakeOf(source) != null)
+				return Fail("Error", MistakeOf(source));
+
+			if (TakeBody(source, type, added, ref m))
+				return true;
 
 			string key = type == null ? source.Name : source.Name + " as " + type;
 
@@ -316,14 +282,6 @@ namespace JsEngine
 
 			if (m_Modules.TryGetValue(key, out m))
 				return true;
-
-			if (source.Body != null && type == null)
-			{
-				m = new Module { Name = source.Name, Body = source.Body, Imported = new Module[0], Cells = new ModuleImport[0] };
-				m_Modules[m.Name] = m;
-				added.Add(m.Name);
-				return true;
-			}
 
 			if (!MayCompile(source.Text))
 				return false;
@@ -472,6 +430,14 @@ namespace JsEngine
 				}
 				else if (!CellOf(m, c, out cells[k]))
 					return false;
+
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
+				// Reload gives these cells to functions that live, before a new import of CommonJS has run. When it has, this is called again.
+				if (cells[k] == s_Later)
+					cells[k] = new Cell { Value = s_Later.Value };
+				else if (m.Function != null && m.Function.Code == m.Code && m.Function.Cells[k] != cells[k])
+					m.Function.Cells[k].Value = cells[k].Value;
+#endif
 			}
 
 			Charge(JsFunction.Bytes + 40 * cells.Length);
@@ -486,7 +452,7 @@ namespace JsEngine
 
 			Module from = m.Imported[c.From];
 
-			if (c.Name == null && IsUnknown(from, new HashSet<Module>()))
+			if (c.Name == null && IsUnknown(from))
 			{
 				cell = s_Later;
 				return true;
@@ -503,28 +469,6 @@ namespace JsEngine
 			return cell != null || FailRefused(Compiler.RefusedAt("The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"), c.At, m.Code.Source, m.Name));
 		}
 
-		static readonly Cell s_Later = new Cell { Value = Value.Of(Tag.Hole, null) }; // for what a ModuleBody may export: while modules are linked it did not run yet
-
-		// Whether what it exports, of its own or of others, is known only when it has run.
-		static bool IsUnknown(Module m, HashSet<Module> seen)
-		{
-			if (m.Body != null)
-				return m.State != ModuleState.Done;
-
-			if (!seen.Add(m))
-				return false;
-
-			foreach (int star in m.Stars)
-				if (IsUnknown(m.Imported[star], seen))
-					return true;
-
-			foreach (ModuleImport e in m.Exports.Values)
-				if (e.From >= 0 && IsUnknown(m.Imported[e.From], seen))
-					return true;
-
-			return false;
-		}
-
 		// The variable that a module exports as this, wherever it is from. importer: the name of the module that asks.
 		Cell Resolve(Module m, string name, HashSet<string> seen, ref bool twice, string importer)
 		{
@@ -533,8 +477,8 @@ namespace JsEngine
 			if (!seen.Add(m.Name + "\n" + name))
 				return null;
 
-			if (m.Body != null)
-				return m.State == ModuleState.Done ? m.Body.Export(this, name, importer) : s_Later;
+			if (m.HasBody)
+				return ExportOfBody(m, name, importer);
 
 			if (m.Exports.TryGetValue(name, out e))
 			{
@@ -580,11 +524,8 @@ namespace JsEngine
 			if (!seen.Add(m))
 				return;
 
-			if (m.Body != null)
-				m.Body.AddNames(this, names);
-
-			if (!withDefault && m.Body != null)
-				names.Remove("default");
+			if (m.HasBody)
+				AddNamesOfBody(m, names, withDefault);
 
 			foreach (string name in m.Exports.Keys)
 				if (withDefault || name != "default")
@@ -597,7 +538,7 @@ namespace JsEngine
 		// An object with a getter for each export, since the variables behind them change.
 		JsObject NamespaceOf(Module m, string importer = "")
 		{
-			bool isOfNode = m.Body != null && m.Body.IsOfNode(importer);
+			bool isOfNode = IsOfNode(m, importer);
 
 			if ((isOfNode ? m.NodeNamespace : m.Namespace) != null)
 				return isOfNode ? m.NodeNamespace : m.Namespace;
@@ -674,7 +615,19 @@ namespace JsEngine
 					if (!Hold(1, out to, out before))
 						return false;
 
-					bool ok = one.Body != null ? one.Body.Run(this) : MakeFunction(one) && Call(one.Function, to, 0, to);
+					bool ok = false, isBack = false;
+
+					try
+					{
+						ok = one.HasBody ? RunBody(one) : MakeFunction(one) && Call(one.Function, to, 0, to);
+						isBack = true;
+					}
+					finally
+					{
+						if (!isBack)
+							one.State = ModuleState.Linked; // an exception of the host, such as of its loader in an import() or a require(): the next import runs it again
+					}
+
 					Value result = Stack[to];
 					m_NativeTop = before;
 

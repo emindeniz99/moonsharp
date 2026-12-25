@@ -8,6 +8,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../../Tests/Api/Check.cs" />
     <None Include="app/**" CopyToOutputDirectory="PreserveNewest" LinkBase="app" />
     <ProjectReference Include="../../../Jsx/JsEngine.Jsx.csproj" />
     <ProjectReference Include="../../JsEngine.Packages.csproj" />

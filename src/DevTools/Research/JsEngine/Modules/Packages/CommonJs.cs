@@ -96,11 +96,21 @@ namespace JsEngine
 				r.Stack[c + 4] = Value.Of(m_Path);
 				r.Stack[c + 5] = Value.Of(folder);
 
-				if (!r.Call(f, c, 5, c))
+				bool isDone = false;
+
+				// Also after an exception of the host's functions it can begin again.
+				try
 				{
-					m_Module = null;
-					return false;
+					isDone = r.Call(f, c, 5, c);
 				}
+				finally
+				{
+					if (!isDone)
+						m_Module = null;
+				}
+
+				if (!isDone)
+					return false;
 
 				m_Script = null;
 			}

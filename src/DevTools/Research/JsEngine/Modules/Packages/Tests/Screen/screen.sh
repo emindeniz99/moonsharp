@@ -4,6 +4,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT; bad=0
 dotnet build "$here" -c Release -v q -nologo -clp:"ErrorsOnly;NoSummary" -o "$out/screen"
+dotnet "$out/screen/screen.dll" api || bad=1
 python3 - "$here/../../../../Tests/packages" "$out/packages" <<'PY'
 import sys; sys.path.insert(0, sys.argv[1]); import run; run.install(['preact', 'react', 'react-reconciler'], sys.argv[2])
 PY

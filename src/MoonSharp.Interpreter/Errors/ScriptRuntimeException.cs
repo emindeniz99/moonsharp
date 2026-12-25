@@ -18,6 +18,8 @@ namespace MoonSharp.Interpreter
 		public ScriptRuntimeException(Exception ex)
 			: base(ex)
 		{
+			InterpreterException inner = ex as InterpreterException;
+			Kind = inner != null ? inner.Kind : ScriptErrorKind.Host;
 		}
 
 		/// <summary>
@@ -30,8 +32,7 @@ namespace MoonSharp.Interpreter
 			this.DecoratedMessage = Message;
 			this.DoNotDecorateMessage = true;
 			this.ErrorObject = ex.ErrorObject;
-			this.ChunkName = ex.ChunkName;
-			this.Line = ex.Line;
+			CopyDetails(ex);
 		}
 
 		/// <summary>
@@ -40,6 +41,7 @@ namespace MoonSharp.Interpreter
 		internal ScriptRuntimeException(Exception ex, string message)
 			: base(ex, message)
 		{
+			Kind = ScriptErrorKind.Host;
 		}
 
 		/// <summary>
@@ -486,6 +488,18 @@ namespace MoonSharp.Interpreter
 
 			return hidden == null ? UserDataMissingField(descriptor.Name, fieldname)
 				: new ScriptRuntimeException("cannot access field {0} of userdata<{1}>: {2}", fieldname, descriptor.Name, hidden);
+		}
+
+		/// <summary>
+		/// Creates Lua's error "not enough memory" (<see cref="ScriptErrorKind.Memory"/>), for a function of the host that
+		/// refuses what a script asks for.
+		/// </summary>
+		/// <returns>
+		/// The exception to be raised.
+		/// </returns>
+		public static ScriptRuntimeException NotEnoughMemory()
+		{
+			return new ScriptRuntimeException("not enough memory") { Kind = ScriptErrorKind.Memory };
 		}
 
 		/// <summary>

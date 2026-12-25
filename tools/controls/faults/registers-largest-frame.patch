@@ -1,0 +1,16 @@
+Fault: the largest frame of a Script is that of its last function, so a caller far away keeps values that nothing counts
+Test: unit RegisterVmTests.RegisterVm_LetsGoOfTheRegistersOfACallerInAnotherChunk
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+index 8daef77f..15011807 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
+@@ -96,7 +96,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		/// </summary>
+ 		internal void AddRegisterCode(int meta, RegisterProto code)
+ 		{
+-			Script.LargestFrame = Math.Max(Script.LargestFrame, code.FrameSize);
++			Script.LargestFrame = code.FrameSize;
+ 			Append(ref Registers, ref m_RegisterCount, code);
+ 			m_RegisterBytes += code.Bytes;
+ 			Code[meta].FusedOpCode = OpCode.RegEnter;

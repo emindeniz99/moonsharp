@@ -510,6 +510,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The place that a function returns to is in the code of its caller, here of another chunk. As Lua 5.2.4 and 5.5.1.
+		[Test]
+		public void Error_LevelsStepOverTailCallsOfAnotherChunk()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (bool registers in new[] { false, true })
+			{
+				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.UseLuaErrorLocations = true;
+				script.Options.RegisterVm = registers;
+
+				Assert.AreEqual("c:6: x", script.DoString(@"local raise = load('local raise = ...\nlocal function fail(m)\n  return raise(m, 2)\nend\nreturn fail', '=other')(function(m, l) error(m, l) end)
+local function helper(m)
+  return raise(m)
+end
+return select(2, pcall(function()
+  helper('x')
+end))", null, "c").String, version + ", registers " + registers);
+			}
+		}
+
 		// What Lua 5.2.4 and 5.5.1 print for this chunk. A function that ends in a tail call of a script's function
 		// has no frame in Lua, so the levels of error() do not count it; here it kept its frame and got the blame.
 		[EveryLuaVersion]

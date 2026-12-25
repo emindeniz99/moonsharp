@@ -254,6 +254,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return string.Join(" < ", frames.ToArray());
 		}
 
+		public class Named
+		{
+			public string Hp { get { return "property"; } set { Log += "property=" + value; } }
+			public string Log = "";
+			public string this[string key] { get { return "indexer " + key; } set { Log += key + "=" + value; } }
+			public string Say() { return "method"; }
+		}
+
+		// o.Hp is the property and o["Hp"] the indexer.
+		[Test]
+		public void RegisterMembers_BracketsAreTheIndexer()
+		{
+			InBothEngines((mode, script, p) =>
+			{
+				using (new RegistrySnapshot(typeof(Named)))
+				{
+					UserData.RegisterType<Named>();
+					var named = new Named();
+					script.Globals["n"] = named;
+
+					for (int k = 0; k < 2; k++)
+						Assert.AreEqual("property indexer Hp indexer Say method", Run(script, "local n = n local a, b, c = n.Hp, n['Hp'], n['Say'] return a, b, c, n.Say()"), mode);
+
+					script.DoString("local function f() local n = n n.Hp = 1 n['Hp'] = 2 end f() f()");
+					Assert.AreEqual("property=1Hp=2property=1Hp=2", named.Log, mode);
+				}
+			});
+		}
+
 		// One instruction meets objects of different types, a descriptor that changes, and what is no C# object.
 		[Test]
 		public void RegisterMembers_ThePlaceMeetsOtherObjects()

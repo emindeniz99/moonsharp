@@ -980,6 +980,23 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				(context, args) => method.PerformOverloadedCall(context.GetScript(), OperandObject(args), context, args), method.Name);
 		}
 
+		/// <summary>
+		/// What the "__eq" of <see cref="OperandMetamethod"/> gives for two objects, of which this descriptor describes the
+		/// first, without a call of a C# function. False when a script or a converter of the host has a say in it.
+		/// </summary>
+		internal bool TryEquals(UserData first, UserData second, out bool equal)
+		{
+			if (first.Object == null || second.Object == null || !IsPlain(PLAIN_META) || m_MetaMembers.ContainsKey("__eq")
+				|| Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, TypeOf<object>.Value) != null)
+			{
+				equal = false;
+				return false;
+			}
+
+			equal = first.Object.Equals(second.Object);
+			return true;
+		}
+
 		private static DynValue ForEveryObject(Func<ScriptExecutionContext, CallbackArguments, DynValue> callback, string name = null)
 		{
 			return DynValue.NewCallback(new CallbackFunction(callback, name)

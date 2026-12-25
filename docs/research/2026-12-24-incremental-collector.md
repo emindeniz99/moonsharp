@@ -85,6 +85,16 @@ object as used, and more blocks are partly full. The soak therefore says `SOAK_G
 Each of these looked like a fault first [C]: an object that died, whose children were used again, and that an old address on the stack marks once more; a cell on a
 free list; a large block that another thread is still clearing, which the collector does after it lets go of its lock; two threads that store into one field at once; a reference to memory that is never freed.
 
+**The collector's own table of weak references** was the last of them [C]. A run of the suite (`1d52f746`, 6000.0) reported 12 references from "memory of the runtime" to blocks
+that were not marked, all in one block of 272 bytes in three cycles in a row. It was such a table with 32 places, and the four targets were its entries. The collector replaces a full
+table by one of twice the size. An old address on the stack can keep the old one, and when an object dies the collector clears the mark of its entry (`finalize.c`, `GC_clear_mark_bit`).
+Nobody reads the old table again. In 20 runs of a small program that kept the old tables on purpose, all 11,500 reports were in a table that had been replaced, and none in the present
+one or of an entry of it. The search came there because it read an address, left by a barrier in a larger object at the same place, as the time when the block last lived.
+
+It leaves such blocks out now and searches the present table with its entries instead, in every cycle. `WeakTables.cs` crosses eight sizes of the table: 6 of 6 runs pass, with
+650,000 entries searched in each. With old tables kept on purpose the search before reported them in 6 of 6 runs, and this one in none. With one `GC_dirty` taken out of the collector,
+the one after an entry is put into the table, it reports that in 6 of 6. The block of the first report was not caught a second time in the suite, so that it was a replaced table is a conclusion.
+
 ## Not covered
 
 - ARM64. There the order of a store and its barrier matters between threads; x64 cannot show it.

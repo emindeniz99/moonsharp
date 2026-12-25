@@ -20,7 +20,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			object self = callback.ServesEveryObject ? ((UserData)items[at + 1].Object).Object : callback.Method.Object;
-			bool thisCall = m_RootChunk.Code[call].OpCode == OpCode.ThisCall;
+			bool thisCall = m_RunningChunk.Code[call].OpCode == OpCode.ThisCall;
 
 			// Most functions over a string go over it once.
 			for (int k = at + 1; k <= at + argsCount; k++)
@@ -89,7 +89,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
 
-				if (descriptor == null)
+				// object["Name"] is the indexer's, if there is one. A cache belongs to one instruction, so only here.
+				if (descriptor == null || m_RunningChunk.Code[p.Stack[pc - 1]].OpCode != OpCode.IndexN)
 					return NOT_READ;
 
 				// Class.Function: the userdata keeps the function that the general path made.
@@ -135,7 +136,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (member == null)
 			{
 				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-				member = descriptor != null ? cache.LookupValue(descriptor, true) : null;
+				member = descriptor != null && m_RunningChunk.Code[p.Stack[pc - 1]].OpCode == OpCode.IndexSetN ? cache.LookupValue(descriptor, true) : null;
 			}
 
 			return member != null && value.IsSingle && member.TrySetLuaValue(m_Script, ud.Object, value);

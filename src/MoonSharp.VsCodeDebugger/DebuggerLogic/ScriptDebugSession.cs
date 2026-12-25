@@ -648,7 +648,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			// An exception of a C# function, with the C# lines it came through.
 			Exception clr = error.InnerException is InterpreterException ? null : error.InnerException;
 
-			SendResponse(response, new ExceptionInfoResponseBody(clr?.GetType().FullName ?? "runtime", error.Message, StopOnAllErrors ? "always" : "unhandled",
+			SendResponse(response, new ExceptionInfoResponseBody(clr?.GetType().FullName ?? error.Kind.ToString().ToLowerInvariant(), error.Message, StopOnAllErrors ? "always" : "unhandled",
 				new ExceptionDetails(error.DecoratedMessage ?? error.Message, clr?.GetType().Name, clr?.GetType().FullName, null, clr?.StackTrace, null)));
 		}
 

@@ -12,6 +12,8 @@ namespace MoonSharp.Interpreter
 	/// </summary>
 	public sealed class CallbackFunction : RefIdObject
 	{
+		internal override int CountedBy { get; set; }
+
 		private static InteropAccessMode m_DefaultAccessMode = InteropAccessMode.LazyOptimized;
 
 		// One descriptor per method and access mode, so converting the same delegate again reuses its

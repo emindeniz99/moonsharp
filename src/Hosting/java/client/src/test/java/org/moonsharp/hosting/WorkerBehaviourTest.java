@@ -277,7 +277,7 @@ class WorkerBehaviourTest {
             host.create("other", options);
             for (int i = 0; i < 2; i++) {
                 HostResult r = host.run("full", "fill.lua", "held = held or {} while true do held[#held + 1] = {} end", null);
-                assertEquals("runtime", r.error().kind());
+                assertEquals("memory", r.error().kind());
                 assertTrue(r.error().message().endsWith("not enough memory"), r.error().message());
                 assertEquals(1000, host.run("other", "small.lua", "local t = {} for i = 1, 1000 do t[i] = {} end return #t", null).valueOrThrow().asInt());
             }

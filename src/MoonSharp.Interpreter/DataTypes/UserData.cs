@@ -21,6 +21,8 @@ namespace MoonSharp.Interpreter
 	/// </summary>
 	public sealed class UserData : RefIdObject
 	{
+		internal override int CountedBy { get; set; }
+
 		private UserData()
 		{
 			// This type can only be instantiated using one of the Create methods

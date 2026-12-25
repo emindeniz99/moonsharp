@@ -387,6 +387,24 @@ return f(1)", 3);
 		}
 
 		[Test]
+		public void Debugger_ErrorsAreData()
+		{
+			var seen = new List<string>();
+			var debugger = new TestDebugger();
+			debugger.OnException = ex => seen.Add(ex.Kind + " " + ex.ChunkName + " " + ex.Line + ":" + ex.Column + "-" + ex.EndColumn + " " + ex.VariableKind + " " + ex.VariableName
+				+ " " + string.Join(",", ex.ScriptStack.Select(f => f.FunctionName ?? "main")));
+			Script script = ScriptWith(debugger);
+			script.Globals["boom"] = (Action)(() => { throw new NullReferenceException(); });
+
+			Assert.Throws<ScriptRuntimeException>(() => script.DoString("local t = {}\nlocal function f() t.a.b = 1 end\nf()", null, "main.lua"));
+			Assert.Throws<NullReferenceException>(() => script.DoString("\nboom()", null, "main.lua"));
+
+			Assert.AreEqual("Runtime main.lua 2:20-29 field a f,main", seen[0]);
+			StringAssert.StartsWith("Host main.lua 2:5-7   ", seen[1]);
+			Assert.AreEqual(2, seen.Count);
+		}
+
+		[Test]
 		public void Debugger_SeesAnExceptionOfACSharpFunctionAndTheHostGetsItAsBefore()
 		{
 			foreach (string code in new[]
@@ -428,7 +446,7 @@ return f(1)", 3);
 			// and a function the host compiles from text.
 			var debugger = new TestDebugger() { Caps = DebuggerCaps.CanDebugSourceCode | DebuggerCaps.CanDebugByteCode };
 			Script script = new Script(CoreModules.Preset_Complete);
-			script.DoString("return 1", null, "before");
+			DynValue before = script.LoadString("return 1", null, "before");
 			script.AttachDebugger(debugger);
 			Assert.AreEqual("before", debugger.Sources.Last().Name);
 			Assert.AreEqual(1, debugger.ByteCodeCount, "attaching sends the bytecode there is");
@@ -441,6 +459,7 @@ return f(1)", 3);
 			StringAssert.EndsWith("function", debugger.Sources.Last().Name);
 			Assert.AreEqual(3, debugger.ByteCodeCount);
 			Assert.AreEqual(debugger.Sources.Count, debugger.Sources.Distinct().Count());
+			System.GC.KeepAlive(before); // the debugger is told of what there is
 		}
 
 		static DebuggerAction Request(DebuggerAction.ActionType type, SourceCode source, int line, int column)

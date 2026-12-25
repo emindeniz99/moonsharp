@@ -286,7 +286,13 @@ namespace JsEngine
 		// What a class of the library made for a class of a script that extends it.
 		bool Adopt(int at, JsFunction target)
 		{
-			JsObject o = ObjectOf(ref Stack[at]);
+			JsObject o = ObjectOf(ref Stack[at]), properties = PropertiesOf(target);
+			int slot = properties.Shape.Find(NamePrototype);
+
+			// Without an object there it stays what the library made.
+			if (slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) == 0 && !properties.Slot(slot).HasProperties)
+				return true;
+
 			Shape shape = target.Instance ?? MakeInstance(target);
 			return shape != null && SetPrototype(o, shape.Proto);
 		}

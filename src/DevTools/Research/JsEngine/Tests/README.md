@@ -1,4 +1,4 @@
-- `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs and random regular expressions against Node.
+- `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs and random regular expressions against Node, and `numbers.js`, `json.js` and `dates.js` (in three time zones) with random numbers and dates.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.
 - `typescript.sh PROGRAM...`: the `.ts` files of `typescript/` against `transpileModule` of the package `typescript` and Node, and what our parser takes against its parser. `errors.txt` holds wrong texts after the message, line and column that they must give. `typescript-random.cjs` writes random texts for the last part, valid ones and the same with one token changed (`SEEDS`, `FROM`). It downloads the package once, by hash.

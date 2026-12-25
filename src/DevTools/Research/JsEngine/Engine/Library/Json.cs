@@ -532,22 +532,22 @@ namespace JsEngine
 					return true;
 				}
 
-				if (R.Stack[m_Call].IsUndefined)
-					return R.DeleteElement(ref holder, ref key, m_Call);
-
 				int place;
 				Name found;
 
 				if (!R.KeyOf(ref key, true, out place, out found))
 					return false;
 
-				JsObject o = R.ObjectOf(ref holder);
+				if (R.Stack[m_Call].IsUndefined)
+				{
+					// What cannot be deleted stays, and that is no error.
+					Descriptor old;
+					return R.GetOwn(R.ObjectOf(ref holder), place, found, out old) && (old.Flags & Flags.Configurable) == 0 || R.DeleteElement(ref holder, ref key, m_Call);
+				}
 
-				if (place >= 0)
-					return R.SetElement(o, place, ref R.Stack[m_Call]);
-
-				R.Define(o, found, Flags.All, R.Stack[m_Call]);
-				return true;
+				bool done;
+				var all = new Descriptor { Has = Parts.Writable | Parts.Enumerable | Parts.Configurable | Parts.Value, Flags = Flags.All, Value = R.Stack[m_Call] };
+				return R.DefineOwn(R.ObjectOf(ref holder), place, found, ref all, false, out done);
 			}
 		}
 
@@ -599,7 +599,11 @@ namespace JsEngine
 						if (!R.Room(48) || !R.Work(4))
 							return false;
 
-						string text = item.IsNumber ? R.NumberText(item.Number) : item.IsText ? Rope.TextOf(item.Object) : null;
+						Value inside = Unbox(item);
+						string text = null;
+
+						if ((inside.IsNumber || inside.IsText) && !R.ToText(ref item, out text))
+							return false;
 
 						if (text != null && seen.Add(text))
 							names.Add(Value.Of(text));
@@ -607,6 +611,13 @@ namespace JsEngine
 
 					m_Names = names.ToArray();
 				}
+
+				R.Stack[m_Value] = space;
+
+				if (!Open(ref R.Stack[m_Value]))
+					return false;
+
+				space = R.Stack[m_Value];
 
 				if (space.IsNumber)
 					m_Gap = new string(' ', space.Number >= 1 ? (int)Math.Min(space.Number, 10) : 0);
@@ -728,7 +739,24 @@ namespace JsEngine
 						return false;
 				}
 
-				return m_Replacer == null || Ask(m_Replacer, holder, key, 2);
+				return (m_Replacer == null || Ask(m_Replacer, holder, key, 2)) && Open(ref R.Stack[m_Value]);
+			}
+
+			// new Number(5) and the like count as the number that they give, new String as the text.
+			bool Open(ref Value v)
+			{
+				Value inside = Unbox(v), self = v;
+				double d = 0;
+				string s = null;
+
+				if (!v.IsObject || !inside.IsNumber && !inside.IsText && !inside.IsBoolean)
+					return true;
+
+				if (inside.IsNumber ? !R.ToNumber(ref self, out d) : inside.IsText && !R.ToText(ref self, out s))
+					return false;
+
+				R.Stack[m_Value] = inside.IsNumber ? Value.Of(d) : inside.IsText ? Value.Of(s) : inside;
+				return true;
 			}
 
 			bool Ask(JsFunction f, Value self, Value key, int count)

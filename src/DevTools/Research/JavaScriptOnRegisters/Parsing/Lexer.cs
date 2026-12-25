@@ -704,7 +704,9 @@ namespace JsEngine.Parsing
 				}
 				else
 				{
-					Number = value;
+					string whole = Clean(m_Pos + 2, i);
+					int end;
+					Number = digits <= 13 ? value : Numerals.Whole(whole, 0, whole.Length, radix, out end); // one rounding, not one for each digit
 					Kind = T.Number;
 				}
 
@@ -798,7 +800,9 @@ namespace JsEngine.Parsing
 			}
 			else
 			{
-				Number = double.Parse(clean ? s.Substring(start, i - start) : Clean(start, i), NumberStyles.Float, CultureInfo.InvariantCulture);
+				string text = clean ? s.Substring(start, i - start) : Clean(start, i);
+				int end;
+				Number = Numerals.Read(text, 0, text.Length, out end); // double.Parse is not exact on Mono
 			}
 
 			Kind = T.Number;

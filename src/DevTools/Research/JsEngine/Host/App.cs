@@ -21,6 +21,15 @@ static class App
 			return true;
 		});
 
+		// The time zone of the tests, such as "180 GMT+03:00".
+		string zone = Environment.GetEnvironmentVariable("JS_ZONE");
+
+		if (zone != null)
+		{
+			runtime.TimeZoneMinutes = int.Parse(zone.Split(' ')[0]);
+			runtime.TimeZoneName = zone.Substring(zone.IndexOf(' ') + 1);
+		}
+
 		if (args[0] == "run")
 		{
 			try

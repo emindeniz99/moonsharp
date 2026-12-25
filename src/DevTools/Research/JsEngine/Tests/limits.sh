@@ -30,6 +30,9 @@ stops "$T" 200 $all 'let s = "["; for (let i = 0; i < 18; i++) s = s + s; while 
 stops "$T" 200 $all 'JSON.parse("[1,2]", function (k, v) { return k === "1" ? [1, 2] : (this[1] = [1, 2], v); });'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 20; i++) s = s + s; while (true) parseFloat(s);'
 stops "$T" 200 $all 'while (true) (1e-300).toFixed(100);'
+stops "$T" 200 $all 'const d = new Date(0); while (true) d.toString();'
+stops "$T" 200 $all 'let s = "("; for (let i = 0; i < 22; i++) s = s + s; while (true) Date.parse(s);'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Date(a.length));'
 # Texts and patterns.
 A='let s = "a"; for (let i = 0; i < 20; i++) s = s + s;'
 stops "$T" 200 $all "$A s.indexOf(s.substring(1000, 600000) + 'b');"

@@ -51,7 +51,7 @@ namespace JsEngine
 			public JsFunction Function; // or: Function.call(This, Value), or with Promise: its then with the functions that resolve Promise
 			public JsObject Promise;
 			public Value This, Value;
-			public bool Ok;
+			public bool Ok, HasValue; // a Function without a Promise that gets Value
 		}
 
 		public JsObject PromiseProto;
@@ -87,9 +87,10 @@ namespace JsEngine
 
 		bool RunAll()
 		{
-			while (m_Jobs.Count > 0)
+			while (m_Jobs.Count > 0 || AddCleanups())
 			{
 				Job job = m_Jobs.Take();
+				m_Kept.Clear();
 
 				m_Reaction = job.Reaction;
 
@@ -165,7 +166,7 @@ namespace JsEngine
 
 			if (job.Reaction == null)
 			{
-				if (CallWith(job.Function, job.This, 0, default(Value), Top()) || m_Stopped)
+				if (CallWith(job.Function, job.This, job.HasValue ? 1 : 0, job.Value, Top()) || m_Stopped)
 					return !m_Stopped;
 
 				RejectPromise(NewPromise(), Error); // an error in queueMicrotask, which nobody can catch

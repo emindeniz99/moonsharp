@@ -221,6 +221,7 @@ namespace JsEngine
 
 			if (outermost)
 			{
+				m_Kept.Clear();
 				m_Stopped = false;
 				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
 			}
@@ -412,10 +413,9 @@ namespace JsEngine
 			if (pattern == null || pattern.Keys == null)
 				return false;
 
-			if (!ReferenceEquals(pattern.Last, literal))
-				Match(pattern, literal);
-
-			int[] places = pattern.Places;
+			ObjectLiteral[] known = pattern.Literals;
+			int[] places = ReferenceEquals(known[0], literal) ? pattern.Places[0] : ReferenceEquals(known[1], literal) ? pattern.Places[1] : ReferenceEquals(known[2], literal) ? pattern.Places[2]
+				: ReferenceEquals(known[3], literal) ? pattern.Places[3] : Match(pattern, literal);
 
 			if (places == null)
 				return false;
@@ -430,24 +430,31 @@ namespace JsEngine
 			return true;
 		}
 
-		static void Match(PatternCode pattern, ObjectLiteral literal)
+		static int[] Match(PatternCode pattern, ObjectLiteral literal)
 		{
 			var places = new int[pattern.Keys.Length];
 
 			for (int k = 0; k < places.Length; k++)
 			{
-				places[k] = Array.IndexOf(literal.Keys, pattern.Keys[k]);
+				int at = literal.Keys.Length - 1;
+
+				while (at >= 0 && !ReferenceEquals(literal.Keys[at], pattern.Keys[k]))
+					at--;
+
+				places[k] = at;
 
 				// It is not there, but the prototype can have it.
-				if (places[k] < 0)
+				if (at < 0)
 				{
 					places = null;
 					break;
 				}
 			}
 
-			pattern.Places = places;
-			pattern.Last = literal;
+			pattern.Places[pattern.Next] = places;
+			pattern.Literals[pattern.Next] = literal;
+			pattern.Next = (pattern.Next + 1) % pattern.Literals.Length;
+			return places;
 		}
 
 		// The arguments under the frame into the registers from a on; their end, or -1.

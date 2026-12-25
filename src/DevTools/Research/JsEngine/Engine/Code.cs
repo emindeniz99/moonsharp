@@ -138,6 +138,7 @@ namespace JsEngine
 		public Op Op;
 		public sbyte N;
 		public short A, B, C;
+		public int Target { get { return (ushort)C; } } // of a jump
 	}
 
 	// What an access with a name found the last time: Slot in the object itself (Holder null) or in the prototype Holder, -1 for nowhere. For an
@@ -151,7 +152,7 @@ namespace JsEngine
 		public int Epoch;
 	}
 
-	enum CacheKind : byte { Read, Write, Define }
+	enum CacheKind : byte { Read, Write, Define, Instance }
 
 	// What a place in a script that meets objects of several shapes finds without a search: see Runtime.SecondOf.
 	struct SecondCache
@@ -281,6 +282,8 @@ namespace JsEngine
 		public bool HasRest; // the register after the parameters gets the array
 		public bool RestOnStack; // the rest parameter is only spread into calls: no array, the arguments stay under the frame
 		public bool IsPlain; // none of the two, and no `arguments`: a call has nothing to prepare
+		public int PlainCount; // then the number of parameters, else -1
+		public bool IsConstructor;
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;

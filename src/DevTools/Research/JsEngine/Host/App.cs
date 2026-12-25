@@ -76,10 +76,10 @@ static class App
 		if (args.Length == 0)
 			return 0; // the build script starts what it built
 
-		long began = Stopwatch.GetTimestamp();
 		if (args[0] == "cases") // FILE FIRST: Tests/typescript-cases
 			return Cases.Run(args[1], int.Parse(args[2]));
 
+		long began = Stopwatch.GetTimestamp();
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
 		Library.BigInts.Install(runtime);
@@ -124,6 +124,12 @@ static class App
 			if (!server.WaitForClient(120000))
 				return 3;
 		}
+
+		if (args[0] == "typecheck")
+			return JsEngine.TypeCheck.Trial.Run(args);
+
+		if (args[0] == "tsc")
+			return CheckTypes.Run(runtime, args);
 
 		if (args[0] == "run")
 		{

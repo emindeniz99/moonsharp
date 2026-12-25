@@ -42,7 +42,7 @@ positions of errors.
 
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
-- `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in game programs while it is on; a Unity sample writes the
+- `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in most game programs while it is on; a Unity sample writes the
   ten most expensive ones to the Console ([docs/profiling.md](docs/profiling.md)).
 - An unused debug server no longer stays in a Unity player built with stripping level Medium or High, or in a trimmed .NET program, and a used
   one needs no `link.xml` ([docs/debugging.md](docs/debugging.md#in-unity), with a component for Unity).

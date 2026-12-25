@@ -9,6 +9,9 @@ namespace JsEngine
 	{
 		const int MaxText = 1 << 28;
 
+		public BigIntRules BigInts;
+		JsObject m_BigIntProto;
+
 		public static string TypeOf(ref Value v)
 		{
 			switch (v.Type)
@@ -19,6 +22,7 @@ namespace JsEngine
 				case Tag.String:
 				case Tag.Rope: return "string";
 				case Tag.Symbol: return "symbol";
+				case Tag.BigInt: return "bigint";
 				case Tag.Function: return "function";
 				default: return "object";
 			}
@@ -103,10 +107,34 @@ namespace JsEngine
 					return true;
 				case Tag.Symbol:
 					return FailType("Cannot convert a Symbol value to a number");
+				case Tag.BigInt:
+					return FailType("Cannot convert a BigInt value to a number");
 				default:
 					Value simple;
 					return ToPrimitive(ref v, false, out simple) && ToNumber(ref simple, out d);
 			}
+		}
+
+		// The same, but a big integer stays one.
+		bool ToNumeric(ref Value v, out Value result)
+		{
+			double d;
+			result = v;
+
+			if (v.IsNumber)
+				return true;
+
+			if (v.HasProperties && !ToPrimitive(ref v, false, out result))
+				return false;
+
+			if (result.Is(Tag.BigInt))
+				return true;
+
+			if (!ToNumber(ref result, out d))
+				return false;
+
+			result = Value.Of(d);
+			return true;
 		}
 
 		public bool ToText(ref Value v, out string text)
@@ -138,6 +166,8 @@ namespace JsEngine
 				case Tag.Hole:
 					text = "undefined"; // the element that is not there
 					return true;
+				case Tag.BigInt:
+					return BigInts.ToText((BigInt)v.Object, 10, out text);
 				default:
 					Value simple;
 					text = null;
@@ -187,11 +217,14 @@ namespace JsEngine
 			Value a, b;
 			double x, y;
 
+			if (l.Is(Tag.BigInt) && r.Is(Tag.BigInt))
+				return BigInts.Arithmetic(op, ref l, ref r, to);
+
 			if (op != 0)
 			{
 				Value right = r;
 
-				if (!ToNumber(ref l, out x) || !ToNumber(ref right, out y))
+				if (!ToNumeric(ref l, out a) || !ToNumeric(ref right, out b))
 					return false;
 			}
 			else
@@ -202,9 +235,15 @@ namespace JsEngine
 				if (a.IsText || b.IsText)
 					return Join(ref a, ref b, to);
 
-				if (!ToNumber(ref a, out x) || !ToNumber(ref b, out y))
+				if (!ToNumeric(ref a, out a) || !ToNumeric(ref b, out b))
 					return false;
 			}
+
+			if (!a.IsNumber || !b.IsNumber)
+				return BigInts.Arithmetic(op, ref a, ref b, to);
+
+			x = a.Number;
+			y = b.Number;
 
 			switch (op)
 			{
@@ -223,6 +262,43 @@ namespace JsEngine
 			}
 
 			Stack[to].SetNumber(x);
+			return true;
+		}
+
+		// The instructions Neg and ToNumber, for what is no number. ToNumber with N = 1 is the value of x++, which can be a big integer; +x cannot.
+		bool Unary(Op op, int n, ref Value v, int to)
+		{
+			Value a;
+			double d;
+
+			if (!ToNumeric(ref v, out a))
+				return false;
+
+			if (!a.IsNumber && op == Op.Neg)
+				return BigInts.Arithmetic(BigIntRules.Negative, ref a, ref a, to);
+
+			if (!a.IsNumber && n != 0)
+				return Return(to, a);
+
+			if (!ToNumber(ref a, out d))
+				return false;
+
+			Stack[to].SetNumber(op == Op.Neg ? -d : d);
+			return true;
+		}
+
+		// v + 1 or v - 1.
+		bool Step(ref Value v, int by, int to)
+		{
+			Value a;
+
+			if (!ToNumeric(ref v, out a))
+				return false;
+
+			if (!a.IsNumber)
+				return BigInts.Arithmetic(by > 0 ? BigIntRules.OneMore : BigIntRules.OneLess, ref a, ref a, to);
+
+			Stack[to].SetNumber(a.Number + by);
 			return true;
 		}
 
@@ -247,6 +323,12 @@ namespace JsEngine
 				return (orEqual ? c <= 0 : c < 0) ? 1 : 0;
 			}
 
+			if (a.Is(Tag.BigInt) || b.Is(Tag.BigInt))
+			{
+				int order;
+				return !BigInts.Order(ref a, ref b, out order) ? -1 : (orEqual ? order <= 0 : order < 0) ? 1 : 0;
+			}
+
 			if (!ToNumber(ref a, out x) || !ToNumber(ref b, out y))
 				return -1;
 
@@ -269,6 +351,12 @@ namespace JsEngine
 
 			if (a.IsText && b.IsText || a.Is(Tag.Symbol) || b.Is(Tag.Symbol))
 				return Value.StrictEquals(ref a, ref b) ? 1 : 0;
+
+			if (a.Is(Tag.BigInt) || b.Is(Tag.BigInt))
+			{
+				int order;
+				return !BigInts.Order(ref a, ref b, out order) ? -1 : order == 0 ? 1 : 0;
+			}
 
 			return !ToNumber(ref a, out x) || !ToNumber(ref b, out y) ? -1 : x == y ? 1 : 0;
 		}
@@ -340,7 +428,18 @@ namespace JsEngine
 					Stack[at + k].Set(ref simple);
 				}
 
-				length += Stack[at + k].IsText ? Rope.LengthOf(Stack[at + k].Object) : 0;
+				if (Stack[at + k].IsText)
+					length += Rope.LengthOf(Stack[at + k].Object);
+				else if (Stack[at + k].Is(Tag.BigInt))
+				{
+					string digits;
+
+					if (!ToText(ref Stack[at + k], out digits))
+						return false;
+
+					Stack[at + k].SetObject(Tag.String, digits); // it can be a long one
+					length += digits.Length;
+				}
 			}
 
 			if (length >= Rope.Least)

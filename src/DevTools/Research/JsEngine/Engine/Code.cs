@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 namespace JsEngine
 {
 	// R(x) is slot base + x. R(0) is this, then come the parameters, the other variables and the temporaries. RK(x) is R(x), or the constant
@@ -32,8 +33,8 @@ namespace JsEngine
 		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
 		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
-		Neg, Not, ToNumber, // R(A) = op R(B)
-		Inc,        // R(A) = the number R(A) + N
+		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one
+		Inc,        // R(A) = the number R(A) + N, 1 or -1
 		CmpLt, CmpLe, CmpEq, // R(A) = RK(B) op RK(C); N = 1: not
 
 		Jmp,
@@ -94,6 +95,8 @@ namespace JsEngine
 		IteratorRest, // R(B) = an array of those that are left
 		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
 		MapArguments, // the elements of the arguments object R(A) are the cells in the C registers from R(B) on
+		Brand,      // the object R(A) gets the private methods of its class; B is the name of the brand
+		MemberClosure, // as Closure, for a class with private names: R(C) is what Class left in R(made + 1)
 		StartAsync, // makes the promise of this async function
 		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
 		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
@@ -103,8 +106,9 @@ namespace JsEngine
 		AsyncValue, // R(B), awaited, = the value; R(A + 3) = whether that was the end
 		AsyncClose, // R(B) = what to await when the loop is left
 		KeysIn,     // R(A) = the array of the names that for (x in R(A)) visits
-		AddList,    // ...R(B) at the end of the array R(A)
+		AddList,    // ...R(B) at the end of the array R(A); N = 1: R(B) is an array of the engine, whose iterator nobody asks for
 		Import,     // R(A) = import(R(B), R(B + 1)) in the module with the name K[C]
+		Data,       // R(A) = a copy of the DataLiteral K[B]
 		Power,      // R(A) = R(B) ** R(C)
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
 		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally
@@ -171,10 +175,53 @@ namespace JsEngine
 		public int[] Functions;
 		public MemberKind[] Kinds;
 		public bool[] Statics;
+		public Name[] Privates; // its private names and their brand, or null
+		public bool WasMade; // the next time these names are other ones
+
+		public ClassCode Again()
+		{
+			var copy = (ClassCode)MemberwiseClone();
+			copy.WasMade = true;
+			return copy;
+		}
 	}
 
 	sealed class FunctionCode
 	{
+		public int CopiedBytes; // of a copy with other private names
+
+		// The same code for a class that is made again: its private names are new ones.
+		public FunctionCode With(Dictionary<Name, Name> names)
+		{
+			FunctionCode[] functions = System.Array.ConvertAll(Functions, f => f.With(names));
+			bool changes = false;
+
+			for (int k = 0; k < functions.Length; k++)
+				changes |= functions[k] != Functions[k];
+
+			foreach (Name name in Names)
+				changes |= name.IsPrivate && names.ContainsKey(name);
+
+			foreach (Value v in K)
+				changes |= v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object);
+
+			if (!changes)
+				return this;
+
+			var copy = (FunctionCode)MemberwiseClone();
+			copy.Functions = functions;
+			copy.Caches = new PropertyCache[Caches.Length];
+			copy.Names = System.Array.ConvertAll(Names, name => names.ContainsKey(name) ? names[name] : name);
+			copy.K = System.Array.ConvertAll(K, v => v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object) ? Value.Of(Tag.Symbol, names[(Name)v.Object]) : v);
+			copy.Classes = System.Array.ConvertAll(Classes, c => c.Again());
+			copy.CopiedBytes = 300 + 48 * Names.Length + 16 * K.Length;
+
+			foreach (FunctionCode f in functions)
+				copy.CopiedBytes += f.CopiedBytes;
+
+			return copy;
+		}
+
 		public string Name;
 		public Instr[] Code;
 		public Value[] K;

@@ -623,6 +623,8 @@ namespace JsEngine.Parsing
 		/// <summary>A yield or an await stands in the body, not counting functions inside: the function can be suspended.</summary>
 		public bool ContainsYield, ContainsAwait;
 		public Scope Scope;
+		/// <summary>For a function declared in a block of code that is not strict: the var of the function around it that gets it too, when the declaration is reached.</summary>
+		public Identifier Outer;
 		public FunctionNode(NodeKind kind) : base(kind) { }
 	}
 
@@ -647,6 +649,8 @@ namespace JsEngine.Parsing
 		public PropertyKind MethodKind;
 		public bool Computed, Static;
 		public Decorator[] Decorators;
+		/// <summary>Where the member begins without `static`: its toString starts there.</summary>
+		public int NameStart;
 		public MethodDefinition() : base(NodeKind.MethodDefinition) { }
 	}
 

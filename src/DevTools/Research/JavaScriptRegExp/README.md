@@ -1,6 +1,6 @@
 # Regular expressions of JavaScript
 
-A regular expression engine in C# for a JavaScript engine that does not exist yet, and what .NET's `Regex` would do in its place.
+A regular expression engine in C# for a JavaScript engine that does not exist yet, beside those of .NET, Jint and Okojo.
 What was found, with the numbers: [2026-12-25-javascript-regexp.md](../../../../docs/research/2026-12-25-javascript-regexp.md).
 It is not a part of the interpreter; it moves when the JavaScript engine has its place.
 
@@ -58,7 +58,10 @@ $run dotnet rules.txt                                                    # the s
 ```sh
 $run speed ours match 5          # or dotnet, compiled; or compile in place of match
 node speed.mjs 5                 # V8; with --regexp-interpret-all --no-regexp-tier-up its interpreter
-dotnet build -c Release -p:Others=true && dotnet bin/others/JavaScriptRegExp.dll jint-speed   # also: jint rules.txt, lua
+dotnet build -c Release -p:Others=true                  # Others.cs: E is ours, dotnet, jint, okojo or okojo-linear
+dotnet bin/others/JavaScriptRegExp.dll times E          # name, matches, ns, bytes, ns to compile; or: lua
+dotnet bin/others/JavaScriptRegExp.dll right E rules.txt   # EXAMPLES=1 names the patterns
+dotnet bin/others/JavaScriptRegExp.dll hostile E 0      # to 43, one for each process, because it can end
 ./il2cpp.sh UNITY_DATA /tmp/il x64 speed && /tmp/il/speed/build/app ours match 5
 CROSS_ROOT=... RUN=... OPT=-Os ./il2cpp.sh UNITY_DATA /tmp/il-arm arm64
 ```

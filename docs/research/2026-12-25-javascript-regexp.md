@@ -3,19 +3,38 @@
 Date: 2026-12-25. Branch `research/javascript-regexp`, from batch/2026-12-25-g at 5f87aeb6. Marks as in the [README](README.md).
 
 The owner decided on a JavaScript engine in C# for Unity: IL2CPP on phones, best in speed and size. Its regular expressions need only
-a string and an index, so they can exist before the rest. Two questions: does .NET's `Regex` do, and if not, what does an engine of
-our own cost?
+a string and an index, so they can exist before the rest. Is there an engine in C# to take, or do we write one?
 
-**.NET's `Regex` does not do, and an engine of our own is smaller and faster.** [C] It is in
-[src/DevTools/Research/JavaScriptRegExp](../../src/DevTools/Research/JavaScriptRegExp/README.md), 2,900 lines without the tables:
+**Recommendation: our own engine.** [C] It exists, in
+[src/DevTools/Research/JavaScriptRegExp](../../src/DevTools/Research/JavaScriptRegExp/README.md), 2,900 lines without the tables, and beside
+the three others in C# it is the only one that is right in all our cases, and the smallest and the fastest. If it did not exist, Jint's would be the one to take.
 
-| | .NET's `Regex` | our engine |
-|---|---:|---:|
-| 249 patterns of the standard without `u` and `v`: right | 179 | 249 |
-| 319 with `u`, 350 with `v`: right | 175 and 177 | 319 and 350 |
-| added to an IL2CPP program, ARM64, `-Os`, High, compressed | 111,035 bytes | 62,163; with `\p{...}` 90,962 |
-| time as IL2CPP code, x64, 17 patterns | 10.8 | 1 |
-| garbage for each match | a `Match` and its parts | none |
+| | .NET's `Regex` | Jint 4.18.2 | Okojo 0.2.0-preview.1 | ours |
+|---|---:|---:|---:|---:|
+| 249 patterns of the standard without `u` and `v`: right | 179 | 247 | 243 | 249 |
+| 319 with `u` | 175 | 317 | 314 | 319 |
+| 350 with `v` | 177 | 347 | 334 | 350 |
+| 11,718 random patterns: right | ends the process | 11,692 | 11,580 | 11,718 |
+| time on .NET 10, geometric mean of 17 patterns | 3.9 | 6.5 | 4.4 | 1 |
+| time as IL2CPP code, x64 | 10.8 | 7.3 | needs a port | 1 |
+| added to an IL2CPP program, ARM64, `-Os`, High, compressed | 111,035 | 153,836 | needs a port | 90,962 |
+| the same without `\p{...}` | | not measured | | 62,163 |
+| added to a NativeAOT program, x64, for size, compressed | 496,842 | 168,306 | 697,443 | 87,510 |
+| garbage for each match | a `Match` and its parts | an array | none | none |
+| 28 hostile patterns, 16 very large ones, a thread with 256 KB | stop, by time; [another](#what-nets-regex-gets-wrong) takes 12.6 GB | stop, by time | two overflow the stack, one stops after 18.6 s | stop, by steps |
+| work for .NET Standard 2.1 | none, it is there | none, but it is internal | some 20 members and types to replace | none |
+| licence | MIT | BSD-2 | MIT | ours |
+
+Read as follows. The engines of Jint and Okojo were called without the JavaScript around them, from their NuGet packages; Okojo's commit f4173296 was not looked at.
+An index in the middle of a pair of surrogates was left out for them, because the standard and the browsers differ there. The numbers of .NET are without
+its option `ECMAScript`, except the 179. On .NET 10 the lines are one run in which .NET's `Regex` had 3.9; in the table under Speed, another run, it has 3.1.
+
+**Jint** had .NET's `Regex` once and has a loop over bytes of its own now. All that it matched, it matched as V8 does. What it misses are early errors:
+two groups of one name in one alternative, `[^[\q{ab}--\q{ab}]]`, `\p{l}`; Jint's parser of JavaScript finds some of them before. Its source has 25,000 lines [S].
+
+**Okojo** is right in all random patterns but one without the flag `v`. With `v` an empty string in `\q{...}` ends in an `IndexOutOfRangeException`, and `\q{...}` or `\p{RGI_Emoji}`
+in a lookbehind in an `InvalidOperationException`. `ı` equals `i` with `iu`. It has options for steps, depth and time; the defaults did not save a stack of 256 KB from 240 levels of lookbehind or 100,000 of `[`.
+Its second way, `EnableLinearEngine`, on or off, gave the same answers. Its source has 46,000 lines with tables [S].
 
 ## What .NET's Regex gets wrong
 
@@ -33,10 +52,6 @@ which is a part of the 50 wrong answers without the option. [C]
 
 A translation of the pattern repairs some of these. It cannot repair the loops, the letters or the last one, and it is a parser for all patterns as well.
 As IL2CPP code .NET's interpreter is also slow: 312,558 ns for the 248 words of a text of 1.2 KB, against 46,466 on .NET 10.
-
-**Jint 4.18.2** had .NET's `Regex` once and has an interpreter of its own now (BSD-2). [C] It gets 916 of our 918 patterns right: the
-two are `[^\q{ab}&&a]`, which it refuses, and `y` with an index in the middle of a pair. It takes 10.9 times our time on .NET 10,
-measured through a script, so with the calls and result objects of Jint; it was not timed as IL2CPP code.
 
 ## The engine
 
@@ -75,7 +90,7 @@ one beside them did not end within 4 or 20 seconds. While the engine was written
 error, `$` after a loop forgot that a text can end there (the random patterns), and 1,000 levels were too many for a small stack.
 
 **Not done: test262 and QuickJS-ng.** The session that wrote this was not allowed to attach their repositories, so the 918 patterns are
-ours, and V8's interpreter stands in for QuickJS-ng below. test262 should run before anybody relies on this. One place is known where
+ours, and V8's interpreter stands in for QuickJS-ng below. The random patterns that all four engines ran are a part of the two files. test262 should run before anybody relies on this. One place is known where
 we do as V8 does and the letter of the standard differs: with `u` and `y` and an index in the middle of a pair, V8 begins at the pair.
 The letters allowed in the name of a group come from .NET's tables, not from ours.
 

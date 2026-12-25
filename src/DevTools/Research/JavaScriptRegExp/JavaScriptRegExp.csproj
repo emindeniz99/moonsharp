@@ -9,14 +9,19 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
-  <!-- With -p:Others=true, for Others.cs: Jint and this repository's Lua patterns. -->
+  <!-- With -p:Others=true, for Others.cs: the engines of Jint (its own is internal) and Okojo, and this repository's Lua patterns. -->
   <PropertyGroup Condition="'$(Others)' == 'true'">
     <DefineConstants>$(DefineConstants);OTHERS</DefineConstants>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputPath>bin/others/</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup Condition="'$(Others)' == 'true'">
     <PackageReference Include="Jint" Version="4.18.2" />
+    <PackageReference Include="Okojo.Text.RegularExpressions" Version="0.2.0-preview.1" />
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" />
+    <Publicize Include="Jint" />
     <ProjectReference Include="../../../MoonSharp.Interpreter/MoonSharp.Interpreter.csproj" />
   </ItemGroup>
 </Project>

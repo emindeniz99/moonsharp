@@ -27,12 +27,8 @@ namespace JavaScriptRegExp
 			if (arguments.Length > 0 && arguments[0] == "limits")
 				return Limits.Run();
 #if OTHERS
-			if (arguments.Length > 1 && arguments[0] == "jint")
-				return Others.CheckJint(arguments);
-			if (arguments.Length > 0 && arguments[0] == "jint-speed")
-				return Others.JintSpeed();
-			if (arguments.Length > 0 && arguments[0] == "lua")
-				return Others.Lua();
+			if (arguments.Length > 0 && (arguments[0] == "lua" || (arguments.Length > 1 && (arguments[0] == "right" || arguments[0] == "times" || arguments[0] == "hostile"))))
+				return Others.Run(arguments);
 #endif
 			Console.Error.WriteLine("check FILE... | dotnet FILE... | speed ours|dotnet|compiled match|compile ROUNDS | tables FILE | limits");
 			return 2;

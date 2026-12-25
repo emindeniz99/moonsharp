@@ -31,15 +31,7 @@ namespace JavaScriptRegExp
 
 		static void Check()
 		{
-			string a = Times("a", 1000000), few = Times("a", 40);
-			// pattern, flags, input
-			string[][] hostile =
-			{
-				new[] { "(a+)+b", "", few }, new[] { "(a*)*b", "", few }, new[] { "(a|aa)+$", "", few + "b" }, new[] { "(a|a?)+b", "", few }, new[] { "(.*)*x", "s", few },
-				new[] { "(?:a?){40}a{40}b", "", few }, new[] { "(?:a{0,50}){0,50}b", "", few }, new[] { "^(([a-z])+.)+[A-Z]([a-z])+$", "", few }, new[] { "(?:(?:(?:a*)*)*)*b", "", few },
-				new[] { ".*.*.*x", "s", a }, new[] { "a*a*b", "", a }, new[] { "(?:a|b)*c", "", a }, new[] { "(a)*b", "", a }, new[] { "a*?b", "", a }, new[] { "(?:.*?a)*b", "", a }, new[] { "(?=(a*))\\1b", "", a }, new[] { "(a*)\\1b", "", a }, new[] { "(?<=a*)b", "", a }, new[] { "(?<!a+)x", "", a },
-				new[] { "(?:){2147483647}", "", "" }, new[] { "(?:){0,2147483647}x", "", few }, new[] { "(?:(?:){1000000}){1000000}", "", "" }, new[] { "(?:a|){1000000}b", "", few }, new[] { "(?:(?=a)|(?!b)){99999999}", "", few }, new[] { "(?:\\b|\\B)+x", "", few }, new[] { "(?:(a)|(b)|(c))*?d", "", a }, new[] { "(a?)*?b", "u", a }, new[] { "(\\p{L}*)*1", "ui", few },
-			};
+			string[][] hostile = Hostile();
 			RegExpMatcher matcher = new RegExpMatcher();
 			foreach (string[] h in hostile)
 			{
@@ -56,22 +48,8 @@ namespace JavaScriptRegExp
 			}
 
 			// Patterns that are large themselves
-			Large("many levels", Times("(", 100000));
-			Large("closed levels", Times("(?:", 240) + "a" + Times(")", 240));
-			Large("closed levels, repeated", Times("(?:", 240) + "a" + Times(")*", 240));
-			Large("levels of classes", Times("[", 100000));
-			Large("levels of lookbehind", Times("(?<=", 240) + "a" + Times(")", 240));
-			Large("groups", Times("(a)", 50000));
-			Large("alternatives", "a" + Times("|ab", 50000));
-			Large("a chain of loops", Times("a*", 50000));
-			Large("classes", Times("[^a-y]", 50000));
-			Large("names", Names(3000));
-			Large("references", Times("\\1", 50000) + "(a)");
-			Large("different sets", Sets(5000));
-			Large("loops of different sets", Sets(10000).Replace("]", "y-~]*"));
-			Large("a long string", "[\\q{" + Times("a", 100000) + "}]");
-			Large("many strings", "[\\q{a" + Times("|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab", 2000) + "}]");
-			Large("emoji", Times("[\\p{RGI_Emoji}--\\q{a}]", 20));
+			foreach (string[] large in LargeOnes())
+				Large(large[0], large[1]);
 
 			// Nothing allocated: every kind of instruction, matches and not
 			string text = "The 2026-12-25 swords, \"a\\\"b\" aa ab 😀é";
@@ -93,6 +71,54 @@ namespace JavaScriptRegExp
 			Console.WriteLine("bytes for 44,000 searches: " + bytes);
 			if (bytes != 0)
 				Fail("a match allocates");
+		}
+
+		// pattern, flags, input
+		static string[][] Hostile()
+		{
+			string a = Times("a", 1000000), few = Times("a", 40);
+			return new[]
+			{
+				new[] { "(a+)+b", "", few }, new[] { "(a*)*b", "", few }, new[] { "(a|aa)+$", "", few + "b" }, new[] { "(a|a?)+b", "", few }, new[] { "(.*)*x", "s", few },
+				new[] { "(?:a?){40}a{40}b", "", few }, new[] { "(?:a{0,50}){0,50}b", "", few }, new[] { "^(([a-z])+.)+[A-Z]([a-z])+$", "", few }, new[] { "(?:(?:(?:a*)*)*)*b", "", few },
+				new[] { ".*.*.*x", "s", a }, new[] { "a*a*b", "", a }, new[] { "(?:a|b)*c", "", a }, new[] { "(a)*b", "", a }, new[] { "a*?b", "", a }, new[] { "(?:.*?a)*b", "", a }, new[] { "(?=(a*))\\1b", "", a }, new[] { "(a*)\\1b", "", a }, new[] { "(?<=a*)b", "", a }, new[] { "(?<!a+)x", "", a },
+				new[] { "(?:){2147483647}", "", "" }, new[] { "(?:){0,2147483647}x", "", few }, new[] { "(?:(?:){1000000}){1000000}", "", "" }, new[] { "(?:a|){1000000}b", "", few }, new[] { "(?:(?=a)|(?!b)){99999999}", "", few }, new[] { "(?:\\b|\\B)+x", "", few }, new[] { "(?:(a)|(b)|(c))*?d", "", a }, new[] { "(a?)*?b", "u", a }, new[] { "(\\p{L}*)*1", "ui", few },
+			};
+		}
+
+		// name, pattern
+		static string[][] LargeOnes()
+		{
+			return new[]
+			{
+				new[] { "many levels", Times("(", 100000) },
+				new[] { "closed levels", Times("(?:", 240) + "a" + Times(")", 240) },
+				new[] { "closed levels, repeated", Times("(?:", 240) + "a" + Times(")*", 240) },
+				new[] { "levels of classes", Times("[", 100000) },
+				new[] { "levels of lookbehind", Times("(?<=", 240) + "a" + Times(")", 240) },
+				new[] { "groups", Times("(a)", 50000) },
+				new[] { "alternatives", "a" + Times("|ab", 50000) },
+				new[] { "a chain of loops", Times("a*", 50000) },
+				new[] { "classes", Times("[^a-y]", 50000) },
+				new[] { "names", Names(3000) },
+				new[] { "references", Times("\\1", 50000) + "(a)" },
+				new[] { "different sets", Sets(5000) },
+				new[] { "loops of different sets", Sets(10000).Replace("]", "y-~]*") },
+				new[] { "a long string", "[\\q{" + Times("a", 100000) + "}]" },
+				new[] { "many strings", "[\\q{a" + Times("|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab", 2000) + "}]" },
+				new[] { "emoji", Times("[\\p{RGI_Emoji}--\\q{a}]", 20) },
+			};
+		}
+
+		/// <summary>All of them for Others.cs: name, pattern, flags, input.</summary>
+		internal static string[][] Cases()
+		{
+			List<string[]> all = new List<string[]>();
+			foreach (string[] h in Hostile())
+				all.Add(new[] { h[0], h[0], h[1], h[2] });
+			foreach (string[] large in LargeOnes())
+				all.Add(new[] { large[0], large[1], "v", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" });
+			return all.ToArray();
 		}
 
 		static string Names(int n)

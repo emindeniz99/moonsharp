@@ -287,6 +287,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return metamethod;
 		}
 
+		/// <summary>
+		/// Lua 5.5's error for a metamethod that cannot be called, "attempt to call a number value (metamethod 'add')",
+		/// when the instruction before <paramref name="returnAddress"/> is an operator; else null.
+		/// </summary>
+		private ScriptRuntimeException MetamethodIsNoFunction(DataType type, int returnAddress)
+		{
+			int address = StackAddress(returnAddress - 1);
+			string kind = null;
+
+			if (!m_Lua55 || address < 0 || address >= m_RunningChunk.Count)
+				return null;
+
+			string name = CalleeName(m_RunningChunk, address, 0, ref kind);
+
+			return kind != "metamethod" ? null
+				: new ScriptRuntimeException("attempt to call a {0} value (metamethod '{1}')", type.ToErrorTypeString(), name.Substring(2));
+		}
+
 		// The address of the Meta instruction of a closure's function. Closures start at it, or at the Nop
 		// before it for a chunk; the ones Script.LoadFunction makes start at the BeginFn after it.
 		private int MetaAddress(Closure closure)

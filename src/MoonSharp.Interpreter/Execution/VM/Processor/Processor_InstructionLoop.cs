@@ -2897,7 +2897,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (call == NO_CALL)
 			{
-				ScriptRuntimeException error = ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
+				ScriptRuntimeException error = (metamethod ? MetamethodIsNoFunction(fn.Type, instructionPtr) : null)
+					?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
 				throw metamethod ? error : error.WithoutLuaPosition(); // a C# function asked for the call
 			}
 

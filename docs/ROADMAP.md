@@ -259,7 +259,7 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 ### What Lua 5.5 mode still lacks
 
 Each line was run against Lua 5.5.1 on 2026-12-24. Of the 32 files of [the official test
-suite](../src/DevTools/Research/Lua55/official-suite.md) 12 pass, and most of the others stop at one of these. What is different on purpose
+suite](../src/DevTools/Research/Lua55/official-suite.md) 13 pass, and most of the others stop at one of these. What is different on purpose
 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
@@ -269,6 +269,11 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
   code point above `10FFFF` is a syntax error.
+- **Small, from the official tests**, each with its price in [the list of the
+  stops](../src/DevTools/Research/Lua55/official-suite.md#what-is-behind-each-stop-and-what-a-repair-would-cost): `global _ENV` is refused
+  where it is declared and not at the first global after it; "number has no integer representation" does not name the variable; `pcall(t)`
+  does not follow a `__call` that is a table with a `__call`, and no chain is "too long"; error messages do not use `__name` for the type;
+  `debug.getinfo` inside a `__close` handler after an error still sees the function that failed.
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.
 
 ## Open: C# types and calls

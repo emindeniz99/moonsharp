@@ -860,7 +860,7 @@ namespace JsEngine
 		}
 
 		// GetSubstitution. The groups are those of the last match of program, or without one an array of texts and an object with the names. free: a register.
-		bool AppendTemplate(StringBuilder b, string template, string s, int start, int end, string[] groups, RegExpProgram program, Value names, int free)
+		bool AppendTemplate(StringBuilder b, string template, string s, int start, int end, string[] groups, RegExpProgram program, Value names, int free, string matched = null)
 		{
 			int count = program != null ? program.GroupCount - 1 : groups.Length;
 
@@ -881,7 +881,7 @@ namespace JsEngine
 				if (c == '$')
 					ok = AppendPart(b, "$", 0, 1);
 				else if (c == '&')
-					ok = AppendPart(b, s, start, end);
+					ok = matched != null ? AppendPart(b, matched, 0, matched.Length) : AppendPart(b, s, start, end);
 				else if (c == '`')
 					ok = AppendPart(b, s, 0, start);
 				else if (c == '\'')
@@ -1291,7 +1291,7 @@ namespace JsEngine
 				if (start >= last)
 				{
 					if (!AppendPart(b, s, last, start) || !(f != null ? AppendPart(b, text, 0, text.Length)
-						: AppendTemplate(b, template, s, start, start + matched.Length, texts, null, Stack[c + 4], c + 2)))
+						: AppendTemplate(b, template, s, start, start + matched.Length, texts, null, Stack[c + 4], c + 2, matched)))
 						return false;
 
 					last = start + matched.Length;

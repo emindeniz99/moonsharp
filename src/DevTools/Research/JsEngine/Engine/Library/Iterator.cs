@@ -281,6 +281,13 @@ namespace JsEngine
 			return step;
 		}
 
+		// An element of the array Stack[at] that is not among its items: an accessor, one of a prototype, or none.
+		bool ReadHole(int at, int k, int to)
+		{
+			Value self = Stack[at], key = Value.Of((double)k);
+			return ReadElement(ref self, ref key, to);
+		}
+
 		int StepOnce(int at, int to)
 		{
 			if (Stack[at + 1].IsNumber)
@@ -295,7 +302,11 @@ namespace JsEngine
 				}
 
 				Stack[at + 1].SetNumber(k + 1);
-				Stack[to].Set(ref Item(o, k));
+
+				if (o.Items[k].IsHole)
+					return ReadHole(at, k, to) ? 1 : -1;
+
+				Stack[to].Set(ref o.Items[k]);
 				return 1;
 			}
 
@@ -392,7 +403,8 @@ namespace JsEngine
 		// Stack[at] as an array of what it gives one after the other. An array that is iterated plainly is one itself, so do not change it.
 		bool ToList(int at)
 		{
-			if (Stack[at].IsArray && IteratesPlainly((JsArray)Stack[at].Object))
+			// The callers read the items without a look at accessors.
+			if (Stack[at].IsArray && ((JsArray)Stack[at].Object).Odd == null && IteratesPlainly((JsArray)Stack[at].Object))
 				return true;
 
 			int state, before;
@@ -451,8 +463,11 @@ namespace JsEngine
 				if (!Get(ref self, SymbolAsyncIterator, at + 1))
 					return false;
 
-				if (Stack[at + 1].IsFunction)
+				if (!Stack[at + 1].IsNullish)
 				{
+					if (!Stack[at + 1].IsFunction)
+						return FailType(TextOf(Stack[at + 1]) + " is not a function");
+
 					Stack[at + 2].SetBoolean(false);
 
 					if (!CallWith((JsFunction)Stack[at + 1].Object, self, 0, default(Value), at))

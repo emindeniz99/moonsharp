@@ -163,6 +163,9 @@ namespace JsEngine
 			bool ok;
 			m_NativeDepth++;
 
+			if (at + 1 + count > m_Used)
+				m_Used = at + 1 + count;
+
 			if (f.Native != null)
 			{
 				m_NativeTop = at + 1 + count;
@@ -172,7 +175,7 @@ namespace JsEngine
 			else
 			{
 				m_NativeTop = 0;
-				ok = f.IsClass ? FailType("Class constructor " + f.Name + " cannot be invoked without 'new'") : Enter(f, at, count, 0, true, false) && RunInside();
+				ok = f.IsClass ? FailClass(f) : Enter(f, at, count, 0, true, false) && RunInside();
 
 				if (ok)
 					Stack[to].Set(ref m_Result);
@@ -284,6 +287,19 @@ namespace JsEngine
 			frame.FromHost = fromHost;
 			frame.Constructs = constructs;
 			return true;
+		}
+
+		bool FailClass(JsFunction f) { return FailType("Class constructor " + f.Name + " cannot be invoked without 'new'"); }
+
+		// Not in the loop: every local variable and call there is paid by all instructions.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool CallLibrary(JsFunction f, JsFunction target, int at, int count, int to)
+		{
+			m_NativeTop = at + 1 + count;
+			NewTarget = target;
+			bool ok = f.Native(this, at, count, to);
+			m_NativeTop = 0;
+			return ok;
 		}
 
 		// What a function with `arguments` or a rest parameter needs before it runs.
@@ -539,6 +555,13 @@ namespace JsEngine
 						if (stack[bp + i.A].HasProperties)
 						{
 							Value key;
+
+							// a[k] += 1: a comes before the text of k.
+							if (i.N != 0 && stack[bp + i.B].IsNullish)
+							{
+								FailType("Cannot read properties of " + TextOf(stack[bp + i.B]));
+								goto raise;
+							}
 
 							m_Pc = pc;
 
@@ -1353,7 +1376,7 @@ namespace JsEngine
 							{
 								if (f.IsClass)
 								{
-									FailType("Class constructor " + f.Name + " cannot be invoked without 'new'");
+									FailClass(f);
 									goto raise;
 								}
 
@@ -1369,12 +1392,8 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							m_NativeTop = a + 2 + count;
-							NewTarget = null;
-							bool ok = f.Native(this, a + 1, count, bp + i.B);
-							m_NativeTop = 0;
 
-							if (!ok || --m_Countdown <= 0 && !Interrupt())
+							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !Interrupt())
 								goto raise;
 
 							stack = Stack;
@@ -1395,14 +1414,9 @@ namespace JsEngine
 							JsFunction f = (JsFunction)callee.Object, target = i.C == 0 ? f : i.C < 0 ? m_Frames[m_FrameCount - 1].NewTarget : (JsFunction)stack[bp + i.C].Object;
 							m_Pc = pc;
 
-							if (f.Native != null)
+							if (f.Code == null)
 							{
-								m_NativeTop = a + 2 + count;
-								NewTarget = target;
-								bool ok = f.Native(this, a + 1, count, bp + i.B);
-								m_NativeTop = 0;
-
-								if (!ok || target != f && !Adopt(bp + i.B, target))
+								if (!CallLibrary(f, target, a + 1, count, bp + i.B) || target != f && !Adopt(bp + i.B, target))
 									goto raise;
 
 								stack = Stack;
@@ -1514,7 +1528,7 @@ namespace JsEngine
 						m_IsNew = i.N == 0; // 1: the end of a finally, which goes on with an old error
 						goto raise;
 					case Op.Fail:
-						FailType((string)K[i.A].Object);
+						Fail(i.N == 0 ? "TypeError" : "ReferenceError", (string)K[i.A].Object);
 						goto raise;
 
 					case Op.Closure:
@@ -1619,7 +1633,12 @@ namespace JsEngine
 								if (!item.IsHole)
 									stack[bp + i.B].Set(ref item);
 								else
-									stack[bp + i.B].SetEmpty(Tag.Undefined);
+								{
+									if (!ReadHole(bp + i.A, k, bp + i.B))
+										goto raise;
+
+									stack = Stack;
+								}
 
 								if (--m_Countdown <= 0 && !Interrupt())
 									goto raise;

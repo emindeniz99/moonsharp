@@ -74,8 +74,27 @@ namespace JsEngine
 						if (!KeyOf(ref c, false, out at, out name))
 							return false;
 
+						if (self.Home.Shape.Proto == null)
+							return FailType("Cannot read properties of null (reading '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+
 						return GetFrom(self.Home.Shape.Proto, b, at >= 0 ? NameOf(NumberText(at), false) : name, a);
 					}
+				case Op.SetSuper:
+					{
+						int at;
+						Name name;
+						bool done;
+
+						if (!KeyOf(ref b, true, out at, out name))
+							return false;
+
+						if (self.Home.Shape.Proto == null)
+							return FailType("Cannot set properties of null (setting '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+
+						return SetWithReceiver(self.Home.Shape.Proto, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + (at >= 0 ? NumberText(at) : name.ToString()) + "' of object"));
+					}
+				case Op.CheckResult:
+					return b.HasProperties || b.IsUndefined || FailType("Derived constructors may only return object or undefined");
 				case Op.GetGlobalOr:
 					{
 						Name name = function.Names[i.C];
@@ -166,6 +185,9 @@ namespace JsEngine
 							d.Setter = f;
 							return DefineOwn(target, at, null, ref d, true, out done);
 						}
+
+						if (!CanDefine(target, name))
+							return false;
 
 						if (string.IsNullOrEmpty(f.Name))
 							f.Name = name.Text ?? "[" + name.Description + "]";
@@ -279,8 +301,22 @@ namespace JsEngine
 			if (at >= 0)
 				return SetElement(o, at, ref value);
 
+			if (!CanDefine(o, name))
+				return false;
+
 			Define(o, name, Flags.All, value);
 			return true;
+		}
+
+		// static ["prototype"] of a class is none.
+		bool CanDefine(JsObject o, Name name)
+		{
+			int slot = o.Shape.Find(name);
+
+			if (slot < 0)
+				return !o.IsClosed || FailType("Cannot define property " + name + ", object is not extensible");
+
+			return (o.Shape.FlagsOf(slot) & Flags.Configurable) != 0 || FailType(name == NamePrototype && o is JsFunction && ((JsFunction)o).IsClass ? "Classes may not have a static property named 'prototype'" : "Cannot redefine property: " + name);
 		}
 
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.

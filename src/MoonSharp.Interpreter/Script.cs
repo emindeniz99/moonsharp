@@ -1044,6 +1044,9 @@ namespace MoonSharp.Interpreter
 				c = new Closure(chunk, address, syms, vals);
 			}
 
+			// A call from C# enters the register code by the function, not by its first instruction.
+			c.Register = chunk.RegisterCodeAt(address);
+
 			return DynValue.NewClosure(c);
 		}
 

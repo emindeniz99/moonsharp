@@ -1211,12 +1211,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (chunk.Registers.Length != 0)
 				{
-					ref CodeInstruction start = ref chunk.Code[address];
+					// The function of the frame says whether it has register code: nothing of its stack code is read.
+					ref CallStackItem entered = ref m_ExecutionStack.Peek();
+					RegisterProto start = entered.Function != null && address == entered.Debug_EntryPoint ? RegisterCodeOf(entered.Function) : null;
 
-					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.ActiveDebugger == null)
+					if (start != null && m_Debug.ActiveDebugger == null)
 					{
 						instructionPtr = address + 2; // after the BeginFn
-						RegisterStart(chunk.Registers[start.NumVal3]);
+						RegisterStart(start);
 						address = RegisterLoop(ref instructionPtr, false);
 					}
 					else if (address == ByteCode.RegisterResume)
@@ -1705,7 +1707,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			m_ValueStack.PushObject(DataType.Function, new Closure(m_RunningChunk, i.NumVal, symbols, upvalues));
+			m_ValueStack.PushObject(DataType.Function, new Closure(m_RunningChunk, i.NumVal, symbols, upvalues) { Register = m_RunningChunk.RegisterCodeAt(i.NumVal) });
 		}
 
 		private void ExecMkTuple(ref CodeInstruction i)

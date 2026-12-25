@@ -1,0 +1,1 @@
+[Temporal.PlainTime.from('12:30').round('hour').toString(), Temporal.PlainTime.from({hour: 25, minute: 3}).toString(), new Temporal.PlainTime(1,2,3,4,5,6).with({second: 9}).toString({smallestUnit: 'millisecond'}), typeof BigInt].join(" ")

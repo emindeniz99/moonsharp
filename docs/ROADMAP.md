@@ -302,7 +302,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 ## Next: CLR interop
 
 - Debugger, from [research/2026-12-24-debugger-traps.md](research/2026-12-24-debugger-traps.md), in this order:
-  1. Breakpoints as traps in the fused opcode, written by the script's thread: two to three days for the stack engine, one to two more for the register engine. When a game is too slow to debug with a breakpoint set.
+  1. Breakpoints as traps in the fused opcode, written by the script's thread: two to three days for the stack engine, one to two more for the register engine. When a game is too slow to debug with a breakpoint set. For register code the design and a proof are in [research/2026-12-24-debugger-registers.md](research/2026-12-24-debugger-registers.md) (branch `research/debugger-registers`): traps in both engines, then steps and pause in register code, then the views; about three weeks, after which no debugger needs the stack engine.
   2. A stop that suspends a script that can wait and lets the game go on: two to three weeks, most of it in the debug server; freezing stays the default and stays the only way for a function that C# called. After a release.
 - While a debugger is attached, its `ConditionalWeakTable` of coroutines (`DebugContext.cs`) grows on Mono and IL2CPP with every coroutine that ever ran, as the one of event handlers did ([research/2026-12-24-soak.md](research/2026-12-24-soak.md)). It costs time only while debugging, so it was left.
 - Lua to C# calls, what is left after `perf/clr-calls` (64-bit .NET 8, bytes per use; every row is a budget in `InteropAllocationTests`):

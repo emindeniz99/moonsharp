@@ -12,6 +12,9 @@ dotnet publish Host -c Release -r linux-x64 -p:NativeAot=true                # N
 Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # the best of 30 short processes, in a new order each round
 ```
 
+**For a game: [API.md](API.md)**, the public types with samples. They are a thin layer in `Engine/Api`; everything else is internal. `cd Tests/Api && dotnet run -c Release` tests them, runs the samples and
+compares the page with the DLL.
+
 ## What is there
 
 - **Errors.** An error is a state and a jump: a method that finds one puts it in `Runtime.Error` and returns false, and the loop looks for the innermost `try` in a table of ranges.

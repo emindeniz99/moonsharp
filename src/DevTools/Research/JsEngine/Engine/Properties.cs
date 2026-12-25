@@ -669,7 +669,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool ReadElement(ref Value v, ref Value key, int to)
+		public bool ReadElement(ref Value v, ref Value key, int to)
 		{
 			int at;
 			Name name;
@@ -1047,7 +1047,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool WriteElement(ref Value v, ref Value key, ref Value value)
+		public bool WriteElement(ref Value v, ref Value key, ref Value value)
 		{
 			int at;
 			Name name;

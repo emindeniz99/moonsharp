@@ -94,6 +94,7 @@ namespace JsEngine
 					meter.Count(2L * m_OpenBuilders.Items[k].Value.Capacity);
 			VisitJobs(meter);
 			VisitModules(meter);
+			VisitTimers(meter);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);

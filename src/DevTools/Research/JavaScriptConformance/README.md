@@ -80,11 +80,14 @@ python3 table.py census.tsv left-out/new-engine.txt QuickJS-ng=q.tsv Jint=j.tsv 
 ./own.sh                                   # all of it, about a minute with 4 cores: what got better and WORSE, exit 1 when something got worse
 ./own.sh test/language/expressions/        # a part
 ./own.sh --engine ../../../../../other-checkout/src/DevTools/Research/JsEngine/Engine --out results.tsv
+./own.sh --staging                         # test/staging: the tests that the engines gave test262, most from SpiderMonkey, 20 seconds. A number of its own: they are not reviewed as the others are
 ./own.sh --shorten                         # before a commit: takes what passes now out of expected/own.txt and writes own.md anew
 ```
 
 The first time it downloads test262 (260 MB). It needs neither Jint nor QuickJS-ng. [own.md](own.md) has the numbers by folder and the 40 most frequent causes.
 
+- **`test/staging`** is left out of the table above. 2,507 of its 2,753 runs pass (91%). Of the 93 that fail 14 want `Function.caller`, 8 more than the limit of memory gives, 6 `super()` in the text of an `eval`, the others
+  mostly the order in which odd getters are asked. `expected/staging.txt` names them.
 - **`expected/own.txt`** has every test that does not pass, by folder; the head of `Bench/KnownFailures.cs` says how. It may only get shorter. After a merge conflict in it take either side and run `--shorten`.
 - **Not there yet** is counted apart from failed: the engine threw `NotSupportedException`, said "not there yet" in an error, or a script asked for a global of the standard that is missing. A method that is missing
   counts as failed. A text that has to be refused and was read is a failure, whatever the compiler says after it.

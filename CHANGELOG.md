@@ -844,6 +844,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 - `MoonSharp.RemoteDebugger`, the debugger in the browser: its page needs Flash. `MoonSharp.VsCodeDebugger` is the debugger, and `!debug` in the
   `moonsharp` program starts its server ([the lines to change](docs/MIGRATING.md#the-flash-debugger-is-gone)).
+- The build symbol `USE_DYNAMIC_STACKS` and branches for platforms that Unity 2021.3 does not have
+  ([docs/MIGRATING.md](docs/MIGRATING.md#build-symbols-that-are-gone)).
 - The public `LuaBase`, `CharPtr` and `LuaLBuffer` classes (KopiLua's string
   helpers).
 - Public names that no host needs: the protocol classes of the VS Code debugger, two methods that `MoonSharpVsCodeDebugServer.Port`

@@ -408,7 +408,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (33)</summary>
+<details><summary><b>The language</b> (34)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -443,6 +443,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 - [A stop holds until the host's call has returned](#a-stop-holds-until-the-hosts-call-has-returned)
 - [The parser takes three texts as Lua does](#the-parser-takes-three-texts-as-lua-does)
+- [Build symbols that are gone](#build-symbols-that-are-gone)
 
 </details>
 <!-- end of the index -->
@@ -6094,3 +6095,15 @@ The command `!debug` of the program `moonsharp` starts this server and says at w
 load beside this library: its class lacks a member that `IDebugger` has now.
 
 **Affected:** hosts that start the web page.
+
+## Build symbols that are gone
+
+**Before:** whoever compiled the sources could set `USE_DYNAMIC_STACKS`, for stacks that grow in place of stacks of a fixed size.
+
+**After:** the symbol does nothing, and its class is gone. The stacks of the library start small and grow by themselves. The library did not
+compile with the symbol any more.
+
+Other symbols that no supported version of Unity and no build of the library sets do nothing now, too: `ENABLE_DOTNET`, `NETSTANDARD1_6`,
+`UNITY_5`, `DEBUG_OVERLOAD_RESOLVER`, and those of old consoles and phones in the name that `GetPlatformName()` returns.
+
+**Affected:** builds of the sources that set one of them. Take it out.

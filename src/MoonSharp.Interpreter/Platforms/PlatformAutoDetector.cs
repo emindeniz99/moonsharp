@@ -115,9 +115,6 @@ namespace MoonSharp.Interpreter.Platforms
 		{
 			AutoDetectPlatformFlags();
 
-#if ENABLE_DOTNET
-			return new LimitedPlatformAccessor();
-#else
 			if (IsRunningOnUnity)
 				return new LimitedPlatformAccessor();
 
@@ -125,7 +122,6 @@ namespace MoonSharp.Interpreter.Platforms
 			return new DotNetCorePlatformAccessor();
 #else
 			return new StandardPlatformAccessor();
-#endif
 #endif
 		}
 

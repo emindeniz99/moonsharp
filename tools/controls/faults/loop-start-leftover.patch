@@ -1,0 +1,15 @@
+Fault: a loop keeps the values that its table was made of
+Test: unit RegisterVmTests.RegisterVm_LetsGoOfWhatBlocksHeld
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
+@@ -35,7 +35,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				for (int k = Math.Max(at + 2, bp + ins.B + ins.C); k < frameTop; k++)
+ 					if (m_ValueStack.Items[k].Object != null)
+-						m_ValueStack.Items[k].SetNil();
++						continue;
+ 
+ 				return CALL_DONE;
+ 			}

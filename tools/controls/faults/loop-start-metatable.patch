@@ -1,0 +1,15 @@
+Fault: pairs and ipairs of a table with a metatable do not ask it
+Test: unit BuiltinFastCallTests.Builtin_LoopsOverTables
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
+@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		{
+ 			LuaValue[] items = m_ValueStack.Items;
+ 
+-			if (count != 1 || wanted < 3 || items[from].Type != DataType.Table || ((Table)items[from].Object).MetaTable != null)
++			if (count != 1 || wanted < 3 || items[from].Type != DataType.Table)
+ 				return false;
+ 
+ 			// The table first: the results can lie over the function and its argument.

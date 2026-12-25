@@ -258,6 +258,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   again for it.
 - Small tables are smaller: `{x = 1, y = 2}` takes 256 bytes in an IL2CPP player instead of 368, and making one 0.80 of the time. Programs that
   make many of them take about 0.92.
+- `for i, v in ipairs(t)` and `for k, v in pairs(t)` start without a call: a loop over four values takes 0.50 and 0.66 of the time.
 - Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
   time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).

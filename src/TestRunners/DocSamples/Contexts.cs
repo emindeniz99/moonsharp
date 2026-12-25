@@ -15,7 +15,6 @@ namespace DocSamples
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
 		public bool Unchecked; // Lua: the comments do not name what it prints
-		public string Symbol; // C#: a symbol that is defined, as with #define
 		public string Port; // C#: a port that the sample opens; another program may have it, so 0 stands for it here
 		public Dictionary<string, string> Files = new Dictionary<string, string>();
 	}
@@ -101,7 +100,6 @@ namespace DocSamples
 			// As in the editor: a client gets a connection, and the port is free after OnDestroy.
 			["debugging.md csharp 2"] = new Context
 			{
-				Symbol = "UNITY_EDITOR",
 				Types = "namespace UnityEngine { public class MonoBehaviour { } }",
 				Before = "const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;",
 				After = "var debugging = new ScriptDebugging(); debugging.Attach(new Script(), \"game\"); debugging.Attach(new Script(), \"mods\");"

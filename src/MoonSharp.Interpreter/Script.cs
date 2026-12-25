@@ -458,11 +458,21 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
-			// Every load comes through here before it changes anything. Not yet there while the constructor
-			// registers the modules.
-			if (m_MainProcessor != null)
-				m_MainProcessor.CheckLoadingThread();
+			// Every load comes through here before it changes anything.
+			bool entered = m_MainProcessor.EnterLoad();
 
+			try
+			{
+				return AddSourceEntered(name, code);
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
+		SourceCode AddSourceEntered(string name, string code)
+		{
 			// The entry stays for good, the text goes with the chunk. The lines are counted when they are made.
 			// The name is also in the two instructions around the code.
 			long entry = MemoryMeter.SourceBytes + MemoryMeter.StringBytes(name.Length);
@@ -598,6 +608,20 @@ namespace MoonSharp.Interpreter
 		/// the function. A load that fails, or only checks, leaves nothing.
 		/// </summary>
 		DynValue Load(SourceCode source, Func<ByteCode, DynValue> load, bool checkOnly = false)
+		{
+			bool entered = m_MainProcessor.EnterLoad();
+
+			try
+			{
+				return LoadEntered(source, load, checkOnly);
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
+		DynValue LoadEntered(SourceCode source, Func<ByteCode, DynValue> load, bool checkOnly)
 		{
 			LetGoOfTexts();
 			m_MainProcessor.ForgetLastChunk();
@@ -1662,8 +1686,17 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public DynamicExpression CreateDynamicExpression(string code)
 		{
-			DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
-			return new DynamicExpression(this, code, dee);
+			bool entered = m_MainProcessor.EnterLoad();
+
+			try
+			{
+				DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
+				return new DynamicExpression(this, code, dee);
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
 		}
 
 		/// <summary>

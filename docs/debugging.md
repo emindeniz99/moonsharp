@@ -28,18 +28,30 @@ server.Dispose(); // when the host ends; a stopped script goes on
   a third argument that gives the path: `AttachToScript(script, name, source => path)`. `@` in front of
   the name of a file, as Lua writes it, does not count.
 - A stopped script blocks the thread that called it. In Unity that is the main thread, so the editor
-  or player does not respond until the script goes on. A time limit in `InterruptHandler` keeps counting.
-- An attached script counts more instructions than without a debugger, so an instruction limit can stop it earlier.
+  or player does not respond until the script goes on, and play mode cannot be left: continue in VS Code
+  first. A time limit in `InterruptHandler` keeps counting.
+- While a breakpoint is set or a step is under way, an attached script counts more instructions than without a
+  debugger, so an instruction limit can stop it earlier.
 - `ReplaceAttachedScript(old, new)` keeps the thread for a new `Script`, for example after a
   hot reload. `Detach(script)` ends debugging and lets the script go on.
-- An attached script takes 6 to 12 times as long, also when no client is connected, since the debugger looks at every
-  instruction and the script runs on the stack engine ([measured](research/2026-12-24-debugger-traps.md#1-what-it-costs-today)). The server lets anyone on the machine read and change the scripts. Leave it out of
-  the builds you ship.
+- An attached script runs as fast as without a debugger while there is nothing to look for: no client, or a
+  client with no breakpoint that waits for errors. From the first breakpoint on, in any file, until the last one
+  is taken away, and during a step, the debugger looks at every instruction and the scripts take about six
+  times as long. A function that runs at that moment stays slow until it returns
+  ([register-code.md](register-code.md#what-still-runs-as-stack-code)), and so does the chunk that runs when the debugger
+  comes: attach before the first script loads, or let the files that you load return and call their functions.
+- The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship;
+  [in Unity](#in-unity) it is out by itself.
 
 ## In Unity
 
-This component has the server in the editor and in development builds, and in a release build it is empty. Copy it, add it to an object
-that lives as long as the scripts, and call `Attach` before the script loads its files:
+**The server is in the editor and in development builds. A release build does not have it**, at any stripping level: the class is there, so
+your code compiles, but its members do nothing, no port is opened and `Start` says so once in the log. You need no `#if`. To debug a
+release build, add `MOONSHARP_DEBUG_SERVER` to Project Settings > Player > Scripting Define Symbols, and take it out again before you ship.
+A project that has `MoonSharp.VsCodeDebugger.dll` in place of the package has the server in every build.
+
+This component starts the server with the first script and frees the port at the end. Copy it if you like, add it to an object that
+lives as long as the scripts, and call `Attach` before the script loads its files:
 
 ```csharp
 using MoonSharp.Interpreter;
@@ -47,7 +59,6 @@ using UnityEngine;
 
 public class ScriptDebugging : MonoBehaviour
 {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer server;
 
     public void Attach(Script script, string name)
@@ -64,18 +75,11 @@ public class ScriptDebugging : MonoBehaviour
         if (server != null)
             server.Dispose();
     }
-#else
-    public void Attach(Script script, string name) { }
-#endif
 }
 ```
 
 **On an Android phone** make a development build, connect the cable and forward the port, `adb forward tcp:41912 tcp:41912`. Then
 attach as on the computer.
-
-**What a release build still has.** Without a use of the server Unity removes its code only at the Managed Stripping Level Medium or
-High (Project Settings, Player). At Minimal, the default of IL2CPP, and at Low, the code of a package stays in the player. It does nothing
-there: no port is open until somebody calls `Start`. To have it out, take the package `org.moonsharp.debugger.vscode` out of the project before the release build.
 
 Nobody has run this in Unity yet.
 

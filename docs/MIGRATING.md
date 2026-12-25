@@ -12,7 +12,7 @@ made, so a later entry can change what an earlier one says.
 A script sorts the entries by the words in their headings. If you do not find one here, search the page.
 
 <!-- index: python3 tools/check-docs.py --index -->
-<details><summary><b>Unity, IL2CPP and other platforms</b> (26)</summary>
+<details><summary><b>Unity, IL2CPP and other platforms</b> (27)</summary>
 
 - [The Unity package requires Unity 2021.3](#the-unity-package-requires-unity-20213)
 - [NativeAOT counts as an AOT platform](#nativeaot-counts-as-an-aot-platform)
@@ -28,6 +28,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`require` finds scripts in Unity without setup](#require-finds-scripts-in-unity-without-setup)
 - [The Unity package calls Unity's API itself](#the-unity-package-calls-unitys-api-itself)
 - [Unity's Medium and High stripping keep the standard library](#unitys-medium-and-high-stripping-keep-the-standard-library)
+- [No debug server in release builds of Unity](#no-debug-server-in-release-builds-of-unity)
 - [Arrays, large whole numbers, events and private setters on IL2CPP](#arrays-large-whole-numbers-events-and-private-setters-on-il2cpp)
 - [`print` writes to the Unity console](#print-writes-to-the-unity-console)
 - [`UnityAssetsScriptLoader` reads again in every play session](#unityassetsscriptloader-reads-again-in-every-play-session)
@@ -79,14 +80,15 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`BinaryChunks.Refused` holds for the host too](#binarychunksrefused-holds-for-the-host-too)
 
 </details>
-<details><summary><b>Debuggers</b> (3)</summary>
+<details><summary><b>Debuggers</b> (4)</summary>
 
 - [Debugger: stops, steps and what a debugger is sent](#debugger-stops-steps-and-what-a-debugger-is-sent)
 - [Debugger: files, large values and the older debugger](#debugger-files-large-values-and-the-older-debugger)
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
+- [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (34)</summary>
+<details><summary><b>Limits, memory and threads</b> (37)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -122,6 +124,9 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
 - [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
+- [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
+- [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
+- [A message handler that runs out of memory leaves the error as it was](#a-message-handler-that-runs-out-of-memory-leaves-the-error-as-it-was)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -138,7 +143,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`require` names the module that does not compile](#require-names-the-module-that-does-not-compile)
 
 </details>
-<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (33)</summary>
+<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (34)</summary>
 
 - [string.format: the C sprintf port is gone from LuaBase](#stringformat-the-c-sprintf-port-is-gone-from-luabase)
 - [Script.Call finishes a tail call returned by a C# function](#scriptcall-finishes-a-tail-call-returned-by-a-c-function)
@@ -173,6 +178,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`DecoratedMessage` is never null, and a foreign function is named](#decoratedmessage-is-never-null-and-a-foreign-function-is-named)
 - [A metatable of another script is refused](#a-metatable-of-another-script-is-refused)
 - [`Table`, `Closure`, `Coroutine` and `UserData` are sealed](#table-closure-coroutine-and-userdata-are-sealed)
+- [The continuation of a tail call can end in a tail call](#the-continuation-of-a-tail-call-can-end-in-a-tail-call)
 
 </details>
 <details><summary><b>Coroutines and tasks</b> (13)</summary>
@@ -1018,6 +1024,8 @@ On NativeAOT and IL2CPP an expression-tree delegate is interpreted, and reading 
 Passing such a delegate to a script used to fail there; it is now called through its `Invoke` method.
 Passing a delegate whose type is not `Func<ScriptExecutionContext, CallbackArguments, DynValue>` but has
 the same signature used to throw `InvalidCastException`; it is now converted like any other delegate.
+In a player of Unity 2021.3 a compiled expression over value types throws when it is called, also from C#
+([unity-setup.md](unity-setup.md#il2cpp-of-unity-20213-and-20223)).
 
 ## `>` and `>=` follow Lua 5.2
 
@@ -3779,10 +3787,19 @@ the other library tables, unless the project had its own `link.xml` for MoonShar
 read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal, does not strip the package.
 
 **After:** editor code in the package gives its `link.xml` to every build. The VS Code debugger package needs none: its messages are not
-read by reflection any more, so a server that is used works at every level, and one that is not used goes at Medium and High. At Minimal and
-Low its code stays in the player ([debugging.md](debugging.md#in-unity)).
+read by reflection any more.
 
 **Affected:** projects that build at Medium or High. The player grows by what was missing.
+
+## No debug server in release builds of Unity
+
+**Before:** a Unity player with the package `org.moonsharp.debugger.vscode` had the whole debug server in every build, and code that started it
+opened its port on players' devices.
+
+**After:** in a build that is no development build, the members of `MoonSharpVsCodeDebugServer` do nothing, no port is opened, `Port` is 0 and
+`Start` writes one line to the log. The scripting define `MOONSHARP_DEBUG_SERVER` brings the server back ([debugging.md](debugging.md#in-unity)).
+
+**Affected:** a game that debugs release builds. The editor, development builds, .NET and the DLL are as before.
 
 ## Arrays, large whole numbers, events and private setters on IL2CPP
 
@@ -5676,6 +5693,46 @@ dictionary of value types that the members of generated types take.
 
 **Affected:** nobody whose calls worked.
 
+## Two threads that load into one `Script` at the same time are refused
+
+**Before:** a load was refused only while a call ran on another thread. Two loads at the same moment ran into each other: exceptions such as
+`ArgumentOutOfRangeException` and `NullReferenceException`, now and then. A call could also start while another thread loaded.
+
+**After:** the second one gets the `InvalidOperationException` "Cannot enter the same MoonSharp processor from two different threads", whether it
+calls or loads. That holds for `LoadString`, `LoadFile`, `LoadStream`, `LoadFunction`, their `Do...` forms and `CreateDynamicExpression`, in
+every build. A load on another thread while nothing else runs is allowed, as before.
+
+**Affected:** hosts that load on a background thread and use the same `Script` meanwhile. Wait for the load, or use a lock.
+`ScriptOptions.CheckThreadAccess = false` turns the check off, not the danger.
+
+## The continuation of a tail call can end in a tail call
+
+**Before:** when `TailCallData.Continuation` or `ErrorHandler` returned `DynValue.NewTailCallReq(...)`, the script got the request itself as a value, and
+using it raised "Unexpected LuaType TailCallRequest".
+
+**After:** the call is made, and its results are those of the continuation. It is a call from C#, so the function it calls cannot yield.
+
+**Affected:** C# functions that return such requests; nothing worked before that does not now.
+
+## `Table.CollectDeadKeys` needs no memory and gives some back
+
+**Before:** it counted its new array on top of the old one, so with a memory limit it could raise "not enough memory", as could a script that added and removed
+keys in a table that took more than half of the limit. On a table that was more than half full it doubled the array.
+
+**After:** the array is as large as the keys that are left need, and only an array that grows is counted.
+
+**Affected:** nobody who did not get the error.
+
+## A message handler that runs out of memory leaves the error as it was
+
+**Before:** `xpcall` gave "error in error handling" when its handler got "not enough memory", so "not enough memory" of the function was
+lost: the handler of a recursion that had reached `Script.MemoryLimit` mostly had no room to run.
+
+**After:** under a memory limit a message handler and a `__close` have room for 256 values and 64 calls that the limit does not count, one at a
+time in a `Script`, until they return. When that is not enough, `xpcall` gives the error that the handler was called for.
+
+**Affected:** scripts and hosts that compare the message of such an error. A handler that fails in another way still gives "error in error handling".
+
 ## What the original changed between 2.0.0 and the base of this fork
 
 The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what
@@ -5732,3 +5789,23 @@ way. Every runtime writes what .NET wrote, and a Lua 5.5 script what Lua 5.5.1 w
 
 **Affected:** a host on Mono or Unity that stored or compared such a text with one made before; on .NET nothing changes.
 
+## A debugger is asked for a pause less often
+
+While a debugger is attached, the interpreter called `IDebugger.IsPauseRequested` before every instruction and ran the
+script without fused instructions and without register code: 6 to 12 times the time, also with no client and no
+breakpoint. Now it does that only while there is something to look for: until the first statement after the debugger
+came, during a step, while a pause is asked for, and as long as any breakpoint is set. Otherwise the script runs as
+without a debugger, and `IsPauseRequested` is called when a call of the host begins and every 10,000 instructions.
+
+- An `IDebugger` that sets a flag of its own and answers it in `IsPauseRequested` still stops the script, but up to
+  10,000 instructions later, or with the next call of the host. For a stop at the next statement it calls the new
+  `DebugService.RequestPause()`, from any thread; it need not answer true in `IsPauseRequested` then. Both servers of
+  the library do.
+- A breakpoint counts when `DebugService.ResetBreakPoints` or a `DebuggerAction` sets it. One written directly into
+  `SourceRef.Breakpoint` is hit only while the debugger looks for another reason. The field cannot tell the script: it
+  is a public field since 2.0.0, which a compiled debugger writes as a field, and a `SourceRef` does not know its `Script`.
+- A step from a stop at an error goes on in the next statement of a function that ran as register code. It ended in the
+  rest of the line with `pcall` when the function was stack code from its start.
+- The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
+
+**Affected:** hosts with an `IDebugger` of their own. Scripts and the two debug servers: nothing but the speed.

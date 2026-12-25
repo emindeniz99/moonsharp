@@ -43,10 +43,10 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
-- `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in game programs while it is on; a Unity sample writes the
+- `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in most game programs while it is on; a Unity sample writes the
   ten most expensive ones to the Console ([docs/profiling.md](docs/profiling.md)).
-- An unused debug server no longer stays in a Unity player built with stripping level Medium or High, or in a trimmed .NET program, and a used
-  one needs no `link.xml` ([docs/debugging.md](docs/debugging.md#in-unity), with a component for Unity).
+- Unity: release builds have no debug server, without work for you; `MOONSHARP_DEBUG_SERVER` brings it back
+  ([docs/debugging.md](docs/debugging.md#in-unity), with a component for Unity). A trimmed .NET program loses it when nothing uses it.
 - A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
 - Lua 5.5 scripts: `string.byte` gives the UTF-16 unit above 255 too, and `string.char` takes it. Lua 5.2 scripts keep 63.
 - Lua 5.5 scripts: `string.unpack` and a binary file refuse a character above 255; they took its low byte.
@@ -173,6 +173,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 ### Changed
 
+- A script with a debugger attached runs as fast as without while there is nothing to look for: no breakpoint, no step,
+  no pause. It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register
+  code. `DebugService.RequestPause()` is new, for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text
@@ -348,6 +351,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - An argument that does not fit a C# method names the method too: "bad argument #2 'health' to 'Spawn' (int expected, got string)".
 - NativeAOT and IL2CPP before Unity 2022.1: a table for an `IEnumerable<short>` works with generated bindings, and else gives an error that `pcall`
   catches and that says what to write.
+- Two threads that load into one `Script` at the same time, or a call during a load, are refused with a clear message; the loads failed now and then with .NET exceptions.
+- A table that takes more than half of the memory limit can add and remove keys, and `Table.CollectDeadKeys` never raises "not enough memory".
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
   index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
   ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).
@@ -385,7 +390,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
   gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.
 - With a memory limit, a deep recursion could hold 2.7 times the limit for a moment: the stack doubled and was counted
-  afterwards. It is counted first now, and refused without the larger array.
+  afterwards. It is counted first now, and refused without the larger array. A message handler of `xpcall` and a `__close` get a small room
+  of their own then, 256 values and 64 calls, and a handler that needs more memory than there is leaves the error as it was
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - With a memory limit, a long string that C# hands to a script again and again counts once until the next measurement. A property of
   1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
 - `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any

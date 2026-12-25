@@ -171,7 +171,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Debug.Executed = m_WaitExecuted;
 			m_Debug.NextInterruptCheck = m_WaitExecuted + m_WaitRemaining;
 
-			if (m_Debug.ActiveDebugger == null)
+			if (m_Debug.Watcher == null)
 				m_Debug.Armed = m_Debug.Countdown = (int)Math.Max(0, m_WaitRemaining);
 
 			if (m_Debug.Profiler != null)

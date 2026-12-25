@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return DynValue.NewForcedYieldReq().ToLuaValue();
 
 					// The debugger sees every instruction that a fused one replaces.
-					if (debug.ActiveDebugger != null)
+					if (debug.Watcher != null)
 					{
 						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
 						// a third to two thirds of the time of a debugged script.
@@ -1213,7 +1213,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					ref CodeInstruction start = ref chunk.Code[address];
 
-					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.ActiveDebugger == null)
+					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.Watcher == null)
 					{
 						instructionPtr = address + 2; // after the BeginFn
 						RegisterStart(chunk.Registers[start.NumVal3]);
@@ -1289,10 +1289,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };
 
-						DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
+						var context = new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr));
+						DynValue handled = csi.ErrorHandler.Invoke(context, cbargs);
 
-						// A handler that asks to wait or to yield: an error of its own, for the next handler.
-						ScriptRuntimeException refused = RefusedRequest(handled);
+						// A handler that asks to wait or to yield, or whose tail call fails: an error of its own, for the next handler.
+						ScriptRuntimeException refused = FinishRequest(context, ref handled);
 
 						if (refused != null)
 						{
@@ -1381,7 +1382,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_RegisterTop > m_ValueStack.Count)
 				ClearRegisters();
 
-			if (debug.Executed >= debug.NextInterruptCheck)
+			bool interval = debug.Executed >= debug.NextInterruptCheck;
+
+			if (interval)
 			{
 				debug.NextInterruptCheck = debug.Executed + INTERRUPT_INTERVAL;
 
@@ -1399,13 +1402,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			AttachedDebugger attached = debug.ActiveDebugger;
 
-			if (attached != null)
+			// One that rests asks here whether a breakpoint or a pause has come; one that looks, now and then, whether
+			// the last breakpoint has gone.
+			if (attached != null && (interval || !attached.Watching))
+				LookOrRest(attached);
+
+			if (attached != null && attached.Watching)
 			{
 				// Register code comes with the address after its RegCont, which is no statement (RegisterCheckpoint).
 				if (instructionPtr != ByteCode.RegisterContinue)
 					ListenDebugger(attached, instructionPtr);
 			}
-			else if (debug.AutoYielding == 0)
+
+			// Also after a stop whose answer was to run, with no breakpoint left.
+			if ((attached == null || !attached.Watching) && debug.AutoYielding == 0)
 			{
 				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
 				debug.ArmProfiler();
@@ -1573,6 +1583,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Under a memory limit: gives the stacks room for a message handler or a __close, which an error for the lack of memory
+		/// can leave full. It is not counted, comes back with <see cref="EndRecovery"/>, and there is one at a time for the whole
+		/// Script, so a script cannot collect it. False when there is none to give.
+		/// </summary>
+		private bool BeginRecovery()
+		{
+			if (m_Script.MemoryLimit == 0 || m_Debug.Recovering)
+				return false;
+
+			m_Debug.Recovering = true;
+			m_ValueStack.BeginReserve(HANDLER_VALUE_RESERVE);
+			m_ExecutionStack.BeginReserve(HANDLER_FRAME_RESERVE);
+			return true;
+		}
+
+		private void EndRecovery()
+		{
+			m_ValueStack.EndReserve();
+			m_ExecutionStack.EndReserve();
+			m_Debug.Recovering = false;
+		}
+
+		/// <summary>
 		/// Calls a message handler with an error value and returns the error value it gives, its first result.
 		/// <paramref name="sourceRef"/> is where the error was raised, which is the location of the frame below
 		/// the handler unless that frame is a C# function's.
@@ -1587,6 +1620,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int valueLimit = m_ValueStack.Limit, frameLimit = m_ExecutionStack.Limit;
 			m_ValueStack.Limit = valueLimit + HANDLER_VALUE_RESERVE;
 			m_ExecutionStack.Limit = frameLimit + HANDLER_FRAME_RESERVE;
+			bool recovers = BeginRecovery();
 
 			try
 			{
@@ -1611,11 +1645,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
-				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself.
-				return DynValue.NewString("error in error handling");
+				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. One that needs more memory than there is
+				// leaves the error as it was, which says more.
+				return ex.Kind == ScriptErrorKind.Memory ? errorValue : DynValue.NewString("error in error handling");
 			}
 			finally
 			{
+				if (recovers)
+					EndRecovery();
+
 				// Those of a handler that this one runs inside, or the usual ones.
 				m_ValueStack.Limit = valueLimit;
 				m_ExecutionStack.Limit = frameLimit;
@@ -2494,7 +2532,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Start it here too, unless a debugger has to see it.
 			if (code[entryPoint].FusedOpCode == OpCode.FunctionF
-				&& m_Debug.ActiveDebugger == null)
+				&& m_Debug.Watcher == null)
 			{
 				StartFunction(ref code[entryPoint], code[entryPoint + 1].Ref, ref frame);
 				return code[entryPoint].Next;
@@ -3123,11 +3161,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// What the continuation or the error handler of a callback's tail call returns is a value of the script:
-		/// the frame of that callback is gone, so a request to wait or to yield cannot be carried out there. It was
-		/// handed to the script as a value. Null for anything else.
+		/// the frame of that callback is gone. A request for a tail call is carried out here, as a call from C#, and
+		/// <paramref name="result"/> becomes what it returns. One to wait or to yield cannot be. The error, or null.
 		/// </summary>
-		private static ScriptRuntimeException RefusedRequest(DynValue result)
+		private static ScriptRuntimeException FinishRequest(ScriptExecutionContext context, ref DynValue result)
 		{
+			if (result != null && result.Type == DataType.TailCallRequest)
+			{
+				try
+				{
+					result = context.Finish(result);
+				}
+				catch (ScriptRuntimeException ex)
+				{
+					return ex;
+				}
+			}
+
 			if (result == null || result.Type != DataType.YieldRequest)
 				return null;
 
@@ -3144,9 +3194,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ProtectedCallReturned();
 			else if (handlers.Continuation != null)
 			{
-				DynValue continued = handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
-					new DynValue[1] { m_ValueStack.Pop().ToDynValue() });
-				ScriptRuntimeException refused = RefusedRequest(continued);
+				var context = new ScriptExecutionContext(this, handlers.Continuation, sourceRef);
+				DynValue continued = handlers.Continuation.Invoke(context, new DynValue[1] { m_ValueStack.Pop().ToDynValue() });
+				ScriptRuntimeException refused = FinishRequest(context, ref continued);
 
 				if (refused != null)
 					throw refused;
@@ -3393,7 +3443,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			EnterCallerChunk(m_ResultsAddress, ref errorPtr);
 			CodeInstruction[] code = m_RunningChunk.Code;
 
-			if (m_Debug.ActiveDebugger == null)
+			if (m_Debug.Watcher == null)
 			{
 				ref CodeInstruction user = ref code[m_ResultsAddress];
 				int count = m_ValueStack.Count - m_FirstResult;
@@ -3639,7 +3689,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (count == 1)
 						return ReturnValue(ref m_ValueStack[first]);
 
-					if (count > 0 && count <= 250 && m_Debug.ActiveDebugger == null)
+					if (count > 0 && count <= 250 && m_Debug.Watcher == null)
 					{
 						int next = FusedReturnMany(count, first, ref errorPtr);
 

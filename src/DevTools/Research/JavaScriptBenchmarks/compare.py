@@ -60,5 +60,4 @@ for n in names:
 for s in ('octane', 'jetstream'): print(f'| **{s}, geometric mean** | ' + ' | '.join('' for _ in engines) + ' | ' + ' | '.join(f'**{mean(ratios[e, s]):.2f}** ({len(ratios[e, s])})' for e in engines[:-1]) + ' | | | |')
 print('| **all** | ' + ' | '.join('' for _ in engines) + ' | ' + ' | '.join(f"**{mean(ratios[e, 'octane'] + ratios[e, 'jetstream']):.2f}**" for e in engines[:-1]) + ' | | | |')
 for (n, e), l in sorted(R.items()):
-    for r in l:
-        if isinstance(r, str): print(f'\n{n}, {e}: {r}')
+    for r in sorted({r for r in l if isinstance(r, str)}): print(f'\n{n}, {e}: {r}')

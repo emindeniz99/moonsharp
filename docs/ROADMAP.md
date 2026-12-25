@@ -276,15 +276,10 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 - **What still allocates**, each a budget in `InteropAllocationTests`: an object from C# 56 bytes, a struct 88; by reflection a box of 24
   for each number; `x = array[i]` 24, `grid[x, y]` 80; `obj.Method` without a call 296; `params` its array. Methods with `params`, `ref`, a
   `Script` or a context, and extension methods, take the older way in the optimized modes.
-- **Values of a type with its own `Equals`**, every struct among them, share one hash for each type, so many of them as keys of one table
-  are searched one by one. Their `Equals` may follow state that changes
-  ([MIGRATING](MIGRATING.md#userdata-and-coroutines-no-longer-share-one-hash-code)).
-- **NativeAOT, and IL2CPP before Unity 2022.1:** a table that becomes a `List<T>` or `Dictionary<K,V>` of a value type that the app never
-  uses itself has no native code. 23 trim warnings remain ([hosting.md](hosting.md#nativeaot-and-trimming)).
-- **While a debugger is attached** its table of coroutines grows on Mono and IL2CPP with every coroutine that ever ran.
+- **Classes with their own `Equals`** share one hash for each type, so many of them as keys of one table are searched one by one. Their `Equals`
+  may follow state that changes ([MIGRATING](MIGRATING.md#userdata-and-coroutines-no-longer-share-one-hash-code)). Structs do not any more.
+- **NativeAOT:** 23 trim warnings remain ([hosting.md](hosting.md#nativeaot-and-trimming)).
 - **Hardwire:** a script's write to a struct does nothing, and members that are not public are left out. It warns about both.
-- **Typed calls** are on `Closure` only; `Script.Call<TResult>` for a value that may be a C# function or have `__call` is missing.
-- **Error texts:** an argument that does not fit names its parameter, not the method, because the conversion does not know it.
 - **Source generator:** a `link.xml` for the members that it binds by reflection; `void` delegates that drop the result without a `DynValue`
   ([follow-ups](source-generator.md#follow-ups)). A store into a generated member takes 4 to 8% more time on .NET than it did, for 40 bytes
   less, because generated code cannot see the VM's own value type.

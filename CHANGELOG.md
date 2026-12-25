@@ -343,6 +343,11 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 ### Fixed
 
+- Many structs of C#, such as `Vector2Int`, as keys of one table: a read takes the same time for any number of them; it was 7 to 18 µs with 4,000.
+  The table keeps a copy of the key ([MIGRATING](docs/MIGRATING.md#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)).
+- An argument that does not fit a C# method names the method too: "bad argument #2 'health' to 'Spawn' (int expected, got string)".
+- NativeAOT and IL2CPP before Unity 2022.1: a table for an `IEnumerable<short>` works with generated bindings, and else gives an error that `pcall`
+  catches and that says what to write.
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
   index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
   ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).

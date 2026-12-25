@@ -360,7 +360,7 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 - **The log of a game on Unity 2021.3 or 2022.3 names the C# method that threw**, when the exception went out through a script. The stack
   trace began at `Script.Call` in an IL2CPP player.
-- The exception of an endless recursion keeps 200 calls and 17 KB; it kept 131,072 calls and 10 to 20 MB, which no memory limit counted
+- The exception of an endless recursion keeps 200 calls and 17 to 35 KB; it kept 131,072 calls and 10 to 20 MB, which no memory limit counted
   ([MIGRATING](docs/MIGRATING.md#an-exception-keeps-200-calls-of-a-deep-stack)).
 - Many structs of C#, such as `Vector2Int`, as keys of one table: a read takes the same time for any number of them; it was 7 to 18 µs with 4,000.
   The table keeps a copy of the key ([MIGRATING](docs/MIGRATING.md#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)).
@@ -801,6 +801,12 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- Four more things of a Lua 5.5 script from the official tests: `pcall(t)` follows a `__call` that is a table with a `__call`, as
+  `t()` does; `global _ENV` compiles and the first global used after it is the error; "number (field 'huge') has no integer
+  representation" names the variable; and a message says "My Type" for a table whose metatable has that `__name`. `goto.lua` and
+  `math.lua` of the suite pass, 15 of 32 files now.
+- `src/DevTools/Research/Lua55/official-suite.py` runs the official tests of Lua 5.5.1 and fails when a file that passed stops, or
+  stops at another line; `tools/quick-check.sh` runs it.
 - Seven small things of a Lua 5.5 script that the official tests of Lua 5.5.1 found: the error of a metamethod that is no function
   names it ("attempt to call a number value (metamethod 'add')"), `tostring` refuses a `__tostring` that returns no string,
   `string.format` takes repeated flags and says "invalid format (too long)" where Lua does, `%s` and `print` use `__name`,

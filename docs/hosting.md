@@ -752,7 +752,8 @@ a script calls write through them. The host sets `ReadOnly` to false, writes,
 and sets it back; a script has no way to do that. What stays writable:
 
 - The tables inside a read-only table. `package.loaded` and `package.preload`
-  are two of them, since `require` writes there.
+  are two of them, since `require` writes there. (`bit32` of a Lua 5.5 script,
+  which is only in `package.loaded`, is read-only.)
 - `script.Globals`, so that scripts can define global functions. A script can
   therefore still give the global `string` or `print` another value, and the
   next script that uses the same globals sees it.
@@ -833,7 +834,7 @@ script normally holds (`MeasureMemory`). The measurements are in
 
 **What it misses:**
 
-- C# objects behind userdata, and script values that only C# code refers to.
+- C# objects behind userdata, and script values that only C# code refers to. A struct counts, by the sizes of its fields.
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
@@ -845,7 +846,8 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. A chunk
+limit. The stacks of a deep recursion (up to 22 MB) go when the error is caught or the call from the host ends. **Without
+a limit they stay** for as long as the `Script`: a script that fails so in each frame would otherwise make them anew each time. A chunk
 that a script compiles counts while something holds a function of it.
 
 ## Reloading scripts

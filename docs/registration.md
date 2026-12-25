@@ -13,7 +13,8 @@ A script reaches C# only through userdata, and userdata exists only for
 types that have a descriptor. With the default registration policy
 (`InteropRegistrationPolicy.Default`):
 
-- No type is registered on its own. `[MoonSharpUserData]` marks a type for the
+- No type is registered on its own, but for the public types nested in one that you
+  register. `[MoonSharpUserData]` marks a type for the
   [generated bindings](source-generator.md), which
   `MoonSharp.Generated.GeneratedUserData.RegisterAll()` registers; without that
   call the attribute registers nothing.

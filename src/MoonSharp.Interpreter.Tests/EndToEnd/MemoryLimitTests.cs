@@ -1401,6 +1401,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(bad, 25);
 		}
 
+		// Under calls that fill more than a quarter of the stack nothing else gives the room back (Processor.ShrinkStacksAfterError).
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_TheReserveOfAHandlerGoesBackUnderOtherCalls(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			long most = 0;
+			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
+			DynValue run = s.DoString(@"
+				local function deep(n) local a, b, c, d, e, f, g, h, i, j, k, l = n return deep(n + 1) + a end
+				local function handler(m) local " + string.Join(", ", Enumerable.Range(0, 150).Select(i => "v" + i)) + @" = m return v0 end
+				local function under(n)
+					local a, b, c, d = n, n, n, n
+					if n > 0 then under(n - 1) return end
+					for i = 1, 60 do xpcall(deep, handler, 1) end
+					measure()
+				end
+				return under");
+			long over = long.MinValue;
+
+			for (int k = 0; k < 40; k++)
+			{
+				long limit = s.MeasureMemory() + 200000 + 5003 * k;
+				s.MemoryLimit = limit;
+				most = 0;
+				s.Call(run, 200);
+				s.MemoryLimit = 0;
+				over = Math.Max(over, most - limit);
+			}
+
+			// 26 KB below it. When the room stays, 3 KB above with stack code; register code runs out of memory outside of every xpcall.
+			Assert.LessOrEqual(over, 0);
+		}
+
 		// A coroutine has stacks of its own. With a reserve for each, a script could hold as many as it nests handlers.
 		[TestCase(false)]
 		[TestCase(true)]

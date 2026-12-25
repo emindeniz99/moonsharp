@@ -94,6 +94,7 @@ namespace DotNetCoreTestRunner
 			"MathRandom_GeneratorMatchesReferenceImplementation",
 			// They read or call private members of the interpreter by reflection.
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
+			"TimeLimit_TheFirstCallOfAProcessGetsItOnceMore",
 			"SourceLines_AreSplitWhenSomebodyAsks",
 			"Interop_Event_DroppedSendersLeaveNoEntries",
 			"RegisterVm_KeepsNoObjectAfterTheCall",

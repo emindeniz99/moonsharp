@@ -1461,10 +1461,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
+		static bool s_CallHadMore, s_LoadHadMore;
+
+		// While the first script of a process runs, .NET and Mono compile the loop and the parser: 0.1 to 0.2 s that are not the
+		// script's. So the first call of a process that comes to its time limit gets it once more, and so does the first load.
+		private bool IsOver(ref long deadline, ref bool hadMore)
+		{
+			if (deadline == 0 || Stopwatch.GetTimestamp() < deadline)
+				return false;
+
+			if (hadMore)
+				return true;
+
+			hadMore = true;
+			deadline = DeadlineFromNow();
+			return false;
+		}
+
 		// The time limit first: a handler that the host set for something else does not end it.
 		private bool MustStop(long executed)
 		{
-			if (m_Debug.Deadline != 0 && Stopwatch.GetTimestamp() >= m_Debug.Deadline)
+			if (IsOver(ref m_Debug.Deadline, ref s_CallHadMore))
 				return true;
 
 			Func<long, bool> handler = m_Script.Options.InterruptHandler;
@@ -1691,7 +1708,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_Debug.LoadWork = 0;
 
-				if (Stopwatch.GetTimestamp() >= m_Debug.LoadDeadline)
+				if (IsOver(ref m_Debug.LoadDeadline, ref s_LoadHadMore))
 					throw new ScriptInterruptedException(0);
 			}
 		}
@@ -2951,7 +2968,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			string name = m_RunningChunk.NameOf(ref m_RunningChunk.Code[call]);
 
-			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RunningChunk.Code[call].NumVal)
+			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, m_RunningChunk.Code[call].NumVal, TypeName(ref fn))
 				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(name) ? null : name));
 		}
 
@@ -4311,7 +4328,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(ls, rs, "__lt", MetaLt, instructionPtr);
 				if (ip == -1)
-					return Raise(ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue()));
+					return Raise(ScriptRuntimeException.CompareInvalidType(ls.ToDynValue(), rs.ToDynValue(), m_Lua55));
 				else
 					return ip;
 			}
@@ -4350,7 +4367,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						ip = Internal_InvokeBinaryMetaMethod(r, l, "__lt", MetaLt, instructionPtr, LuaValue.True);
 
 					if (ip == -1)
-						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue()));
+						return Raise(ScriptRuntimeException.CompareInvalidType(l.ToDynValue(), r.ToDynValue(), m_Lua55));
 					else
 						return ip;
 				}
@@ -4385,7 +4402,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						LengthToInteger();
 				}
 
-				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0)
+				else return Raise(NamedTypeError("get length of", r.Type, instructionPtr - 1, 0, TypeName(ref r))
 					?? ScriptRuntimeException.LenOnInvalidType(r.ToDynValue()));
 			}
 
@@ -4440,7 +4457,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__concat", MetaConcat, instructionPtr);
 				if (ip != -1) return ip;
-				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0)
+				else return Raise(NamedTypeError("concatenate", ls == null ? l.Type : r.Type, instructionPtr - 1, ls == null ? 1 : 0, ls == null ? TypeName(ref l) : TypeName(ref r))
 					?? ScriptRuntimeException.ConcatOnNonString(l.ToDynValue(), r.ToDynValue()));
 			}
 

@@ -65,7 +65,7 @@ namespace JsEngine.Parsing
 		Parser(string source, ParserOptions options)
 		{
 			m_Names = options.Names ?? new NameTable();
-			L = new Lexer(source, m_Names);
+			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript };
 			m_TS = options.TypeScript;
 			m_Module = options.Module;
 			m_MaxDepth = options.MaxDepth;
@@ -293,7 +293,7 @@ namespace JsEngine.Parsing
 
 			if (v != null)
 			{
-				bool top = scope == scope.Function;
+				bool top = scope == scope.Function && scope.Kind != ScopeKind.Module;
 				bool varLike = v.Kind == VariableKind.Var || v.Kind == VariableKind.Parameter || (v.Kind == VariableKind.Function && top);
 				bool newVarLike = kind == VariableKind.Var || (kind == VariableKind.Function && top) || (kind == VariableKind.Parameter && !m_Strict);
 
@@ -398,13 +398,13 @@ namespace JsEngine.Parsing
 			var program = new Program { Module = m_Module };
 			m_ItemScope = OpenScope(m_Module ? ScopeKind.Module : ScopeKind.Script);
 			L.Next();
-			int mark = m_Sp;
+			int mark = m_Sp, octalAt = -1;
 			bool directives = true;
 
 			while (L.Kind != T.EOF)
 			{
 				Statement s = ParseStatementListItem();
-				directives = directives && Directive(s);
+				directives = directives && Directive(s, ref octalAt);
 				Push(s);
 			}
 
@@ -415,6 +415,12 @@ namespace JsEngine.Parsing
 			program.Start = 0;
 			program.End = L.Source.Length;
 
+			for (int i = 0; i < m_ExportRefCount && !Failed; i++)
+			{
+				if (program.Scope.FindHere(m_ExportRefs[i].Name) == null)
+					FailAt("Export '" + m_ExportRefs[i].Name + "' is not defined", m_ExportRefs[i].Start);
+			}
+
 			if (!Failed)
 				ResolveReferences();
 
@@ -422,7 +428,7 @@ namespace JsEngine.Parsing
 		}
 
 		// "use strict" at the start of a body. False when the statement ends the directives.
-		bool Directive(Statement s)
+		bool Directive(Statement s, ref int octalAt)
 		{
 			var e = s as ExpressionStatement;
 			var text = e == null ? null : e.Expression as StringLiteral;
@@ -432,11 +438,36 @@ namespace JsEngine.Parsing
 
 			e.Directive = L.Source.Substring(text.Start + 1, text.End - text.Start - 2);
 
+			if (text.LegacyOctal && octalAt < 0)
+				octalAt = text.Start;
+
 			if (e.Directive == n_useStrict)
+			{
 				m_Strict = true;
+				m_SawUseStrict = true;
+
+				// a directive before this one was read as code that is not strict
+				if (octalAt >= 0)
+					FailAt("Octal escape sequences are not allowed in strict mode", octalAt);
+			}
 
 			return true;
 		}
+
+		bool m_SawUseStrict, m_InParameters;
+		// where `arguments` stands in a field's value or a static block, which is an error unless it is a label
+		int m_ArgumentsAt = -1;
+
+		void CheckArguments(int from)
+		{
+			if (m_ArgumentsAt >= from)
+				FailAt("'arguments' is not allowed in class field initializer or static initialization block", m_ArgumentsAt);
+		}
+
+		// where the last yield, the last await and the last name `await` stand: an arrow function's parameters are read before => says what they are
+		int m_LastYieldAt = -1, m_LastAwaitAt = -1, m_LastAwaitNameAt = -1;
+		Identifier[] m_ExportRefs;
+		int m_ExportRefCount;
 
 		Statement ParseStatementListItem()
 		{
@@ -515,9 +546,14 @@ namespace JsEngine.Parsing
 			return s;
 		}
 
+		// how many labels stand directly before the statement that is read: a: b: while … has two that name the loop
+		int m_LabelRun;
+
 		Statement ParseStatementInner(bool sub)
 		{
 			int start = L.Start;
+			int labelRun = m_LabelRun;
+			m_LabelRun = 0;
 
 			switch (L.Kind)
 			{
@@ -568,7 +604,7 @@ namespace JsEngine.Parsing
 					}
 				case T.Return:
 					{
-						if (!m_InFunction)
+						if (!m_InFunction || m_InStaticBlock)
 							Fail("Illegal return statement");
 
 						var n = new ReturnStatement();
@@ -610,7 +646,7 @@ namespace JsEngine.Parsing
 						n.Object = ParseExpression();
 						Expect(T.RParen);
 						OpenScope(ScopeKind.With);
-						n.Body = ParseSubStatement();
+						n.Body = ParseStatement(true);
 						CloseScope();
 						return Finish(n, start);
 					}
@@ -628,6 +664,9 @@ namespace JsEngine.Parsing
 
 			if (IsName(n_let) && Peek() == T.LBracket)
 				Fail("Lexical declaration cannot appear in a single-statement context");
+
+			if (IsName(n_async) && PeekSameLine() == T.Function)
+				Fail("Async functions can only be declared at the top level or inside a block");
 
 			// a label, or an expression
 			Expression e = ParseExpression();
@@ -651,9 +690,21 @@ namespace JsEngine.Parsing
 				}
 
 				m_Labels[m_LabelCount] = label.Name;
-				m_LabelIsLoop[m_LabelCount++] = L.Kind == T.For || L.Kind == T.While || L.Kind == T.Do;
+				m_LabelIsLoop[m_LabelCount++] = false;
+
+				if (L.Kind == T.For || L.Kind == T.While || L.Kind == T.Do)
+				{
+					for (int i = m_LabelCount - 1 - labelRun; i < m_LabelCount; i++)
+						m_LabelIsLoop[i] = true;
+				}
+
+				m_LabelRun = labelRun + 1;
+
+				if (label.Start == m_ArgumentsAt)
+					m_ArgumentsAt = -1; // a label named arguments is no use of arguments
+
 				var n = new LabeledStatement { Label = label };
-				n.Body = L.Kind == T.Function && !m_Strict && !sub ? ParseFunctionDeclaration(L.Start, false) : ParseStatement(sub);
+				n.Body = L.Kind == T.Function && !m_Strict && !sub && Peek() != T.Star ? ParseFunctionDeclaration(L.Start, false) : ParseStatement(sub);
 				m_LabelCount--;
 				return Finish(n, start);
 			}
@@ -667,7 +718,7 @@ namespace JsEngine.Parsing
 		// The body of an if, a loop or a with: a statement, and outside strict code a function declaration.
 		Statement ParseSubStatement()
 		{
-			if (L.Kind == T.Function && !m_Strict)
+			if (L.Kind == T.Function && !m_Strict && Peek() != T.Star)
 			{
 				OpenScope(ScopeKind.Block);
 				var block = new BlockStatement { Start = L.Start };
@@ -928,12 +979,22 @@ namespace JsEngine.Parsing
 				Expression e = ParseExpressionNoIn();
 
 				if (L.Kind == T.In || IsName(n_of))
-					init = ToAssignable(e, false);
-				else
-					CheckCover(initAt);
+				{
+					init = CallAsTarget(e) ? e : ToAssignable(e, false);
 
-				if (init == null)
-					init = e;
+					if (init.Kind == NodeKind.AssignmentPattern || e.Parenthesized && init.Kind != NodeKind.Identifier && init.Kind != NodeKind.MemberExpression)
+						FailAt("Invalid left-hand side in for-loop", initAt);
+
+					// for (async of …) is the start of an arrow function, and nothing else
+					if (!isAwait && L.Kind != T.In && e.Kind == NodeKind.Identifier && !e.Parenthesized && (object)((Identifier)e).Name == n_async && e.End - e.Start == 5)
+						FailAt("The left-hand side of a for-of loop may not be 'async'", initAt);
+				}
+				else
+				{
+					CheckCover(initAt);
+				}
+
+				init = init ?? e;
 			}
 
 			if (L.Kind == T.In || IsName(n_of))
@@ -1170,7 +1231,7 @@ namespace JsEngine.Parsing
 		// What a function saves of the function around it.
 		struct Outer
 		{
-			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget;
+			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget, InParameters;
 			public int Loops, Breakables, LabelCount, LabelBase, DuplicateParameterAt;
 		}
 
@@ -1251,7 +1312,7 @@ namespace JsEngine.Parsing
 			{
 				Strict = m_Strict, InFunction = m_InFunction, Async = m_Async, Generator = m_Generator, InClassField = m_InClassField,
 				InStaticBlock = m_InStaticBlock, ContainsYield = m_ContainsYield, ContainsAwait = m_ContainsAwait,
-				SuperCall = m_AllowSuperCall, SuperProperty = m_AllowSuperProperty, NewTarget = m_AllowNewTarget,
+				SuperCall = m_AllowSuperCall, SuperProperty = m_AllowSuperProperty, NewTarget = m_AllowNewTarget, InParameters = m_InParameters,
 				Loops = m_Loops, Breakables = m_Breakables, LabelCount = m_LabelCount, LabelBase = m_LabelBase,
 				DuplicateParameterAt = m_DuplicateParameterAt,
 			};
@@ -1266,6 +1327,7 @@ namespace JsEngine.Parsing
 			m_ContainsYield = m_ContainsAwait = false;
 			m_Loops = m_Breakables = 0;
 			m_InStaticBlock = false;
+			m_InParameters = false;
 
 			if (!arrow)
 			{
@@ -1281,7 +1343,7 @@ namespace JsEngine.Parsing
 		{
 			m_Strict = o.Strict; m_InFunction = o.InFunction; m_Async = o.Async; m_Generator = o.Generator; m_InClassField = o.InClassField;
 			m_InStaticBlock = o.InStaticBlock; m_ContainsYield = o.ContainsYield; m_ContainsAwait = o.ContainsAwait;
-			m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
+			m_InParameters = o.InParameters; m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
 			m_Loops = o.Loops; m_Breakables = o.Breakables; m_LabelCount = o.LabelCount; m_LabelBase = o.LabelBase; m_DuplicateParameterAt = o.DuplicateParameterAt;
 		}
 
@@ -1320,7 +1382,13 @@ namespace JsEngine.Parsing
 			if (kind == NodeKind.FunctionExpression && L.Kind == T.Name)
 			{
 				name = new Identifier { Name = L.Value };
+
+				// the name of a generator or an async function expression is read as inside it
 				CheckBindingName(name.Name, L.Start);
+
+				if (m_Strict && ((object)name.Name == n_eval || (object)name.Name == n_arguments))
+					Fail("Unexpected eval or arguments in strict mode");
+
 				int at = L.Start;
 				L.Next();
 				Finish(name, at);
@@ -1356,6 +1424,7 @@ namespace JsEngine.Parsing
 			Expect(T.LParen);
 			int mark = m_Sp;
 			bool simple = true;
+			m_InParameters = true;
 
 			while (L.Kind != T.RParen && L.Kind != T.EOF)
 			{
@@ -1401,6 +1470,7 @@ namespace JsEngine.Parsing
 
 			f.Params = Take<Node>(mark);
 			f.SimpleParameters = simple;
+			m_InParameters = false;
 			Expect(T.RParen);
 
 			if (m_DuplicateParameterAt >= 0 && (method || !simple))
@@ -1425,25 +1495,28 @@ namespace JsEngine.Parsing
 			int start = L.Start;
 			bool strictBefore = m_Strict;
 			Expect(T.LBrace);
-			int mark = m_Sp;
-			bool directives = true;
+			int mark = m_Sp, octalAt = -1;
+			bool directives = true, sawBefore = m_SawUseStrict;
 			int labels = m_LabelCount;
+			m_SawUseStrict = false;
 
 			while (L.Kind != T.RBrace && L.Kind != T.EOF)
 			{
 				Statement s = ParseStatementListItem();
-				directives = directives && Directive(s);
+				directives = directives && Directive(s, ref octalAt);
 				Push(s);
 			}
 
 			m_LabelCount = labels;
 			block.Body = Take<Statement>(mark);
 
+			if (m_SawUseStrict && !f.SimpleParameters)
+				FailAt("Illegal 'use strict' directive in function with non-simple parameter list", start);
+
+			m_SawUseStrict = sawBefore;
+
 			if (m_Strict && !strictBefore)
 			{
-				if (!f.SimpleParameters)
-					FailAt("Illegal 'use strict' directive in function with non-simple parameter list", start);
-
 				// the names of the function and of its parameters were read before the directive
 				CheckStrictNames(f);
 			}
@@ -1678,6 +1751,7 @@ namespace JsEngine.Parsing
 						Push(ParseStatementListItem());
 
 					block.Body = Take<Statement>(mark);
+					CheckArguments(start);
 					block.Scope = CloseScope();
 					LeaveFunction(outer);
 					Expect(T.RBrace);
@@ -1703,7 +1777,7 @@ namespace JsEngine.Parsing
 			if (Eat(T.Star))
 				generator = true;
 
-			if (!isAsync && !generator && (IsName(n_get) || IsName(n_set)) && !EndsMemberName(Peek()))
+			if (!isAsync && !generator && (IsName(n_get) || IsName(n_set)) && !EndsMemberName(Peek()) && Peek() != T.Star)
 			{
 				kind = IsName(n_get) ? PropertyKind.Get : PropertyKind.Set;
 				L.Next();
@@ -1798,6 +1872,7 @@ namespace JsEngine.Parsing
 				int at = L.Start;
 				field.Value = ParseMaybeAssign(false);
 				CheckCover(at);
+				CheckArguments(at);
 				field.Scope = CloseScope();
 				LeaveFunction(outer);
 			}
@@ -1816,14 +1891,28 @@ namespace JsEngine.Parsing
 		Node ParseModuleName()
 		{
 			if (L.Kind == T.String)
+			{
+				string text = L.Value;
+
+				for (int i = 0; i < text.Length; i++)
+				{
+					if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+						i++;
+					else if (char.IsSurrogate(text[i]))
+						Fail("An export name cannot include a lone surrogate");
+				}
+
 				return ParseStringLiteral();
+			}
 
 			return ParseIdentifierName();
 		}
 
+		static string AttributeKey(ImportAttribute a) { return a.Key is Identifier id ? id.Name : ((StringLiteral)a.Key).Value; }
+
 		StringLiteral ParseStringLiteral()
 		{
-			var s = new StringLiteral { Value = L.Value ?? "" };
+			var s = new StringLiteral { Value = L.Value ?? "", LegacyOctal = L.LegacyOctal };
 			int start = L.Start;
 
 			if (L.Kind != T.String)
@@ -1838,7 +1927,7 @@ namespace JsEngine.Parsing
 
 		ImportAttribute[] ParseImportAttributes()
 		{
-			if (!(L.Kind == T.With && !L.NewlineBefore) )
+			if (L.Kind != T.With)
 				return null;
 
 			L.Next();
@@ -1851,6 +1940,13 @@ namespace JsEngine.Parsing
 				var a = new ImportAttribute { Key = ParseModuleName() };
 				Expect(T.Colon);
 				a.Value = ParseStringLiteral();
+
+				for (int i = mark; i < m_Sp; i++)
+				{
+					if (AttributeKey((ImportAttribute)m_Stack[i]) == AttributeKey(a))
+						FailAt("Duplicate import attribute '" + AttributeKey(a) + "'", at);
+				}
+
 				Push(Finish(a, at));
 
 				if (L.Kind != T.RBrace)
@@ -1935,11 +2031,15 @@ namespace JsEngine.Parsing
 					else
 					{
 						if (reserved)
+						{
 							FailAt("Unexpected reserved word or string as an imported binding", s.Imported.Start);
-
-						var id = new Identifier { Name = ((Identifier)s.Imported).Name, Start = s.Imported.Start, End = s.Imported.End };
-						Declare(id, VariableKind.Import);
-						s.Local = id;
+						}
+						else
+						{
+							var id = new Identifier { Name = ((Identifier)s.Imported).Name, Start = s.Imported.Start, End = s.Imported.End };
+							Declare(id, VariableKind.Import);
+							s.Local = id;
+						}
 					}
 
 					Push(Finish(s, at));
@@ -2112,7 +2212,19 @@ namespace JsEngine.Parsing
 						if (id == null)
 							FailAt("A string literal cannot be used as an exported binding without `from`", s.Local.Start);
 						else
+						{
 							AddRef(id);
+
+							if (m_Scope.Kind == ScopeKind.Module)
+							{
+								if (m_ExportRefs == null)
+									m_ExportRefs = new Identifier[8];
+								else if (m_ExportRefCount == m_ExportRefs.Length)
+									Array.Resize(ref m_ExportRefs, m_ExportRefCount * 2);
+
+								m_ExportRefs[m_ExportRefCount++] = id;
+							}
+						}
 					}
 				}
 

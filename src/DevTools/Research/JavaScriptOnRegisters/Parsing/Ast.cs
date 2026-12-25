@@ -464,6 +464,8 @@ namespace JsEngine.Parsing
 	public sealed class StringLiteral : Expression
 	{
 		public string Value;
+		/// <summary>The parser's: written with an octal escape or \8, \9, which strict code refuses.</summary>
+		internal bool LegacyOctal;
 		public StringLiteral() : base(NodeKind.StringLiteral) { }
 	}
 
@@ -503,11 +505,14 @@ namespace JsEngine.Parsing
 	{
 		/// <summary>Null for a hole.</summary>
 		public Expression[] Elements;
+		/// <summary>The parser's: where a comma follows a spread, which a pattern does not allow. -1: nowhere.</summary>
+		internal int CommaAfterSpread = -1;
 		public ArrayExpression() : base(NodeKind.ArrayExpression) { }
 	}
 
 	public sealed class ObjectExpression : Expression
 	{
+		internal int CommaAfterSpread = -1;
 		/// <summary>Property or SpreadElement.</summary>
 		public Node[] Properties;
 		public ObjectExpression() : base(NodeKind.ObjectExpression) { }

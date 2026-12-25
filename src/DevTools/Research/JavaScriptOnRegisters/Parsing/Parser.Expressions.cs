@@ -9,15 +9,29 @@ namespace JsEngine.Parsing
 		// The places of `{a = 1}`, which is right only inside a pattern. They rise; a place that is surely an
 		// expression fails when one is left inside it (CheckCover), and a conversion to a pattern takes them away.
 		int[] m_Cover = new int[4];
+		// true: the place of a second __proto__, which is right only inside a pattern too
+		bool[] m_CoverProto = new bool[4];
 		int m_CoverCount;
 
 		void CheckCover(int from)
 		{
 			if (m_CoverCount > 0 && m_Cover[m_CoverCount - 1] >= from)
 			{
-				FailAt("Invalid shorthand property initializer", m_Cover[m_CoverCount - 1]);
+				FailAt(m_CoverProto[m_CoverCount - 1] ? "Duplicate __proto__ fields are not allowed in object literals" : "Invalid shorthand property initializer", m_Cover[m_CoverCount - 1]);
 				m_CoverCount = 0;
 			}
+		}
+
+		void PushCover(int at, bool proto)
+		{
+			if (m_CoverCount == m_Cover.Length)
+			{
+				Array.Resize(ref m_Cover, m_CoverCount * 2);
+				Array.Resize(ref m_CoverProto, m_CoverCount * 2);
+			}
+
+			m_Cover[m_CoverCount] = at;
+			m_CoverProto[m_CoverCount++] = proto;
 		}
 
 		void PopCover(int from)
@@ -82,7 +96,12 @@ namespace JsEngine.Parsing
 				return left;
 
 			var n = new AssignmentExpression { Operator = AssignOp(L.Kind) };
-			n.Left = n.Operator == Op.Assign ? ToAssignable(left, false) : CheckSimpleTarget(left);
+
+			if (CallAsTarget(left) && n.Operator < Op.Assign + (byte)Op.And)
+				n.Left = left;
+			else
+				n.Left = n.Operator == Op.Assign ? ToAssignable(left, false) : CheckSimpleTarget(left);
+
 			L.Next();
 			int at = L.Start;
 			n.Right = ParseMaybeAssign(noIn);
@@ -102,6 +121,11 @@ namespace JsEngine.Parsing
 			int start = L.Start;
 			var n = new YieldExpression(NodeKind.YieldExpression);
 			m_ContainsYield = true;
+			m_LastYieldAt = start;
+
+			if (m_InParameters)
+				Fail("Yield expression not allowed in formal parameter");
+
 			L.Next();
 
 			if (!L.NewlineBefore && L.Kind != T.RParen && L.Kind != T.RBracket && L.Kind != T.RBrace && L.Kind != T.Comma && L.Kind != T.Semicolon
@@ -275,7 +299,10 @@ namespace JsEngine.Parsing
 				CheckCover(at);
 
 				if (update)
-					CheckSimpleTarget(n.Argument);
+				{
+					if (!CallAsTarget(n.Argument))
+						CheckSimpleTarget(n.Argument);
+				}
 				else if (op == Op.Delete && m_Strict && n.Argument.Kind == NodeKind.Identifier)
 					FailAt("Delete of an unqualified identifier in strict mode", at);
 				else if (op == Op.Delete && n.Argument.Kind == NodeKind.MemberExpression && ((MemberExpression)n.Argument).Property.Kind == NodeKind.PrivateIdentifier)
@@ -296,6 +323,11 @@ namespace JsEngine.Parsing
 
 				var n = new YieldExpression(NodeKind.AwaitExpression);
 				m_ContainsAwait = true;
+				m_LastAwaitAt = start;
+
+				if (m_InParameters)
+					Fail("Illegal await-expression in formal parameters of async function");
+
 				L.Next();
 				int at = L.Start;
 				n.Argument = ParseUnary(true);
@@ -327,7 +359,9 @@ namespace JsEngine.Parsing
 
 			if (!L.NewlineBefore && (L.Kind == T.PlusPlus || L.Kind == T.MinusMinus))
 			{
-				CheckSimpleTarget(e);
+				if (!CallAsTarget(e))
+					CheckSimpleTarget(e);
+
 				var n = new UnaryExpression(NodeKind.UpdateExpression) { Operator = L.Kind == T.PlusPlus ? Op.Increment : Op.Decrement, Argument = e };
 				L.Next();
 				e = Finish(n, start);
@@ -361,7 +395,7 @@ namespace JsEngine.Parsing
 				if (!IsName(n_target))
 					Unexpected();
 
-				if (!m_AllowNewTarget && !m_InFunction)
+				if (!m_AllowNewTarget)
 					FailAt("new.target expression is not allowed here", start);
 
 				L.Next();
@@ -372,7 +406,7 @@ namespace JsEngine.Parsing
 			var n = new CallExpression(NodeKind.NewExpression);
 			int at = L.Start;
 
-			if (L.Kind == T.Import)
+			if (L.Kind == T.Import && Peek() == T.LParen)
 				Fail("Cannot use new with import");
 
 			n.Callee = ParseSubscripts(ParseAtom(), at, true);
@@ -657,8 +691,11 @@ namespace JsEngine.Parsing
 			else
 				CheckBindingName(id.Name, start);
 
-			if ((object)id.Name == n_arguments && (m_InClassField || m_InStaticBlock))
-				Fail("'arguments' is not allowed in class field initializer or static initialization block");
+			if ((object)id.Name == n_arguments && (m_InClassField || m_InStaticBlock) && m_ArgumentsAt < 0)
+				m_ArgumentsAt = start;
+
+			if ((object)id.Name == n_await)
+				m_LastAwaitNameAt = start;
 
 			L.Next();
 			Finish(id, start);
@@ -916,7 +953,7 @@ namespace JsEngine.Parsing
 		{
 			int start = L.Start;
 			L.Next();
-			int mark = m_Sp;
+			int mark = m_Sp, commaAfterSpread = -1;
 
 			while (L.Kind != T.RBracket && L.Kind != T.EOF)
 			{
@@ -932,6 +969,9 @@ namespace JsEngine.Parsing
 					int at = L.Start;
 					L.Next();
 					Push(Finish(new SpreadElement(NodeKind.SpreadElement) { Argument = ParseMaybeAssign(false) }, at));
+
+					if (L.Kind == T.Comma && commaAfterSpread < 0)
+						commaAfterSpread = L.Start;
 				}
 				else
 				{
@@ -942,7 +982,7 @@ namespace JsEngine.Parsing
 					Expect(T.Comma);
 			}
 
-			var n = new ArrayExpression { Elements = Take<Expression>(mark) };
+			var n = new ArrayExpression { Elements = Take<Expression>(mark), CommaAfterSpread = commaAfterSpread };
 			Expect(T.RBracket);
 			return Finish(n, start);
 		}
@@ -956,7 +996,7 @@ namespace JsEngine.Parsing
 		{
 			int start = L.Start;
 			L.Next();
-			int mark = m_Sp;
+			int mark = m_Sp, commaAfterSpread = -1;
 			bool hasProto = false;
 
 			while (L.Kind != T.RBrace && L.Kind != T.EOF)
@@ -966,6 +1006,9 @@ namespace JsEngine.Parsing
 				if (Eat(T.Ellipsis))
 				{
 					Push(Finish(new SpreadElement(NodeKind.SpreadElement) { Argument = ParseMaybeAssign(false) }, at));
+
+					if (L.Kind == T.Comma && commaAfterSpread < 0)
+						commaAfterSpread = L.Start;
 				}
 				else
 				{
@@ -1020,8 +1063,8 @@ namespace JsEngine.Parsing
 
 						if (!p.Computed && (p.Key.Kind == NodeKind.Identifier ? ((Identifier)p.Key).Name == "__proto__" : p.Key.Kind == NodeKind.StringLiteral && ((StringLiteral)p.Key).Value == "__proto__"))
 						{
-							if (hasProto && m_CoverCount == 0)
-								m_ProtoTwice = at;
+							if (hasProto)
+								PushCover(at, true);
 
 							hasProto = true;
 						}
@@ -1048,9 +1091,6 @@ namespace JsEngine.Parsing
 
 						if (L.Kind == T.Assign)
 						{
-							if (m_CoverCount == m_Cover.Length)
-								Array.Resize(ref m_Cover, m_CoverCount * 2);
-
 							int cover = L.Start;
 							L.Next();
 							int valueAt = L.Start;
@@ -1058,10 +1098,7 @@ namespace JsEngine.Parsing
 							CheckCover(valueAt);
 							p.Value = Finish(withDefault, at);
 
-							if (m_CoverCount == m_Cover.Length)
-								Array.Resize(ref m_Cover, m_CoverCount * 2);
-
-							m_Cover[m_CoverCount++] = cover;
+							PushCover(cover, false);
 						}
 					}
 
@@ -1072,12 +1109,10 @@ namespace JsEngine.Parsing
 					Expect(T.Comma);
 			}
 
-			var n = new ObjectExpression { Properties = Take<Node>(mark) };
+			var n = new ObjectExpression { Properties = Take<Node>(mark), CommaAfterSpread = commaAfterSpread };
 			Expect(T.RBrace);
 			return Finish(n, start);
 		}
-
-		int m_ProtoTwice = -1;
 
 		// The items between ( and ), which may be the parameters of an arrow function: a rest and a comma at the end are let through.
 		Expression[] ParseParenItems(out bool trailingComma, out bool rest)
@@ -1191,6 +1226,16 @@ namespace JsEngine.Parsing
 		{
 			var f = new FunctionNode(NodeKind.ArrowFunctionExpression) { Async = isAsync };
 			Scope around = m_Scope;
+
+			if (m_LastYieldAt >= start)
+				FailAt("Yield expression not allowed in formal parameter", m_LastYieldAt);
+
+			if (m_LastAwaitAt >= start)
+				FailAt("Illegal await-expression in formal parameters of async function", m_LastAwaitAt);
+
+			if (isAsync && m_LastAwaitNameAt >= start)
+				FailAt("Unexpected reserved word 'await'", m_LastAwaitNameAt);
+
 			Outer outer = EnterFunction(isAsync, false, true);
 			int scopesBefore = m_ScopeCount;
 			Scope scope = OpenScope(ScopeKind.Arrow);
@@ -1224,6 +1269,10 @@ namespace JsEngine.Parsing
 				{
 					var restElement = (SpreadElement)item;
 					restElement.Argument = ToAssignable(restElement.Argument, true);
+
+					if (restElement.Argument.Kind == NodeKind.AssignmentPattern)
+						FailAt("Rest parameter may not have a default initializer", item.Start);
+
 					DeclareParameters(restElement.Argument);
 					parameters[i] = item;
 					simple = false;
@@ -1299,6 +1348,9 @@ namespace JsEngine.Parsing
 
 		// ---- from an expression to a target ------------------------------------------------------------------------
 
+		// f() = 1 is an error when it runs, not when it is read, in code that is not strict: old pages rely on it
+		bool CallAsTarget(Expression e) { return !m_Strict && e.Kind == NodeKind.CallExpression; }
+
 		Expression CheckSimpleTarget(Expression e)
 		{
 			if (e.Kind == NodeKind.Identifier)
@@ -1350,6 +1402,9 @@ namespace JsEngine.Parsing
 						if (o.Parenthesized)
 							FailAt("Invalid destructuring assignment target", n.Start);
 
+						if (o.CommaAfterSpread >= 0)
+							FailAt("Rest element must be last element", o.CommaAfterSpread);
+
 						PopCover(n.Start);
 
 						for (int i = 0; i < o.Properties.Length; i++)
@@ -1389,6 +1444,9 @@ namespace JsEngine.Parsing
 						if (a.Parenthesized)
 							FailAt("Invalid destructuring assignment target", n.Start);
 
+						if (a.CommaAfterSpread >= 0)
+							FailAt("Rest element must be last element", a.CommaAfterSpread);
+
 						PopCover(n.Start);
 
 						for (int i = 0; i < a.Elements.Length; i++)
@@ -1405,6 +1463,9 @@ namespace JsEngine.Parsing
 
 								if (i != a.Elements.Length - 1)
 									FailAt("Rest element must be last element", e.Start);
+
+								if (rest.Argument.Kind == NodeKind.AssignmentPattern)
+									FailAt("Rest elements cannot have a default value", e.Start);
 
 								a.Elements[i] = rest;
 							}

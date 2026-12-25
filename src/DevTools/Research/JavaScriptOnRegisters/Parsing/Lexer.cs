@@ -127,6 +127,9 @@ namespace JsEngine.Parsing
 
 		public string Error;
 		public int ErrorAt;
+		/// <summary>A script, not a module: &lt;!-- and --&gt; at the start of a line begin a comment, as browsers have it.</summary>
+		public bool HtmlComments;
+		bool m_AnyToken;
 
 		public Lexer(string source, NameTable names)
 		{
@@ -199,7 +202,9 @@ namespace JsEngine.Parsing
 				{
 					m_Pos++;
 				}
-				else if (c == '/' && At(m_Pos + 1) == '/')
+				else if ((c == '/' && At(m_Pos + 1) == '/')
+					|| (HtmlComments && c == '<' && At(m_Pos + 1) == '!' && At(m_Pos + 2) == '-' && At(m_Pos + 3) == '-')
+					|| (HtmlComments && c == '-' && At(m_Pos + 1) == '-' && At(m_Pos + 2) == '>' && (NewlineBefore || !m_AnyToken)))
 				{
 					m_Pos += 2;
 
@@ -246,6 +251,7 @@ namespace JsEngine.Parsing
 
 			string s = m_Src;
 			Start = m_Pos;
+			m_AnyToken = true;
 
 			if (m_Pos >= s.Length)
 			{
@@ -439,6 +445,9 @@ namespace JsEngine.Parsing
 			if (!start && (cp == 0x200c || cp == 0x200d))
 				return true;
 
+			if (cp == 0x2e2f)
+				return false; // a letter by its category, and Pattern_Syntax
+
 			// Other_ID_Start and Other_ID_Continue, which no category has
 			if (cp == 0x2118 || cp == 0x212e || cp == 0x309b || cp == 0x309c || cp == 0x1885 || cp == 0x1886)
 				return true;
@@ -509,7 +518,7 @@ namespace JsEngine.Parsing
 			m_Pos = End = i;
 			string name = b.ToString();
 			Value = m_Names.Intern(name, 0, name.Length);
-			Kind = kind;
+			Kind = kind == T.Name && !Escaped ? ReservedWord(Value) : kind;
 		}
 
 		// After \u: four digits or {digits}. -1 when it is wrong.
@@ -689,6 +698,12 @@ namespace JsEngine.Parsing
 				}
 
 				FinishNumber(i);
+				return;
+			}
+
+			if (c == '0' && next == '_')
+			{
+				Fail("Numeric separator can not be used after leading 0", i + 1);
 				return;
 			}
 

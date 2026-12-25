@@ -20,7 +20,7 @@ namespace JsParserCheck
 			string root = Path.Combine(folder, "test");
 			var files = new List<string>(Directory.EnumerateFiles(root, "*.js", SearchOption.AllDirectories));
 			files.Sort(StringComparer.Ordinal);
-			int texts = 0, weAcceptWrongly = 0, weRefuseWrongly = 0, theyAcceptWrongly = 0, theyRefuseWrongly = 0, trees = 0, different = 0, crashed = 0, later = 0, patterns = 0;
+			int texts = 0, weAcceptWrongly = 0, weRefuseWrongly = 0, theyAcceptWrongly = 0, theyRefuseWrongly = 0, trees = 0, different = 0, crashed = 0, later = 0, patterns = 0, unwritable = 0;
 			var byFolder = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
 			foreach (string file in files)
@@ -117,9 +117,12 @@ namespace JsParserCheck
 							JsonNode theirJson = JsonNode.Parse(theirs.ToJson(new AstToJsonOptions { IncludeRange = true }, null), null, new System.Text.Json.JsonDocumentOptions { MaxDepth = 4096 });
 							difference = Dump.Difference(Dump.Of(mine), theirJson, "");
 						}
-						catch (Exception e)
+						catch (ArgumentException)
 						{
-							difference = "the comparison throws " + e.GetType().Name + ": " + e.Message;
+							// Acornima's JSON cannot hold a text with half of a surrogate pair
+							trees--;
+							unwritable++;
+							difference = null;
 						}
 
 						if (difference != null)
@@ -150,7 +153,7 @@ namespace JsParserCheck
 				Console.WriteLine(pair.Value.ToString().PadLeft(6) + "  " + pair.Key);
 
 			Console.WriteLine("texts " + texts + "; we accept what must be refused " + weAcceptWrongly + ", we refuse what must be accepted " + weRefuseWrongly
-				+ "; Acornima " + theyAcceptWrongly + " and " + theyRefuseWrongly + "; trees compared " + trees + ", different " + different + "; exceptions of ours " + crashed
+				+ "; Acornima " + theyAcceptWrongly + " and " + theyRefuseWrongly + "; trees compared " + trees + ", different " + different + ", not comparable " + unwritable + "; exceptions of ours " + crashed
 				+ "; files left out: " + later + " of proposals after ES2025, " + patterns + " with a wrong regular expression");
 		}
 	}

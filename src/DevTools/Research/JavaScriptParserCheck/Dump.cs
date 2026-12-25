@@ -448,6 +448,10 @@ namespace JsParserCheck
 				return null;
 			}
 
+			// a text may hold half of a surrogate pair, which JSON cannot write
+			if (mine is JsonValue mv && mv.TryGetValue(out string ms))
+				return theirs is JsonValue tv && tv.TryGetValue(out string ts) && string.Equals(ms, ts, System.StringComparison.Ordinal) ? null : path + ": a text, theirs another";
+
 			string a = mine.ToJsonString(), b = theirs.ToJsonString();
 
 			if (a == b)

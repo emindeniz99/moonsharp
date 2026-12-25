@@ -391,8 +391,22 @@ namespace JsEngine
 			c.Epoch = epoch;
 		}
 
+		// The same for a getter or a setter of a prototype. Shape stays null, so that the loop does not take its slot for a value.
+		static void RememberAccessor(ref PropertyCache c, Shape shape, PlainObject holder, int slot, int epoch)
+		{
+			Remember(ref c, null, holder, slot, shape, epoch);
+		}
+
+		bool IsRemembered(ref Value v, ref PropertyCache c)
+		{
+			return c.Shape == null && c.Epoch == Epoch && v.IsObject && ((PlainObject)v.Object).Shape == c.Next;
+		}
+
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
+			if (IsRemembered(ref v, ref c))
+				return CallGetter((Accessor)c.Holder.At(c.Slot).Object, v, to);
+
 			JsObject start = StartOf(ref v, name, "read");
 
 			if (start == null)
@@ -415,6 +429,8 @@ namespace JsEngine
 				if (slot < 0)
 					continue;
 
+				var holder = o as PlainObject;
+
 				if ((o.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
 				{
 					var pair = (Accessor)o.Slot(slot).Object;
@@ -425,11 +441,11 @@ namespace JsEngine
 						m_LengthShape = start.Shape;
 						m_LengthEpoch = Epoch;
 					}
+					else if (o != start && !start.Shape.IsOwn && holder != null)
+						RememberAccessor(ref c, start.Shape, holder, slot, Epoch);
 
 					return CallGetter(pair, v, to);
 				}
-
-				var holder = o as PlainObject;
 
 				if (o == start || !start.Shape.IsOwn && holder != null)
 					Remember(ref c, start.Shape, o == start ? null : holder, slot, null, Epoch);
@@ -815,6 +831,14 @@ namespace JsEngine
 
 		bool WriteField(ref Value v, ref PropertyCache c, Name name, ref Value value, bool defines = false)
 		{
+			if (!defines && IsRemembered(ref v, ref c))
+			{
+				JsFunction setter = ((Accessor)c.Holder.At(c.Slot).Object).Setter;
+
+				if (setter != null)
+					return CallWith(setter, v, 1, value, Top());
+			}
+
 			JsObject o = StartOf(ref v, name, "set");
 
 			if (o == null)
@@ -848,14 +872,46 @@ namespace JsEngine
 
 				Define(o, name, Flags.All, value);
 			}
-			else if (!Put(ref v, name, ref value))
-				return false;
+			else
+			{
+				bool calls = slot < 0 && FindSetter(ref c, before, name);
+
+				if (!Put(ref v, name, ref value))
+					return false;
+
+				if (calls)
+					return true; // what it did is not what the next assignment does
+			}
 
 			// A name was added, and nothing else happened: the next object of this shape can do the same.
 			if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
 				Remember(ref c, before, null, before.Count, o.Shape, epoch);
 
 			return true;
+		}
+
+		// Whether an assignment is going to call a setter of a prototype. Remembers it.
+		bool FindSetter(ref PropertyCache c, Shape shape, Name name)
+		{
+			for (JsObject o = shape.IsOwn ? null : shape.Proto; o != null; o = o.Shape.Proto)
+			{
+				int slot = o.Shape.Find(name);
+
+				if (slot < 0)
+					continue;
+
+				var holder = o as PlainObject;
+
+				if ((o.Shape.FlagsOf(slot) & Flags.Accessor) == 0)
+					return false;
+
+				if (holder != null)
+					RememberAccessor(ref c, shape, holder, slot, Epoch);
+
+				return true;
+			}
+
+			return false;
 		}
 
 		// v[name] = value.

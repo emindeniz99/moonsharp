@@ -3,7 +3,7 @@ using System;
 using System.IO;
 using JsEngine;
 
-static class Program
+static class IntlTests
 {
 	static int Main(string[] args)
 	{
@@ -15,10 +15,31 @@ static class Program
 		if (args.Length > 0 && args[0] == "limits")
 			return args.Length == 3 ? Limits.Run(files, int.Parse(args[1]), int.Parse(args[2])) : Limits.Run(files, 0, 1);
 
+		if (args.Length > 0 && args[0] == "bench")
+		{
+			var scripts = new string[args.Length - 1];
+			Array.Copy(args, 1, scripts, 0, scripts.Length);
+			return Bench.Run(files, scripts);
+		}
+
 		if (args.Length < 2 || args[0] != "run")
 		{
 			Console.WriteLine("usage: intl-tests run FILE.js [LOCALE], or intl-tests limits");
 			return 64;
+		}
+
+		// --script FILE.ts..: with these parts in TypeScript in place of those in C#.
+		int script = Array.IndexOf(args, "--script");
+
+		if (script >= 0)
+		{
+			int count = files.Length;
+			Array.Resize(ref files, count + args.Length - script - 1);
+
+			for (int k = script + 1; k < args.Length; k++)
+				files[count++] = File.ReadAllText(args[k]);
+
+			Array.Resize(ref args, script);
 		}
 
 		using var engine = new Engine(new EngineOptions

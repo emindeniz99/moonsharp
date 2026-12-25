@@ -251,6 +251,9 @@ namespace JsEngine
 
 		public static string KindOf(string file)
 		{
+			if (file != null && file.StartsWith("// " + Head, StringComparison.Ordinal))
+				return "script";
+
 			if (file == null || !file.StartsWith(Head, StringComparison.Ordinal))
 				throw new ArgumentException("This is no data file of this version of Intl: it has to begin with \"" + Head + "\"");
 

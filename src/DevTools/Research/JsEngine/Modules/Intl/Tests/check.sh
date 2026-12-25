@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check.sh [NAME]...: the module against Node, which has to have the ICU and CLDR that ../Data/fetch.sh names (Node 24.22.1: ICU 78.3, whose data is that of CLDR 48.2). Each
 # NAME.js here runs in both, in every language, and has to give the same lines. NAME.txt, if it is there, has the lines that are other ones on purpose; UPDATE=1 writes it anew.
-# hostile.js runs in ours alone: Node 24 does not come back from one of its calls. Then the limits, Limits.cs, in three parts. JOBS files at the same time, one for each two processors when it is not set: a file runs in two programs.
+# hostile.js runs in ours alone: Node 24 does not come back from one of its calls. Then the limits, Limits.cs, in three parts. SCRIPT="A.ts B.ts": with these parts in TypeScript in place of those in C#, ../Script. JOBS files at the same time, one for each two processors when it is not set: a file runs in two programs.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; bad=0
 icu="$(node -p process.versions.icu)"; [ "$icu" = 78.3 ] || { echo "Node has ICU $icu and not 78.3: lines will differ because of that"; bad=1; }
@@ -9,7 +9,7 @@ dotnet build "$here" -c Release -v q -nologo -clp:"ErrorsOnly;NoSummary" -o "$tm
 [ $# -gt 0 ] || set -- $(cd "$here" && ls ./*.js | sed 's/^..//; s/\.js$//')
 one() { # NAME
   local name="$1" node="$tmp/$1.node" ours="$tmp/$1.ours" error="$tmp/$1.error" other="$tmp/$1.diff" known="$here/$1.txt" good=0
-  dotnet "$tmp/out/intl-tests.dll" run "$here/$name.js" > "$ours" 2> "$error" &
+  dotnet "$tmp/out/intl-tests.dll" run "$here/$name.js" ${SCRIPT:+--script $SCRIPT} > "$ours" 2> "$error" &
   if [ "$name" = hostile ]; then echo "done true" > "$node"; else node -e "process.stdout.write(String((0, eval)(require('fs').readFileSync('$here/$name.js', 'utf8'))) + '\n')" > "$node" 2> "$node.error" || { echo "$name: Node fails"; head -5 "$node.error"; good=1; }; fi
   wait
   diff "$node" "$ours" | grep '^[<>]' > "$other"

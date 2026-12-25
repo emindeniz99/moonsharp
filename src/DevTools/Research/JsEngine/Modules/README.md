@@ -27,6 +27,7 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 | | machine code, High | download | machine code, Minimal | download |
 |---|---:|---:|---:|---:|
 | `Temporal`, all of it, with the big integers and zones from `TimeZoneInfo` | 155,668 | 109,248 | 136,640 | 95,487 |
+| `Intl`, all of it but zones, collation and segments, with English; each other language is a file of 6 to 13 KB | 195,160 | 150,430 | 194,132 | 163,743 |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 

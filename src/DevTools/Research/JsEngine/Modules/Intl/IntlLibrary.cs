@@ -28,12 +28,14 @@ namespace JsEngine
 		JsObject m_Intl;
 		Shape m_Plain; // of the objects that scripts get
 		string m_Default;
+		readonly string[] m_Scripts;
 		long m_Held; // bytes of texts that a function here has only in C# while it calls scripts. It puts back what was here before when it ends.
 
 		public IntlLibrary(Runtime runtime, string[] files)
 		{
 			R = runtime;
 			m_Languages = new Languages(files);
+			m_Scripts = Array.FindAll(files, file => Languages.KindOf(file) == "script");
 			m_Fallback = R.NewSymbol("IntlLegacyConstructedSymbol");
 		}
 
@@ -61,6 +63,9 @@ namespace JsEngine
 			SetupDisplayNames();
 			SetupDurationFormat();
 			SetupTexts();
+
+			if (m_Scripts.Length > 0)
+				OfferScripts();
 		}
 
 		// The target of most functions of Intl, which the meter finds behind them.

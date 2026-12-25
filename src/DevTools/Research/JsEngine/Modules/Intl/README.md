@@ -1,6 +1,7 @@
 # Intl
 
-Numbers, prices, dates, plurals and lists in the player's language, by [ECMA-402](https://tc39.es/ecma402/), as a [module](../README.md). In work: this page is the design.
+Numbers, prices, dates, plurals and lists in the player's language, by [ECMA-402](https://tc39.es/ecma402/), as a [module](../README.md): `NumberFormat`,
+`PluralRules`, `DateTimeFormat`, `RelativeTimeFormat`, `ListFormat`, `DisplayNames`, `DurationFormat`, `Locale`, `getCanonicalLocales` and `supportedValuesOf`, and the `toLocaleString` of numbers, big integers, dates and arrays.
 
 ```cs
 var engine = new Engine(new EngineOptions { Libraries = { JsIntl.Library } });                  // English
@@ -9,6 +10,12 @@ turkish.Run("(1234567.89).toLocaleString()"); // 1.234.567,89
 ```
 
 **Without the module** `toLocaleString`, `localeCompare` and `toLocaleUpperCase` stay as they are and there is no `Intl`. **With it** they are replaced on the prototypes by functions of the module, so the core has no question to ask.
+`localeCompare` waits for `Collator`.
+
+**Not there yet:** time zones with a name (UTC, offsets such as `+03:00` and the zone that the host sets are), the calendars `buddhist`, `japanese` and `roc`, `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
+Chinese and other calendars, and the order of Chinese and Japanese characters.
+
+It is being decided which parts are written in C# and which in TypeScript: [Script/README.md](Script/README.md) has the measurements.
 
 ## The data
 
@@ -38,39 +45,53 @@ Bytes of the files, and with deflate, with all regions of a language in them. "N
 
 |  | en | tr | de | fr | es | pt | ru | ar | hi | ja | ko | zh |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| text | 58,890 | 19,749 | 25,803 | 38,775 | 51,691 | 43,338 | 51,365 | 40,300 | 34,655 | 24,168 | 20,888 | 47,979 |
-| with deflate | 12,887 | 6,320 | 7,517 | 10,197 | 11,291 | 10,927 | 11,147 | 8,855 | 7,685 | 6,942 | 6,890 | 12,291 |
-| names | 63,090 | 43,678 | 47,317 | 59,459 | 60,660 | 70,496 | 74,836 | 65,271 | 76,780 | 66,585 | 56,352 | 116,926 |
-| with deflate | 18,544 | 16,259 | 16,659 | 18,897 | 18,662 | 21,704 | 21,593 | 19,131 | 19,623 | 20,905 | 20,087 | 43,245 |
+| text | 58,782 | 19,791 | 25,896 | 39,012 | 52,610 | 43,474 | 51,407 | 40,708 | 34,765 | 24,243 | 20,989 | 48,148 |
+| with deflate | 12,832 | 6,394 | 7,598 | 10,292 | 11,445 | 11,020 | 11,229 | 8,955 | 7,759 | 7,012 | 6,965 | 12,400 |
+| names | 64,776 | 44,716 | 48,221 | 60,335 | 60,934 | 71,791 | 75,741 | 65,999 | 77,304 | 68,600 | 56,940 | 122,605 |
+| with deflate | 19,290 | 16,679 | 17,077 | 19,272 | 18,799 | 22,302 | 21,942 | 19,397 | 19,783 | 21,725 | 20,408 | 45,982 |
 
 What each part takes of a file, by a measurement with plain lines before the files had their form, for Turkish: number format and `1.2K` 1,148, signs of currencies 1,388, dates 2,048, relative time 984, lists 197, names of the currencies in
 use 2,612, the 45 units in three widths 2,360. Russian needs 9,897 for the units and 6,794 for the currencies, because it has four forms of each.
 
 - **Plural rules** are 10 to 300 bytes and stand in the file of their language.
 - **`tr-names.txt`** is only for `Intl.DisplayNames` and for the long names of time zones, which few games show. Without it these give the code, as the standard wants for a name that is not known.
-- **Regions** stay in the file of their language, also `pt-PT`, `es-419` and `zh-Hant`: they are lines that differ from their parent, and so cheap that a second file is not worth the question which one to add. English has all its 125 regions.
+- **Regions** stay in the file of their language, also `pt-PT`, `es-419` and `zh-Hant`: they are lines that differ from their parent, and so cheap that a second file is not worth the question which one to add. English has all its 125 regions: 5.2 KB
+  with deflate, of which Canada, Australia, India and what is common outside of America take 2.8. The 95 small ones are 768 bytes together, so none is left out.
 - **What belongs to no language**, in the module: digits of currencies, the first day of the week, 12 or 24 hours by region, digits of 78 number systems, about 3 KB.
 - **`tags.txt`**, 13 KB: old names of languages and regions (`iw` is `he`) and which script a language is written in (`zh-TW` is `zh-Hant-TW`), for `Intl.Locale` and tags that players type. Without the file only the languages that the game gave
   are known so. All of CLDR's 7,788 likely scripts are 48 KB; the 879 for languages that CLDR has data for are 6.
-- **`zones.txt`**: the time zones of IANA with their changes, by a pinned release. Without it there are UTC, fixed offsets and the zone that the host sets. The module `Temporal` needs the same file: one reader for both is a question to the lead.
+- **`zones.txt`**: the time zones of IANA with their changes. `Temporal` and `Intl` will have one reader and one file, a small assembly of its own; the names of the zones are in the files here.
 
 A file of another version of the format, or a damaged one, is an `ArgumentException` when the engine is made.
 
 ## The code
 
-One object `IntlLibrary` holds the state, as `TemporalLibrary` does. In the order in which it is built:
+One object, `IntlLibrary`, holds the state, as `TemporalLibrary` does, and each class of the language is a file of it.
 
-1. **The ground:** tags (`LanguageTag.cs`), the files (`LanguageData.cs`), which language fits (`BestAvailableLocale`, and the lookup matcher for `best fit` too), options, digits. `Digits.cs` holds a number as decimal digits, exact for doubles,
-   big integers and texts of any length, and rounds in the nine modes with increments; the digits come from the parser's `Numerals.cs`.
-2. **`PluralRules`**: the rules are read from CLDR's own text, `n % 10 = 3..4 and n % 100 != 13..14`, once for each language.
-3. **`NumberFormat`** whole: currencies, units, compact, scientific, signs, ranges, parts. Then `toLocaleString` of `Number`, `BigInt` and arrays.
-4. **`ListFormat`** and **`RelativeTimeFormat`**, small once the first three are there.
-5. **`DateTimeFormat`**: the choice of a pattern for the parts that a script asks for is ICU's `DateTimePatternGenerator`, which the standard leaves open and which has to be followed closely to give Node's texts. The calendars `gregory` and
-   `iso8601` first; `buddhist`, `japanese` and `roc` differ in the year only. The others (Islamic, Hebrew, Chinese ..) wait for a decision, together with `Temporal`.
-6. **`Locale`, `getCanonicalLocales`, `supportedValuesOf`**, then **`DisplayNames`** and **`DurationFormat`**.
-7. **`Collator`** and **`Segmenter`**, once the lead has decided about the tables below.
+- **The ground:** tags (`LanguageTag.cs`), the files (`LanguageData.cs`), which language fits (`BestAvailableLocale`, and the lookup matcher for `best fit` too) and options (`IntlLibrary.cs`). `Digits.cs` holds a number as decimal digits,
+  exact for doubles, big integers and texts of any length, and rounds in the nine modes with increments; the digits of a double come from the parser's `Numerals.cs`. `Output.cs` is a text with what each part of it is.
+- **`PluralRule.cs`** reads the rules from CLDR's own text, `n % 10 = 3..4 and n % 100 != 13..14`, each time.
+- **`NumberFormatter.cs`** has all of `NumberFormat`: currencies, units, compact, scientific, signs, ranges, parts.
+- **`DatePatterns.cs`** finds the pattern for the parts of a date that a script asks for. The standard leaves it open; this is ICU's `DateTimePatternGenerator`, step by step, because only that gives the texts of Node and the browsers.
 
-**Memory and time.** A format object holds its parsed patterns, so `format` reads no file. What `format` gives is one text; the digits and parts are in buffers of the library object. Memory and long loops are charged as everywhere.
+**Memory and time.** A format object holds its parsed patterns, so `format` reads no file. What `format` gives is one text; the digits and parts are in buffers of the library object. The objects tell the
+memory limit what they hold, 0.2 to 1.3 KB each, and long loops count for the time limit. A tag has at most 32 variants, so that nobody can make one that takes seconds.
+
+## Where it is not as Node
+
+Node 24.22.1 and this module give the same 125,000 lines. What is another on purpose, and so not in the tests:
+
+| | Node (ICU 78.3, V8) | here |
+|---|---|---|
+| `new Intl.PluralRules("fr").select(1e21)` | `one`: it cuts the number, and writes "1 000 .. 000 jour" | `many`, and "jours" |
+| the name of a currency that has a pattern of its own, `₺` in Turkish | `₺5,00 Türk lirası` | `5,00 Türk lirası` |
+| `percent-per-year`, short | forgets the year | `5%/y` |
+| the sign of a compact percent in `formatToParts` | `unit` | `percentSign` |
+| a duration with a number after a unit in words | `1 hr, 5 min:5` | `1 hr, 5 min, 5` |
+| 9007199254740990 seconds and 999,999,999 nanoseconds | rounds to the next second | exact |
+| `resolvedOptions()` of a date | sees a "d" in the words of a pattern | only its fields |
+| `en-u-hc-h23` with `hourCycle: "h11"` and a `timeStyle` | `00:00 AM`: the width from the tag, the letter from the option | `0:00 AM` |
+| `PluralRules` with `notation`, `Locale` with `variants` | not known yet | there, by the newest text of the standard |
 
 ## What Collator and Segmenter would cost
 
@@ -86,13 +107,28 @@ One object `IntlLibrary` holds the state, as `TemporalLibrary` does. In the orde
 | words, without a dictionary, so not inside Chinese, Japanese and Thai | 4,453 more |
 | sentences | 8,071 more |
 
-**My proposal:** Collator with the first two rows as a file `sort.txt` that a game adds when it sorts names, and the languages' changes in their own files. Segmenter with letters and words. Both only after everything above.
-Node splits Chinese, Japanese and Thai with dictionaries of ICU, several hundred KB each: not here.
+**Decided:** Collator with the first two rows as a file `sort.txt` that a game adds when it sorts names, and the languages' changes in their own files; Segmenter with letters and words. Both after everything else. Not Chinese and
+Japanese order, not sentences, no dictionaries: Node has several hundred KB of them.
 
-## How it is judged
+## What it costs a game
 
-- **Node 24.22.1** (ICU 78.3, CLDR 48.0) for each language that ships: thousands of numbers, currencies, units, dates, ranges and plurals, line by line. `Tests/` will have the program that writes them, and a list of every line that differs, with
-  the reason.
-- **test262**, `test/intl402` without `Temporal`, with an expected list that only gets shorter.
-- Planted faults in `../../Tests/faults/faults.txt`.
-- `none-Minimal` and `none-Experimental` of `../size.sh` before and after: the same to the byte.
+ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game without it, with all that is there now and English in it. Each other language is a file of the table above.
+
+| | machine code | download |
+|---|---:|---:|
+| High | 195,160 | 150,430 |
+| Minimal | 194,132 | 163,743 |
+
+## Tests
+
+```sh
+Tests/check.sh                  # 13 seconds, with Node 24.22.1: 125,000 lines, hostile calls and the limits
+Tests/check.sh dates numbers    # some of them
+Tests/faults.py                 # 36 planted faults, all noticed: 3 minutes
+PROGRAM=. ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
+Data/fetch.sh; node Data/make.mjs ~/.cache/cldr/48.2.0/x    # the data files anew
+```
+
+- **Node 24.22.1** says what is right, in every language that ships: ICU 78.3 with the data of CLDR 48.2. `dates-random.js` alone found three faults in 8,000 random choices that the 9,700 chosen ones had not.
+- **As an IL2CPP program** the same files give the same lines.
+- **test262**, `test/intl402`, was not run yet: this work has no access to `tc39/test262`.

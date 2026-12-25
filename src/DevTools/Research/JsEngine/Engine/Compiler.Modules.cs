@@ -14,7 +14,9 @@ namespace JsEngine
 		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript, Reloading reload = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, Module = true, GoesOn = runtime.CompilesOn }, out error);
+			ParserOptions options = OptionsFor(runtime, module.Name, typeScript);
+			options.Module = true;
+			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
 				throw Refused(error, module.Name);

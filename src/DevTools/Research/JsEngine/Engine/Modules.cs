@@ -99,6 +99,9 @@ namespace JsEngine
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
 		public Func<string, string, ModuleSource> ModuleLoader;
 
+		// The reader of a .jsx or .tsx file, which JsJsx sets (Modules/Jsx). Null: such a file with JSX in it is a mistake.
+		public Func<JsEngine.Parsing.JsxReader> Jsx;
+
 		// Loads a module with all that it imports and runs it. The promise of its namespace; call RunJobs after it. A module that is wrong is a rejection too.
 		public JsObject ImportModule(string specifier, string referrer = "")
 		{

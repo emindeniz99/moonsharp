@@ -746,7 +746,7 @@ namespace JsEngine.Parsing
 		}
 
 		/// <summary>&lt;A, B&gt; of a use.</summary>
-		void SkipTypeArguments()
+		internal void SkipTypeArguments()
 		{
 			bool no = m_NoConditional;
 			m_NoConditional = false;

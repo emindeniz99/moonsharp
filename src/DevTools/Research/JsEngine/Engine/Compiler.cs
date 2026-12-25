@@ -196,7 +196,7 @@ namespace JsEngine
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn }, out error);
+			Program program = Parser.Parse(source, OptionsFor(runtime, file, typeScript), out error);
 
 			if (program == null)
 				throw Refused(error, file);
@@ -254,6 +254,12 @@ namespace JsEngine
 				runtime.Debugger.Loaded(code);
 
 			return new JsFunction { Code = code, Cells = cells, Name = "" };
+		}
+
+		public static ParserOptions OptionsFor(Runtime runtime, string file, bool typeScript)
+		{
+			bool isJsx = runtime.Jsx != null && (file.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase));
+			return new ParserOptions { TypeScript = typeScript, File = file, Jsx = isJsx ? runtime.Jsx() : null, GoesOn = runtime.CompilesOn };
 		}
 
 		// All functions of a script are asked for before anything of it is declared.

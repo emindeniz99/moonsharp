@@ -23,6 +23,10 @@ namespace JsEngine.Parsing
 		public bool Module;
 		/// <summary>The file is TypeScript: types are read and dropped.</summary>
 		public bool TypeScript;
+		/// <summary>What reads JSX in this file, a new one for each. Null: a &lt; where an expression begins is a mistake.</summary>
+		public JsxReader Jsx;
+		/// <summary>The file, for a mistake that has to do with its name.</summary>
+		public string File;
 		/// <summary>How deep statements and expressions may nest. An error beyond it, not a stack overflow.</summary>
 		public int MaxDepth = 200;
 		/// <summary>Asked after each 1,024 words and signs. False: the time or the memory is over, and the parse ends with an error.</summary>
@@ -37,11 +41,12 @@ namespace JsEngine.Parsing
 
 	internal sealed partial class Parser
 	{
-		readonly Lexer L;
-		readonly NameTable m_Names;
-		readonly bool m_TS, m_Module;
+		internal readonly Lexer L; // internal: what a JsxReader uses
+		internal readonly NameTable m_Names;
+		internal readonly bool m_TS, m_Module;
+		readonly JsxReader m_Jsx;
 		readonly int m_MaxDepth;
-		int m_Depth;
+		internal int m_Depth;
 
 		// the function that is being read
 		Scope m_Scope;
@@ -61,8 +66,8 @@ namespace JsEngine.Parsing
 		int m_ScopeCount;
 
 		// lists under construction: the children of a node are pushed here and taken as an array of the exact size
-		Node[] m_Stack = new Node[32];
-		int m_Sp;
+		internal Node[] m_Stack = new Node[32];
+		internal int m_Sp;
 
 		// where the expression starts that may be the parameters of an arrow function
 		int m_ArrowAt = -1;
@@ -73,7 +78,8 @@ namespace JsEngine.Parsing
 		Parser(string source, ParserOptions options)
 		{
 			m_Names = options.Names ?? new NameTable();
-			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
+			m_Jsx = options.Jsx;
+			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript && m_Jsx == null, GoesOn = options.GoesOn };
 			m_Refs = new Identifier[source.Length / 8 + 16]; // about as many as a script that is not minified has
 			m_RefScopes = new Scope[m_Refs.Length];
 			m_TS = options.TypeScript;
@@ -111,7 +117,8 @@ namespace JsEngine.Parsing
 		/// <summary>The tree of a file, or null and the error.</summary>
 		public static Program Parse(string source, ParserOptions options, out ParseError error)
 		{
-			var p = new Parser(source, options ?? new ParserOptions());
+			options ??= new ParserOptions();
+			var p = new Parser(source, options);
 			Program program = p.ParseProgram();
 
 			if (p.L.Error == null)
@@ -120,14 +127,14 @@ namespace JsEngine.Parsing
 				return program;
 			}
 
-			error = new ParseError { Message = p.L.Error, Offset = p.L.ErrorAt };
+			error = p.NoJsx(options.File) ?? new ParseError { Message = p.L.Error, Offset = p.L.ErrorAt };
 			error.Line = SourceText.LineOf(source, error.Offset, out error.Column);
 			return null;
 		}
 
 		// ---- the basics --------------------------------------------------------------------------------------------
 
-		bool Failed { get { return L.Error != null; } }
+		internal bool Failed { get { return L.Error != null; } }
 
 		void Fail(string message)
 		{
@@ -137,9 +144,9 @@ namespace JsEngine.Parsing
 				L.Fail(message, L.Start);
 		}
 
-		void FailAt(string message, int at) { L.Fail(message, at); }
+		internal void FailAt(string message, int at) { L.Fail(message, at); }
 
-		void Unexpected()
+		internal void Unexpected()
 		{
 			if (Failed)
 				return; // the lexer said it already, and its token can have no end
@@ -150,7 +157,7 @@ namespace JsEngine.Parsing
 				Fail("Unexpected token '" + L.Source.Substring(L.Start, Math.Min(L.End, L.Start + 20) - L.Start) + "'");
 		}
 
-		bool Eat(T kind)
+		internal bool Eat(T kind)
 		{
 			if (L.Kind != kind)
 				return false;
@@ -159,7 +166,7 @@ namespace JsEngine.Parsing
 			return true;
 		}
 
-		void Expect(T kind)
+		internal void Expect(T kind)
 		{
 			if (L.Kind == kind)
 				L.Next();
@@ -188,7 +195,7 @@ namespace JsEngine.Parsing
 				Unexpected();
 		}
 
-		bool Enter()
+		internal bool Enter()
 		{
 			bool isTooDeep = ++m_Depth > m_MaxDepth;
 
@@ -200,7 +207,7 @@ namespace JsEngine.Parsing
 			return false;
 		}
 
-		T Peek()
+		internal T Peek()
 		{
 			LexerState s = L.Save();
 			L.Next();
@@ -219,7 +226,7 @@ namespace JsEngine.Parsing
 			return kind;
 		}
 
-		void Push(Node n)
+		internal void Push(Node n)
 		{
 			if (m_Sp == m_Stack.Length)
 				Array.Resize(ref m_Stack, m_Sp * 2);
@@ -227,7 +234,7 @@ namespace JsEngine.Parsing
 			m_Stack[m_Sp++] = n;
 		}
 
-		T[] Take<T>(int mark) where T : Node
+		internal T[] Take<T>(int mark) where T : Node
 		{
 			int n = m_Sp - mark;
 			var result = new T[n];
@@ -249,7 +256,7 @@ namespace JsEngine.Parsing
 			return node;
 		}
 
-		Expression Bad()
+		internal Expression Bad()
 		{
 			var e = new ErrorNode();
 			e.Start = e.End = L.Start;
@@ -282,7 +289,7 @@ namespace JsEngine.Parsing
 			return s.Count > 0 || s.Kind <= ScopeKind.Arrow || s.Kind == ScopeKind.Class || s.Kind == ScopeKind.ClassStaticBlock || s.Kind == ScopeKind.With ? s : null;
 		}
 
-		void AddRef(Identifier id)
+		internal void AddRef(Identifier id)
 		{
 			if (m_RefCount == m_Refs.Length)
 			{
@@ -451,10 +458,10 @@ namespace JsEngine.Parsing
 				scope.Variables[i].Declared = end;
 		}
 
-		const int UseThis = 1, UseNewTarget = 2, UseSuper = 4;
+		internal const int UseThis = 1, UseNewTarget = 2, UseSuper = 4;
 
 		// this, new.target and super belong to the nearest function that is no arrow function; the arrows between capture them.
-		void MarkOwner(int what)
+		internal void MarkOwner(int what)
 		{
 			for (Scope f = m_Scope.Function; ; f = f.Parent.Function)
 			{
@@ -633,6 +640,10 @@ namespace JsEngine.Parsing
 
 			program.Body = Take<Statement>(mark);
 			program.Scope = m_Scope;
+
+			if (m_Jsx != null && !Failed)
+				m_Jsx.End(this, program);
+
 			program.Scope.Strict = m_Strict;
 
 			if (m_Scope.HasEval)
@@ -2373,7 +2384,7 @@ namespace JsEngine.Parsing
 
 		static string AttributeKey(ImportAttribute a) { return a.Key is Identifier id ? id.Name : ((StringLiteral)a.Key).Value; }
 
-		StringLiteral ParseStringLiteral()
+		internal StringLiteral ParseStringLiteral()
 		{
 			var s = new StringLiteral { Value = L.Value ?? "", LegacyOctal = L.LegacyOctal };
 			int start = L.Start;

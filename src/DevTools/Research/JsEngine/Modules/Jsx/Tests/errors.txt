@@ -1,0 +1,79 @@
+Wrong texts after the message, line and column that they must give: "=== message | file | form"; without a file it is main.tsx.
+
+=== ReferenceError: Foo is not defined (main.tsx:6:6)
+const a = 1;
+show(
+  <div title="a
+    <Foo/>
+  b"><b>
+    <Foo x={a}/></b></div>);
+=== TypeError: missing is not a function (main.tsx:5:15)
+type P = { a: number };
+const missing: any = 1;
+show(
+  <div>
+    text {(1, missing(2))} text
+  </div>);
+=== Error: thrown (main.tsx:3:43)
+const Foo = (p: { a: string }) => {
+  if (p.a)
+    return <b title={p.a}>{(() => { throw new Error("thrown"); })()}</b>;
+};
+Foo({ a: "1" });
+=== TypeError: (intermediate value) is not a function (main.tsx:4:1) | main.tsx | =h =F
+const h: any = 1;
+
+
+<a
+  b="1"/>;
+=== SyntaxError: JSX element 'div' has no corresponding closing tag (main.tsx:2:12)
+const x = 1;
+const y = <div>
+  text;
+=== SyntaxError: Expected corresponding JSX closing tag for 'N.M' (main.tsx:3:3)
+const N = { M: 1 };
+const y = <N.M>
+</N.O>;
+=== SyntaxError: JSX element 'b' has no corresponding closing tag (main.tsx:2:4)
+const y = <a>
+  <b>x
+</a>;
+=== SyntaxError: Expected corresponding closing tag for JSX fragment (main.tsx:1:16)
+const y = <>x</a>;
+=== SyntaxError: JSX fragment has no corresponding closing tag (main.tsx:1:11)
+const y = <>x;
+=== SyntaxError: JSX expressions must have one parent element (main.tsx:2:3)
+const y = (
+  <a/>
+  <b/>
+);
+=== SyntaxError: Unexpected token '>'. In the text of JSX it is {'>'} or &gt; (main.tsx:1:16)
+const y = <a>1 > 2</a>;
+=== SyntaxError: Unexpected token '}'. In the text of JSX it is {'}'} (main.tsx:1:14)
+const y = <a>}</a>;
+=== SyntaxError: Unexpected token '5' (main.tsx:1:16)
+const y = <a b=5/>;
+=== SyntaxError: Unterminated string literal (main.tsx:1:16)
+const y = <a b="5/>;
+=== SyntaxError: Unexpected token '.' (main.tsx:1:15)
+const y = <a:b.c/>;
+=== SyntaxError: Unexpected token 'props' (main.tsx:1:15)
+const y = <a {props}/>;
+=== SyntaxError: Unexpected token ')' (main.tsx:1:21)
+const y = <a>{ (1 ) ) }</a>;
+=== SyntaxError: Unexpected token '<'. JSX can stand only in files whose name ends in .jsx or .tsx (main.js:2:11) | main.js
+const x = 1;
+const y = <div/>;
+=== SyntaxError: Unexpected token '<'. JSX can stand only in files whose name ends in .jsx or .tsx (main.ts:2:11) | main.ts
+const x = <number>1;
+const y = <div/>;
+=== SyntaxError: Unexpected token '<'. JSX can stand only in files whose name ends in .jsx or .tsx (main.ts:1:11) | main.ts
+const y = <div className="a">text {1}</div>;
+=== SyntaxError: Unexpected token '<'. JSX can stand only in files whose name ends in .jsx or .tsx (main.ts:1:11) | main.ts
+const y = <div>text</div>;
+=== SyntaxError: Unexpected token '<'. JSX can stand only in files whose name ends in .jsx or .tsx (main.ts:1:11) | main.ts
+const y = <>text</>;
+=== SyntaxError: Unexpected token '<' (main.js:1:11) | main.js
+const y = <5;
+=== SyntaxError: Unexpected token ')' (main.ts:1:22) | main.ts
+const y = (<number>1));

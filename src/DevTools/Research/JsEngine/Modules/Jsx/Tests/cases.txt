@@ -1,0 +1,90 @@
+What jsx.cjs compares with TypeScript and Node: "=== file | form | title", then the text. show(x) prints a value.
+
+=== main.tsx | react | the smallest ones
+show(<div/>); show(<div></div>); show(<></>); show(< div / >); show(<div>x</div>);
+=== main.tsx | react | attributes
+const x = 1, p = { a: 1 }, y = { b: 2 };
+show(<a b c="1" d='2' e={3} f={x + 1} g-h="i" j:k="l" class="m" for={null}/>);
+show(<a {...p}/>); show(<a {...p} {...y} a={2}/>); show(<a a={2} {...p}>c</a>); show(<a {...{ z: 1, ...p }}/>); show(<a {...{ get z() { return 1; } }}/>);
+show(<a {...{ __proto__: p }}/>); show(<a {...({ get z() { return 1; } })}/>); show(<a {...null}/>); show(<a b={<c d=<e/>/>}/>); show(<a b=<></>/>); show(<a b={}/>);
+show(<a b="1" b="2"/>); show(<a constructor="x" toString={1}/>); show(<a __proto__={p}/>);
+=== main.tsx | react | keys
+const p = { a: 1 };
+show(<a key="k"/>); show(<a key={1} b="2"/>); show(<a b="2" key/>); show(<a key="1" {...p}/>); show(<a {...p} key="1"/>); show(<a {...p} key="1">x{2}</a>); show(<a {...{ q: 1 }} key="1"/>);
+show(<a {...{ ...p }} key="1"/>); show(<a key="1" key="2"/>); show(<a x:key="1" key-a="2"/>); show(<a key="1"><b key="2"/><b key="3"/></a>); show(<a key="1" {...p} key="2"/>);
+=== main.tsx | react | the import of createElement comes alone
+const p = {}; show(<a {...p} key="1"/>);
+=== main.tsx | react | children
+const x = [1, 2];
+show(<a>{x}</a>); show(<a>{...x}</a>); show(<a>b{x}</a>); show(<a><b/><c/></a>); show(<a> <b/> </a>); show(<a>{" "}</a>); show(<a>{}</a>); show(<a>{/* no */}</a>); show(<a>{/* no */}{1}</a>);
+show(<a>{x.map(v => <b>{v}</b>)}</a>); show(<a children="1"/>); show(<a children="1">2</a>); show(<><b/></>); show(<>{...x}</>); show(<a>{(1, 2)}</a>); show(<a>{1, 2}</a>);
+=== main.tsx | react | white space
+show(<a>
+  one
+  two   three
+
+  four {1} five
+  {2}
+  <b/> six
+</a>);
+show(<a>   </a>); show(<a>
+</a>); show(<a> x
+</a>); show(<a>
+ x </a>); show(<a>x
+y</a>); show(<a>&nbsp;
+&nbsp;</a>); show(<a>  x	</a>); show(<a>a // b /* c */ "d" 'e' `f` \n</a>);
+=== main.tsx | react | entities
+show(<a b="&quot;&amp;&lt;&#x41;&#66;&nope;&amp">&copy;&nbsp;&hearts;&#x1F600;&#128512;&Agrave;&yuml;&nbsp;&zwj;&toString;&#xZ;&#;&;&amp;amp; &AMP; &lt &#X41; &apos;&diams;&quot;</a>);
+show(<a b="a
+  b"/>); show(<a b='\n"'/>); show(<a b= "\x41&amp;"/>);
+=== main.tsx | react | tags
+const Foo = 1, a = { b: 2 }, _x = 3, $y = 4, É = 5;
+const N = { M: { O: 6, class: 7 } };
+show(<Foo/>); show(<a.b/>); show(<a/>); show(<_x/>); show(<$y/>); show(<É/>); show(<é/>); show(<N.M.O></N.M.O>); show(<N.M.class/>); show(<N . M . O></N . /* c */ M.O>); show(<a-b/>); show(<Foo-b/>); show(<x:y></x:y>); show(<X:Y-z/>);
+show(<delete/>); show(<a--/>); show((function () { return <this.t/>; }).call({ t: 8 })); show((() => <this/>).call(1)); show((function () { return (() => <this.t.u></this.t.u>)(); }).call({ t: { u: 9 } }));
+class C { t = 1; m = () => <this.t x={this.t}/>; static s = <this.name/>; } show(new C().m()); show(C.s);
+=== main.tsx | react | comments
+show(<a /* b */ c // d="e" >
+  = /* f */ {/* g */ 1 /* h */} /* > */>{ // i
+  2 }{/* j */}</a /* k */>);
+=== main.tsx | react | generic functions and type arguments
+const f = <T,>(a: T) => a, g = <T extends object>(a: T) => a, h = <T, U>(a: T, b: U) => b, i = async <T,>(a: T) => a, j = <const T,>(a: T): T => a, k = <T = 1>(a: T) => a, l = <T extends unknown,>(a: T) => <b>{a}</b>;
+show([f(1), g({}), h(1, 2), j(3), k(4), l(5)]); const Foo = "F"; show(<Foo<string> a="1"/>); show(<Foo<{ a: 1 }>></Foo>); show(<Foo<Array<Array<string>>> b/>); show(<b extends>c</b>); show(<T extends={true}>x</T>); const T = "T"; show(<T extends/>); i(1);
+=== main.tsx | react | where an element can stand
+const x = 1; let y; y = <a/>; show(y); show(x ? <a/> : <b/>); show(x && <a/>); show([<a/>, <b/>]); show({ a: <a/> }); show((() => <a/>)()); show(typeof <a/>); show(!<a/>); show(<a/> ? 1 : 2); show(x < 2); show((<a/>).f); show(<a/> instanceof Object); show("" + <a/>); show(<a/> === <a/>);
+show(<a/> as any); for (const c of [<a/>]) show(c); show(`${<a>x</a>}`); show(<a/>
+); if (x) <a/>; function* e() { yield <a/>; } show([...e()]); export default <a/>; show(<a/>/2); show(<a>{x}</a>/ 2); show(1 > 0); show(<div>{x ? (<b/>) : (<c/>)}</div>);
+=== main.tsx | react | an element and a regular expression
+show(<a>{/>/.source}</a>); show(<a b={/"/g.flags}/>); show(<a>/</a>);
+=== main.jsx | react | JavaScript
+const id = (a) => a; show(<a b={id(1)}>{id(2) < 3}</a>); show(<a>x<b/></a>); const T = 1; show(<T>(a) =&gt; a</T>);
+=== main.tsx | =React.createElement =React.Fragment | the classic form
+const React = { createElement: (...a) => a, Fragment: "Fragment" }, p = { a: 1 };
+show(<a/>); show(<a b="1"/>); show(<a>x</a>); show(<a>{1}{2}{...[3, 4]}</a>); show(<></>); show(<>x</>); show(<a {...p}/>); show(<a {...p} key="1" b/>); show(<a key="1"/>); show(<a><b/></a>); show(<a>{}</a>);
+=== main.tsx | =h =F | the classic form with other names
+const h = (...a) => a, F = "F"; show(<a/>); show(<>x</>);
+=== main.tsx | =h =F | this as the classic function
+/** @jsx this.h */
+show((function () { return <a/>; }).call({ h: (...a) => a }));
+=== main.tsx | react | @jsx changes nothing in the newer form
+/** @jsx h */
+const h = () => 1; show(<a/>);
+=== main.tsx | react | @jsxRuntime classic
+/** @jsxRuntime classic @jsx no */
+/* @jsx h
+ * @jsxFrag F */
+const h = (...a) => a, F = "F"; show(<a/>); show(<>x</>);
+=== main.tsx | =h =F | @jsxImportSource
+/** @jsxImportSource other */
+show(<a/>); show(<a {...{}} {...null} key="1"/>);
+=== main.tsx | =h =F | @jsxRuntime automatic
+/* @jsxRuntime automatic */ show(<a/>);
+=== main.tsx | =h =F | a comment that is not the first thing, and one of a line
+// @jsx no
+const h = (...a) => ["h", ...a], F = 1; /** @jsx no */ show(<a/>);
+=== main.tsx | react | an import that only an element uses stays, and one for types goes
+import { Fragment as Foo } from "react"; import { Nothing } from "nowhere"; const a: Nothing = 1; show(<Foo b={a}/>);
+=== main.tsx | react | names that look like those of the import
+const _jsx = 1, jsx = 2, _Fragment = 3; show(<a b={_jsx} c={jsx}><>{_Fragment}</></a>);
+=== main.tsx | react | many children and attributes
+show(<a b1="1" b2="1" b3="1" b4="1" b5="1" b6="1" b7="1" b8="1" b9="1" b10="1" b11="1" b12="1" b13="1" b14="1" b15="1" b16="1" b17="1" b18="1" b19="1" b20="1" b21="1" b22="1" b23="1" b24="1" b25="1" b26="1" b27="1" b28="1" b29="1" b30="1" b31="1" b32="1" b33="1">{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}{19}{20}{21}{22}{23}{24}{25}{26}{27}{28}{29}{30}{31}{32}{33}{34}</a>);

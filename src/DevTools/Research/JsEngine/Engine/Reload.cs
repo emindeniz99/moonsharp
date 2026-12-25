@@ -498,7 +498,10 @@ namespace JsEngine
 				var notes = new Reloading();
 				Compiler.CompileModule(this, next, source.Text, source.IsTypeScript, notes);
 				ParseError error;
-				Program old = Parser.Parse(m.Code.Source, new ParserOptions { TypeScript = source.IsTypeScript, Module = true }, out error);
+				ParserOptions options = Compiler.OptionsFor(this, m.Name, source.IsTypeScript);
+				options.Module = true;
+				options.GoesOn = null; // it was read before
+				Program old = Parser.Parse(m.Code.Source, options, out error);
 				plan = new ReloadPlan(m.Code, old, next.Code, notes, m.Unfinished);
 
 				if (m.State != ModuleState.Done)

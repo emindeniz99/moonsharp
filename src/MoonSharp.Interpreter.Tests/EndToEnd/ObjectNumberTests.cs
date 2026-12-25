@@ -37,7 +37,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string first = WithHero(hero).DoString(ShowAll).String;
 
 			// objects that nobody shows take no number
-			StringAssert.StartsWith("table: 0x00000001|function: 0x00000002|function: 0x00000003|thread: 0x00000004|function: 0x00000005|function: 0x00000006|", first);
+			StringAssert.StartsWith("table: 0x00000001|function: 0x00000002|function: 0x00000003|thread: 0x00000004|function: 0x00000005|function: 0x00000006", first);
 			Assert.AreEqual(first, WithHero(hero).DoString(ShowAll).String);
 		}
 

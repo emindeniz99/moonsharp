@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.CoreLib.IO;

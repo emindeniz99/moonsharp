@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using System.Runtime.CompilerServices;
 
@@ -616,7 +615,7 @@ namespace MoonSharp.Interpreter
 			if (values.Length > 0 && values[values.Length - 1].Type == DataType.Void)
 				Array.Resize(ref values, values.Length - 1);
 
-			if (!values.Any(v => v.Type == DataType.Tuple))
+			if (!Array.Exists(values, v => v.Type == DataType.Tuple))
 				return NewTuple(values);
 
 			if (values.Length == 1)
@@ -744,7 +743,7 @@ namespace MoonSharp.Interpreter
 		public string ToPrintString(Script script)
 		{
 			if (m_TypeCode == (byte)DataType.Tuple)
-				return string.Join("\t", Tuple.Select(t => t.ToPrintString(script)).ToArray());
+				return string.Join("\t", Array.ConvertAll(Tuple, t => t.ToPrintString(script)));
 
 			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain(script);
 		}
@@ -815,7 +814,7 @@ namespace MoonSharp.Interpreter
 				case DataType.Number:
 					return IsInteger ? Execution.VM.LuaInteger.ToString(m_Integer) : NumberFormatting.ToLua52String(m_Number);
 				case DataType.Tuple:
-					return string.Join("\t", Tuple.Select(t => t.ToPrintStringPlain()).ToArray());
+					return string.Join("\t", Array.ConvertAll(Tuple, t => t.ToPrintStringPlain()));
 				case DataType.TailCallRequest:
 					return "(TailCallRequest -- INTERNAL!)";
 				case DataType.YieldRequest:
@@ -848,7 +847,7 @@ namespace MoonSharp.Interpreter
 			switch (Type)
 			{
 				case DataType.Tuple:
-					return string.Join("\t", Tuple.Select(t => t.ToPrintStringPlain()).ToArray());
+					return string.Join("\t", Array.ConvertAll(Tuple, t => t.ToPrintStringPlain()));
 				case DataType.TailCallRequest:
 					return "(TailCallRequest)";
 				case DataType.YieldRequest:
@@ -886,9 +885,9 @@ namespace MoonSharp.Interpreter
 				case DataType.Table:
 					return "(Table)";
 				case DataType.Tuple:
-					return string.Join(", ", Tuple.Select(t => t.ToString()).ToArray());
+					return string.Join(", ", Array.ConvertAll(Tuple, t => t.ToString()));
 				case DataType.TailCallRequest:
-					return "Tail:(" + string.Join(", ", Tuple.Select(t => t.ToString()).ToArray()) + ")";
+					return "Tail:(" + string.Join(", ", Array.ConvertAll(Tuple, t => t.ToString())) + ")";
 				case DataType.UserData:
 					return "(UserData)";
 				case DataType.Thread:

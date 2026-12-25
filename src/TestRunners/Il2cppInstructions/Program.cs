@@ -49,6 +49,8 @@ static class Program
 	{
 		"System.Diagnostics.Process", // 42 KB, and il2cpp has none of it
 		"System.Enum::Parse", "System.Enum::TryParse", "System.Convert::ChangeType", // 71 KB: all of IConvertible, the parser of dates too
+		"System.Numerics.BigInteger", // 34 KB. BigNatural is enough for the digits of a double
+		"System.Linq.Enumerable", // 53 KB for all of it. Array.FindAll, Array.Exists and a list do the same
 	};
 
 	static int Main(string[] args)
@@ -84,6 +86,12 @@ static class Program
 			return 2;
 		}
 
+		if (!Uses(typeof(Program).Assembly.Location, "HashSet`1") || Uses(typeof(Program).Assembly.Location, "HashSet"))
+		{
+			Console.WriteLine("The search for types is broken");
+			return 2;
+		}
+
 		if (args.Length == 0)
 			args = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "unity"), "*.dll");
 
@@ -104,6 +112,12 @@ static class Program
 
 				foreach (string collection in collections)
 					Console.WriteLine("  {0}: use GrowingArray, a class or int in place of the struct, or add it to s_Accepted with a reason", collection);
+
+				if (Uses(file, "HashSet`1"))
+				{
+					found++;
+					Console.WriteLine("  HashSet: use KeySet, whose code a player has anyway. This one is 18 KB, compressed");
+				}
 			}
 		}
 
@@ -130,8 +144,7 @@ static class Program
 		using (var pe = new PEReader(File.OpenRead(file)))
 		{
 			MetadataReader metadata = pe.GetMetadataReader();
-			// These two are compiled as a player, or are this program.
-			bool player = Path.GetFileName(file) == "UnityTestSources.dll" || file == typeof(Program).Assembly.Location;
+			bool player = Path.GetFileName(file) == "UnityTestSources.dll"; // compiled as one
 
 			foreach (MethodDefinitionHandle handle in metadata.MethodDefinitions)
 			{
@@ -140,7 +153,9 @@ static class Program
 				if (method.RelativeVirtualAddress == 0)
 					continue;
 
-				bool counts = player && !Space(metadata, method.GetDeclaringType()).StartsWith("MoonSharp.Interpreter.Tests");
+				bool counts = metadata.GetString(method.Name) == nameof(CallsParse) // of this program
+					|| (player && Space(metadata, method.GetDeclaringType()).StartsWith("MoonSharp.Interpreter")
+						&& !Space(metadata, method.GetDeclaringType()).StartsWith("MoonSharp.Interpreter.Tests"));
 				BlobReader il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
 
 				while (il.RemainingBytes > 0)
@@ -175,7 +190,8 @@ static class Program
 							break;
 						case OperandType.InlineMethod:
 							string called = Called(metadata, MetadataTokens.EntityHandle(il.ReadInt32()));
-							refused = refused || (counts && s_Dear.Any(dear => called.StartsWith(dear + "::") || called == dear));
+							refused = refused || (counts && s_Dear.Any(dear => called.StartsWith(dear + "::") || called == dear)
+								&& metadata.GetString(metadata.GetTypeDefinition(method.GetDeclaringType()).Name) != "LinqHelpers"); // public, and left out when a game does not call it
 							name += refused ? " of " + called : "";
 							break;
 						default: il.ReadInt32(); break;
@@ -189,6 +205,15 @@ static class Program
 		}
 
 		return places;
+	}
+
+	static bool Uses(string file, string type)
+	{
+		using (var pe = new PEReader(File.OpenRead(file)))
+		{
+			MetadataReader metadata = pe.GetMetadataReader();
+			return metadata.TypeReferences.Any(handle => metadata.GetString(metadata.GetTypeReference(handle).Name) == type);
+		}
 	}
 
 	static string Space(MetadataReader metadata, TypeDefinitionHandle handle)

@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.IO;
 
@@ -57,7 +56,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				append += " " + Symbol;
 
 			if (((usage & ((int)InstructionFieldUsage.SymbolList)) != 0) && (SymbolList != null))
-				append += " " + string.Join(",", SymbolList.Select(s => s.ToString()).ToArray());
+				append += " " + string.Join(",", Array.ConvertAll(SymbolList, s => s.ToString()));
 
 			return append;
 		}

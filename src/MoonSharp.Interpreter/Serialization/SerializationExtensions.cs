@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 
 namespace MoonSharp.Interpreter.Serialization
@@ -9,10 +8,10 @@ namespace MoonSharp.Interpreter.Serialization
 	/// </summary>
 	public static class SerializationExtensions
 	{
-		static HashSet<string> LUAKEYWORDS = new HashSet<string>()
-		{
+		static readonly DataStructs.KeySet<string> LUAKEYWORDS = new DataStructs.KeySet<string>
+		(
 			"and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"
-		};
+		);
 
 
 		public static string Serialize(this Table table, bool prefixReturn = false, int tabs = 0)
@@ -32,7 +31,7 @@ namespace MoonSharp.Interpreter.Serialization
 			if (prefixReturn)
 				sb.Append("return ");
 
-			if (!table.Values.Any())
+			if (!table.Values.GetEnumerator().MoveNext())
 			{
 				sb.Append("${ }");
 				return sb.ToString();
@@ -96,7 +95,7 @@ namespace MoonSharp.Interpreter.Serialization
 			if (dynValue.Type == DataType.Nil || dynValue.Type == DataType.Void)
 				return "nil";
 			else if (dynValue.Type == DataType.Tuple)
-				return (dynValue.Tuple.Any() ? SerializeValue(dynValue.Tuple[0], tabs) : "nil");
+				return (dynValue.Tuple.Length > 0 ? SerializeValue(dynValue.Tuple[0], tabs) : "nil");
 			else if (dynValue.IsInteger)
 				// The digits of the least integer are a float to Lua, with the minus sign before it. Lua 5.2 reads this too.
 				return dynValue.Integer == long.MinValue ? "(-9223372036854775807-1)" : dynValue.ToPrintStringPlain();

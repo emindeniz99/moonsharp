@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.IO;
@@ -97,7 +96,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							AddSymbolToMap(symbolMap, s);
 				}
 
-				foreach (SymbolRef sr in symbolMap.Keys.ToArray())
+				foreach (SymbolRef sr in new List<SymbolRef>(symbolMap.Keys))
 				{
 					if (sr.i_Env != null)
 						AddSymbolToMap(symbolMap, sr.i_Env);

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.CoreLib;
@@ -222,16 +221,16 @@ namespace MoonSharp.Interpreter
 
 		private static ModuleRegistration BuildRegistration(Type t)
 		{
-			MoonSharpModuleAttribute moduleAttr = (MoonSharpModuleAttribute)Framework.Do.GetCustomAttributes(t, typeof(MoonSharpModuleAttribute), false).FirstOrDefault();
+			MoonSharpModuleAttribute moduleAttr = GetAttribute<MoonSharpModuleAttribute>(t);
 
 			if (moduleAttr == null)
 				return null;
 
 			var members = new List<ModuleMember>();
 
-			foreach (MethodInfo mi in Framework.Do.GetMethods(t).Where(__mi => __mi.IsStatic))
+			foreach (MethodInfo mi in Array.FindAll(Framework.Do.GetMethods(t), m => m.IsStatic))
 			{
-				MoonSharpModuleMethodAttribute attr = (MoonSharpModuleMethodAttribute)mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).FirstOrDefault();
+				var attr = GetAttribute<MoonSharpModuleMethodAttribute>(mi);
 
 				if (attr != null)
 				{
@@ -248,22 +247,22 @@ namespace MoonSharp.Interpreter
 				}
 			}
 
-			foreach (FieldInfo fi in Framework.Do.GetFields(t).Where(_mi => _mi.IsStatic && _mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).ToArray().Length > 0))
+			foreach (FieldInfo fi in GetFieldsWith<MoonSharpModuleMethodAttribute>(t))
 			{
 				if (fi.FieldType != typeof(string))
 					return null;
 
-				MoonSharpModuleMethodAttribute attr = (MoonSharpModuleMethodAttribute)fi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleMethodAttribute>(fi);
 				string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : fi.Name;
 				members.Add(new ModuleMember { Kind = ModuleMemberKind.LuaFunction, Name = name, Field = fi });
 			}
 
-			foreach (FieldInfo fi in Framework.Do.GetFields(t).Where(_mi => _mi.IsStatic && _mi.GetCustomAttributes(typeof(MoonSharpModuleConstantAttribute), false).ToArray().Length > 0))
+			foreach (FieldInfo fi in GetFieldsWith<MoonSharpModuleConstantAttribute>(t))
 			{
 				if (fi.FieldType != typeof(string) && fi.FieldType != typeof(double))
 					return null;
 
-				MoonSharpModuleConstantAttribute attr = (MoonSharpModuleConstantAttribute)fi.GetCustomAttributes(typeof(MoonSharpModuleConstantAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleConstantAttribute>(fi);
 				string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : fi.Name;
 				members.Add(new ModuleMember { Kind = ModuleMemberKind.Constant, Name = name, Field = fi });
 			}
@@ -277,6 +276,17 @@ namespace MoonSharp.Interpreter
 				BuiltinId = Execution.VM.Processor.BuiltinId(module, name), MovesValues = Execution.VM.Processor.MovesValues(module, name) };
 		}
 
+		private static T GetAttribute<T>(MemberInfo member) where T : Attribute
+		{
+			object[] attributes = member.GetCustomAttributes(typeof(T), false);
+			return attributes.Length > 0 ? (T)attributes[0] : null;
+		}
+
+		private static FieldInfo[] GetFieldsWith<T>(Type t) where T : Attribute
+		{
+			return Array.FindAll(Framework.Do.GetFields(t), f => f.IsStatic && GetAttribute<T>(f) != null);
+		}
+
 		/// <summary>
 		/// The registration as it was before the cache, for module types the cache does not take.
 		/// </summary>
@@ -284,12 +294,12 @@ namespace MoonSharp.Interpreter
 		{
 			Table table = CreateModuleNamespace(gtable, t);
 
-			foreach (MethodInfo mi in Framework.Do.GetMethods(t).Where(__mi => __mi.IsStatic))
+			foreach (MethodInfo mi in Array.FindAll(Framework.Do.GetMethods(t), m => m.IsStatic))
 			{
-				if (mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).ToArray().Length > 0)
-				{
-					MoonSharpModuleMethodAttribute attr = (MoonSharpModuleMethodAttribute)mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleMethodAttribute>(mi);
 
+				if (attr != null)
+				{
 					if (!CallbackFunction.CheckCallbackSignature(mi, true))
 							throw new ArgumentException(string.Format("Method {0} does not have the right signature.", mi.Name));
 
@@ -311,17 +321,17 @@ namespace MoonSharp.Interpreter
 				}
 			}
 
-			foreach (FieldInfo fi in Framework.Do.GetFields(t).Where(_mi => _mi.IsStatic && _mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).ToArray().Length > 0))
+			foreach (FieldInfo fi in GetFieldsWith<MoonSharpModuleMethodAttribute>(t))
 			{
-				MoonSharpModuleMethodAttribute attr = (MoonSharpModuleMethodAttribute)fi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleMethodAttribute>(fi);
 				string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : fi.Name;
 
 				RegisterScriptField(fi, null, table, t, name);
 			}
 
-			foreach (FieldInfo fi in Framework.Do.GetFields(t).Where(_mi => _mi.IsStatic && _mi.GetCustomAttributes(typeof(MoonSharpModuleConstantAttribute), false).ToArray().Length > 0))
+			foreach (FieldInfo fi in GetFieldsWith<MoonSharpModuleConstantAttribute>(t))
 			{
-				MoonSharpModuleConstantAttribute attr = (MoonSharpModuleConstantAttribute)fi.GetCustomAttributes(typeof(MoonSharpModuleConstantAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleConstantAttribute>(fi);
 				string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : fi.Name;
 
 				RegisterScriptFieldAsConst(fi, null, table, t, name);
@@ -387,7 +397,7 @@ namespace MoonSharp.Interpreter
 
 		private static Table CreateModuleNamespace(Table gtable, Type t)
 		{
-			MoonSharpModuleAttribute attr = (MoonSharpModuleAttribute)(Framework.Do.GetCustomAttributes(t, typeof(MoonSharpModuleAttribute), false).First());
+			MoonSharpModuleAttribute attr = GetAttribute<MoonSharpModuleAttribute>(t);
 
 			return CreateModuleNamespace(gtable, attr.Namespace);
 		}

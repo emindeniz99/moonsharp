@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.Numerics;
 using System.Text;
 using MoonSharp.Interpreter.Execution.VM;
 
@@ -1010,19 +1009,17 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// Writes the decimal digits of round(<paramref name="ad"/> / 10^<paramref name="k"/>), the exact value of
 		/// the double rounded half to even ("0" for zero), into t_Digits and returns their count. A 128-bit path
 		/// covers the common cases (up to 19 decimals of a number below about 10^19, and integers below 2^64);
-		/// BigInteger does the rest.
+		/// BigNatural does the rest.
 		/// </summary>
 		static int RoundedDigits(double ad, int k)
 		{
 			ulong q;
-			BigInteger big;
+			BigNatural big;
 
 			if (TryRounded(ad, k, out q, out big))
 				return WriteDigits(q);
 
-			string text = big.ToString(CultureInfo.InvariantCulture);
-			text.CopyTo(0, DigitBuffer(text.Length), 0, text.Length);
-			return text.Length;
+			return big.TakeDigits(DigitBuffer(big.DigitsAtMost));
 		}
 
 		/// <summary>
@@ -1032,8 +1029,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		internal static ulong Rounded(double ad, int k)
 		{
 			ulong q;
-			BigInteger big;
-			return TryRounded(ad, k, out q, out big) ? q : (ulong)big;
+			BigNatural big;
+			return TryRounded(ad, k, out q, out big) ? q : big.Low;
 		}
 
 		internal static ulong Pow10(int exponent)
@@ -1042,9 +1039,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		// The rounded quotient in q when 128 bits are enough for it, otherwise in big.
-		static bool TryRounded(double ad, int k, out ulong q, out BigInteger big)
+		static bool TryRounded(double ad, int k, out ulong q, out BigNatural big)
 		{
-			big = default(BigInteger);
+			big = null;
 			long bits = BitConverter.DoubleToInt64Bits(ad);
 			int biased = (int)(bits >> 52) & 0x7FF;
 			ulong m = (ulong)bits & 0xFFFFFFFFFFFFFUL;
@@ -1074,23 +1071,23 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (TryRoundSmall(m, e, k, out q))
 				return true;
 
-			// ad = m * 2^e: num / den = ad / 10^k.
-			BigInteger num = new BigInteger(m), den = BigInteger.One;
+			// Twice ad / 10^k, where ad = m * 2^e, without its fraction: the last bit is the half.
+			big = new BigNatural(m << 1);
+			bool more = false; // whether there was a fraction
 
-			if (e >= 0) num <<= e;
-			else den <<= -e;
+			if (e > 0) big.ShiftLeft(e);
 
-			if (k >= 0) den *= BigInteger.Pow(10, k);
-			else num *= BigInteger.Pow(10, -k);
+			if (k < 0) big.MultiplyByPowerOf10(-k);
+			else more = big.DivideByPowerOf10(k);
 
-			BigInteger rem;
-			BigInteger quot = BigInteger.DivRem(num, den, out rem);
-			int c = (rem << 1).CompareTo(den);
+			if (e < 0) more |= big.ShiftRight(-e);
 
-			if (c > 0 || (c == 0 && !quot.IsEven))
-				quot += BigInteger.One;
+			more |= (big.Low & 2) != 0; // a half goes to the even number
+			bool half = big.ShiftRight(1);
 
-			big = quot;
+			if (half && more)
+				big.AddOne();
+
 			return false;
 		}
 

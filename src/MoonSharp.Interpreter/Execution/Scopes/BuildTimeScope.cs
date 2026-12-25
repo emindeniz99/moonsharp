@@ -146,12 +146,12 @@ namespace MoonSharp.Interpreter.Execution
 
 		// The symbols the script cannot assign to (Lua 5.4's <const> and <close>, the control variable of a loop in
 		// Lua 5.5). Kept here and not in the symbol, which a Lua 5.2 script would pay for in every load.
-		HashSet<SymbolRef> m_Consts;
+		DataStructs.KeySet<SymbolRef> m_Consts;
 
 		internal void MarkConst(SymbolRef symbol)
 		{
 			if (m_Consts == null)
-				m_Consts = new HashSet<SymbolRef>();
+				m_Consts = new DataStructs.KeySet<SymbolRef>();
 
 			m_Consts.Add(symbol);
 		}

@@ -43,12 +43,14 @@ project turns on for itself; it makes generic code slower. The default is what t
 | | Unity's default | full generic sharing |
 |---|---:|---:|
 | an empty program, all of it | 1,940,081 | 1,777,082 |
-| MoonSharp, this branch | +1,344,195 | +1,227,586 |
+| MoonSharp at 6dfd86d1 | +1,344,195 | +1,227,586 |
+| MoonSharp after [the cuts below](#what-went) | +1,161,754 | +1,066,689 |
 | MoonSharp 2.0.0 | +1,252,466 | +1,083,657 |
 | Lua-CSharp 0.5.8 | +1,153,465 | +887,150 |
 | xLua-NG 5ea10074, Lua 5.5.1 | +760,419 | +637,495 |
 
-- **This MoonSharp adds 91,729 bytes more than 2.0.0** in the default build, 143,929 with full sharing.
+- **MoonSharp added 91,729 bytes more than 2.0.0** in the default build, and 143,929 with full sharing. After the cuts it adds
+  90,712 and 16,968 less.
 - Each runs the same one-line script with its standard library. Nothing binds a C# type.
 - MoonSharp 2.0.0 is `lib/net40-client` of the NuGet package. Its documentation says to add entries to `link.xml` and not which, so
   the whole assembly is kept: it finds its own library by reflection.
@@ -139,7 +141,7 @@ the interpreter slower: code goes, and none of the rest is compiled in another w
   code: `ModuleRegister` names each function in code, for a fast first `Script`. A module needs a symbol that takes it out
   when the package is compiled.
 
-What I would do for the default build, in this order [an opinion, nothing of it is done]:
+What I would do for the default build, in this order [an opinion; 1, 2 and more of its kind are done, see the next section]:
 
 1. `os.execute`: no `Process` when `ENABLE_IL2CPP` is defined. 40 KB, one method, no cost in speed. In Unity the default platform
    class starts nothing already. Only a Windows game that sets `StandardPlatformAccessor` itself would notice, if `Process` works
@@ -155,6 +157,44 @@ What I would do for the default build, in this order [an opinion, nothing of it 
 What would buy size with speed is not in this list: `-Oz`, full sharing by an attribute, one method for several fast paths.
 
 With all of it the library would still add about 1 MB. The large rest is the engine, the compiler, the library of Lua and the bindings.
+
+### What went
+
+Branch `perf/library-size`, from 91789895 (batch/2026-12-25-g), the same way: ARM64, `-Os`, High, Unity's default for generic
+code. The program without the library is 1,940,081 bytes. [C] No script sees a difference, and no row was bought with speed.
+
+| Step | file and metadata, compressed | the library adds | saved by the step |
+|---|---:|---:|---:|
+| before | 3,329,474 | 1,389,393 | |
+| `os.execute` without `Process` in an IL2CPP player | 3,287,404 | 1,347,323 | 42,070 |
+| the values of an enum without `Enum.Parse` | 3,216,019 | 1,275,938 | 71,385 |
+| the name of the core library without `AssemblyName` | 3,202,404 | 1,262,323 | 13,615 |
+| no LINQ | 3,149,205 | 1,209,124 | 53,199 |
+| exact digits without `BigInteger` | 3,119,439 | 1,179,358 | 29,766 |
+| no `HashSet` | 3,101,835 | 1,161,754 | 17,604 |
+| **together** | | | **227,639**, 16% |
+
+| Other settings, the library adds | before | after | saved |
+|---|---:|---:|---:|
+| Minimal, Unity's default for generic code | 1,427,124 | 1,268,187 | 158,937 |
+| High, full generic sharing | 1,266,519 | 1,066,689 | 199,830 |
+
+- **A game that uses the same parts of .NET itself saves less**: its own `Enum.Parse`, `Convert.ChangeType`, LINQ or `HashSet`
+  brings them back, and they are the game's then. A project with packages often has some of them [U]. The code for `Process` is of no
+  use to any game.
+- **`Enum.Parse` was the largest and the least visible.** It is `Convert.ChangeType` inside, which calls every method of
+  `IConvertible`: `string` to `DateTime` is one, so the parser of dates and the calendars stayed, for one line that asked for the
+  value of an enum's name.
+- **`os.execute` had nothing to lose.** `Process.cpp` of il2cpp 6000.0.85f1 has "not implemented" in every method, `Start`'s too.
+- **`BigNatural` in place of `BigInteger`** gave the same text for 1.6 million numbers in five formats, in Lua 5.2 and 5.5, in
+  about 80% of the time (two runs of each, other work on the machine).
+- `System.Core.dll` and `System.Numerics.dll` are not in the program any more.
+- `Il2cppInstructions` fails when one of these calls comes back into the interpreter.
+- The library had grown by 45,198 bytes between 6dfd86d1 and 91789895, by other work of the day.
+
+What is left of this kind is small. In IL, of .NET: `decimal` 4 KB, for C# members of that type; streams and readers 6 KB, for `io`
+and dumps; `Convert` 2 KB. The checks of a dump before it runs (`DumpCheck`) are 36 KB of machine code, and safety. An array of a
+struct costs 2.3 KB of machine code for each struct, 72 KB for 31 of them: fewer structs would make scripts slower.
 
 ## The game, as IL2CPP code
 

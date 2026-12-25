@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 
 namespace MoonSharp.Interpreter.Loaders
@@ -11,7 +10,7 @@ namespace MoonSharp.Interpreter.Loaders
 	public class EmbeddedResourcesScriptLoader : ScriptLoaderBase
 	{
 		Assembly m_ResourceAssembly;
-		HashSet<string> m_ResourceNames;
+		DataStructs.KeySet<string> m_ResourceNames;
 		string m_Namespace;
 
 		/// <summary>
@@ -26,8 +25,8 @@ namespace MoonSharp.Interpreter.Loaders
 			}
 
 			m_ResourceAssembly = resourceAssembly;
-			m_Namespace = m_ResourceAssembly.FullName.Split(',').First();
-			m_ResourceNames = new HashSet<string>(m_ResourceAssembly.GetManifestResourceNames());
+			m_Namespace = m_ResourceAssembly.FullName.Split(',')[0];
+			m_ResourceNames = new DataStructs.KeySet<string>(m_ResourceAssembly.GetManifestResourceNames());
 		}
 
 		private string FileNameToResource(string file)

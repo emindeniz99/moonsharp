@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Compatibility;
@@ -23,7 +22,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		{
 			public readonly MethodInfo Method;
 			public readonly InteropAccessMode AccessMode;
-			public readonly HashSet<Type> AlreadyAddedTypes = new HashSet<Type>();
+			public readonly KeySet<Type> AlreadyAddedTypes = new KeySet<Type>();
 
 			public UnresolvedGenericMethod(MethodInfo mi, InteropAccessMode mode)
 			{
@@ -45,9 +44,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			{
 				bool changesDone = false;
 
-				foreach (MethodInfo mi in Framework.Do.GetMethods(type).Where(_mi => _mi.IsStatic))
+				foreach (MethodInfo mi in Framework.Do.GetMethods(type))
 				{
-					if (mi.GetCustomAttributes(typeof(ExtensionAttribute), false).Count() == 0 || !(mi.GetVisibilityFromAttributes() ?? mi.IsPublic))
+					if (!mi.IsStatic || mi.GetCustomAttributes(typeof(ExtensionAttribute), false).Length == 0 || !(mi.GetVisibilityFromAttributes() ?? mi.IsPublic))
 						continue;
 
 					if (mi.ContainsGenericParameters)
@@ -78,9 +77,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		{
 			lock (s_Lock)
 			{
-				foreach (string name in s_Registry.Keys.ToArray())
+				foreach (string name in new List<string>(s_Registry.Keys))
 				{
-					foreach (IOverloadableMemberDescriptor d in s_Registry.Find(name).ToArray())
+					foreach (IOverloadableMemberDescriptor d in new List<IOverloadableMemberDescriptor>(s_Registry.Find(name)))
 					{
 						MethodMemberDescriptor method = d as MethodMemberDescriptor;
 
@@ -89,14 +88,16 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 					}
 				}
 
-				foreach (string name in s_UnresolvedGenericsRegistry.Keys.ToArray())
+				foreach (string name in new List<string>(s_UnresolvedGenericsRegistry.Keys))
 				{
-					foreach (UnresolvedGenericMethod ugm in s_UnresolvedGenericsRegistry.Find(name).ToArray())
+					foreach (UnresolvedGenericMethod ugm in new List<UnresolvedGenericMethod>(s_UnresolvedGenericsRegistry.Find(name)))
 					{
 						if (unloading(ugm.Method.DeclaringType))
 							s_UnresolvedGenericsRegistry.RemoveValue(name, ugm);
 						else
-							ugm.AlreadyAddedTypes.RemoveWhere(t => unloading(t));
+							foreach (Type type in ugm.AlreadyAddedTypes.ToList())
+								if (unloading(type))
+									ugm.AlreadyAddedTypes.Remove(type);
 					}
 				}
 
@@ -154,28 +155,24 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 				Type genericType = GetGenericMatch(extensionType, extendedType);
 
-				if (ugm.AlreadyAddedTypes.Add(genericType))
+				if (genericType != null && ugm.AlreadyAddedTypes.Add(genericType))
 				{
-					if (genericType != null)
+					MethodInfo mi = InstantiateMethodInfo(ugm.Method, extensionType, genericType, extendedType);
+					if (mi != null)
 					{
-						MethodInfo mi = InstantiateMethodInfo(ugm.Method, extensionType, genericType, extendedType);
-						if (mi != null)
-						{
-							if (!MethodMemberDescriptor.CheckMethodIsCompatible(mi, false))
-								continue;
+						if (!MethodMemberDescriptor.CheckMethodIsCompatible(mi, false))
+							continue;
 
-							var desc = new MethodMemberDescriptor(mi, ugm.AccessMode);
+						var desc = new MethodMemberDescriptor(mi, ugm.AccessMode);
 
-							s_Registry.Add(ugm.Method.Name, desc);
-							++s_ExtensionMethodChangeVersion;
-						}
+						s_Registry.Add(ugm.Method.Name, desc);
+						++s_ExtensionMethodChangeVersion;
 					}
 				}
 			}
 
-			return s_Registry.Find(name)
-				.Where(d => d.ExtensionMethodType != null && Framework.Do.IsAssignableFrom(d.ExtensionMethodType, extendedType))
-				.ToList();
+			return new List<IOverloadableMemberDescriptor>(s_Registry.Find(name))
+				.FindAll(d => d.ExtensionMethodType != null && Framework.Do.IsAssignableFrom(d.ExtensionMethodType, extendedType));
 		}
 
 		private static MethodInfo InstantiateMethodInfo(MethodInfo mi, Type extensionType, Type genericType, Type extendedType)

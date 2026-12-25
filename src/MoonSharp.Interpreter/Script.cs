@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -880,7 +879,12 @@ namespace MoonSharp.Interpreter
 		{
 			if ((debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
 			{
-				debugger.SetByteCode(Enumerable.Range(0, chunk.Count).Select(i => chunk.GetInstruction(i).ToString()).ToArray());
+				var code = new string[chunk.Count];
+
+				for (int i = 0; i < code.Length; i++)
+					code[i] = chunk.GetInstruction(i).ToString();
+
+				debugger.SetByteCode(code);
 			}
 		}
 

@@ -5,24 +5,42 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
+	/// <summary>
+	/// The code of one chunk, with everything its instructions refer to. The closures made from it hold it, and so do
+	/// the frames that run them: when none is left, the collector frees it. Its addresses count from 0.
+	/// </summary>
 	internal class ByteCode : RefIdObject
 	{
 		public Script Script { get; private set; }
 
-		// The code of every chunk of the Script, one after the other, and what its instructions refer to. They are
-		// only appended to: an array that the processor read earlier stays valid for every address it holds.
-		internal CodeInstruction[] Code = new CodeInstruction[0];
-		internal LuaValue[] Constants = new LuaValue[0];
-		internal FieldSite[] Fields = new FieldSite[0];
-		internal SymbolRef[] Symbols = new SymbolRef[0];
-		internal SymbolRef[][] SymbolLists = new SymbolRef[0][];
-		string[] m_Names = new string[0];
-		SourceRef[] m_Sources = new SourceRef[0];
-		int[] m_SourceOf = new int[0];
+		/// <summary>
+		/// The text and the positions of the chunk; null while it is loaded, when the source holds them.
+		/// </summary>
+		internal SourceText Text;
+
+		// A load gives them their room at once.
+		static readonly CodeInstruction[] s_NoCode = new CodeInstruction[0];
+		static readonly int[] s_NoSources = new int[0];
+
+		// The arrays that a load fills, before Seal makes copies of the exact length. They are kept for the next load of the
+		// process, which takes them: a load meanwhile, inside this one or on another thread, finds none. Longer ones go.
+		static CodeInstruction[] s_SpareCode;
+		static int[] s_SpareSources;
+		const int MaxSpare = 3500; // 126 KB and 14 KB
+
+		internal CodeInstruction[] Code = Interlocked.Exchange(ref s_SpareCode, null) ?? s_NoCode;
+		internal LuaValue[] Constants = new LuaValue[4];
+		internal FieldSite[] Fields = new FieldSite[4];
+		internal SymbolRef[] Symbols = new SymbolRef[4];
+		internal SymbolRef[][] SymbolLists = new SymbolRef[4][];
+		string[] m_Names = new string[4];
+		SourceRef[] m_Sources = new SourceRef[4];
+		int[] m_SourceOf = Interlocked.Exchange(ref s_SpareSources, null) ?? s_NoSources;
 		int m_ConstantCount, m_FieldCount, m_SymbolCount, m_SymbolListCount, m_NameCount, m_SourceCount;
 
 		/// <summary>
@@ -30,53 +48,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal int Count;
 
-		// The counts above when the chunk began that is being compiled or read.
-		int m_FirstConstant, m_FirstField, m_FirstSymbol, m_FirstSymbolList, m_FirstName, m_FirstSource, m_FirstLongString;
-		long m_FirstStringBytes;
+		/// <summary>
+		/// The identifiers of the source, each once: the Script keeps them for later chunks while a chunk uses them.
+		/// </summary>
+		internal readonly List<string> Names = new List<string>();
 		// The long strings among the constants, the keys and the names. The script can hold them too, so a measurement
 		// visits them. The bytes of the short ones are the chunk's: when the script holds one too, it counts twice.
-		internal readonly List<string> LongStrings = new List<string>();
+		internal readonly List<string> LongStrings = new List<string>(0);
 		long m_StringBytes;
-		Dictionary<string, DynValue> m_Keys;
+		Dictionary<string, DynValue> m_Keys = new Dictionary<string, DynValue>();
 		// Instructions between two counts for the limits of the Script.
 		const int CountInterval = 1024;
 		int m_UntilCount = CountInterval;
-		bool m_IsLoading;
 		private List<SourceRef> m_SourceRefStack = new List<SourceRef>();
 		private SourceRef m_CurrentSourceRef = null;
 
 		internal LoopTracker LoopTracker = new LoopTracker();
 
-		// No function has more registers (Processor.ClearRegisters).
-		internal int LargestFrame;
-
-		// The functions of the running load, for RegisterCompiler.CompileAll, and all register code.
+		// The functions of the running load, for RegisterCompiler.CompileAll.
 		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
-		// Kept for the next load, with the room of its lists.
-		internal Tree.RegisterCompiler RegisterCompiler;
+		// The register code of the chunk's functions.
 		internal RegisterProto[] Registers = new RegisterProto[0];
-		int m_RegisterCount, m_FirstRegister;
-		long m_RegisterBytes, m_BytesBeforeLoad;
+		int m_RegisterCount;
+		long m_RegisterBytes;
 
-		// Where the stack code goes on in register code, once for all functions. A call that
-		// register code makes returns to RegisterBase + 1 (RegResume) or, a tail call, to RegisterBase + 3 (Ret);
-		// a coroutine that yielded by itself goes on at RegisterBase + 5 (RegCont). The Nop before each is
-		// what "the instruction before the return address" finds (Processor.StackAddress).
-		internal int RegisterBase = NoRegisterBase;
-		const int NoRegisterBase = int.MinValue / 2;
+		// Every chunk starts with the places where the stack code goes on in register code, also a chunk that has none:
+		// so these addresses mean nothing else in any chunk. The Nop before each is what "the instruction before the return
+		// address" finds (Processor.StackAddress).
+		internal const int RegisterReturns = 6;
+		// A call that register code makes returns here (RegResume), a tail call here (Ret), and a coroutine that yielded by
+		// itself goes on here (RegCont).
+		internal const int RegisterResume = 1, RegisterTailReturn = 3, RegisterContinue = 5;
 
-		internal void EmitRegisterReturns()
+		void EmitRegisterReturns()
 		{
-			if (RegisterBase >= 0)
-				return;
-
-			Script.AllowRegisters();
-			RegisterBase = Count;
-			Emit_Nop("register call");
+			Reserve(RegisterReturns);
+			Emit(OpCode.Nop);
 			Emit(OpCode.RegResume);
-			Emit_Nop("register tail call");
+			Emit(OpCode.Nop);
 			Emit_Ret(1);
-			Emit_Nop("register yield");
+			Emit(OpCode.Nop);
 			Emit(OpCode.RegCont);
 		}
 
@@ -85,11 +96,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void AddRegisterCode(int meta, RegisterProto code)
 		{
-			LargestFrame = Math.Max(LargestFrame, code.FrameSize);
+			Script.LargestFrame = Math.Max(Script.LargestFrame, code.FrameSize);
 			Append(ref Registers, ref m_RegisterCount, code);
 			m_RegisterBytes += code.Bytes;
 			Code[meta].FusedOpCode = OpCode.RegEnter;
 			Code[meta].NumVal3 = m_RegisterCount - 1;
+		}
+
+		/// <summary>
+		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> did.
+		/// </summary>
+		internal void SealRegisters()
+		{
+			RegisterCandidates = null;
+			Trim(ref Registers, m_RegisterCount);
 		}
 
 		/// <summary>
@@ -103,6 +123,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public ByteCode(Script script)
 		{
 			Script = script;
+			EmitRegisterReturns();
 		}
 
 
@@ -167,17 +188,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void Seal(int fuseFrom)
 		{
-			Script.CountCode();
-			m_Keys = null;
+			Script.CountCode(this);
 
-			// Data and empty statements have more tokens than instructions.
-			if (Count < Code.Length / 2)
-			{
-				Array.Resize(ref Code, Count + 1);
-				Array.Resize(ref m_SourceOf, Count);
-			}
+			Names.TrimExcess();
+
+			// Only a load needs these.
+			m_Keys = null;
+			m_SourceRefStack = null;
+			LoopTracker = null;
+
 
 			Reserve(ref Code, Count + 1);
+			CopyOut(ref Code, Count + 1, ref s_SpareCode);
+			CopyOut(ref m_SourceOf, Count, ref s_SpareSources);
+			Trim(ref Constants, m_ConstantCount);
+			Trim(ref Fields, m_FieldCount);
+			Trim(ref Symbols, m_SymbolCount);
+			Trim(ref SymbolLists, m_SymbolListCount);
+			Trim(ref m_Names, m_NameCount);
+			Trim(ref m_Sources, m_SourceCount);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
 			if (RegisterCandidates.Count == 0)
@@ -201,7 +230,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (--m_UntilCount == 0)
 			{
 				m_UntilCount = CountInterval;
-				Script.CountCode();
+				Script.CountCode(this);
 			}
 
 			return GetJumpPointForLastInstruction();
@@ -313,9 +342,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue value = constant.ToLuaValue();
 
-			// The same few constants follow each other: nil, 0, 1. The constants of another chunk are not looked at,
-			// so that a chunk is on its own.
-			for (int k = m_ConstantCount - 1; k >= m_FirstConstant && k >= m_ConstantCount - 8; k--)
+			// The same few constants follow each other: nil, 0, 1.
+			for (int k = m_ConstantCount - 1; k >= 0 && k >= m_ConstantCount - 8; k--)
 			{
 				if (Constants[k].Type == value.Type && Constants[k].Object == value.Object
 					&& BitConverter.DoubleToInt64Bits(Constants[k].Number) == BitConverter.DoubleToInt64Bits(value.Number))
@@ -351,23 +379,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		void AddString(string s)
 		{
-			m_StringBytes += CountString(s);
-		}
-
-		/// <summary>
-		/// The bytes of a string that the code holds, when it is short. A long one goes to <see cref="LongStrings"/>.
-		/// </summary>
-		internal long CountString(string s)
-		{
 			if (s == null)
-				return 0;
+				return;
+
+			long bytes = MemoryMeter.StringBytes(s.Length);
 
 			if (s.Length < 64)
-				return MemoryMeter.StringBytes(s.Length);
-
-			Script.Charge(MemoryMeter.StringBytes(s.Length));
-			LongStrings.Add(s);
-			return 0;
+			{
+				m_StringBytes += bytes;
+			}
+			else
+			{
+				Script.Charge(bytes);
+				LongStrings.Add(s);
+			}
 		}
 
 		// { [k] = v } has a cache for the case that k is the same string every time, as in { x = v }.
@@ -399,7 +424,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static void Reserve<T>(ref T[] items, int count)
 		{
 			if (count > items.Length)
-				Array.Resize(ref items, Math.Max(count, items.Length < 16 ? 16 : items.Length + (items.Length >> 1)));
+				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
+		}
+
+		static void CopyOut<T>(ref T[] items, int count, ref T[] spare)
+		{
+			T[] filled = items;
+			items = new T[count];
+			Array.Copy(filled, items, count);
+
+			if (filled.Length <= MaxSpare)
+			{
+				Array.Clear(filled, 0, count);
+				Interlocked.Exchange(ref spare, filled);
+			}
+		}
+
+		// Nothing is added after a chunk is complete, and it can stay as long as the game: the copy is worth the room.
+		static void Trim<T>(ref T[] items, int count)
+		{
+			if (items.Length - count > Math.Max(8, items.Length >> 4))
+				Array.Resize(ref items, count);
 		}
 
 		/// <summary>
@@ -448,7 +493,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal string NameOf(ref CodeInstruction i)
 		{
-			return i.Ref >= 0 ? m_Names[i.Ref] : null;
+			if (i.Ref >= -1)
+				return i.Ref >= 0 ? m_Names[i.Ref] : null;
+
+			// A function without a name of its own (Emit_FunctionEntry).
+			return "<" + m_Sources[-2 - i.Ref].FormatLocation(Script, true) + ">";
+		}
+
+		/// <summary>
+		/// Moves <paramref name="address"/> past the Nops there to the Meta of a function; false when it is not one's.
+		/// </summary>
+		internal bool FindMeta(ref int address)
+		{
+			while (Code[address].OpCode == OpCode.Nop)
+				address++;
+
+			return Code[address].OpCode == OpCode.Meta;
 		}
 
 		internal SourceRef SourceOf(int address)
@@ -456,39 +516,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_Sources[m_SourceOf[address]];
 		}
 
-		// Removes everything of the chunk that began at an address.
-		void RemoveFrom(int address)
-		{
-			m_Keys = null;
-			Count = address;
-			Truncate(ref Code, Count);
-			Truncate(ref m_SourceOf, Count);
-			Truncate(ref Constants, m_ConstantCount = m_FirstConstant);
-			Truncate(ref Fields, m_FieldCount = m_FirstField);
-			Truncate(ref Symbols, m_SymbolCount = m_FirstSymbol);
-			Truncate(ref SymbolLists, m_SymbolListCount = m_FirstSymbolList);
-			Truncate(ref m_Names, m_NameCount = m_FirstName);
-			Truncate(ref m_Sources, m_SourceCount = m_FirstSource);
-			Truncate(ref Registers, m_RegisterCount = m_FirstRegister);
-			m_RegisterBytes = m_BytesBeforeLoad;
-
-			if (RegisterBase >= address)
-				RegisterBase = NoRegisterBase;
-			LongStrings.RemoveRange(m_FirstLongString, LongStrings.Count - m_FirstLongString);
-			m_StringBytes = m_FirstStringBytes;
-		}
-
-		// An array that the chunk made much longer gives its room back: nothing counts that for the memory limit.
-		static void Truncate<T>(ref T[] items, int count)
-		{
-			if (count < items.Length / 2)
-				Array.Resize(ref items, count);
-			else
-				Array.Clear(items, count, items.Length - count);
-		}
-
 		/// <summary>
-		/// What the code holds, with the chunk that is being added, for <see cref="MemoryMeter"/>. An access with a
+		/// What the code holds, for <see cref="MemoryMeter"/>. An access with a
 		/// constant key counts the cache that it gets when it runs.
 		/// </summary>
 		internal long Bytes
@@ -497,7 +526,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return (long)MemoryMeter.InstructionBytes * Count + (long)MemoryMeter.ValueBytes * m_ConstantCount
 					+ (long)MemoryMeter.FieldSiteBytes * m_FieldCount + (long)MemoryMeter.SymbolBytes * (m_SymbolCount + m_SymbolListCount)
-					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_RegisterBytes + m_StringBytes;
+					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_RegisterBytes + m_StringBytes + MemoryMeter.ChunkBytes + 8L * Names.Count;
 			}
 		}
 
@@ -519,45 +548,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Starts to add the instructions of a chunk, and returns the address of the first one. The interrupt handler
-		/// can run meanwhile. Lua code that it calls runs, but it cannot load any, whose instructions would come between.
+		/// What <see cref="Script.CountCode"/> has counted of the chunk while it is loaded.
 		/// </summary>
-		internal int BeginLoad()
-		{
-			if (m_IsLoading)
-				throw new ScriptRuntimeException("cannot load a chunk while the interrupt handler runs inside another load");
-
-			m_IsLoading = true;
-			m_FirstConstant = m_ConstantCount;
-			m_FirstField = m_FieldCount;
-			m_FirstSymbol = m_SymbolCount;
-			m_FirstSymbolList = m_SymbolListCount;
-			m_FirstName = m_NameCount;
-			m_FirstSource = m_SourceCount;
-			m_FirstRegister = m_RegisterCount;
-			m_BytesBeforeLoad = m_RegisterBytes;
-			m_FirstLongString = LongStrings.Count;
-			m_FirstStringBytes = m_StringBytes;
-			m_Keys = new Dictionary<string, DynValue>();
-			return Count;
-		}
-
-		/// <summary>
-		/// Ends what <see cref="BeginLoad"/> started at <paramref name="first"/>. A load that failed leaves nothing.
-		/// Calling it again with false takes back the last load, for <see cref="Script.CheckString"/>.
-		/// </summary>
-		internal void EndLoad(int first, bool succeeded)
-		{
-			m_IsLoading = false;
-			RegisterCandidates.Clear();
-
-			if (!succeeded)
-			{
-				LoopTracker = new LoopTracker();
-				RemoveFrom(first);
-				Script.UncountCode();
-			}
-		}
+		internal long CountedBytes;
+		internal int CountedInstructions;
 
 		/// <summary>
 		/// With ScriptOptions.UseLuaErrorLocations, gives an instruction the line that Lua gives it.
@@ -765,6 +759,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
+		/// <summary>
+		/// The entry of a function. One without a <paramref name="name"/> is called by where it starts,
+		/// "&lt;chunk:line&gt;": that text is made when an error, a debugger or a dump asks for it, not at each load.
+		/// </summary>
+		public int Emit_FunctionEntry(string name)
+		{
+			int meta = Emit_Meta(name, OpCodeMetadataType.FunctionEntrypoint);
+
+			if (name == null)
+				Code[meta].Ref = -2 - m_SourceOf[meta];
+
+			return meta;
+		}
+
 		public int Emit_BeginFn(RuntimeScopeFrame stackFrame)
 		{
 			return Emit(OpCode.BeginFn, stackFrame.Count, stackFrame.ToFirstBlock, reference: AddSymbolList(stackFrame.DebugSymbols.ToArray()));
@@ -853,5 +861,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Emit(OpCode.Swap, p1, p2);
 		}
 
+	}
+
+	/// <summary>
+	/// An address with the chunk it is in. Every chunk counts from 0, so for anything that outlives an instruction the
+	/// address alone says nothing.
+	/// </summary>
+	internal struct CodeAddress
+	{
+		public readonly ByteCode Chunk;
+		public readonly int Address;
+
+		public CodeAddress(ByteCode chunk, int address)
+		{
+			Chunk = chunk;
+			Address = address;
+		}
+
+		public bool Exists
+		{
+			get { return Chunk != null && Address >= 0 && Address < Chunk.Count; }
+		}
+
+		public SourceRef Source
+		{
+			get { return Exists ? Chunk.SourceOf(Address) : null; }
+		}
+
+		public bool Is(ByteCode chunk, int address)
+		{
+			return Chunk == chunk && Address == address;
+		}
 	}
 }

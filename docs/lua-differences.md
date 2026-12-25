@@ -14,13 +14,15 @@ A string is a .NET `string`: text in UTF-16 units, not bytes. **This will not ch
 script saves depends on it. `#` counts units: `#"é"` is 1 and `#"😀"` is 2, where Lua with a file in UTF-8 gives 2 and 4. `string.sub`,
 `string.reverse` and patterns work on units too, so they can cut an emoji in half. `("é"):upper()` is `É` in a Lua 5.2 script and stays `é` in
 Lua 5.5, which changes only ASCII letters, as Lua does. `utf8` (Lua 5.5) counts characters: `utf8.len("😀")` is 1, `utf8.codepoint("😀")` is
-128512, and its positions are units, the same as those of `string.sub`. `string.byte` is for the units up to 255; above that it gives 63, the `?`.
+128512, and its positions are units, the same as those of `string.sub`. `string.byte` gives the unit in a Lua 5.5 script, and
+`string.char` takes 0 to 65535, so `string.char(s:byte(1, -1))` is `s` for every text. In a Lua 5.2 script `string.byte` gives 63, the `?`, for a
+unit above 255, as MoonSharp always did: games have hashes made with it in their saved data. `string.unicode` gives the unit there.
 
 ```lua
 print(#"é", #"😀", utf8.len("é"), utf8.len("😀"))            --> 1 2 1 1
 print(("é"):upper(), ("hello"):upper())                      --> é HELLO
 print(utf8.codepoint("😀"), (utf8.offset("a😀b", 3)))        --> 128512 4
-print(("é"):byte(), ("😀"):byte(), ("a😀b"):sub(1, 1))       --> 233 63 a
+print(("é"):byte(), ("😀"):byte(), ("a😀b"):sub(1, 1))       --> 233 55357 a
 ```
 
 Bytes from a file or the network are not text until C# decodes them (`Encoding.UTF8.GetString`).
@@ -35,7 +37,7 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 | `{[k] = 1, {f()}, ["n" .. k] = 2}`, where `k` is nil | "table index is nil", and `f` does not run: each field is stored before the next is read | `f` runs, and the error is the one of `"n" .. k`: with a call between the values, all are computed before they are stored |
 | `tostring(1e15)`, `tostring(2^53)` | `1e+15`, `9.007199254741e+15` (14 digits) | `1000000000000000`, `9007199254740992`: a whole number has all its digits up to 2^53. Other numbers have Lua's 14 digits (`0.1 + 0.2` is `0.3`) |
 | `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters. A library that encodes bytes gives another result for text outside ASCII: one test of basexx and the test of base64 |
-| `string.char(256)` | error, "value out of range" | the character U+0100. One test of vstruct expects the error |
+| `string.char(256)` | error, "value out of range" | the character U+0100, in both versions, so that `string.char` takes what `string.byte` gives; above 65535 a Lua 5.5 script gets the error. One test of vstruct expects the error |
 | `("aaa"):gsub("a", "b", -1)` | `bbb`; Lua 5.1, 5.3 and later: `aaa` | `aaa` |
 | `pairs(t)` | any order | the order in which the keys were added. The tests of middleclass, ftcsv, xml2lua, dkjson and luaunit print or compare in Lua's order |
 | In a `pairs` loop: `t[k] = nil` for the current key, then a value for a key that the loop cleared before | goes on (the manual calls a store into a cleared key undefined) | error "invalid key to 'next'": that store forgets every cleared key, the current one too. Clearing alone, and a new value for a key that still has one, are fine |
@@ -45,7 +47,7 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 | `for k in pairs(io)`, `rawget(io, "stdout")` | `stdin`, `stdout` and `stderr` are fields | they come through `__index`, so that a host can change the stream: `io.stdout` works, `pairs` does not list it. serpent finds the name of `io.stdin` by searching `io` and cannot write it |
 | `io.popen` | starts a program | not there. 18 tests of argparse start the script with it |
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |
-| `debug.traceback()` and `debug.getinfo(level)` in a function that was called with `return f()` | the caller has no frame any more: "(...tail calls...)", and the levels skip it | the caller is listed and counts as a level, and `istailcall` is false. The levels of `error(msg, 2)` skip it, as in Lua |
+| `debug.traceback()` in a function that was called with `return f()` | the caller has no frame any more: one line `(...tail calls...)` | the caller's line is there, with `(tail call)` behind it: more than Lua can say. The levels of `debug.getinfo`, of `error` and of `debug.traceback(msg, level)` do not count it, as in Lua |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
 | `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | no weak tables: `t` keeps everything |
 
@@ -74,7 +76,7 @@ character, as Lua shows it.
 
 A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5.5 so far as
 [research/2026-12-24-lua-5.5.md](research/2026-12-24-lua-5.5.md) lists them. The rows above hold there too, except
-`loadstring`, the text of a float and `string.char(256)`, which are as in Lua 5.5. What differs from Lua 5.5.1 on top of them
+`loadstring` and the text of a float, which are as in Lua 5.5. What differs from Lua 5.5.1 on top of them
 (run on 2026-12-24):
 
 | Script | Lua 5.5 | Here |
@@ -84,6 +86,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | a surrogate without its pair | invalid unless `lax` | the same; the second char of a pair is what a continuation byte is in Lua |
 | `utf8.charpattern` | `[\0-\x7F\xC2-\xFD][\x80-\xBF]*` | `[^\uDC00-\uDFFF][\uDC00-\uDFFF]*`: one char, or a pair |
 | UTF-8 bytes that the script holds, one in each char (`"\xC3\xA9"`, a file read through `io`, `string.char(195, 169)`) | `utf8` decodes them | not decoded: two chars. The host hands over text: `script.Globals["name"] = Encoding.UTF8.GetString(bytes)` |
+| `string.unpack("B", "€")`, and a file of mode `"wb"` that gets `"€"` | the bytes of its UTF-8 | an error, "contains a character above 255": text is no bytes |
 | `string.pack("<i2", 1)` | two bytes | two chars: one byte in each char, so `#` and `string.byte` agree with Lua |
 | `"\u{20AC}"` | the three bytes of its UTF-8 | the one char U+20AC; a code above `10FFFF` is a syntax error |
 | `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |

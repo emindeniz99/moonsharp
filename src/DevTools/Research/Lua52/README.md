@@ -116,6 +116,8 @@ describes:
 |---|---|
 | `programs/programs.py SEED COUNT` | Prints big programs: closures, goto, metamethods, coroutines, errors |
 | `programs/kinds.py SEED COUNT [kind,...]` | Prints small programs of one kind: `constfold`, `forloop`, `lexprog`, `order`, `va`, `meta`, `scope`, `loadp` |
+| `programs/chunks.py SEED COUNT`, `programs/chunks.lua PROGRAMS [split]` | Random functions that call each other, and a runner that loads each into a chunk of its own. The other generators put a program into one chunk, so they cannot see a mistake about the chunk of a caller |
+| `programs/tracebacks.py SEED COUNT` | Coroutines that die of an error below random calls, and `debug.traceback` of each. 6,000 were the same as Lua 5.2.4's on 2026-12-24 |
 | `programs/harness.lua` | Runs each program of a file in its own environment, with a limit on steps, and prints what it did |
 | `programs/run.sh` | Runs a file on Lua, on MoonSharp and on MoonSharp from bytecode, and shows the shortest programs that differ |
 | `programs/pair.sh OLD NEW FIRST LAST` | Random programs of the seeds `FIRST` to `LAST` on two builds of `msrun.dll`, from source and from bytecode, error positions included |
@@ -142,7 +144,7 @@ line of an error has to be Lua's, except where MIGRATING.md lists a difference (
 | `programs/luau_pairs.py SEED COUNT` | For what `luau.py` cannot write: targets with calls, `//` and compound assignment on objects, strings with `__tostring`, `continue` in every loop. Each runs next to its long form with every call logged, and a line `DIFFERENT` is a bug |
 | `programs/luau_loops.py SEED COUNT` | Loops over tables and `__iter` in Luau, with what may change the table under them. `luau_harness.lua` runs them on the real `luau`, `modes` with `LUAU=1` here |
 | `programs/scripts/` | Two `Script`s that get each other's functions, coroutines and tables and use them in every way. Only script errors may come of it, and both scripts have to work as before |
-| `programs/tables/` | `tables SEED ROUNDS`: random stores, losses, loops and removals on three tables, from Lua and from C#, against a plain list with the rules that `Table` documents: contents, order, length, `next`. A third of the rounds have a memory limit: a store that is refused changes nothing |
+| `programs/tables/` | `tables SEED ROUNDS`: random stores, losses, loops and removals on three tables, from Lua and from C#, against a plain list with the rules that `Table` documents: contents, order, length, `next`. A third of the rounds have a memory limit: a store that is refused changes nothing. `LUA_VERSION=5.5` runs them with integers and floats |
 | `programs/reload/` | `reload [seed] [rounds]`: a host that loads new versions of a module while Lua and C# still hold parts of the old ones: functions, closures, coroutines in every state, objects, delegates, exceptions. Each part has to go on with its own version, the code of a version has to be there as long as something needs it and no longer, and what it keeps has to be measured |
 | `programs/lua.sh` | Runs a file on Lua 5.2 and goes on after a program that crashes it |
 | `programs/damage/`, `programs/load.lua` | Changes tokens and characters of programs, loads and runs them, and reports every exception that is no script error; then compares with Lua which of them load |

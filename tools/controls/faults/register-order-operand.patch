@@ -1,0 +1,17 @@
+Fault: register code: a local is read after the call to its right, which can change it
+Test: unit RegisterVmTests.RegisterVm_ProgramsMatchTheStackVm REGISTER_VM=1
+Test: unit RegisterVmTests.RegisterVm_ProgramsMatchTheStackVm REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+index 38f5bef4..d0609080 100644
+--- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+@@ -375,7 +375,7 @@ namespace MoonSharp.Interpreter.Tree
+ 			SymbolRef local = LocalOf(e);
+ 
+ 			if (local != null && local.i_Captured && later != null && !IsQuiet(later))
+-				return Expr(e, Temporary());
++				return Expr(e, -1);
+ 
+ 			return constants ? Operand(e) : Expr(e, -1);
+ 		}

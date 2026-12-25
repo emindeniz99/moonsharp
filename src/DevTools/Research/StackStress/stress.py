@@ -36,7 +36,7 @@ edit("Execution/VM/ValueStack.cs",
 		// A push makes the stack count slots high for the first time in this instruction.
 		bool MustMove(int count)
 		{
-			if (!Stress || count <= m_High || Items.Length > 4096) // not in a deep recursion, where it would copy for hours
+			if (!Stress || count <= m_High || (Items.Length > 4096 && count >= 2048)) // not in a deep recursion, where it would copy for hours
 				return false;
 
 			m_High = count;
@@ -46,8 +46,14 @@ edit("Execution/VM/ValueStack.cs",
 		void Move(int capacity)
 		{
 			LuaValue[] old = Items;
-			Items = new LuaValue[Math.Max(capacity, old.Length)];
-			Array.Copy(old, Items, old.Length);
+			int length = Math.Max(capacity, old.Length);
+
+			// A stack overflow is over: from here on the stack moves again.
+			if (length > 4096 && capacity <= 4096 && Count < 2048)
+				length = 4096;
+
+			Items = new LuaValue[length];
+			Array.Copy(old, Items, Math.Min(length, old.Length));
 
 			for (int k = 0; k < old.Length; k++)
 				old[k] = new LuaValue() { Object = s_Poison, Number = 7.7e77, Type = POISON };
@@ -113,7 +119,7 @@ edit("Execution/VM/ValueStack.cs",
 ("else if (count > Items.Length)", "else if (count > Items.Length || MustMove(count))", 1),
 ("			LuaValue[] old = Items;\n			LuaValue[] items = new LuaValue[newCapacity];", """			if (Stress)
 			{
-				Move(requiredCapacity > Items.Length ? newCapacity : Items.Length);
+				Move(requiredCapacity > Items.Length ? newCapacity : requiredCapacity);
 				return;
 			}
 
@@ -213,7 +219,13 @@ edit("Execution/VM/ValueStack.cs",
 				if (Stress && lower && Items.Length <= 4096)
 					Move(Items.Length);
 """, 1),
-("		public void MoveBack(LuaValue[] items)\n", """		internal void MoveThereAndBack()
+("		public void MoveBack(LuaValue[] items)\n", """		internal void MoveNow()
+		{
+			if (Stress && Items.Length <= 4096)
+				Move(Items.Length);
+		}
+
+		internal void MoveThereAndBack()
 		{
 			if (!Stress || Items.Length > 4096)
 				return;
@@ -229,3 +241,6 @@ edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
 ("			DebugContext debug = m_Debug;\n\n			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)\n", "			DebugContext debug = m_Debug;\n			m_ValueStack.MoveThereAndBack();\n\n			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)\n", 1),
 ("			if (length < 1024)\n				return;\n", "			if (length < 1024)\n			{\n				m_ValueStack.MoveThereAndBack(); // as for a long one\n				return;\n			}\n", 1),
 ("a != null && a.Length >= 1024 && b != null && b.Length >= 1024", "a != null && b != null", 1))
+# '...' adds a slot only when it is longer than the frame has room for: here it moves the stack with any length.
+edit("Execution/VM/Processor/Processor_Registers.cs",
+("			if (count < 0)\n			{\n				count = available;\n", "			m_ValueStack.MoveNow();\n\n			if (count < 0)\n			{\n				count = available;\n", 1))

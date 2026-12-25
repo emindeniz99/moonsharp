@@ -1,0 +1,18 @@
+Fault: coroutine.close leaves the frames, their code and the kept error
+Test: unit ChunkCodeTests.Chunk_AClosedCoroutineHasNoTraceback
+Test: unit ChunkCodeTests.Chunk_GoesWithAClosedOrAbandonedCoroutine
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
+index 051effc4..efc500b3 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
+@@ -285,7 +285,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			{
+ 				m_State = CoroutineState.Dead;
+ 				DropPendingCloses(-1);
+-				LetGo(false);
++				CloseUpvalues(0);
++				m_ValueStack.ClearUsed();
+ 			}
+ 
+ 			return error;

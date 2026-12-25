@@ -5,14 +5,14 @@ MoonSharp.Hosting.LuaJson.WriteString(string s, StringBuilder sb): public static
 MoonSharp.Hosting.LuaJson: sealed class
 MoonSharp.Hosting.ScriptHost..ctor(): public constructor
 MoonSharp.Hosting.ScriptHost..ctor(ScriptHostOptions options): public constructor
-MoonSharp.Hosting.ScriptHost.ContractVersion: public const field int = 1
+MoonSharp.Hosting.ScriptHost.ContractVersion: public static readonly field int
 MoonSharp.Hosting.ScriptHost.EngineVersion: public static string { get; }
 MoonSharp.Hosting.ScriptHost.InstructionLimit: public long { get; set; }
 MoonSharp.Hosting.ScriptHost.Invoke(string moduleId, string functionName, string argsJson): public string
 MoonSharp.Hosting.ScriptHost.Load(string moduleId, string source): public string
 MoonSharp.Hosting.ScriptHost.MemoryLimit: public long { get; set; }
 MoonSharp.Hosting.ScriptHost.ParseLuaVersion(string text): public static LuaVersion
-MoonSharp.Hosting.ScriptHost.PortableModules: public const field CoreModules = 102399
+MoonSharp.Hosting.ScriptHost.PortableModules: public static readonly field CoreModules
 MoonSharp.Hosting.ScriptHost.Run(string chunkName, string source, string inputJson): public string
 MoonSharp.Hosting.ScriptHost.Script: public Script { get; }
 MoonSharp.Hosting.ScriptHost.TimeLimitMs: public int { get; set; }

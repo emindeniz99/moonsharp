@@ -43,6 +43,8 @@ positions of errors.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
 - A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
+- Lua 5.5 scripts: `string.byte` gives the UTF-16 unit above 255 too, and `string.char` takes it. Lua 5.2 scripts keep 63.
+- Lua 5.5 scripts: `string.unpack` and a binary file refuse a character above 255; they took its low byte.
 - `tostring({})` and `%p` count the objects of each script from 1, when they are first shown: two equal runs print the same.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
@@ -166,6 +168,8 @@ positions of errors.
 
 ### Changed
 
+- Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
+  has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text
   of a whole number from 0 to 1023 is kept), `tostring(n)` no array, and the digits of a float no longer go through the
   runtime's formatter and parser. On Mono `'x ' .. i / 3` takes 2,180 instructions where it took 4,162, and in a Lua 5.5
@@ -243,6 +247,11 @@ positions of errors.
   172 functions on .NET 8, and its instructions hold no references for a garbage
   collector to follow: with 200 such chunks loaded a full collection takes 27 ms
   instead of 120 or more ([measurements](docs/research/2026-12-24-struct-code.md)).
+- A chunk is freed with its last function, coroutine or call: code and text. A `Script` that
+  reloads its modules, or loads short texts in a loop, no longer grows by all of them
+  ([measurements](docs/research/2026-12-24-chunk-code-structs.md)). `Script.GetSourceCode` of a
+  chunk that is gone has its name and no text, and `Script.MemoryLimit` counts the chunks that
+  something holds.
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
@@ -335,6 +344,7 @@ positions of errors.
   `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour` and `GameObject`, and the static
   members of `UnityEngine.Object` with every component. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]`
   and `UserData.ShowMember` show one ([MIGRATING](docs/MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+- `debug.traceback(co, err)` shows the calls of a coroutine that died of an error, as Lua does. It showed none.
 - A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
   `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
   without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.
@@ -722,9 +732,13 @@ positions of errors.
   dump. `LoadStream` and `LoadFile` take the host's own dumps as before.
 - **Syntax errors say what is missing**, in Lua's words: "'then' expected near '='", "'end' expected (to close 'if' at line 1)
   near <eof>". Most of them said "unexpected symbol". `function f(a,) end` is refused, as in Lua.
+  An error at `..` or `...` names it; it said `'.'` and `'..'`.
 - `error(msg, 2)` names the caller that Lua names when the function between them ended in a tail call
   (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
   reports its parse errors that way.
+- `debug.getinfo(level)` counts the same way: such a function is no level and the function it called says `istailcall`, so a helper
+  that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
+  `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
 - `tostring` of a table, a function, a coroutine or a file writes its number as Lua writes an address: "table: 0x000000e9",
   where it was "table: 000000E9". Tests that look for "0x%x+" find it.

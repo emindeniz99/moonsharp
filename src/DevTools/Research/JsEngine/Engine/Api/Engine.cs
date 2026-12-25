@@ -84,6 +84,8 @@ namespace JsEngine
 			Entry entry = r.Open();
 			JsError refused = null;
 			JsException limit = null;
+			int thread = m_Thread;
+			m_Thread = Environment.CurrentManagedThreadId;
 
 			try
 			{
@@ -104,6 +106,7 @@ namespace JsEngine
 					limit = r.ExceptionFor(this, r.Error, true);
 
 				r.Close(ref entry);
+				m_Thread = thread;
 				LetGo();
 			}
 
@@ -294,10 +297,9 @@ namespace JsEngine
 			if (r.HasWork)
 				Outside(Doing.Call, Value.Of(r.JobRunner), Value.Undefined, 0, null);
 
-			for (Value reason; r.TakeUnhandled(out reason);)
-			{
+			// UnhandledError can dispose of the engine.
+			for (Value reason; m_Runtime != null && r.TakeUnhandled(out reason);)
 				Tell(r.ExceptionFor(this, reason, false), ref first);
-			}
 
 			if (first != null)
 				throw first;
@@ -485,7 +487,8 @@ namespace JsEngine
 							ok = r.WriteElement(ref o, ref key, ref r.Stack[at + 1]);
 							break;
 						case Doing.Keys:
-							ok = r.OwnKeys(r.ObjectOf(ref o), (Rows<Value>)more, null);
+							JsObject from;
+							ok = r.ToObject(o, out from) && r.OwnKeys(from, (Rows<Value>)more, null);
 							break;
 						case Doing.Import:
 							ok = r.Import((string)more, null, "", at);

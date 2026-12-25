@@ -308,7 +308,8 @@ namespace JsEngine
 		// After AreSame or a search in a table, in a loop: whether a limit ends it.
 		bool CountedOut() { return m_Countdown <= 0 && !Interrupt(); }
 
-		// The instructions Neg and ToNumber, for what is no number. ToNumber with N = 1 is the value of x++, which can be a big integer; +x cannot.
+		// The instructions Neg and ToNumber, for what is no number. ToNumber with N = 1 is the value of x++, which can be a big integer; +x cannot. That one goes
+		// into the register R(B) that it comes from too, so that the step after it does not ask an object again.
 		bool Unary(Op op, int n, ref Value v, int to)
 		{
 			Value a;

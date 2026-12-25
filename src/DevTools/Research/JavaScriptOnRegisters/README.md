@@ -62,7 +62,7 @@ One difference was seen and left: `"ß".toUpperCase()` is `"SS"` in JavaScript, 
 | Part of the Lua engine | For JavaScript |
 |---|---|
 | The value struct: 24 bytes, a store that looks before it writes (IL2CPP's write barriers) | As it is, with other types. `undefined`, `null` and the hole of an array each need one |
-| Register code: 8 bytes, RK operands, compare and jump in one | As it is. A third of the instructions are the same but for the type tests |
+| Register code: 8 bytes, RK operands, compare and jump in one | As it is. Moves, arithmetic, jumps, calls and returns differ in the type tests only |
 | Frames in one array, one loop for calls between scripts | As it is. `this` is register 0 |
 | Upvalues that point into the stack | Simpler: the compiler knows which variables closures share, and only those live in a cell. `let` in a loop is a new cell |
 | Caches at each access | The idea; not `FieldCache`. See below |
@@ -107,8 +107,8 @@ possible reference in the IL, which finds too many rather than too few.) By name
 
 ## 4. One engine for two languages, or a new one?
 
-**A new one that takes the proven parts.** The loop, the compiler, the objects and the library are different; what is the same is the design and about a
-thousand lines (value struct, frames, limits, number formatting). With one loop for both, each language would pay for the other's cases in its fastest
+**A new one that takes the proven parts.** The loop, the compiler, the objects and the library are different; what is the same is the design and little
+code (value struct, frames, limits, number formatting). With one loop for both, each language would pay for the other's cases in its fastest
 instructions: `undefined` beside nil, 0 and `""` as false, tables beside shapes, metatables beside prototypes. And each repair would have to be proved in both.
 
 Sharing makes sense at two other places: the source generator that binds C# classes, if its output speaks to an interface that both engines have, and the

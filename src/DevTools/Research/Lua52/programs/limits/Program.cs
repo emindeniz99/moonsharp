@@ -14,7 +14,7 @@ using MoonSharp.Interpreter;
 /// Runs each program of a file (limits.py) free, in a new Script, and then in a Script that is stopped again and again:
 ///   again     free, after the stops of the programs before it: has to print what the free run printed
 ///   memory    under a random memory limit: the same up to the first "not enough memory", and the managed heap has to stay
-///             under 1.5 times the limit
+///             under 1.5 times the limit, but for what an error takes on its way (ErrorBytes)
 ///   stop      stopped by the interrupt handler at a random instruction: a prefix
 ///   library   stopped at a random report of a library function's work: a prefix
 ///   time      stopped at a random moment, by a handler that is asked as often as a host's: a prefix, and at most 50 ms late
@@ -85,7 +85,7 @@ static class Limits
 	{
 		public readonly Script Script;
 		readonly DynValue m_NewEnvironment;
-		readonly object m_Debug;
+		readonly object m_Debug, m_Processor;
 		readonly FieldInfo m_Next, m_Work, m_Executed, m_Countdown, m_Armed;
 		readonly MethodInfo m_Rearm;
 
@@ -148,8 +148,8 @@ static class Limits
 				end", null, "limits");
 
 			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(Script);
-			m_Debug = processor.GetType().GetField("m_Debug", any).GetValue(processor);
+			m_Processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(Script);
+			m_Debug = m_Processor.GetType().GetField("m_Debug", any).GetValue(m_Processor);
 			Type debug = m_Debug.GetType();
 			m_Next = debug.GetField("NextInterruptCheck", any);
 			m_Work = debug.GetField("LibraryWork", any);
@@ -230,7 +230,29 @@ static class Limits
 		{
 			Samples--;
 			m_Until = s_Random.Next(1, 1 << s_Random.Next(1, 8));
-			m_Result.MostHeap = Math.Max(m_Result.MostHeap, Heap() - m_HeapBefore);
+			m_Result.MostHeap = Math.Max(m_Result.MostHeap, Heap() - m_HeapBefore - ErrorBytes());
+		}
+
+		/// <summary>
+		/// What the limit does not count while an error leaves the calls of a coroutine (docs/hosting.md): a copy of its frames and the
+		/// list of the calls in the error.
+		/// </summary>
+		long ErrorBytes()
+		{
+			long frames = 0;
+
+			foreach (object processor in (System.Collections.IEnumerable)Field(m_Processor, "m_CoroutinesStack"))
+			{
+				object kept = Field(Field(processor, "m_Kept"), "Frames");
+				frames += kept == null ? 0 : ((Array)Field(kept, "m_Items")).Length;
+			}
+
+			return frames * (72 + 120);
+		}
+
+		static object Field(object o, string name)
+		{
+			return o.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(o);
 		}
 
 		void Refusal(object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
@@ -370,6 +392,7 @@ static class Limits
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		if (args.Length < 1)
 		{
 			Console.Error.WriteLine("usage: limits programs.txt [seed] [findings to show of a kind] [only this program]");

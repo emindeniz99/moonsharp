@@ -76,15 +76,18 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			string s = sep.IsNil() ? "." : sep.String;
 			if (s.Length > 0)
-				name = name.Replace(s, rep.IsNil() ? System.IO.Path.DirectorySeparatorChar.ToString() : rep.String);
+				name = Replace(executionContext, name, s, rep.IsNil() ? System.IO.Path.DirectorySeparatorChar.ToString() : rep.String);
 
 			ScriptLoaderBase loader = executionContext.GetScript().Options.ScriptLoader as ScriptLoaderBase;
 			var tried = new StringBuilder();
+			Script script = executionContext.GetScript();
 
-			foreach (string template in path.Split(';'))
+			foreach (string template in ScriptLoaderBase.CheckPathList(script, path).Split(';'))
 			{
 				if (template.Length == 0)
 					continue;
+
+				ScriptLoaderBase.CountPath(script, template, name, tried.Length);
 
 				string file = template.Replace("?", name);
 
@@ -95,6 +98,32 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(tried.ToString()));
+		}
+
+		// string.Replace, for a text that can become as long as the two lengths multiplied.
+		static string Replace(ScriptExecutionContext executionContext, string text, string old, string by)
+		{
+			if ((long)text.Length * (old.Length + by.Length) <= 1 << 16)
+				return text.Replace(old, by);
+
+			var result = new StringBuilder();
+			int from = 0;
+
+			while (true)
+			{
+				int at = StringLib.LuaPatterns.IndexOfPlain(executionContext.Processor, text, old, from);
+				int length = (at < 0 ? text.Length : at) - from;
+				StringLib.LongText.CheckLength(result.Length + (long)length + by.Length);
+				executionContext.CheckBuffer(result.Length + length + by.Length);
+				result.Append(text, from, length);
+
+				if (at < 0)
+					return result.ToString();
+
+				result.Append(by);
+				executionContext.LibraryWork(1 + ((length + by.Length) >> 4));
+				from = at + old.Length;
+			}
 		}
 
 		// package.searchers[1]: the loader stored in package.preload[modname].
@@ -492,8 +521,16 @@ namespace MoonSharp.Interpreter.CoreLib
 					return DynValue.NewTuple(loaded, loader, extra);
 				}
 
+				// A searcher can be a C# function, and give a long text each time.
+				executionContext.LibraryWork(16);
+
 				if (loader.Type == DataType.String)
+				{
+					executionContext.StringWork(loader.String.Length);
+					StringLib.LongText.CheckLength(notFound.Length + (long)loader.String.Length);
+					executionContext.CheckBuffer(notFound.Length + loader.String.Length);
 					notFound.Append(loader.String);
+				}
 			}
 		}
 

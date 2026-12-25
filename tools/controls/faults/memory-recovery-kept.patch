@@ -1,0 +1,16 @@
+Fault: the reserve of a message handler stays after it, so a script that fails in a loop goes past the memory limit
+Test: unit MemoryLimitTests.MemoryLimit_TheReserveOfAHandlerGoesBack
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+index bcc16c5e..fb409e52 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+@@ -220,7 +220,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 		public void EndReserve()
+ 		{
+-			if (Items.Length == m_Reserve && Count <= m_BeforeReserve)
++			if (false)
+ 				Move(m_BeforeReserve);
+ 
+ 			m_Reserve = 0;

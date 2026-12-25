@@ -27,7 +27,7 @@ if arch == "arm64":
 else:
     machine = "--target=x86_64-linux-gnu -msse2 -mcx16"
 
-common = ("-w -fvisibility=hidden -O3 -fPIC -fno-strict-overflow -ffunction-sections -fdata-sections -fmessage-length=0 "
+common = ("-w -fvisibility=hidden " + os.environ.get("OPT", "-O3") + " -fPIC -fno-strict-overflow -ffunction-sections -fdata-sections -fmessage-length=0 "
           # libil2cpp has functions without code (ResolveType). At no size they share the address of the next function and can
           # hide its unwind entry: an exception through that one ends the process. A call of one stops the program.
           "-mllvm -trap-unreachable "

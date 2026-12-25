@@ -141,6 +141,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"true true true true true true false true true true false",
 				@"return 9007199254740993 == 2^53 + 1.0, 9007199254740993 < 9007199254740992.0, 9007199254740993 > 9007199254740992.0, 9007199254740993 <= 9007199254740994.0, 1 < 0/0, 1 > 0/0, 1 == 0/0, 0/0 ~= 1, math.maxinteger < math.huge, math.mininteger > -math.huge, math.maxinteger >= math.huge",
 				@"false false true true false false false true true true false",
+				@"local a, b = 9007199254740993, 9007199254740992.0 return a <= b, b >= a, b <= a, a >= b",
+				@"false false true true",
 				@"return 1 == ""1"", ""1"" == 1, 0 == -0, 0.0 == -0.0, 0 == 0.0, 1 ~= 1.0, ""a"" < ""b"", ""a"" <= ""a"", ""10"" < ""9"", """" < ""a""",
 				@"false false true true true false true true true true",
 				@"return 1 < ""2""",

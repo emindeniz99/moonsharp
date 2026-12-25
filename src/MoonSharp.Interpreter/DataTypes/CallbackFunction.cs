@@ -63,8 +63,15 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public DynValue Invoke(ScriptExecutionContext executionContext, IList<DynValue> args, bool isMethodCall = false)
 		{
-			DynValue ret = InvokeFromProcessor(executionContext, args, isMethodCall);
-			return executionContext != null ? executionContext.Resolve(ret) : ret;
+			try
+			{
+				DynValue ret = InvokeFromProcessor(executionContext, args, isMethodCall);
+				return executionContext != null ? executionContext.Resolve(ret) : ret;
+			}
+			catch (ScriptRuntimeException ex) when (ex.NameTheFunction(Name))
+			{
+				throw; // not reached: the filter only looks
+			}
 		}
 
 		/// <summary>

@@ -22,6 +22,8 @@
     line(name + " bytes", () => new Uint8Array(new C([1, -2, 3.75]).buffer));
     line(name + " sort", () => new C([3, -1, 2, NaN, -0, 0, 200, -Infinity]).sort());
   }
+  // V8 writes the bits that the processor made, others on each kind; here they are the same.
+  line("bits of NaN", () => { const z = Math.min(0, 1), l = [NaN, z / z, -(z / z), Math.sqrt(-1), Infinity - Infinity], hex = b => new Uint8Array(b).join("."); for (const x of l) { const d = new DataView(new ArrayBuffer(12)); d.setFloat64(0, x); d.setFloat32(8, x); if (typeof process !== "object" && hex(d.buffer) + hex(new Float64Array([x]).buffer) + hex(new Float32Array(new Float64Array([x])).buffer) !== "127.248.0.0.0.0.0.0.127.192.0.00.0.0.0.0.0.248.1270.0.192.127") return hex(d.buffer); } return "one"; });
   line("bits of a float", () => new Uint8Array(new Float64Array([Math.PI]).buffer));
   line("a value from another kind", () => new Int16Array(new Float64Array([1.9, -70000, NaN])));
   line("clamped from ints", () => new Uint8ClampedArray(new Int16Array([-5, 300, 7])));

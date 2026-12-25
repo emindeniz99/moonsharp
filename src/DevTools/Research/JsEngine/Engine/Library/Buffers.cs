@@ -1,4 +1,4 @@
-#if !JSENGINE_NO_TYPED_ARRAYS // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_TYPED_ARRAYS || JSENGINE_ATOMICS || JSENGINE_WEB // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -61,6 +61,7 @@ namespace JsEngine
 			return little ? BinaryPrimitives.ReadInt32LittleEndian(span) : BinaryPrimitives.ReadInt32BigEndian(span);
 		}
 
+		// NaN has the same bits on every device: what arithmetic makes is 0xFFF8.. on x64 and 0x7FF8.. on ARM64.
 		public static void Set(byte[] bytes, int at, ElementType type, bool little, double d)
 		{
 			switch (type)
@@ -211,37 +212,50 @@ namespace JsEngine
 		}
 
 		// A Uint8Array over bytes of C#. False: this runtime has no typed arrays.
-		public bool ViewBytes(ArraySegment<byte> bytes, out Value view)
+		// (No ArraySegment<byte> inside of the engine: it is 4 KB in a game of IL2CPP.)
+		public bool ViewBytes(byte[] bytes, int offset, int count, out Value view)
 		{
-			view = m_Buffers == null ? Value.Undefined : m_Buffers.ViewBytes(this, bytes);
+			view = m_Buffers == null ? Value.Undefined : m_Buffers.ViewBytes(this, bytes, offset, count);
 			return m_Buffers != null;
 		}
 
 		// The bytes behind an ArrayBuffer, a typed array or a DataView.
-		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
+		public static bool BytesOf(Value v, out byte[] bytes, out int offset, out int count)
 		{
 			object data = v.IsObject ? ((PlainObject)v.Object).Data : null;
 			var buffer = data as ByteBuffer;
 			var array = data as TypedView;
 			var part = data as DataView;
-			bytes = default(ArraySegment<byte>);
+			bytes = null;
+			offset = count = 0;
 
 			if (buffer != null && !buffer.IsDetached)
-				bytes = new ArraySegment<byte>(buffer.Bytes);
+			{
+				bytes = buffer.Bytes;
+				count = bytes.Length;
+			}
 			else if (array != null && !array.IsOut)
-				bytes = new ArraySegment<byte>(array.Buffer.Bytes, array.Offset, array.Length << array.Shift);
+			{
+				bytes = array.Buffer.Bytes;
+				offset = array.Offset;
+				count = array.Length << array.Shift;
+			}
 			else if (part != null && !part.IsOut)
-				bytes = new ArraySegment<byte>(part.Buffer.Bytes, part.Offset, part.Length);
+			{
+				bytes = part.Buffer.Bytes;
+				offset = part.Offset;
+				count = part.Length;
+			}
 
-			return bytes.Array != null;
+			return bytes != null;
 		}
 
 		internal static int WholeOf(double d) { return ToInt32(d); }
 
 		// A nested class, so that nothing of it is in a Runtime without buffers.
-		sealed partial class BufferLibrary
+		internal sealed partial class BufferLibrary
 		{
-			const int Longest = 0x7FFFFFC7; // bytes in an array of .NET
+			internal const int Longest = 0x7FFFFFC7; // bytes in an array of .NET
 			const double MaxSafe = 9007199254740991;
 			static readonly string[] s_Names = { "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array" };
 
@@ -303,10 +317,10 @@ namespace JsEngine
 
 			// ---- arguments ----
 
-			static double Whole(double d) { return double.IsNaN(d) ? 0 : Math.Truncate(d) + 0.0; }
+			internal static double Whole(double d) { return double.IsNaN(d) ? 0 : Math.Truncate(d) + 0.0; }
 
 			// A number of bytes or elements, or where one starts.
-			static bool Index(Runtime r, Value v, string what, out double index)
+			internal static bool Index(Runtime r, Value v, string what, out double index)
 			{
 				index = 0;
 
@@ -318,7 +332,7 @@ namespace JsEngine
 			}
 
 			// A place from the start or, below 0, from the end; between 0 and length.
-			static bool Place(Runtime r, int at, int count, int k, int missing, int length, out int place)
+			internal static bool Place(Runtime r, int at, int count, int k, int missing, int length, out int place)
 			{
 				Value v = r.Argument(at, count, k);
 				double d;
@@ -335,7 +349,7 @@ namespace JsEngine
 				return true;
 			}
 
-			static T DataOf<T>(Value v) where T : class { return v.IsObject ? ((PlainObject)v.Object).Data as T : null; }
+			internal static T DataOf<T>(Value v) where T : class { return v.IsObject ? ((PlainObject)v.Object).Data as T : null; }
 
 			static bool This(Runtime r, int at, out TypedView view)
 			{
@@ -344,7 +358,7 @@ namespace JsEngine
 			}
 
 			// v as an element of such an array: a number, or a big integer.
-			static bool ToItem(Runtime r, TypedView view, Value v, out Value item)
+			internal static bool ToItem(Runtime r, TypedView view, Value v, out Value item)
 			{
 				item = v;
 
@@ -367,12 +381,12 @@ namespace JsEngine
 
 			static bool IsLike(Runtime r, TypedView a, TypedView b) { return a.Big == b.Big || r.FailType("Cannot mix BigInt and other types, use explicit conversions"); }
 
-			static bool IsThere(Runtime r, TypedView view) { return !view.IsOut || r.FailType("Cannot perform the operation on a detached or too short ArrayBuffer"); }
+			internal static bool IsThere(Runtime r, TypedView view) { return !view.IsOut || r.FailType("Cannot perform the operation on a detached or too short ArrayBuffer"); }
 
 			// ---- making ----
 
 			// Memory for the limits first: the size is the script's.
-			static bool Allocate(Runtime r, double length, out ByteBuffer buffer)
+			internal static bool Allocate(Runtime r, double length, out ByteBuffer buffer)
 			{
 				buffer = null;
 
@@ -397,10 +411,10 @@ namespace JsEngine
 				return Value.Of(buffer.Object);
 			}
 
-			public Value ViewBytes(Runtime r, ArraySegment<byte> bytes)
+			public Value ViewBytes(Runtime r, byte[] bytes, int offset, int count)
 			{
-				r.Charge(ByteBuffer.Size + bytes.Array.Length);
-				return Wrap(r, new TypedView(r, ElementType.Uint8, new ByteBuffer { Bytes = bytes.Array }, bytes.Offset, bytes.Count));
+				r.Charge(ByteBuffer.Size + bytes.Length);
+				return Wrap(r, new TypedView(r, ElementType.Uint8, new ByteBuffer { Bytes = bytes }, offset, count));
 			}
 
 			Value Wrap(Runtime r, TypedView view)
@@ -510,7 +524,7 @@ namespace JsEngine
 				runtime.Define(m_BufferProto, runtime.SymbolToStringTag, Flags.Configurable, Value.Of("ArrayBuffer"));
 			}
 
-			static void Species(Runtime runtime, JsFunction f) { runtime.Getter(runtime.PropertiesOf(f), runtime.SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at])); }
+			internal static void Species(Runtime runtime, JsFunction f) { runtime.Getter(runtime.PropertiesOf(f), runtime.SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at])); }
 
 			void BufferGetter(Runtime runtime, string name, Func<ByteBuffer, Value> get)
 			{
@@ -659,11 +673,11 @@ namespace JsEngine
 					count = (there - from) / size;
 
 					if (count < 0)
-						return r.Fail("RangeError", "Start offset " + from + " is outside the bounds of the buffer");
+						return r.Fail("RangeError", "Start offset " + r.NumberText(from) + " is outside the bounds of the buffer");
 				}
 
 				if (from > there || count >= 0 && from + count * size > there)
-					return r.Fail("RangeError", count >= 0 && from <= there ? "Invalid typed array length: " + count : "Start offset " + from + " is outside the bounds of the buffer");
+					return r.Fail("RangeError", count >= 0 && from <= there ? "Invalid typed array length: " + r.NumberText(count) : "Start offset " + r.NumberText(from) + " is outside the bounds of the buffer");
 
 				view = new TypedView(r, type, buffer, (int)from, (int)count);
 				return true;
@@ -1611,7 +1625,7 @@ namespace JsEngine
 					return false;
 
 				if (from > buffer.Bytes.Length)
-					return r.Fail("RangeError", "Start offset " + from + " is outside the bounds of the buffer");
+					return r.Fail("RangeError", "Start offset " + r.NumberText(from) + " is outside the bounds of the buffer");
 
 				Value wanted = r.Argument(at, count, 2);
 
@@ -1622,14 +1636,14 @@ namespace JsEngine
 					length = buffer.Bytes.Length - from;
 
 				if (from > buffer.Bytes.Length || length >= 0 && from + length > buffer.Bytes.Length)
-					return r.Fail("RangeError", "Invalid DataView length " + length);
+					return r.Fail("RangeError", "Invalid DataView length " + r.NumberText(length));
 
 				// Reading it can have changed the buffer.
 				if (!r.ReadPrototype(m_DataProto, target) || !IsAttached(r, buffer))
 					return false;
 
 				if (from + Math.Max(length, 0) > buffer.Bytes.Length)
-					return r.Fail("RangeError", "Invalid DataView length " + length);
+					return r.Fail("RangeError", "Invalid DataView length " + r.NumberText(length));
 
 				r.Charge(PlainObject.Bytes + TypedView.Size);
 				return r.Return(to, new PlainObject(m_DataShape) { Data = new DataView { Buffer = buffer, Offset = (int)from, Count = (int)length } });
@@ -1739,11 +1753,12 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		public bool ViewBytes(ArraySegment<byte> bytes, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array", LeftOut.TypedArrays)); }
+		public bool ViewBytes(byte[] bytes, int offset, int count, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array", LeftOut.TypedArrays)); }
 
-		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
+		public static bool BytesOf(Value v, out byte[] bytes, out int offset, out int count)
 		{
-			bytes = default(ArraySegment<byte>);
+			bytes = null;
+			offset = count = 0;
 			return false;
 		}
 	}

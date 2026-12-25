@@ -17,10 +17,10 @@ namespace JsEngine
 #if JSENGINE_NO_PROXY
 				case "Proxy": return Proxy;
 #endif
-#if JSENGINE_NO_WEAKREF
+#if JSENGINE_NO_WEAKREF && !JSENGINE_WEB
 				case "WeakRef": case "FinalizationRegistry": case "DisposableStack": case "AsyncDisposableStack": case "SuppressedError": return WeakRef;
 #endif
-#if JSENGINE_NO_TYPED_ARRAYS
+#if JSENGINE_NO_TYPED_ARRAYS && !JSENGINE_ATOMICS && !JSENGINE_WEB
 				case "ArrayBuffer": case "DataView": case "Int8Array": case "Uint8Array": case "Uint8ClampedArray": case "Int16Array": case "Uint16Array": case "Int32Array": case "Uint32Array":
 				case "Float16Array": case "Float32Array": case "Float64Array": case "BigInt64Array": case "BigUint64Array": return TypedArrays;
 #endif

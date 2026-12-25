@@ -193,9 +193,21 @@ namespace JsEngine
 			if (!Room(40L * (late.Function.End - late.Function.At)))
 				return false;
 
+#if JSENGINE_PACKAGE
+			Action<FunctionCode> package = Package;
+#endif
+
 			try
 			{
+#if JSENGINE_PACKAGE
+				Package = late.File.Package;
+#endif
 				Compiler.CompileLate(this, code);
+#if JSENGINE_PACKAGE
+
+				if (Package != null)
+					Package(code);
+#endif
 				return true;
 			}
 			catch (JsError e)
@@ -210,6 +222,12 @@ namespace JsEngine
 			{
 				return Fail("SyntaxError", e.Message);
 			}
+#if JSENGINE_PACKAGE
+			finally
+			{
+				Package = package;
+			}
+#endif
 		}
 
 		// A host compiles the texts of strangers too: the limits are asked before, for the memory, and by the parser and the compiler after each piece of work, for the time.
@@ -564,7 +582,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool NumberArgument(int at, int count, int k, out double d)
+		internal bool NumberArgument(int at, int count, int k, out double d)
 		{
 			if (k < count)
 			{

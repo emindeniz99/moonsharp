@@ -14,6 +14,9 @@ namespace JsEngine
 		public readonly string Source, Name;
 		public readonly string Module; // the name for import(), null in a script
 		public readonly ParserOptions Options;
+#if JSENGINE_PACKAGE
+		public Action<FunctionCode> Package; // Runtime.Package of this file, for the functions that are compiled later
+#endif
 
 		public LateFile(string source, string name, string module, ParserOptions options)
 		{

@@ -103,8 +103,9 @@ namespace JsEngine
 		/// </summary>
 		public ArraySegment<byte> AsBytes()
 		{
-			ArraySegment<byte> bytes;
-			return m_Owner is Engine && Runtime.BytesOf(m_Value, out bytes) ? bytes : throw Wrong("an ArrayBuffer or a view on one");
+			byte[] bytes;
+			int offset, count;
+			return m_Owner is Engine && Runtime.BytesOf(m_Value, out bytes, out offset, out count) ? new ArraySegment<byte>(bytes, offset, count) : throw Wrong("an ArrayBuffer or a view on one");
 		}
 
 		/// <summary>The property with this name, undefined if there is none. A getter of the script runs.</summary>

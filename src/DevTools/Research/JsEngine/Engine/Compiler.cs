@@ -215,6 +215,10 @@ namespace JsEngine
 
 			RefuseForms(program, source, file);
 			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, file, null, options) : null };
+#if JSENGINE_PACKAGE
+			if (c.m_LateFile != null)
+				c.m_LateFile.Package = runtime.Package;
+#endif
 			var added = new Many<ScriptVariable>();
 
 			for (int k = 0; k < program.Scope.Count; k++)

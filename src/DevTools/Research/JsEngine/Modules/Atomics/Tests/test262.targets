@@ -1,0 +1,9 @@
+<Project>
+  <!-- For the runner of ../../../../JavaScriptConformance, without a change there: the module's sources, and the adapter that test262.sh wrote. -->
+  <Target Name="WithAtomics" BeforeTargets="CoreCompile" Condition="'$(AssemblyName)' == 'bench'">
+    <ItemGroup>
+      <Compile Remove="OwnEngine.cs" />
+      <Compile Include="$(AtomicsAdapter);$(MSBuildThisFileDirectory)../*.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

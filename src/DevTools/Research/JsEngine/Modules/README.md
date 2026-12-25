@@ -10,10 +10,15 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 |---|---|---|---|
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
 | [SourceMaps](SourceMaps/README.md) | `JsSourceMaps.Library` | `JSENGINE_SOURCEMAPS` | errors, profiles and the debugger name the files before the bundler |
+| [Atomics](Atomics/README.md) | `JsAtomics.Library` | `JSENGINE_ATOMICS` | `SharedArrayBuffer` and `Atomics`, for libraries that name them; an engine is one thread |
+| [DeterministicMath](DeterministicMath/README.md) | `JsDeterministicMath.Library` | `JSENGINE_DETERMINISTICMATH` | `Math.sin`, `**` and the like with the same last digit on every device |
+| [Package](Package/README.md) | `JsPackage.Global(name, () => text)` | `JSENGINE_PACKAGE` | libraries in JavaScript, such as those of npm, as a part of the engine: in the game or downloaded |
+| [Web](Web/README.md) | `JsWeb.Url(() => text)` and nine more | `JSENGINE_WEB` with `JSENGINE_PACKAGE` | `URL`, `fetch`, `WebSocket`, `TextEncoder` and more that packages of npm ask for, themselves in JavaScript |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The tick is all
-that a game needs: `JsGame` gives the module to its engine. Without it a script that says `Temporal` gets an error, and the Console says which tick is missing. The line above is for an engine of one's own,
-and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.
+that a game needs: `JsGame` gives the module to its engine. Only Package and Web want a line in C# for each library, since they need its text: `JsGame.Options.Libraries.Add(..)` before the first script starts, as the sample
+*Web* does it. Without the tick a script that says `Temporal` gets an error, and the Console says which tick is missing. The line above is for an engine of one's own, and code that has to compile without the tick stands in
+`#if JSENGINE_TEMPORAL`.
 
 ## What it costs
 
@@ -28,6 +33,10 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 |---|---:|---:|---:|---:|
 | `Temporal`, all of it, with the big integers and zones from `TimeZoneInfo` | 155,668 | 109,248 | 136,640 | 95,487 |
 | `SourceMaps` | 29,476 | 18,020 | 21,440 | 14,380 |
+| `Atomics` | 13,752 | 7,265 | 13,752 | 10,075 |
+| `DeterministicMath` | 15,700 | 14,119 | 15,636 | 14,042 |
+| `Package`, without a text | 13,272 | 8,735 | 17,540 | 11,548 |
+| `Web`, all ten parts, on top of `Package`; their texts are 30.7 KB with gzip | 24,136 | 17,340 | 21,464 | 18,069 |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 
@@ -44,7 +53,9 @@ The module `NAME`, whose folder, assembly and symbol follow from it: `size.sh`, 
    field would keep the module in every program.
 4. `Engine/Friends.cs`: `InternalsVisibleTo("JsEngine.NAME")` in `#if JSENGINE_NAME`, and in `Engine.csproj` without a condition.
 5. In `Unity/`: a line in `All` of `Editor/JsModules.cs`, with the names that scripts know it by; `PARTS=NAME Unity/Size/ticks.sh` measures what it adds in KB; a line in `Options` of `Components/JsGame.cs`; and its assembly in the references
-   of `Components/JsEngine.Unity.asmdef`, which Unity skips while the tick is off. `Unity/check.sh` fails without the first and the last.
+   of `Components/JsEngine.Unity.asmdef`, which Unity skips while the tick is off. `Unity/check.sh` fails without the first and the last. `Needs` in the first line names other symbols: of a module, which the tick then ticks too (Web needs Package, and
+   has both in its `defineConstraints`), and of a part that the game could leave out, such as `JSENGINE_NO_TYPED_ARRAYS`. The files of that part ask for the module too: `#if !JSENGINE_NO_TYPED_ARRAYS || JSENGINE_WEB`.
+   Types for TypeScript in `Modules/NAME/name.d.ts` come into the project with the tick.
 6. What the module calls in the engine has to be `internal`. Make a **method** internal that was private: it costs nothing. A **field** can cost: one `internal readonly Name` was a type record more, 88 bytes in
    every game. `NameOf("prototype", true)` gives the same name.
 7. The state of a module is one object that its functions hold, as `TemporalLibrary` is, and never a static field. If a script can make it

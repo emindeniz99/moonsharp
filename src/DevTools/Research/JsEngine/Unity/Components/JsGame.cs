@@ -37,6 +37,12 @@ namespace JsEngine
 #if JSENGINE_SOURCEMAPS
 				JsSourceMaps.Library,
 #endif
+#if JSENGINE_ATOMICS
+				JsAtomics.Library,
+#endif
+#if JSENGINE_DETERMINISTICMATH
+				JsDeterministicMath.Library,
+#endif
 			}
 		};
 

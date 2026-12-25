@@ -558,7 +558,7 @@ namespace UnityEditor
 	public enum ManagedStrippingLevel { Disabled, Low, Medium, High, Minimal }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
 	public static class EditorUtility { public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
-	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
+	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return File.Exists(path) ? (T)UnityEngine.Scene.Import(path) : null; } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
 namespace Unity.Profiling

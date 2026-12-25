@@ -183,9 +183,15 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 Nothing of a part without its tick is compiled. A script that uses it gets an error that names the tick, in the editor too: `Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine,
 tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error comes when the file is imported. `console.log` shows objects in the editor and in development builds whatever the tick says.
 
-Below that is what a new project does not have: **Temporal**, and the debugger in release builds. **Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A
+Below that is what a new project does not have: the debugger in release builds, and
+
+- **Temporal**: dates and times that know time zones;
+- **Package** and **Web**: libraries of npm, and what they ask for: `URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more. The sample *Web* has a field for each part, so a game contains those that it needs;
+- **Atomics** and **DeterministicMath**: `SharedArrayBuffer` for libraries that name it, and `Math` with the same last digit on every device.
+
+**Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A
 build script can set them too: `JSENGINE_NO_PROXY`, `JSENGINE_TEMPORAL` and so on. What has no tick stays: nearly every script needs it, or it is a few KB that nobody should have to think about. An engine of your
-own gets Temporal with `Libraries = { JsTemporal.Library }`.
+own gets such a part with `Libraries = { JsTemporal.Library }`.
 
 ## On a phone
 

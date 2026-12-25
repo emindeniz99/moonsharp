@@ -4,7 +4,11 @@
   "references": [
     "JsEngine",
     "JsEngine.Temporal",
-    "JsEngine.SourceMaps"
+    "JsEngine.SourceMaps",
+    "JsEngine.Package",
+    "JsEngine.Web",
+    "JsEngine.Atomics",
+    "JsEngine.DeterministicMath"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

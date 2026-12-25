@@ -32,7 +32,7 @@ else
   echo "not compiled with an editor's own compiler: no UNITY_DATA"
   for compiler in 3.8.0 4.3.0; do
     build Old "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Symbols=$symbols" && echo "compiled with $compiler" || bad=1
-    for module in "$package"/Modules/*/; do build OldModule "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Module=$(basename "$module")" && echo "$(basename "$module") too" || bad=1; done
+    for module in "$package"/Modules/*/; do build OldModule "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Symbols=$symbols" "-p:Module=$(basename "$module")" "-p:IntermediateOutputPath=$work/obj-$compiler-$(basename "$module")/" && echo "$(basename "$module") too" || bad=1; done
   done
 fi
 dotnet build "$repo/src/TestRunners/Il2cppInstructions" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/il"

@@ -52,6 +52,15 @@ namespace JsEngine.Editor
 			foreach (string file in new[] { "engine", "timers", "unity" })
 				text.Append(AssetDatabase.LoadAssetAtPath<JsFile>(Own + file + ".d.ts").Code).Append('\n');
 
+			// And a module's, such as Modules/Web/web.d.ts.
+			foreach (JsModules.Module m in JsModules.All)
+			{
+				JsFile types = JsModules.IsOn(m, JsModules.Selected) ? AssetDatabase.LoadAssetAtPath<JsFile>("Packages/org.moonsharp.jsengine/Modules/" + m.Name + "/" + m.Name.ToLowerInvariant() + ".d.ts") : null;
+
+				if (types != null)
+					text.Append(types.Code).Append('\n');
+			}
+
 			var there = new HashSet<string>();
 			var all = new List<string>();
 

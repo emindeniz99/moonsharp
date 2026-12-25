@@ -740,7 +740,7 @@ namespace JsEngine
 		}
 
 		// The value in new Number(5), or the value itself.
-		static Value Unbox(Value v)
+		internal static Value Unbox(Value v)
 		{
 			if (!v.IsObject)
 				return v;

@@ -1,0 +1,67 @@
+# Planted faults for ../../Temporal/Tests/faults.py Package, in the format of ../../../Tests/faults/faults.txt.
+
+== original-live: a read gives what the object has now
+file Originals.cs
+- int slot = m_Copies.TryGetValue(o, out copy) ? copy.Shape.Find(name) : -1;
++ int slot = -1; copy = null;
+
+== original-large: what a prototype has is remembered for an object whose shape can get names in place
+file Originals.cs
+- bool isKept = o == start ? holder == o || start.Shape.IsOwn : !start.Shape.IsOwn && holder is PlainObject;
++ bool isKept = holder == o || holder is PlainObject;
+
+== original-globals: globals are read when the package runs
+file Originals.cs
+- else if (i.Op == Op.GetGlobal || i.Op == Op.GetGlobalOr)
++ else if (i.Op == Op.GetGlobalOr)
+
+== original-inner: only the outermost function of a package gets the originals
+file Originals.cs
+- foreach (FunctionCode inner in code.Functions)
+- PutInto(inner);
++
+
+== original-late: a function that is compiled at its first call does not get the originals
+file ../../Engine/Library.cs
+- Package = late.File.Package;
++ Package = null;
+
+== original-late-module: nor one of a module
+file ../../Engine/Compiler.Modules.cs
+- c.m_LateFile.Package = runtime.Package;
++ c.m_LateFile.Package = null;
+
+== original-let: a let of a script hides a global from a package
+file PackageGlobal.cs
+- R.Package = m_Originals.PutInto;
++ R.Package = null;
+
+== global-again: after a failure the global is gone
+file PackageGlobal.cs
+- if (wanted[k])
+- Offer(k);
++ if (false)
++ Offer(k);
+
+== global-host: an exception while the text is read goes through the script
+file PackageGlobal.cs
+- try { text = m_Text(); }
+- catch (Exception e) { return R.FailFor(e); }
++ text = m_Text();
+
+== download-twice: each import starts a download
+file JsPackage.cs
+- m_IsOnTheWay = true;
+-
+- try
++ try
+
+== download-one: only the first import that waits goes on
+file JsPackage.cs
+- foreach (JsObject promise in waiting)
++ foreach (JsObject promise in new[] { waiting[0] })
+
+== loader-lost: the loader of the game is not asked any more
+file JsPackage.cs
+- return before != null ? before(specifier, referrer) : null;
++ return null;

@@ -19,7 +19,8 @@ namespace JsEngine.Editor
 			public bool Leaves; // the symbol leaves it out: a new project has the part
 			public bool InSmall = true;
 			public string Error; // what a script gets without it
-			public string[] Globals; // the names that scripts know it by
+			public string[] Globals = new string[0]; // the names that scripts know it by
+			public string[] Needs = new string[0]; // the symbols of modules, which its tick ticks too, and of parts, which stay in the game with it
 		}
 
 		// What a game has unless it leaves it out. The names are those of Engine/LeftOut.cs, whose errors say them.
@@ -46,9 +47,18 @@ namespace JsEngine.Editor
 		internal static readonly Module[] All =
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date. It keeps the big integers",
-				Error = "ReferenceError: Temporal is not defined" },
-			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", Globals = new string[0], Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from",
+				Error = "ReferenceError: Temporal is not defined", Needs = new[] { "JSENGINE_NO_BIG_INTEGERS" } },
+			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from",
 				Error = "no error, but the places are those in the bundle" },
+			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", Text = "libraries of npm as a part of the engine. A line for each in C#: JsGame.Options.Libraries.Add(JsPackage.Global(name, () => file.Code))" },
+			new Module { Name = "Web", Symbol = "JSENGINE_WEB", Needs = new[] { "JSENGINE_PACKAGE", "JSENGINE_NO_TYPED_ARRAYS", "JSENGINE_NO_WEAKREF" }, Error = "ReferenceError: fetch is not defined",
+				Text = "URL, fetch, WebSocket, TextEncoder and more that libraries of npm ask for. They are files in Modules/Web of this package: the sample Web gives the engine those that the game needs. "
+					+ "It ticks Package, which is in its KB, and keeps the typed arrays and WeakRef",
+				Globals = ("DOMException Event CustomEvent EventTarget AbortController AbortSignal URL URLSearchParams atob btoa TextEncoder TextDecoder structuredClone performance crypto fetch Headers Request Response Blob File FormData "
+					+ "WebSocket MessageEvent CloseEvent").Split(' ') },
+			new Module { Name = "Atomics", Symbol = "JSENGINE_ATOMICS", Globals = new[] { "Atomics", "SharedArrayBuffer" }, Text = "with SharedArrayBuffer, for libraries that ask for them. It keeps the typed arrays",
+				Error = "ReferenceError: Atomics is not defined", Needs = new[] { "JSENGINE_NO_TYPED_ARRAYS" } },
+			new Module { Name = "DeterministicMath", Symbol = "JSENGINE_DETERMINISTICMATH", Text = "Math.sin, Math.pow and the like with the same last digit on every device" },
 		};
 
 		// A part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.
@@ -59,7 +69,7 @@ namespace JsEngine.Editor
 		};
 
 		static IEnumerable<Module> Every { get { return Parts.Concat(All).Append(Debugger); } }
-		static NamedBuildTarget Selected { get { return NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup); } }
+		internal static NamedBuildTarget Selected { get { return NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup); } }
 
 #if UNITY_EDITOR // the tests compile this for a player too
 		// An error about a name that a module has says where its tick is.
@@ -126,14 +136,15 @@ namespace JsEngine.Editor
 
 		static void Show(Module m)
 		{
-			bool isOn = IsTicked(m), isNeeded = m.Symbol == "JSENGINE_NO_BIG_INTEGERS" && !isOn && IsTicked(All[0]);
+			bool isOn = IsTicked(m);
+			string needing = isOn ? "" : string.Join(" and ", All.Where(other => other.Needs.Contains(m.Symbol) && IsTicked(other)).Select(other => other.Name));
 			int kb = KB(m.Symbol);
 
 			if (EditorGUILayout.ToggleLeft(m.Name + (kb > 0 ? " (" + kb + " KB)" : ""), isOn) != isOn)
 				Tick(m, !isOn);
 
 			EditorGUI.indentLevel += 2;
-			Text(m.Text + "." + (m.Error != null ? " Without it: " + m.Error + "." : "") + (isNeeded ? " It stays in the game, because Temporal needs it." : ""));
+			Text(m.Text + "." + (m.Error != null ? " Without it: " + m.Error + "." : "") + (needing != "" ? " It stays in the game, for " + needing + "." : ""));
 			EditorGUI.indentLevel -= 2;
 		}
 
@@ -152,6 +163,11 @@ namespace JsEngine.Editor
 				s_Changes.Remove(m.Symbol);
 			else
 				s_Changes[m.Symbol] = on;
+
+			// Web is nothing without Package.
+			foreach (Module other in All)
+				if (on ? m.Needs.Contains(other.Symbol) : !m.Leaves && other.Needs.Contains(m.Symbol) && IsTicked(other))
+					Tick(other, on);
 		}
 
 		internal static bool IsOn(Module m, NamedBuildTarget target)

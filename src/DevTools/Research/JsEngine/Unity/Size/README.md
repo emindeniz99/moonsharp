@@ -17,8 +17,14 @@ component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,88
 | `\p{..}` in regular expressions | 35 | 27 |
 | TypeScript | 21 | 26 |
 | **Small**: the first seven off | **135** | **130** |
-| Temporal, which a new project does not have | 97 | 94 |
+| Temporal, which a new project does not have, like the rest | 97 | 94 |
+| Package | 13 | 11 |
+| Web, with Package in it, and without the texts of its parts, which are assets: 31 KB for all, with gzip | 29 | 29 |
+| Atomics | 9 | 11 |
+| DeterministicMath | 17 | 14 |
 | Debugger and profiler in release builds | 156 | 158 |
+
+Package, Web, Atomics and DeterministicMath are measured with Unity 6000.0.85f1, where Temporal gives 96 and 95.
 
 [PartSize](../../../PartSize/README.md) (`WITHOUT="proxy eval"` with [parts.txt](parts.txt)) empties the methods of a part instead. It needs no change in the engine and is good for a first look: before the ticks
 were there it said 80 KB for five of these parts, 21 for the text of objects and 29 for `\p{..}`. It is too low where a class keeps its tables and types, and too high where others take the part's place.

@@ -1,0 +1,195 @@
+v8/array-isarray.js | thrown Did not throw exception, expected RangeError Stack: Error: MjsUnitAssertionError
+v8/array-join-nesting.js | RangeError RangeError: Maximum call stack size exceeded (test.js:13:28)
+v8/array-tolocalestring.js | thrown Failure (Error message): expected <"number 7 is not a function"> found <"toLocaleString is not a function"> Stack
+v8/big-array-literal.js | SyntaxError SyntaxError: The script nests too deep (more than 200 levels) (test.js:61:3)
+v8/big-object-literal.js | SyntaxError SyntaxError: The script nests too deep (more than 200 levels) (test.js:55:3)
+v8/compiler/conditional-chain.js | SyntaxError SyntaxError: The script nests too deep (more than 200 levels) (test.js:53:12)
+v8/compiler/dataview-detached.js | thrown Did not throw exception, expected TypeError Stack: Error: MjsUnitAssertionError
+v8/compiler/regress-385386138.js | thrown Failure (Error message): expected: "Spread syntax requires ...iterable[Symbol.iterator] to be a function" found:
+v8/compiler/regress-579500653.js | thrown Failure: expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/compiler/regress-625966.js | SyntaxError SyntaxError: The function is too long: 65537 instructions of 65535, 1 constants, 65537 registers and 0 names
+v8/compiler/regress-801097.js | SyntaxError SyntaxError: The function is too long: 32776 instructions of 65535, 2 constants, 8 registers and 32769 names
+v8/compiler/regress-815392.js | SyntaxError SyntaxError: The function is too long: 524270 instructions of 65535, 2 constants, 1 registers and 262134 nam
+v8/compiler/regress-crbug-11564.js | SyntaxError SyntaxError: The function is too long: 4 instructions of 65535, 1 constants, 35003 registers and 0 names or
+v8/compiler/regress-stacktrace-methods.js | thrown Failure: expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/duplicate-parameters.js | thrown Failure: expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/enumeration-order.js | thrown Failure (array element
+v8/error-tostring-omit.js | thrown Failure: expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/es6/iteration-semantics.js | thrown Failure: expected: "Iterator result Symbol(x) is not an object" found: "Iterator result [object] is not an object
+v8/es6/math-log1p.js | thrown Failure: expected: 36.96492254757928 +- 3.696492254757928e-15 found: 36.96492254757927 Stack: Error: MjsUnitAsser
+v8/es6/proxies-for.js | thrown Failure: expected <[]> found <["p3","p4"]> Stack: Error: MjsUnitAssertionError
+v8/es6/proxies-get.js | thrown Failure (Error message): expected: "'get' on proxy: property 'prop' is a read-only and non-configurable data prop
+v8/es6/proxies-ownkeys.js | thrown Object <Error(TypeError: undefined is not a valid property name)> is not an instance of <RangeError> but of <Type
+v8/es6/proxies-with-unscopables.js | thrown Failure: expected: ["has assertEquals","has x","get Symbol(Symbol.unscopables)","get x"] found: ["has assertEqual
+v8/es6/string-replace.js | thrown Failure (Error message): expected: "Method RegExp.prototype.@@replace called on incompatible receiver xyz" found:
+v8/es6/typedarray-map.js | thrown Did not throw exception, expected TypeError Stack: Error: MjsUnitAssertionError
+v8/es7/array-includes.js | thrown Failure: expected <false> found <true> Stack: Error: MjsUnitAssertionError
+v8/function-arguments-null.js | TypeError TypeError: 'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the
+v8/fuzz-accessors.js | TypeError TypeError: RegExp.$1 was asked of something else than RegExp (test.js:95:42)
+v8/harmony/array-sort-comparefn.js | thrown Failure (Error message): expected: "The comparison function must be either a function or undefined: 42" found: "A
+v8/harmony/async-for-of-non-iterable.js | thrown Failure: expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/harmony/dataview-accessors.js | thrown Failure (Error message): expected: "Method DataView.prototype.getInt32 called on incompatible receiver xyz" found
+v8/harmony/function-tostring.js | thrown Failure: expected: "function f() { [native code] }" found: "function f(){}" Stack: Error: MjsUnitAssertionError
+v8/harmony/private-accessors.js | thrown Failure (Error message): expected: should match '/Receiver must be an instance of class Foo/' found: "Cannot read
+v8/harmony/public-static-class-fields.js | thrown Failure: expected <""> found <"z"> Stack: Error: MjsUnitAssertionError
+v8/ignition/regress-599001-verifyheap.js | SyntaxError SyntaxError: The function is too long: 131072 instructions of 65535, 1 constants, 3 registers and 65535 name
+v8/json-errors.js | thrown Failure: expected: "Unterminated string in JSON
+v8/json-stringify-recursive.js | thrown Did not throw exception, expected RangeError Stack: Error: MjsUnitAssertionError
+v8/keyed-load-null-receiver.js | thrown Failure: expected <10> found <5> Stack: Error: MjsUnitAssertionError
+v8/large-object-literal-slow-elements.js | SyntaxError SyntaxError: The function is too long: 126887 instructions of 65535, 126884 constants, 3 registers and 1 nam
+v8/maglev/initialize-fixed-double-array-nan.js | thrown Failure: expected <18444492273895342079n> found <9221120237041090560n> Stack: Error: MjsUnitAssertionError
+v8/maglev/regress-464612781.js | SyntaxError SyntaxError: The function is too long: 80005 instructions of 65535, 80001 constants, 4 registers and 0 names
+v8/maglev/regress-500774816.js | SyntaxError SyntaxError: The function is too long: 4 instructions of 65535, 2 constants, 33003 registers and 0 names or
+v8/maglev/regress-518935136.js | SyntaxError SyntaxError: The function is too long: 70005 instructions of 65535, 70001 constants, 4 registers and 0 names
+v8/maglev/regress-521604719.js | RangeError RangeError: Array buffer allocation failed (test.js:16:5)
+v8/maglev/regress-563882510.js | SyntaxError SyntaxError: The script nests too deep (more than 200 levels) (test.js:16:16)
+v8/maglev/regress-569376794-1.js | SyntaxError SyntaxError: The script nests too deep (more than 200 levels) (test.js:14:13)
+v8/maglev/regress-569376794-2.js | RangeError RangeError: Maximum call stack size exceeded (<anonymous>:1:25)
+v8/maglev/static-private-brand-inverted-generator.js | thrown Failure: expected <42> found <"caught"> Stack: Error: MjsUnitAssertionError
+v8/parser/array-literal-fast-path.js | thrown Failure (Error message): expected: "Invalid destructuring assignment target" found: "Invalid left-hand side in as
+v8/regexp-global.js | SyntaxError SyntaxError: Invalid regular expression: /((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((
+v8/regexp-static.js | thrown Failure: expected <"dddd"> found <"abcd"> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-1075514.js | thrown Failure: expected <""> found <"a"> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-1122.js | thrown Did not throw exception Stack: Error: MjsUnitAssertionError
+v8/regress/regress-1166138.js | thrown Did not throw exception, expected SyntaxError Stack: Error: MjsUnitAssertionError
+v8/regress/regress-1215653.js | thrown Failure: expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-1255368.js | thrown Did not throw exception, expected SyntaxError Stack: Error: MjsUnitAssertionError
+v8/regress/regress-3404.js | TypeError TypeError: Cannot read properties of undefined (reading 'get') (test.js:9:37)
+v8/regress/regress-380416869.js | thrown Did not throw exception Stack: Error: MjsUnitAssertionError
+v8/regress/regress-4296.js | thrown Failure: expected <"a"> found <100> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-4815.js | thrown Failure (at Object.toString): expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-504697280.js | thrown Did not throw exception, expected SyntaxError Stack: Error: MjsUnitAssertionError
+v8/regress/regress-509312809.js | RangeError RangeError: Array buffer allocation failed (test.js:6:12)
+v8/regress/regress-5173.js | thrown Failure (at String.getDate): expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-5275-1.js | thrown Failure: expected <[undefined]> found <[1]> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-5275-2.js | thrown Failure: expected <[undefined]> found <[1]> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-5566.js | thrown Failure (lastMatch): expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-559408989.js | thrown Failure (Error message): expected: "Converting circular structure to JSON\n --> starting
+v8/regress/regress-573263262.js | thrown Did not throw exception, expected SyntaxError Stack: Error: MjsUnitAssertionError
+v8/regress/regress-577318603.js | TypeError TypeError: Cannot define property #p, object is not extensible (test.js:14:3)
+v8/regress/regress-578481635.js | thrown Did not throw exception, expected SyntaxError Stack: Error: MjsUnitAssertionError
+v8/regress/regress-633998.js | thrown Failure: expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-689016.js | thrown Did not throw exception, expected RangeError Stack: Error: MjsUnitAssertionError
+v8/regress/regress-786573.js | thrown Did not throw exception, expected RangeError Stack: Error: MjsUnitAssertionError
+v8/regress/regress-801171.js | thrown Failure: expected <false> found <true> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-862433.js | SyntaxError SyntaxError: The function is too long: 780000 instructions of 65535, 1 constants, 5 registers and 389999 nam
+v8/regress/regress-896326.js | thrown Did not throw exception, expected RangeError Stack: Error: MjsUnitAssertionError
+v8/regress/regress-980891.js | SyntaxError SyntaxError: Regular expression too large (test.js:12:16)
+v8/regress/regress-class-reindex-stack-overflow.js | SyntaxError SyntaxError: The code is nested too deep (test.js:10:9)
+v8/regress/regress-crbug-109362.js | thrown Failure: expected <true> found <false> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-crbug-1344549.js | thrown Failure: expected <64> found <0> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-crbug-1459172.js | thrown Did not throw exception Stack: Error: MjsUnitAssertionError
+v8/regress/regress-crbug-178790.js | SyntaxError SyntaxError: Invalid regular expression: /((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((
+v8/regress/regress-crbug-387031.js | RangeError RangeError: Invalid array length (test.js:12:7)
+v8/regress/regress-crbug-552342545.js | thrown Failure (Error message): expected <"stopped_early"> found <"Invalid array length"> Stack: Error: MjsUnitAssertion
+v8/regress/regress-crbug-688734.js | thrown Failure: expected <1> found <0> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-crbug-724153.js | SyntaxError SyntaxError: The function is too long: 5 instructions of 65535, 1 constants, 65528 registers and 0 names or
+v8/regress/regress-crbug-737645.js | thrown Failure: expected <["1","1073741800","length"]> found <["1","length","1073741800"]> Stack: Error: MjsUnitAssertio
+v8/regress/regress-crbug-743154.js | thrown Failure: expected <["1073741824","length"]> found <["length","1073741824"]> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-crbug-902672.js | thrown Object <Error(RangeError: Invalid string length)> is not an instance of <TypeError> but of <RangeError> Stack: Er
+v8/regress/regress-crbug-913222.js | thrown Object <Error(SyntaxError: The script nests too deep (more than 200 levels))> is not an instance of <RangeError>
+v8/regress/regress-crbug-961709-1.js | thrown Failure: expected <undefined> found <1> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-crbug-961709-2.js | thrown Failure: expected <undefined> found <1> Stack: Error: MjsUnitAssertionError
+v8/regress/regress-v8-11360.js | thrown Failure (Error message): expected: should match '/Receiver must be an instance of class/' found: "Cannot read pri
+v8/regress/regress-v8-12122.js | thrown Failure (Error message): expected <"Promise.all called on non-object"> found <"undefined is not a constructor"> S
+v8/regress/regress-v8-12472.js | thrown Did not throw exception Stack: Error: MjsUnitAssertionError
+v8/regress/regress-v8-13037.js | thrown Failure (Error message): expected: "Cannot perform 'Object.prototype.toString' on a proxy that has been revoked"
+v8/regress/regress-v8-9534.js | unhandled RangeError: Maximum call stack size exceeded (test.js:15:3)
+v8/setters-on-elements.js | thrown Failure: expected <1> found <0> Stack: Error: MjsUnitAssertionError
+v8/stack-traces-class-fields.js | thrown Failure (during class construction doesn't contain expected[1] stack = ReferenceError: FAIL is not defined
+v8/string-replace.js | thrown Failure: expected <"d"> found <"a"> Stack: Error: MjsUnitAssertionError
+v8/turbolev/constructor-extend-null-throw.js | thrown Failure (Error message): expected: "Super constructor null of A1 is not a constructor" found: "(intermediate valu
+v8/turbolev/dataview-deopt-oob.js | RangeError RangeError: Array buffer allocation failed (test.js:8:10)
+v8/turbolev/regress-488090094.js | RangeError RangeError: Array buffer allocation failed (test.js:9:10)
+v8/turbolev/regress-532607231.js | SyntaxError SyntaxError: The function is too long: 66005 instructions of 65535, 66001 constants, 4 registers and 0 names
+v8/turbolev/regress-540717862.js | SyntaxError SyntaxError: The function is too long: 66005 instructions of 65535, 66001 constants, 3 registers and 1 names
+v8/turboshaft/regress-588927260.js | SyntaxError SyntaxError: The function is too long: 131066 instructions of 65535, 4 constants, 65533 registers and 0 name
+webkit/32bit-code.js | SyntaxError SyntaxError: The function is too long: 50005 instructions of 65535, 50001 constants, 2 registers and 0 names
+webkit/array-fill-put-by-val.js | Error Error: not thrown. (test.js:9:15)
+webkit/array-literal-with-only-holes-having-a-bad-time.js | Error Error: bad value: 0 expected: getter (test.js:3:15)
+webkit/array-prototype-slow-put-having-a-bad-time.js | Error Error (test.js:3:15)
+webkit/array-toLocaleString.js | Error Error: Expected RangeError! (test.js:20:15)
+webkit/array-tolocalestring-empty-separator.js | Error Error: bad value: 42 (test.js:3:15)
+webkit/array-tolocalestring-options.js | Error Error: bad value: 0,1,2,3,4 (test.js:3:15)
+webkit/bigint-toLocaleString.js | Error Error: Expected RangeError! (test.js:24:15)
+webkit/bug-165091.js | Error Error: Expected `0/-async J` to throw SyntaxError: 'Unexpected identifier 'J'', but threw 'SyntaxError: Unexpected
+webkit/call-apply-exponential-bytecode-size.js | SyntaxError SyntaxError: The script nests too deep (more than 200 levels) (test.js:44:12)
+webkit/dataview-byte-length-dce-resizable.js | Error Error: should have thrown TypeError (test.js:4:23)
+webkit/dataview-byte-length-large-array-oob-baseline.js | RangeError RangeError: Invalid array buffer max length (test.js:12:16)
+webkit/dataview-byte-length-large-array-oob.js | RangeError RangeError: Invalid array buffer max length (test.js:11:16)
+webkit/dataview-byte-length-large-array.js | RangeError RangeError: Array buffer allocation failed (test.js:9:11)
+webkit/dataview-byte-length-small-array-oob-baseline.js | Error Error: bad (test.js:22:19)
+webkit/dataview-byte-length-small-array-oob.js | Error Error: bad (test.js:21:19)
+webkit/destructuring-pattern-deep-recursion.js | Error Error: Expected RangeError, got SyntaxError: The script nests too deep (more than 200 levels) (test.js:9:15)
+webkit/dont-strength-reduce-regexp-with-compile-error.js | SyntaxError SyntaxError: Invalid regular expression: /((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((
+webkit/for-of-fast-array-wide-operands.js | SyntaxError SyntaxError: The function is too long: 33037 instructions of 65535, 4 constants, 33014 registers and 3 names
+webkit/for-of-fast-string-wide-operands.js | SyntaxError SyntaxError: The function is too long: 33035 instructions of 65535, 3 constants, 33014 registers and 2 names
+webkit/ftl-osr-entry-order-reverse.js | Error Error: bad error: TypeError: a0 is not iterable (test.js:14:15)
+webkit/ftl-osr-exit-phantom-new-array-with-butterfly-having-a-bad-time-double-hole.js | Error Error: index 3 should not be an own property, got value: 4.4 (test.js:49:11)
+webkit/ftl-osr-exit-phantom-new-array-with-butterfly-having-a-bad-time-int32-hole.js | Error Error: index 3 should not be an own property, got value: 4 (test.js:49:11)
+webkit/having-a-bad-time-with-derived-arrays.js | Error Error (test.js:3:15)
+webkit/intl-numberformat-unified-ja.js | Error Error: bad value: 299,792,458 (test.js:3:15)
+webkit/intl-numberformat-unified.js | Error Error: bad value: 299,792,458 (test.js:3:15)
+webkit/many-locals-in-generator-suspension.js | SyntaxError SyntaxError: The function is too long: 65545 instructions of 65535, 32769 constants, 32775 registers and 0 n
+webkit/many-nested-functions-parser-stack-overflow.js | Error Error: threw an error: SyntaxError: The script nests too deep (more than 200 levels) but it wasn't a RangeError (t
+webkit/new-array-with-size-with-bad-time.js | thrown Error: setter not called. (test.js:29:9)
+webkit/number-to-string-with-radix-invalid.js | Error Error: bad error: RangeError: toString() radix must be between 2 and 36 (test.js:13:15)
+webkit/number-toLocaleString.js | Error Error: Expected RangeError! (test.js:24:15)
+webkit/object-entries-indexed-properties.js | Error Error: bad value: 4294967295, expected 2147483647 (test.js:3:15)
+webkit/promise-infinite-recursion-should-not-crash.js | unhandled RangeError: Maximum call stack size exceeded (test.js:7:14)
+webkit/proxy-get-set-correct-receiver.js | RangeError RangeError: Maximum call stack size exceeded (test.js:88:28)
+webkit/redefine-property-writable.js | Error Error: bad value: true (test.js:3:15)
+webkit/regexp-bol-optimize-out-of-stack.js | thrown Expected "SyntaxError: Invalid regular expression: regular expression too large" exception, but got "SyntaxError:
+webkit/regexp-dot-star-enclosure-contains-capturing-terms-out-of-stack.js | thrown Expected "SyntaxError: Invalid regular expression: regular expression too large", but got "SyntaxError: Invalid r
+webkit/regexp-matches-array-bad-time.js | thrown Error: bad count: 11 (test.js:17:9)
+webkit/regexp-matches-array-slow-put.js | thrown Error: bad count
+webkit/regexp-paren-context-stack-exhaustion.js | SyntaxError SyntaxError: Invalid regular expression: /((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((
+webkit/regexp-quantify-atom-copy-term-out-of-stack.js | thrown Expected one of [SyntaxError: Invalid regular expression: regular expression too large, RangeError: Out of memory
+webkit/regexp-unicode-nonbmp-advance-latch-bug.js | Error Error: /aa|\B/u on "X😀Z": expected "[2,[\"\"]]" but got "null" (test.js:8:15)
+webkit/regress-109102631.js | RangeError RangeError: Array buffer allocation failed (test.js:3:20)
+webkit/rest-parameter-having-a-bad-time.js | Error Error: Bad! (test.js:3:15)
+webkit/rest-parameter-many-arguments.js | Error Error: Bad! (test.js:5:15)
+webkit/spread-call-inlined-callee-too-many-arguments.js | Error Error: Expected RangeError, got undefined (test.js:16:15)
+webkit/spread-call-with-prefix-inlined-callee-too-many-arguments.js | Error Error: Expected RangeError, got undefined (test.js:16:15)
+webkit/stack-overflow-into-frame-with-pending-checkpoint.js | unhandled RangeError: Maximum call stack size exceeded (test.js:10:7)
+webkit/static-private-brand-check-in-computed-property-name.js | Error Error: expected true but got false (test.js:3:15)
+webkit/typed-array-always-large.js | RangeError RangeError: Array buffer allocation failed (test.js:41:6)
+webkit/typed-array-eventually-large.js | RangeError RangeError: Array buffer allocation failed (test.js:47:6)
+webkit/typed-array-large-eventually-oob.js | RangeError RangeError: Array buffer allocation failed (test.js:47:6)
+webkit/typed-array-large-slice.js | RangeError RangeError: Array buffer allocation failed (test.js:6:13)
+webkit/typed-array-set-intrinsic-large.js | RangeError RangeError: Array buffer allocation failed (test.js:29:16)
+webkit/typed-array-set-large.js | RangeError RangeError: Array buffer allocation failed (test.js:9:14)
+webkit/typed-array-set.js | RangeError RangeError: Array buffer allocation failed (test.js:3:11)
+webkit/v8-string-replace-cache.js | thrown Failure: expected <"EY"> found <"LZ"> Stack: Error: MjsUnitAssertionError
+webkit/v8-string-replace.js | thrown Failure: expected <"EY"> found <"LZ"> Stack: Error: MjsUnitAssertionError
+webkit/varargs-spread-fusion-too-many-arguments.js | Error Error: Expected RangeError, got null (test.js:17:15)
+webkit/varargs-spread-fusion.js | Error Error: Bad assertion: huge spread throws RangeError (test.js:6:15)
+firefox/arguments/access-formals.js | Error Error: Assertion failed: got 400, expected 3630 (<anonymous>:2:206)
+firefox/arguments/arguments-name-conflict.js | Error Error: Assertion failed: got 3, expected 1 (<anonymous>:2:206)
+firefox/auto-regress/bug757428.js | TypeError TypeError: 'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the
+firefox/baseline/bug1988252.js | SyntaxError SyntaxError: The function is too long: 100010 instructions of 65535, 4 constants, 6 registers and 100001 nam
+firefox/basic/bug632901.js | TypeError TypeError: 'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the
+firefox/basic/bug633752.js | TypeError TypeError: 'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the
+firefox/basic/bug972961.js | ReferenceError ReferenceError: InternalError is not defined (test.js:11:30)
+firefox/basic/fdlibm-for-sin-cos-tan-argument.js | Error Error: Assertion failed: got 0.10135692924965614, expected 0.10135692924965616 (<anonymous>:2:206)
+firefox/basic/testBug668479.js | TypeError TypeError: 'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the
+firefox/basic/testFunctionStatementNamedArguments.js | Error Error: Assertion failed: got object, expected function (<anonymous>:2:206)
+firefox/environments/bug1966196.js | SyntaxError SyntaxError: The script nests too deep (more than 200 levels) (test.js:12:1)
+firefox/errors/decompiler-stack-overflow.js | SyntaxError SyntaxError: The function is too long: 500004 instructions of 65535, 2 constants, 5 registers and 0 names or
+firefox/fields/bug1664550.js | TypeError TypeError: Cannot define private methods, object is not extensible (test.js:7:1)
+firefox/gc/bug-2095540.js | SyntaxError SyntaxError: The function is too long: 140004 instructions of 65535, 1 constants, 140002 registers and 1 nam
+firefox/ion/bug1060387.js | Error Error: Assertion failed: got {"0":"0","2147483648":"2147483648","1073741825":"1073741825"}, expected {"0":"0","107
+firefox/ion/bug1060398.js | Error Error: Assertion failed: got false, expected true (<anonymous>:2:206)
+firefox/ion/bug1264948-1.js | SyntaxError SyntaxError: The function is too long: 209995 instructions of 65535, 1 constants, 4 registers and 69998 name
+firefox/ion/setelem-proto.js | Error Error: Assertion failed: got 100, expected undefined (<anonymous>:2:206)
+firefox/large-arraybuffers/arraybuffer-transfer.js | RangeError RangeError: Array buffer allocation failed (test.js:29:33)
+firefox/large-arraybuffers/basic.js | RangeError RangeError: Array buffer allocation failed (test.js:6:14)
+firefox/large-arraybuffers/bug1966614.js | RangeError RangeError: Array buffer allocation failed (test.js:2:11)
+firefox/large-arraybuffers/bug1998050-2.js | RangeError RangeError: Invalid array buffer max length (test.js:2:12)
+firefox/large-arraybuffers/jit-alloc-big.js | RangeError RangeError: Array buffer allocation failed (test.js:10:18)
+firefox/large-arraybuffers/jit-bounds-checks.js | RangeError RangeError: Array buffer allocation failed (test.js:4:12)
+firefox/large-arraybuffers/megamorphic-setprop-typed-array.js | RangeError RangeError: Array buffer allocation failed (test.js:8:12)
+firefox/parser/bug-1254164.js | SyntaxError SyntaxError: The function is too long: 210002 instructions of 65535, 1 constants, 70002 registers and 70000
+firefox/parser/bug-1263881-2.js | SyntaxError SyntaxError: The function is too long: 65538 instructions of 65535, 65537 constants, 65538 registers and 0 n
+firefox/parser/bug-1263881-3.js | SyntaxError SyntaxError: The function is too long: 65538 instructions of 65535, 65537 constants, 65537 registers and 0 n
+firefox/parser/bug-1355046.js | SyntaxError SyntaxError: The function is too long: 65542 instructions of 65535, 65533 constants, 7 registers and 1 names

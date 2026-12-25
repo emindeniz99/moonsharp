@@ -251,7 +251,7 @@ namespace JsEngine
 		{
 			JsObject properties = PropertiesOf(f);
 			int slot = properties.Shape.Find(NamePrototype);
-			JsObject proto = slot >= 0 ? ObjectOf(ref properties.Slot(slot)) : null;
+			JsObject proto = slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) == 0 ? ObjectOf(ref properties.Slot(slot)) : null;
 			return f.Instance = NewRoot(proto ?? ObjectProto);
 		}
 

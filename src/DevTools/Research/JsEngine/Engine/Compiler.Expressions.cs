@@ -199,7 +199,7 @@ namespace JsEngine
 		// With the name that a function or class without one gets from what it is assigned to. As Operand when to is -1.
 		int Named(Expression e, string name, int to)
 		{
-			if (!e.Parenthesized && (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null))
+			if (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null)
 				m_NameHint = name;
 
 			return to < 0 ? Operand(e) : Expr(e, to);
@@ -427,7 +427,10 @@ namespace JsEngine
 						Reference r = MakeReference((MemberExpression)target, null);
 
 						if (r.IsSuper)
-							throw NotYet("delete of super.x");
+						{
+							Emit(Op.Fail, Constant(Value.Of("Unsupported reference to 'super'")), 0, 0, 1);
+							break;
+						}
 
 						Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
 					}
@@ -585,7 +588,7 @@ namespace JsEngine
 			public int Object; // the register
 			public Name Name;  // or else
 			public int Key;    // a register or a constant
-			public bool IsSuper;
+			public bool IsSuper, IsMade;
 		}
 
 		static string KeyText(Expression key)
@@ -603,7 +606,7 @@ namespace JsEngine
 		// Evaluates the object and the key. then: what runs before they are used.
 		Reference MakeReference(MemberExpression m, Node then, int objectTo = -1, bool twice = false)
 		{
-			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super };
+			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super, IsMade = true };
 			// The key can change the variable of the object, and `then` that of both.
 			Node after = m.Computed ? then != null && m.Property.Kind != NodeKind.StringLiteral && m.Property.Kind != NodeKind.NumericLiteral
 				? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property : then;
@@ -632,7 +635,7 @@ namespace JsEngine
 					if (VariableIn(r.Key) != null)
 						r.Key = Move(Temporary(), r.Key);
 
-					Emit(Op.ToKey, r.Key, 0, 0);
+					Emit(Op.ToKey, r.Key, r.Object, 0, r.IsSuper ? 0 : 1);
 				}
 			}
 
@@ -652,9 +655,8 @@ namespace JsEngine
 		void SetMember(Reference r, int value)
 		{
 			if (r.IsSuper)
-				throw NotYet("an assignment to super.x");
-
-			if (r.Name != null)
+				Emit(Op.SetSuper, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key, value);
+			else if (r.Name != null)
 				Emit(Op.SetField, r.Object, Cache(r.Name), value);
 			else
 				Emit(Op.SetElem, r.Object, r.Key, value);
@@ -707,7 +709,7 @@ namespace JsEngine
 				}
 
 				int over = Emit(Op.OrJmp, to, to, 0, ShortCut(o));
-				Named(a.Right, id != null ? id.Name : null, to);
+				Named(a.Right, id != null && !id.Parenthesized ? id.Name : null, to);
 
 				if (id != null)
 					Write(id, to, false);
@@ -736,11 +738,11 @@ namespace JsEngine
 				else if (v != null && (WritesLast(a.Right) || m_Try == 0 && !Uses(a.Right, v, false)
 					|| m_Try == 0 && a.Right.Kind == NodeKind.LogicalExpression && ((BinaryExpression)a.Right).Left.Kind == NodeKind.Identifier && !Uses(((BinaryExpression)a.Right).Right, v, false)))
 				{
-					Named(a.Right, id.Name, v.Slot);
+					Named(a.Right, id.Parenthesized ? null : id.Name, v.Slot);
 					return to >= 0 ? Move(to, v.Slot) : v.Slot;
 				}
 				else
-					r = Named(a.Right, id.Name, -1);
+					r = Named(a.Right, id.Parenthesized ? null : id.Name, -1);
 
 				if (v == null || r != v.Slot)
 					Write(id, r, false);
@@ -765,6 +767,8 @@ namespace JsEngine
 
 				SetMember(r, value);
 			}
+			else if (a.Left.Kind == NodeKind.CallExpression)
+				return NoTarget((Expression)a.Left, to);
 			else
 			{
 				value = Operand(a.Right);
@@ -779,8 +783,22 @@ namespace JsEngine
 			return value < 0 ? Load(to < 0 ? Temporary() : to, value) : to >= 0 ? Move(to, value) : value;
 		}
 
+		// f() = 1, which is an error only when it runs.
+		int NoTarget(Expression call, int to)
+		{
+			Effect(call);
+			Emit(Op.Fail, Constant(Value.Of("Invalid left-hand side in assignment")), 0, 0, 1);
+			return to < 0 ? Temporary() : to;
+		}
+
 		void Update(UnaryExpression u, int to, bool effect)
 		{
+			if (u.Argument.Kind == NodeKind.CallExpression)
+			{
+				NoTarget(u.Argument, 0);
+				return;
+			}
+
 			int by = u.Operator == Operator.Increment ? 1 : -1, save = m_Next, r;
 			var id = u.Argument as Identifier;
 			Variable v = id != null ? InRegister(id) : null;
@@ -1300,8 +1318,9 @@ namespace JsEngine
 
 				var key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
 				NewVariable(key);
-				int save = m_Next;
-				WriteVariable(key, Operand(p.Key), true);
+				int save = m_Next, value = Expr(p.Key, Temporary());
+				Emit(Op.ToKey, value, 0, 0);
+				WriteVariable(key, value, true);
 				m_Next = save;
 				m_FieldKeys[p] = key;
 			}
@@ -1341,7 +1360,8 @@ namespace JsEngine
 
 				string text = m.Computed ? null : KeyText(m.Key);
 
-				if (text == null || Runtime.IndexOf(text) >= 0)
+				// After one with a computed key all others: the last one of a name counts.
+				if (text == null || Runtime.IndexOf(text) >= 0 || later.Count > 0 && m.Key.Kind != NodeKind.PrivateIdentifier)
 				{
 					later.Add(m);
 					continue;

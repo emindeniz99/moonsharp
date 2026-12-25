@@ -1,0 +1,78 @@
+"""fuzz.py regexp|programs COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
+import random, sys, json
+kind, count, r = sys.argv[1], int(sys.argv[2]), random.Random(int(sys.argv[3]))
+
+def atom(d):
+    k = r.randrange(12)
+    if k < 4: return r.choice('abc1 _')
+    if k == 4: return '.'
+    if k == 5: return r.choice(['\\d', '\\w', '\\s', '\\D', '\\W', '\\S'])
+    if k == 6: return '[' + r.choice(['', '^']) + r.choice(['a', 'ab', 'a-c', '\\d', '1a', ' _', '\\w', '^a', 'b-c1', '\\s-']) + ']'
+    if k == 7: return r.choice(['^', '$', '\\b', '\\B'])
+    if d > 2: return 'a'
+    return ('(' if r.random() < .7 else '(?:') + either(d + 1) + ')'
+
+def sequence(d):
+    s = ''
+    for _ in range(r.choice([0, 1, 1, 2, 2, 3, 4])):
+        a = atom(d); s += a
+        if a not in ('^', '$', '\\b', '\\B') and r.random() < .45: s += r.choice(['*', '+', '?', '*?', '+?', '??', '{2}', '{1,2}', '{0,2}?', '{1,}'])
+    return s
+
+def either(d): return '|'.join(sequence(d) for _ in range(r.choice([1, 1, 1, 2, 3])))
+
+names = 0
+VARS = ['a', 'b', 'c', 'n', 's', 't', 'o', 'l']
+def literal(): return r.choice(['0', '1', '2', '-1', '0.5', '7', '100', "''", "'x'", "'5'", 'true', 'false', 'null', 'undefined', 'NaN', '1e21'])
+def expression(d=0):
+    k = r.randrange(26)
+    if d > 3 or k < 3: return literal()
+    if k < 7: return r.choice(VARS)
+    e = lambda: expression(d + 1)
+    if k < 11: return '(%s %s %s)' % (e(), r.choice(['+', '+', '-', '*', '/', '%', '&', '|', '^', '<<', '>>', '>>>']), e())
+    if k < 13: return '(%s %s %s)' % (e(), r.choice(['<', '<=', '>', '>=', '===', '!==']), e())
+    if k < 15: return '(%s %s %s)' % (e(), r.choice(['&&', '||']), e())
+    if k == 15: return '(%s ? %s : %s)' % (e(), e(), e())
+    if k == 16: return '%s(%s)' % (r.choice(['!', '-', '+']), e())
+    if k == 17: return 'f(%s, %s)' % (e(), e())
+    if k == 18: return '[%s, %s][%s]' % (e(), e(), r.choice(['0', '1', '2', e()]))
+    if k == 19: return '({ x: %s, y: %s }).%s' % (e(), e(), r.choice('xyz'))
+    if k == 20: return 'o.%s' % r.choice('xyzw')
+    if k == 21: return 'l[%s]' % r.choice(['0', '1', '2', 'n', e()])
+    if k == 22: return '(%s = %s)' % (r.choice(VARS[:6]), e())
+    if k == 23: return '(%s)' % r.choice(['n++', '++n', 'n--', 'a = a + 1', 'b += 1', "s += 'q'"])
+    if k == 24: return 'new K(%s).%s' % (e(), r.choice(['v', 'm()', 'q']))
+    return "('' + %s)" % e()
+
+def block(d, inner): return '{ ' + ' '.join(statement(d + 1, inner) for _ in range(r.choice([1, 2, 3]))) + ' }'
+def statement(d=0, loop=False):
+    k = r.randrange(16)
+    if k < 4 or d > 3: return 'p(%s);' % expression()
+    if k < 6: return '%s = %s;' % (r.choice(VARS[:6]), expression())
+    if k == 6: return 'o.%s = %s;' % (r.choice('xyzw'), expression())
+    if k == 7: return 'l[%s] = %s;' % (r.choice(['0', '1', '3', '(n > 0 && n < 9 ? Math.floor(n) : 0)']), expression())
+    if k < 10: return 'if (%s) %s%s' % (expression(), block(d, loop), ' else ' + block(d, loop) if r.random() < .5 else '')
+    if k == 10: v = 'i%d' % d; return 'for (let %s = 0; %s < %s; %s++) %s' % (v, v, r.choice(['2', '3', 'l.length && ' + v + ' < 3']), v, block(d, True))
+    if k == 11: return 'for (const e%d of l) { if (++steps > 200) break; %s }' % (d, statement(d + 1, True))
+    if k == 12:
+        global names
+        names += 1
+        return 'let v@ = %s; { let v@ = %s; p(v@); } h.push(function () { v@ = v@ + 1; return v@; });'.replace('@', str(names)) % (expression(), expression())
+    if k == 13 and loop: return 'if (%s) %s;' % (expression(), r.choice(['break', 'continue']))
+    if k == 14: return "{ let w = 0; while (w < 3) { w++; %s } }" % statement(d + 1, True)
+    return 'p(h.length ? h[h.length - 1]() : 0);'
+
+if kind == 'regexp':
+    print('(function () { const out = []; function t(re, s) { let r = "", n = 0, m; while (n++ < 6 && (m = re.exec(s)) !== null) { r += m.index + "[" + m.join("|") + "]" + (m[1] === undefined) + re.lastIndex + " "; if (m[0] === "") re.lastIndex = re.lastIndex + 1; } out.push("#" + out.length + " " + r + re.lastIndex); }')
+    for _ in range(count):
+        p = either(0)
+        if p: print('t(/%s/%s, %s);' % (p, r.choice(['g', 'g', 'gm']), json.dumps(''.join(r.choice('aaabbbc1 _\n') for _ in range(r.randrange(14))))))
+    print('return out.join("\\n"); })()')
+else:
+    print('(function () { "use strict"; const out = []; let steps = 0; class K { constructor(v) { this.v = v; } m() { return this.v + 1; } }')
+    print('function show(x) { return x === undefined ? "u" : x === null ? "n" : x === true || x === false ? "B" + x : x === "" + x ? "S" + x : "" + x; }')
+    print('const tests = [];')
+    for _ in range(count):
+        body = ' '.join(statement() for _ in range(r.randrange(2, 9)))
+        print('tests.push(function (a, b, ...rest) { let c = 3, n = 0, s = "s", t = 2.5; const l = [1, "2", 3], o = { x: 1, y: "z" }, h = []; function f(q, w) { c = q; return w; } let r = ""; function p(x) { if (r.length < 3000) r = r + show(x) + ","; } %s return r + show(a) + show(b) + show(c) + show(n) + show(s) + show(t) + l.join() + show(o.x) + show(o.w); });' % body)
+    print('for (let i = 0; i < tests.length; i++) out.push(tests[i](1, "b", 3)); return out.join("\\n"); })()')

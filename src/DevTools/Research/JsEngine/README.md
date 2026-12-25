@@ -1,0 +1,73 @@
+# A JavaScript engine in C#: the core
+
+The start of the engine that the trial in [JavaScriptOnRegisters](../JavaScriptOnRegisters/README.md) was for, by the design of
+`docs/research/2026-12-25-javascript-engine-design.md` (branch `research/javascript-design`). It stands here until it moves to a place of its own.
+
+`Engine/` is the library (C# 9, `netstandard2.1`, no `unsafe`), `Host/` the program for tests and benchmarks, `Tests/` what judges it. The parser is that of
+`../JavaScriptOnRegisters/Parsing`, compiled in; the head of its `Ast.cs` says what the compiler may rely on. A file that ends in `.ts` is read as TypeScript.
+
+```sh
+dotnet build Host -c Release -o out && Tests/check.sh dotnet out/app.dll     # against Node: the games, semantics.js, errors.js, random programs and expressions
+dotnet publish Host -c Release -r linux-x64 -p:NativeAot=true                # NativeAOT; -p:Variant=JS_VALUE24 for the other layout of a value, JS_NO_INLINE for objects without values inside
+Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # the best of 30 short processes, in a new order each round
+```
+
+## What is there
+
+- **Errors.** An error is a state and a jump: a method that finds one puts it in `Runtime.Error` and returns false, and the loop looks for the innermost `try` in a table of ranges.
+  `finally` is compiled once; a register says how it was entered. A .NET exception is thrown only to C# code outside.
+- **Library functions** are `bool Native(Runtime, int at, int count, int to)`: `this` and the arguments are registers from `at` on, the result goes to `Stack[to]`, false is an error, and
+  `NewTarget` is the function after `new`.
+- **Limits.** `TimeLimitMs` and `MemoryLimit`. Each jump back, each call, each loop of the library and each step of a regular expression counts down to one check. Each allocation is
+  charged; when the limit is used up, a walk over everything that can be reached says what is really held, so garbage does not count. No `try` catches a limit. Calls of scripts among
+  themselves use no C# stack; library functions that call scripts go 200 deep.
+- **Values** have 16 bytes, the tag in the bits of a NaN. Numbers are doubles only.
+- **Objects.** `PlainObject`, `JsArray` and `JsFunction` are sealed classes with one base, so a function is an object like any other, and the loop casts to an exact class. Names are `Name`
+  objects, compared by reference; the shape has the flags of each name. An object with more than 64 names gets a shape of its own, for maps.
+- **Prototypes.** Caches ask one counter, `Runtime.Epoch`. It rises when an object that is a prototype gets or loses a name or a name's flags change there, and when an object becomes a
+  prototype. All places that do this are in `Properties.cs` and end in `Changed`. `errors.js` has a case for each.
+- **Texts** of 256 characters and more that `+` makes are joined when somebody reads them.
+
+- **The language.** Functions with defaults, rest and patterns; arrow functions, which take `this`, `super` and `arguments` with them; classes with `extends`, `super`, fields, static blocks,
+  accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 98 lines that agree
+  with Node.
+
+Not there: generators, `async`, modules, the iterator protocol (`for-of`, spread and patterns take arrays and texts only), `with` and direct `eval`, tagged templates, symbols that a script can
+make, big integers, `enum` and `namespace` of TypeScript, `super()` and `new.target` in an arrow function, and most of the library. `NotSupportedException` says so while it compiles.
+
+Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a function declared in a block is not
+visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
+
+## Measured
+
+NativeAOT, x64, one core, the best of 30 short processes in a new order each round; geometric mean of the times over the nine games and over the fourteen loops of `more.js`.
+The program `v16`, twice, gives 1.000 and 0.997.
+
+| | games | more.js |
+|---|---|---|
+| `v16`: the trial with values of 16 bytes and joined texts | 1.00 | 1.00 |
+| the trial (24 bytes) | 1.10 | 1.22 |
+| this engine without the four values inside an object | 1.04 | 1.02 |
+| this engine | 1.06 | 1.00 |
+| QuickJS-ng | 1.39 | 1.45 |
+
+So everything that the first list adds costs about 4% together. `game_events` (1.11 to 1.13), `game_parse` and `game_inventory` pay the most. `text_keys` is 1.22 to 1.27, because a text made at run
+time has to be looked up in the table of names first.
+
+With the own parser in place of Acornima (both at the commit that brought it in) the NativeAOT program has 4.9 MB instead of 9.7, `games.js` is parsed and compiled in 0.29 ms instead of 0.46, and the
+nine games take 1.04 (the program before, twice: 0.993) and `more.js` 0.98 (0.976). By instruction counts `game_events` and `game_vectors` need 2% more, in calls: `arguments` and `new.target`.
+
+As IL2CPP code (Unity 6000.0, x64, six rounds of four link orders), times our Lua engine over the nine games:
+
+| | |
+|---|---|
+| 74f6bf3d, before errors and limits, four values inside every object, arrays too | 0.91 |
+| 08f10a07, with errors and limits, four values inside plain objects only | 0.91 |
+| 08f10a07 without the four values | 0.96 |
+| QuickJS-ng | 0.97 |
+
+The mean hides that errors, limits and the classes for names and objects cost something: against 74f6bf3d `game_parse` takes 1.16, `game_path` 1.10, `text_build` 1.20, `text_chars` 1.18, `closures`
+1.10, `text_keys` 1.06; `game_vectors`, `game_results` and `game_entities` take 0.94 to 0.95. In an earlier round values of 16 bytes gave 0.94 and those of 24 bytes 0.97. In `text_build` the collector
+marks more: a text that is not joined yet has a reference to its runtime.
+
+JsEngine.dll with the parser has 184 KB (`netstandard2.1`, Release).

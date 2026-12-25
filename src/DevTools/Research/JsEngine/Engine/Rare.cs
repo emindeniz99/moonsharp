@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+
+namespace JsEngine
+{
+	// The instructions that do not need to be in the loop.
+	sealed partial class Runtime
+	{
+		// Room for count values after everything that is in use.
+		bool Spare(int count, out int at)
+		{
+			at = Top();
+			return at + count <= Stack.Length || Grow(at + count);
+		}
+
+		bool Rare(ref Instr i, FunctionCode function, int bp)
+		{
+			int a = bp + i.A;
+			JsFunction self = m_Frames[m_FrameCount - 1].Function;
+			// B or C can be the number of a name instead, beyond the end of the stack.
+			Value b = i.B < 0 ? function.K[~i.B] : bp + i.B < Stack.Length ? Stack[bp + i.B] : default(Value), c = i.C < 0 ? function.K[~i.C] : bp + i.C < Stack.Length ? Stack[bp + i.C] : default(Value);
+
+			switch (i.Op)
+			{
+				case Op.SloppyThis:
+					if (Stack[bp].IsNullish)
+						Stack[bp].SetObject(Tag.Object, Global);
+
+					return true;
+				case Op.Callee:
+					return Return(a, Value.Of(self));
+				case Op.CheckThis:
+					return !Stack[bp].IsHole || Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
+				case Op.SetThis:
+					return Stack[bp].IsHole ? Return(bp, b) : Fail("ReferenceError", "Super constructor may only be called once");
+				case Op.SetHome:
+					((JsFunction)Stack[a].Object).Home = ObjectOf(ref b);
+					return true;
+				case Op.SuperConstructor:
+					return Return(a, ValueOf(self.Shape.Proto));
+				case Op.GetNewTarget:
+					{
+						ref Frame frame = ref m_Frames[m_FrameCount - 1];
+						return Return(a, frame.Constructs ? Value.Of(frame.NewTarget) : Value.Undefined);
+					}
+				case Op.GetSuper:
+					{
+						int at;
+						Name name;
+
+						if (!KeyOf(ref c, false, out at, out name))
+							return false;
+
+						return GetFrom(self.Home.Shape.Proto, b, at >= 0 ? NameOf(NumberText(at), false) : name, a);
+					}
+				case Op.GetGlobalOr:
+					{
+						int slot = Global.Shape.Find(function.Names[i.C]);
+						return Return(a, slot >= 0 ? Global.At(slot) : Value.Undefined);
+					}
+				case Op.SetGlobal:
+					{
+						Name name = function.Names[i.B];
+						int slot = Global.Shape.Find(name);
+
+						if (slot < 0)
+						{
+							if (function.Strict)
+								return Fail("ReferenceError", name + " is not defined");
+
+							AddProperty(Global, name, Flags.All, c);
+							return true;
+						}
+
+						if ((Global.Shape.FlagsOf(slot) & Flags.Writable) == 0)
+							return Refuse("Cannot assign to read only property '" + name + "' of object");
+
+						Global.At(slot).Set(ref c);
+						return true;
+					}
+				case Op.DefineElem:
+					return DefineElement(ObjectOf(ref Stack[a]), ref b, ref c);
+				case Op.Method:
+					{
+						JsObject target = ObjectOf(ref Stack[a]);
+						var f = (JsFunction)c.Object;
+						int at;
+						Name name;
+
+						if ((i.N & 12) == 0)
+							target = (JsObject)target.Slot(target.Shape.Find(NamePrototype)).Object;
+
+						if (!KeyOf(ref b, true, out at, out name))
+							return false;
+
+						// A method with a number as its name is found among the elements.
+						if (at >= 0)
+						{
+							f.Home = target;
+							return (i.N & 3) == 0 ? SetElement(target, at, ref c) : FailType("a getter with a number as its name is not there yet");
+						}
+
+						if (string.IsNullOrEmpty(f.Name))
+							f.Name = name.Text ?? "[" + name.Description + "]";
+
+						AddMethod(target, name, f, (MemberKind)(i.N & 3), (i.N & 8) != 0 ? Flags.Enumerable : Flags.None);
+						return true;
+					}
+				case Op.SetProto:
+					return !b.HasProperties && !b.Is(Tag.Null) || SetPrototype(ObjectOf(ref Stack[a]), ObjectOf(ref b));
+				case Op.CopyProperties:
+					return CopyProperties(ObjectOf(ref Stack[a]), b, null);
+				case Op.RestProperties:
+					{
+						var but = new HashSet<object>();
+						int at;
+						Name name;
+
+						for (int k = 0; k < i.N; k++)
+						{
+							if (!KeyOf(ref Stack[bp + i.C + k], true, out at, out name))
+								return false;
+
+							but.Add(at >= 0 ? NameOf(NumberText(at), true) : name);
+						}
+
+						Charge(PlainObject.Bytes);
+						var rest = new PlainObject(ObjectShape);
+						Stack[a].SetObject(Tag.Object, rest);
+						return CopyProperties(rest, b, but);
+					}
+				case Op.CheckObject:
+					return !Stack[a].IsNullish || FailType("Cannot destructure '" + TextOf(Stack[a]) + "' as it is " + TextOf(Stack[a]) + ".");
+				case Op.ToList:
+					return ToList(a);
+				case Op.RestItems:
+					{
+						var from = (JsArray)b.Object;
+						int first = (int)c.Number, count = Math.Max(0, from.Length - first);
+
+						if (!Room(JsArray.Bytes + 16L * count))
+							return false;
+
+						JsArray rest = MakeArray(new Value[count], count);
+
+						for (int k = 0; k < count; k++)
+							rest.Items[k].Set(ref Item(from, first + k));
+
+						return Work(count >> 3) && Return(a, Value.Of(rest));
+					}
+				case Op.KeysIn:
+					return KeysIn(a);
+				case Op.AddList:
+					{
+						var list = (JsArray)Stack[a].Object;
+
+						if (!ToList(bp + i.B))
+							return false;
+
+						var from = (JsArray)Stack[bp + i.B].Object;
+						int count = from.Length;
+
+						for (int k = 0; k < count; k++)
+							if (!SetItem(list, list.Length, ref Item(from, k)))
+								return false;
+
+						return Work(count >> 2);
+					}
+				default: // Op.Power
+					return Arithmetic(11, ref b, ref c, a);
+			}
+		}
+
+		// Stack[at] as an array of what it gives one after the other: an array is one itself.
+		bool ToList(int at)
+		{
+			if (Stack[at].IsArray)
+				return true;
+
+			if (!Stack[at].IsText)
+				return FailType(TypeOf(ref Stack[at]) + " is not iterable (only arrays and texts are so far)");
+
+			string s = Rope.TextOf(Stack[at].Object);
+
+			if (!Room(JsArray.Bytes + 40L * s.Length) || !Work(s.Length))
+				return false;
+
+			var items = new Value[s.Length];
+			int count = 0;
+
+			for (int k = 0; k < s.Length; k++)
+			{
+				if (char.IsHighSurrogate(s[k]) && k + 1 < s.Length && char.IsLowSurrogate(s[k + 1]))
+					items[count++].SetObject(Tag.String, s.Substring(k++, 2));
+				else
+					items[count++].SetObject(Tag.String, Character(s[k]));
+			}
+
+			return Return(at, Value.Of(MakeArray(items, count)));
+		}
+
+		bool DefineElement(JsObject o, ref Value key, ref Value value)
+		{
+			int at;
+			Name name;
+
+			if (!KeyOf(ref key, true, out at, out name))
+				return false;
+
+			if (at >= 0)
+				return SetElement(o, at, ref value);
+
+			Define(o, name, Flags.All, value);
+			return true;
+		}
+
+		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
+		bool OwnKeys(JsObject o, List<Value> items, HashSet<string> seen)
+		{
+			JsArray elements = ElementsOf(o);
+			int before = items.Count;
+
+			for (int k = 0; elements != null && k < elements.Length; k++)
+			{
+				if ((k & 1023) == 0 && !Room(48 * Math.Min(1024, elements.Length - k)))
+					return false;
+
+				if (!elements.Items[k].IsHole && (seen == null || seen.Add(NumberText(k))))
+					items.Add(Value.Of(NumberText(k)));
+			}
+
+			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
+
+			if (far != null)
+			{
+				var places = new List<int>(far.Keys);
+				places.Sort();
+
+				foreach (int place in places)
+					if (seen == null || seen.Add(NumberText(place)))
+						items.Add(Value.Of(NumberText(place)));
+			}
+
+			for (int k = 0; k < o.Shape.Count; k++)
+			{
+				string text = o.Shape.KeyOf(k).Text;
+
+				if (text != null && (seen == null || seen.Add(text)) && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+					items.Add(Value.Of(text));
+			}
+
+			Charge(16 * (items.Count - before));
+			return Work(items.Count - before);
+		}
+
+		bool KeysIn(int at)
+		{
+			var items = new List<Value>();
+
+			if (Stack[at].IsText)
+			{
+				int length = Rope.LengthOf(Stack[at].Object);
+
+				if (!Room(48L * length) || !Work(length))
+					return false;
+
+				for (int k = 0; k < length; k++)
+					items.Add(Value.Of(NumberText(k)));
+			}
+			else if (Stack[at].HasProperties)
+			{
+				var seen = new HashSet<string>();
+
+				for (JsObject o = ObjectOf(ref Stack[at]); o != null; o = o.Shape.Proto)
+					if (!OwnKeys(o, items, seen))
+						return false;
+			}
+
+			return Return(at, Value.Of(MakeArray(items.ToArray(), items.Count)));
+		}
+
+		// The own enumerable properties of a value into another object, but for some names.
+		bool CopyProperties(JsObject to, Value from, HashSet<object> but)
+		{
+			int at;
+
+			if (from.IsText)
+			{
+				if (!Spare(1, out at) || !Return(at, from) || !ToList(at))
+					return false;
+
+				from = Stack[at];
+			}
+
+			JsObject o = ObjectOf(ref from);
+
+			if (o == null)
+				return true;
+
+			var keys = new List<Value>();
+
+			if (!OwnKeys(o, keys, null))
+				return false;
+
+			// A symbol is a name here too.
+			for (int k = 0; k < o.Shape.Count; k++)
+				if (o.Shape.KeyOf(k).Text == null && !o.Shape.KeyOf(k).IsPrivate && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
+					keys.Add(Value.Of(Tag.Symbol, o.Shape.KeyOf(k)));
+
+			foreach (Value one in keys)
+			{
+				Value key = one;
+
+				if (but != null && but.Contains(key.IsText ? NameOf((string)key.Object, true) : key.Object))
+					continue;
+
+				if (!Spare(1, out at) || !ReadElement(ref from, ref key, at) || !DefineElement(to, ref key, ref Stack[at]))
+					return false;
+			}
+
+			return true;
+		}
+	}
+}

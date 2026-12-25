@@ -1,0 +1,1439 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+
+namespace JsEngine
+{
+	// One engine: its library, its stack, its limits. Nothing in it is static, so that several can live beside each other.
+	//
+	// An error of a script is a state: Error has the value, the method that found it returns false, and the loop goes on at the handler of the innermost try or
+	// leaves. A .NET exception is thrown only to C# code outside (Evaluate, CallFunction).
+	sealed partial class Runtime
+	{
+		struct Frame
+		{
+			public JsFunction Function;
+			public JsFunction NewTarget; // if Constructs
+			// Open: the end of the list that Spread left for the call after it. All that a function needs to go on is here and in its registers.
+			public int Pc, Base, Result, Open;
+			public bool FromHost, Constructs;
+		}
+
+		const int MaxFrames = 20000, MaxStack = 4000000, MaxNativeDepth = 200;
+
+		public Value[] Stack = new Value[1024];
+		Frame[] m_Frames = new Frame[64];
+		int m_FrameCount;
+		int m_Used; // how far registers were used, to let go of objects
+		int m_NativeTop; // while a library function runs: the end of its arguments
+		int m_NativeDepth;
+		Value m_Result;
+
+		// What was thrown, after something returned false.
+		public Value Error;
+		// The error is a limit of the host: no try catches it.
+		bool m_Stopped;
+		bool m_IsNew; // nobody has noted yet where it happened
+		string m_Place;
+
+		// Raised when an object that is a prototype gets or loses a name, a name's flags change there, or an object becomes a prototype or gets another one
+		// itself. Every method that does one of these is in Properties.cs and ends in Changed.
+		public int Epoch;
+
+		// new.target in a constructor of the library, else null.
+		public JsFunction NewTarget;
+
+		// ---- limits ----
+
+		const int Turn = 1 << 14;
+		// Counted down by each jump back, each call, and Work. Memory that runs out sets it to 0, so that one test serves all limits.
+		int m_Countdown = Turn;
+		long m_MemoryLeft = long.MaxValue;
+		long m_MemoryLimit = long.MaxValue;
+		long m_Deadline = long.MaxValue;
+
+		// In bytes, as Bytes of the objects count them.
+		public long MemoryLimit { get { return m_MemoryLimit; } set { m_MemoryLeft = m_MemoryLimit = value; } }
+
+		// The time for one call from C#, 0 for none.
+		public int TimeLimitMs;
+
+		// An allocation of a few bytes. The check waits for the next jump back or call.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Charge(int bytes)
+		{
+			if ((m_MemoryLeft -= bytes) < 0)
+				m_Countdown = 0;
+		}
+
+		// Before an allocation whose size the script chooses.
+		public bool Room(long bytes)
+		{
+			return (m_MemoryLeft -= bytes) >= 0 || Interrupt();
+		}
+
+		// A library function or a regular expression has done as much work as so many instructions.
+		public bool Work(int units)
+		{
+			return (m_Countdown -= units) > 0 || Interrupt();
+		}
+
+		// True: go on.
+		bool Interrupt()
+		{
+			m_Countdown = Turn;
+
+			if (m_MemoryLeft < 0)
+			{
+				m_MemoryLeft = m_MemoryLimit - new MemoryMeter().Measure(this);
+
+				if (m_MemoryLeft < m_MemoryLimit / 16)
+					return Stop("RangeError", "out of memory");
+			}
+
+			if (m_Deadline != long.MaxValue && Stopwatch.GetTimestamp() > m_Deadline)
+				return Stop("Error", "the time limit is over");
+
+			return true;
+		}
+
+		bool Stop(string kind, string message)
+		{
+			Fail(kind, message);
+			m_Stopped = true;
+			return false;
+		}
+
+		// ---- errors ----
+
+		// Error = new kind(message). Returns false, for `return Fail(..)`.
+		public bool Fail(string kind, string message)
+		{
+			Error = Value.Of(Tag.Object, MakeError(ErrorProto(kind), message));
+			m_IsNew = true;
+			return false;
+		}
+
+		// What code that is not strict passes over in silence.
+		bool Refuse(string message)
+		{
+			return m_NativeTop == 0 && m_FrameCount > 0 && !m_Frames[m_FrameCount - 1].Function.Code.Strict || FailType(message);
+		}
+
+		public bool FailType(string message) { return Fail("TypeError", message); }
+
+		// ---- calls ----
+
+		bool Grow(int size)
+		{
+			if (size > MaxStack)
+				return Fail("RangeError", "Maximum call stack size exceeded");
+
+			int length = Math.Max(size, 2 * Stack.Length);
+
+			if (!Room(16L * (length - Stack.Length)))
+				return false;
+
+			Array.Resize(ref Stack, length);
+			return true;
+		}
+
+		// The first register that nobody uses, for a call that the engine or a library function makes.
+		int Top()
+		{
+			if (m_NativeTop > 0 || m_FrameCount == 0)
+				return m_NativeTop;
+
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+			return frame.Base + frame.Function.Code.FrameSize + 1;
+		}
+
+		// Calls f from C#: this and count arguments are at Stack[at], the result goes to Stack[to].
+		public bool Call(JsFunction f, int at, int count, int to)
+		{
+			if (m_NativeDepth >= MaxNativeDepth)
+				return Fail("RangeError", "Maximum call stack size exceeded");
+
+			int top = m_NativeTop;
+			bool ok;
+			m_NativeDepth++;
+
+			if (f.Native != null)
+			{
+				m_NativeTop = at + 1 + count;
+				ok = f.Native(this, at, count, to);
+			}
+			else
+			{
+				m_NativeTop = 0;
+				ok = f.IsClass ? FailType("Class constructor " + f.Name + " cannot be invoked without 'new'") : Enter(f, at, count, 0, true, false) && Run();
+
+				if (ok)
+					Stack[to].Set(ref m_Result);
+			}
+
+			m_NativeDepth--;
+			m_NativeTop = top;
+			return ok;
+		}
+
+		// For a getter, a setter, valueOf: up to one argument.
+		bool CallWith(JsFunction f, Value self, int count, Value argument, int to)
+		{
+			int at = Top();
+
+			if (at + 3 > Stack.Length && !Grow(at + 3))
+				return false;
+
+			Stack[at].Set(ref self);
+
+			if (count > 0)
+				Stack[at + 1].Set(ref argument);
+
+			return Call(f, at, count, to);
+		}
+
+		// For C# code outside: an error that no try caught is a JsError.
+		public Value CallFunction(JsFunction f, Value self, params Value[] arguments)
+		{
+			int at = Top(), depth = m_FrameCount;
+			bool outermost = m_NativeDepth == 0;
+
+			if (outermost)
+			{
+				m_Stopped = false;
+				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+			}
+
+			bool ok = at + arguments.Length + 2 <= Stack.Length || Grow(at + arguments.Length + 2);
+
+			if (ok)
+			{
+				Stack[at].Set(ref self);
+
+				for (int k = 0; k < arguments.Length; k++)
+					Stack[at + 1 + k].Set(ref arguments[k]);
+
+				ok = Call(f, at, arguments.Length, at);
+			}
+
+			Value result = ok ? Stack[at] : Error;
+
+			if (outermost)
+			{
+				Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
+				m_Used = 0;
+				m_Result = Error = Value.Undefined;
+			}
+
+			if (!ok)
+			{
+				string place = m_Place;
+				bool stopped = m_Stopped;
+				m_Stopped = false;
+				string text;
+
+				if (!ToText(ref result, out text))
+					text = "an error without a text";
+
+				throw new JsError(text + (place != null ? " (" + place + ")" : ""));
+			}
+
+			return result;
+		}
+
+		// A frame for f, whose this is at `at` and whose arguments follow.
+		bool Enter(JsFunction f, int at, int count, int result, bool fromHost, bool constructs)
+		{
+			FunctionCode code = f.Code;
+			int end = at + Math.Max(code.FrameSize, count + 1);
+
+			if (end + 1 > Stack.Length && !Grow(end + 1))
+				return false;
+
+			if (end > m_Used)
+				m_Used = end;
+
+			if (m_FrameCount == m_Frames.Length)
+			{
+				if (m_FrameCount >= MaxFrames)
+					return Fail("RangeError", "Maximum call stack size exceeded");
+
+				Array.Resize(ref m_Frames, 2 * m_FrameCount);
+			}
+
+			JsArray arguments = null;
+
+			if (code.Arguments >= 0)
+			{
+				Charge(JsArray.Bytes + 16 * count);
+				arguments = new JsArray(ArrayShape, new Value[count], count);
+
+				for (int k = 0; k < count; k++)
+					arguments.Items[k].Set(ref Stack[at + 1 + k]);
+			}
+
+			for (int k = count; k < code.Parameters; k++)
+				Stack[at + 1 + k].SetEmpty(Tag.Undefined);
+
+			if (code.HasRest)
+			{
+				int rest = Math.Max(0, count - code.Parameters), first = at + 1 + code.Parameters;
+				Charge(JsArray.Bytes + 16 * rest);
+				var items = new Value[rest];
+
+				for (int k = 0; k < rest; k++)
+					items[k].Set(ref Stack[first + k]);
+
+				Stack[first].SetObject(Tag.Array, new JsArray(ArrayShape, items, rest));
+			}
+
+			if (arguments != null)
+				Stack[at + code.Arguments].SetObject(Tag.Array, arguments);
+
+			ref Frame frame = ref m_Frames[m_FrameCount++];
+
+			if (!ReferenceEquals(frame.Function, f))
+				frame.Function = f;
+
+			frame.Pc = 0;
+			frame.Base = at;
+			frame.Result = result;
+			frame.FromHost = fromHost;
+			frame.Constructs = constructs;
+			return true;
+		}
+
+		// Error is set: finds the handler of the innermost try and makes its frame the top one. False: there is none before the frame that C# called.
+		bool Unwind()
+		{
+			if (m_IsNew)
+			{
+				ref Frame top = ref m_Frames[m_FrameCount - 1];
+				m_Place = PlaceOf(top.Function.Code, top.Pc - 1);
+				m_IsNew = false;
+			}
+
+			while (true)
+			{
+				ref Frame frame = ref m_Frames[m_FrameCount - 1];
+
+				if (!m_Stopped)
+				{
+					foreach (Handler h in frame.Function.Code.Handlers)
+					{
+						if (frame.Pc > h.From && frame.Pc <= h.To)
+						{
+							Stack[frame.Base + h.Register].Set(ref Error);
+							frame.Pc = h.Target;
+							return true;
+						}
+					}
+				}
+
+				m_FrameCount--;
+
+				if (frame.FromHost)
+					return false;
+			}
+		}
+
+		static string PlaceOf(FunctionCode code, int pc)
+		{
+			if (code.Positions == null || pc < 0)
+				return null;
+
+			int line = 1, column = 1;
+
+			for (int k = 0; k < code.Positions[pc]; k++)
+			{
+				column++;
+
+				if (code.Source[k] == '\n')
+				{
+					line++;
+					column = 1;
+				}
+			}
+
+			return (code.Name.Length > 0 ? code.Name + ", " : "") + "line " + line + ", column " + column;
+		}
+
+		bool Run()
+		{
+			Value[] stack;
+			Value[] K;
+			Instr[] code;
+			PropertyCache[] caches;
+			Cell[] cells;
+			FunctionCode function;
+			int bp, pc;
+
+			enter:
+			{
+				ref Frame frame = ref m_Frames[m_FrameCount - 1];
+				JsFunction f = frame.Function;
+				function = f.Code;
+				cells = f.Cells;
+				code = function.Code;
+				caches = function.Caches;
+				K = function.K;
+				bp = frame.Base;
+				pc = frame.Pc;
+				stack = Stack;
+			}
+
+			while (true)
+			{
+				ref Instr i = ref code[pc++];
+
+				switch (i.Op)
+				{
+					case Op.Move:
+						stack[bp + i.A].Set(ref stack[bp + i.B]);
+						continue;
+					case Op.LoadK:
+						stack[bp + i.A].Set(ref K[i.B]);
+						continue;
+					case Op.GetGlobal:
+						{
+							ref PropertyCache c = ref caches[i.C];
+
+							if (Global.Shape == c.Shape && c.Slot >= 0)
+								stack[bp + i.A].Set(ref Global.At(c.Slot));
+							else
+							{
+								if (!ReadGlobal(ref c, function.Names[i.C], bp + i.A))
+									goto raise;
+							}
+						}
+						continue;
+					case Op.GetUp:
+						{
+							ref Value v = ref cells[i.B].Value;
+
+							if (v.IsHole)
+								goto not_yet;
+
+							stack[bp + i.A].Set(ref v);
+						}
+						continue;
+					case Op.SetUp:
+						{
+							ref Value v = ref cells[i.A].Value;
+
+							if (v.IsHole)
+								goto not_yet;
+
+							v.Set(ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]));
+						}
+						continue;
+					case Op.GetCell:
+						{
+							ref Value v = ref ((Cell)stack[bp + i.B].Object).Value;
+
+							if (v.IsHole)
+								goto not_yet;
+
+							stack[bp + i.A].Set(ref v);
+						}
+						continue;
+					case Op.SetCell:
+						{
+							ref Value v = ref ((Cell)stack[bp + i.A].Object).Value;
+
+							if (i.N != 0 && v.IsHole)
+								goto not_yet;
+
+							v.Set(ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]));
+						}
+						continue;
+					case Op.NewCell:
+						{
+							Charge(40);
+							var cell = new Cell();
+
+							cell.Value.SetEmpty(i.N != 0 ? Tag.Hole : Tag.Undefined);
+
+							stack[bp + i.A].SetObject(Tag.Cell, cell);
+						}
+						continue;
+					case Op.CellFrom:
+						{
+							Charge(40);
+							var cell = new Cell();
+							cell.Value.Set(ref stack[bp + i.A]);
+							stack[bp + i.A].SetObject(Tag.Cell, cell);
+						}
+						continue;
+					case Op.NextCell:
+						{
+							Charge(40);
+							var cell = new Cell();
+							cell.Value.Set(ref ((Cell)stack[bp + i.A].Object).Value);
+							stack[bp + i.A].SetObject(Tag.Cell, cell);
+						}
+						continue;
+
+					case Op.GetLength:
+						{
+							ref Value v = ref stack[bp + i.B];
+
+							if (v.IsArray)
+							{
+								stack[bp + i.A].SetNumber(((JsArray)v.Object).Length);
+								continue;
+							}
+
+							if (v.IsText)
+							{
+								stack[bp + i.A].SetNumber(Rope.LengthOf(v.Object));
+								continue;
+							}
+						}
+						goto case Op.GetField;
+					case Op.GetField:
+						{
+							ref Value v = ref stack[bp + i.B];
+							ref PropertyCache c = ref caches[i.C];
+
+							if (v.IsObject)
+							{
+								PlainObject o = (PlainObject)v.Object;
+
+								if (o.Shape == c.Shape)
+								{
+									if (c.Holder == null && c.Slot >= 0)
+									{
+										stack[bp + i.A].Set(ref o.At(c.Slot));
+										continue;
+									}
+
+									if (c.Epoch == Epoch)
+									{
+										if (c.Slot >= 0)
+											stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
+										else
+											stack[bp + i.A].SetEmpty(Tag.Undefined);
+
+										continue;
+									}
+								}
+							}
+
+							if (!ReadField(ref v, ref c, function.Names[i.C], bp + i.A))
+								goto raise;
+
+							stack = Stack; // a getter can have made it grow
+						}
+						continue;
+					case Op.Self:
+						{
+							ref Value v = ref stack[bp + i.B];
+							ref PropertyCache c = ref caches[i.C];
+
+							if (v.IsObject)
+							{
+								PlainObject o = (PlainObject)v.Object;
+
+								if (o.Shape == c.Shape && c.Holder != null && c.Epoch == Epoch)
+								{
+									if (i.B != i.A + 1)
+										stack[bp + i.A + 1].Set(ref v);
+
+									stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
+									continue;
+								}
+							}
+
+							else if (v.IsArray)
+							{
+								JsArray o = (JsArray)v.Object;
+
+								if (o.Shape == c.Shape && c.Holder != null && c.Epoch == Epoch)
+								{
+									if (i.B != i.A + 1)
+										stack[bp + i.A + 1].Set(ref v);
+
+									stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
+									continue;
+								}
+							}
+
+							if (i.B != i.A + 1)
+								stack[bp + i.A + 1].Set(ref v);
+
+							if (!ReadField(ref stack[bp + i.A + 1], ref c, function.Names[i.C], bp + i.A))
+								goto raise;
+
+							stack = Stack;
+						}
+						continue;
+					case Op.SetField:
+						{
+							ref Value v = ref stack[bp + i.A];
+							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+							ref PropertyCache c = ref caches[i.B];
+
+							if (v.IsObject)
+							{
+								PlainObject o = (PlainObject)v.Object;
+
+								if (o.Shape == c.Shape)
+								{
+									if (c.Next == null)
+									{
+										o.At(c.Slot).Set(ref value);
+										continue;
+									}
+
+									// Objects of one shape can have room for different numbers of values: a constructor makes them as large as its last ones became.
+									if (c.Epoch == Epoch && c.Slot < o.Room && !o.IsProto && !o.IsClosed)
+									{
+										o.At(c.Slot).Set(ref value);
+										o.Shape = c.Next;
+										continue;
+									}
+								}
+							}
+
+							if (!WriteField(ref v, ref c, function.Names[i.B], ref value, i.N != 0))
+								goto raise;
+
+							stack = Stack;
+						}
+						continue;
+					case Op.GetElem:
+						{
+							ref Value v = ref stack[bp + i.B];
+							ref Value key = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+
+							// An object keeps its elements in an array of its own.
+							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).Data as JsArray : null : null;
+
+							if (o != null)
+							{
+								int at = (int)key.Number;
+								Value[] items = o.Items;
+
+								// A key past the length is a hole or an empty slot, never a value.
+								if (at == key.Number && (uint)at < (uint)o.Length && (uint)at < (uint)items.Length)
+								{
+									ref Value item = ref items[at];
+
+									if (!item.IsHole)
+									{
+										stack[bp + i.A].Set(ref item);
+										continue;
+									}
+								}
+							}
+
+							if (key.IsNumber && v.IsString)
+							{
+								var text = (string)v.Object;
+								int at = (int)key.Number;
+
+								if (at == key.Number && (uint)at < (uint)text.Length)
+								{
+									stack[bp + i.A].SetObject(Tag.String, Character(text[at]));
+									continue;
+								}
+							}
+
+							if (!ReadElement(ref v, ref key, bp + i.A))
+								goto raise;
+
+							stack = Stack;
+						}
+						continue;
+					case Op.SetElem:
+						{
+							ref Value v = ref stack[bp + i.A];
+							ref Value key = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+
+							// An object keeps its elements in an array of its own.
+							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).Data as JsArray : null : null;
+
+							if (o != null)
+							{
+								int at = (int)key.Number;
+
+								if (at == key.Number && (uint)at < (uint)o.Length)
+								{
+									o.Items[at].Set(ref value);
+									continue;
+								}
+							}
+
+							if (!WriteElement(ref v, ref key, ref value))
+								goto raise;
+
+							stack = Stack;
+						}
+						continue;
+					case Op.Delete:
+						if (!DeleteElement(ref stack[bp + i.B], ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]), bp + i.A))
+							goto raise;
+
+						stack = Stack;
+						continue;
+					case Op.TypeOf:
+						stack[bp + i.A].SetObject(Tag.String, TypeOf(ref stack[bp + i.B]));
+						continue;
+					case Op.InstanceOf:
+						if (!InstanceOf(ref stack[bp + i.B], ref stack[bp + i.C], bp + i.A))
+							goto raise;
+
+						stack = Stack;
+						continue;
+					case Op.In:
+						if (!HasElement(ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]), ref stack[bp + i.C], bp + i.A))
+							goto raise;
+
+						stack = Stack;
+						continue;
+
+					case Op.AddRR:
+						{
+							ref Value l = ref stack[bp + i.B];
+							ref Value r = ref stack[bp + i.C];
+
+							if (l.IsNumber && r.IsNumber)
+								stack[bp + i.A].SetNumber(l.Number + r.Number);
+							else
+							{
+								if (!Arithmetic(0, ref l, ref r, bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.SubRR:
+						{
+							ref Value l = ref stack[bp + i.B];
+							ref Value r = ref stack[bp + i.C];
+
+							if (l.IsNumber && r.IsNumber)
+								stack[bp + i.A].SetNumber(l.Number - r.Number);
+							else
+							{
+								if (!Arithmetic(1, ref l, ref r, bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.MulRR:
+						{
+							ref Value l = ref stack[bp + i.B];
+							ref Value r = ref stack[bp + i.C];
+
+							if (l.IsNumber && r.IsNumber)
+								stack[bp + i.A].SetNumber(l.Number * r.Number);
+							else
+							{
+								if (!Arithmetic(2, ref l, ref r, bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.DivRR:
+						{
+							ref Value l = ref stack[bp + i.B];
+							ref Value r = ref stack[bp + i.C];
+
+							if (l.IsNumber && r.IsNumber)
+								stack[bp + i.A].SetNumber(l.Number / r.Number);
+							else
+							{
+								if (!Arithmetic(3, ref l, ref r, bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.ModRR:
+						{
+							ref Value l = ref stack[bp + i.B];
+							ref Value r = ref stack[bp + i.C];
+
+							if (l.IsNumber && r.IsNumber)
+								stack[bp + i.A].SetNumber(Remainder(l.Number, r.Number));
+							else
+							{
+								if (!Arithmetic(4, ref l, ref r, bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.AddRK:
+						{
+							ref Value l = ref stack[bp + i.B];
+
+							if (l.IsNumber)
+								stack[bp + i.A].SetNumber(l.Number + K[i.C].Number);
+							else
+							{
+								if (!Arithmetic(0, ref l, ref K[i.C], bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.SubRK:
+						{
+							ref Value l = ref stack[bp + i.B];
+
+							if (l.IsNumber)
+								stack[bp + i.A].SetNumber(l.Number - K[i.C].Number);
+							else
+							{
+								if (!Arithmetic(1, ref l, ref K[i.C], bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.MulRK:
+						{
+							ref Value l = ref stack[bp + i.B];
+
+							if (l.IsNumber)
+								stack[bp + i.A].SetNumber(l.Number * K[i.C].Number);
+							else
+							{
+								if (!Arithmetic(2, ref l, ref K[i.C], bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.DivRK:
+						{
+							ref Value l = ref stack[bp + i.B];
+
+							if (l.IsNumber)
+								stack[bp + i.A].SetNumber(l.Number / K[i.C].Number);
+							else
+							{
+								if (!Arithmetic(3, ref l, ref K[i.C], bp + i.A))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.ModRK:
+						{
+							ref Value l = ref stack[bp + i.B];
+
+							if (!l.IsNumber)
+							{
+								if (!Arithmetic(4, ref l, ref K[i.C], bp + i.A))
+									goto raise;
+
+								stack = Stack;
+								continue;
+							}
+
+							double x = l.Number, y = K[i.C].Number;
+							int a = (int)x, b = (int)y;
+							stack[bp + i.A].SetNumber(a == x && b == y && a > 0 && b > 0 ? a % b : Remainder(x, y));
+						}
+						continue;
+					case Op.Bits:
+						{
+							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+
+							if (!l.IsNumber || !r.IsNumber)
+							{
+								if (!Arithmetic(5 + i.N, ref l, ref r, bp + i.A))
+									goto raise;
+
+								stack = Stack;
+								continue;
+							}
+
+							double x = l.Number, y = r.Number;
+							int a = (int)x, b = (int)y;
+
+							// Whole numbers of 32 bits are the common case; the others wrap around.
+							if (a != x) a = ToInt32(x);
+							if (b != y) b = ToInt32(y);
+
+							stack[bp + i.A].SetNumber(i.N == 0 ? a & b : i.N == 1 ? a | b : i.N == 2 ? a ^ b : i.N == 3 ? a << b : i.N == 4 ? a >> b : (uint)a >> b);
+						}
+						continue;
+					case Op.Concat:
+						if (!Concat(bp + i.B, i.C, bp + i.A, i.N != 0))
+							goto raise;
+
+						stack = Stack;
+						continue;
+					case Op.Neg:
+					case Op.ToNumber:
+						{
+							ref Value v = ref stack[bp + i.B];
+							double x;
+
+							if (v.IsNumber)
+								x = v.Number;
+							else
+							{
+								if (!ToNumber(ref v, out x))
+									goto raise;
+
+								stack = Stack;
+							}
+
+							stack[bp + i.A].SetNumber(i.Op == Op.Neg ? -x : x);
+						}
+						continue;
+					case Op.Not:
+						stack[bp + i.A].SetBoolean(!stack[bp + i.B].Truthy);
+						continue;
+					case Op.Inc:
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (v.IsNumber)
+								v.Number += i.N;
+							else
+							{
+								double x;
+
+								if (!ToNumber(ref v, out x))
+									goto raise;
+
+								stack = Stack;
+								stack[bp + i.A].SetNumber(x + i.N);
+							}
+						}
+						continue;
+					case Op.CmpLt:
+						{
+							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+							int less = l.IsNumber && r.IsNumber ? l.Number < r.Number ? 1 : 0 : Compare(ref l, ref r, false);
+
+							if (less < 0)
+								goto raise;
+
+							stack = Stack;
+							stack[bp + i.A].SetBoolean((less != 0) != (i.N != 0));
+						}
+						continue;
+					case Op.CmpLe:
+						{
+							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+							int less = l.IsNumber && r.IsNumber ? l.Number <= r.Number ? 1 : 0 : Compare(ref l, ref r, true);
+
+							if (less < 0)
+								goto raise;
+
+							stack = Stack;
+							stack[bp + i.A].SetBoolean((less != 0) != (i.N != 0));
+						}
+						continue;
+					case Op.CmpEq:
+						{
+							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+							stack[bp + i.A].SetBoolean(Value.StrictEquals(ref l, ref r) != (i.N != 0));
+						}
+						continue;
+
+					case Op.Jmp:
+						goto jump;
+					case Op.JmpT:
+						if (stack[bp + i.A].Truthy)
+							goto jump;
+						continue;
+					case Op.JmpF:
+						if (!stack[bp + i.A].Truthy)
+							goto jump;
+						continue;
+					case Op.JmpNullish:
+						if (stack[bp + i.A].IsNullish)
+							pc = i.C;
+
+						continue;
+					case Op.OrJmp:
+						if (i.N < 2 ? stack[bp + i.B].Truthy == (i.N != 0) : !stack[bp + i.B].IsNullish)
+						{
+							stack[bp + i.A].Set(ref stack[bp + i.B]);
+							pc = i.C;
+						}
+						continue;
+					case Op.LtJf:
+						{
+							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
+							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+
+							if (l.IsNumber && r.IsNumber)
+							{
+								if (!(l.Number < r.Number))
+									goto jump;
+
+								continue;
+							}
+
+							int less = Compare(ref l, ref r, false);
+
+							if (less < 0)
+								goto raise;
+
+							stack = Stack;
+
+							if (less == 0)
+								goto jump;
+						}
+						continue;
+					case Op.LtJt:
+						{
+							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
+							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+
+							if (l.IsNumber && r.IsNumber)
+							{
+								if (l.Number < r.Number)
+									goto jump;
+
+								continue;
+							}
+
+							int less = Compare(ref l, ref r, false);
+
+							if (less < 0)
+								goto raise;
+
+							stack = Stack;
+
+							if (less != 0)
+								goto jump;
+						}
+						continue;
+					case Op.LeJf:
+						{
+							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
+							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+
+							if (l.IsNumber && r.IsNumber)
+							{
+								if (!(l.Number <= r.Number))
+									goto jump;
+
+								continue;
+							}
+
+							int less = Compare(ref l, ref r, true);
+
+							if (less < 0)
+								goto raise;
+
+							stack = Stack;
+
+							if (less == 0)
+								goto jump;
+						}
+						continue;
+					case Op.LeJt:
+						{
+							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
+							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+
+							if (l.IsNumber && r.IsNumber)
+							{
+								if (l.Number <= r.Number)
+									goto jump;
+
+								continue;
+							}
+
+							int less = Compare(ref l, ref r, true);
+
+							if (less < 0)
+								goto raise;
+
+							stack = Stack;
+
+							if (less != 0)
+								goto jump;
+						}
+						continue;
+					case Op.EqJf:
+					case Op.EqJt:
+						{
+							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
+							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : Value.StrictEquals(ref l, ref r);
+
+							if (equal == (i.Op == Op.EqJt))
+								goto jump;
+						}
+						continue;
+					case Op.LooseJf:
+					case Op.LooseJt:
+						{
+							int equal = LooseEquals(ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]), ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]));
+
+							if (equal < 0)
+								goto raise;
+
+							stack = Stack;
+
+							if ((equal != 0) == (i.Op == Op.LooseJt))
+								goto jump;
+						}
+						continue;
+					case Op.LoopLt:
+						{
+							ref Value l = ref stack[bp + i.A];
+							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+
+							if (l.IsNumber && r.IsNumber)
+							{
+								l.Number += 1;
+
+								if (l.Number < r.Number)
+									goto jump;
+
+								continue;
+							}
+
+							double x;
+
+							if (!ToNumber(ref l, out x))
+								goto raise;
+
+							stack = Stack;
+							stack[bp + i.A].SetNumber(x + 1);
+							int less = Compare(ref stack[bp + i.A], ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]), false);
+
+							if (less < 0)
+								goto raise;
+
+							stack = Stack;
+
+							if (less != 0)
+								goto jump;
+						}
+						continue;
+
+					case Op.Call:
+						{
+							int a = bp + i.A;
+							int count = i.N >= 0 ? i.N : m_Frames[m_FrameCount - 1].Open - a - 2;
+							ref Value callee = ref stack[a];
+
+							if (!callee.IsFunction)
+							{
+								NotAFunction(function, pc - 1, ref callee, "a function");
+								goto raise;
+							}
+
+							JsFunction f = (JsFunction)callee.Object;
+
+							if (i.C != 0)
+								stack[a + 1].SetEmpty(Tag.Undefined);
+
+							if (f.Code != null)
+							{
+								if (f.IsClass)
+								{
+									FailType("Class constructor " + f.Name + " cannot be invoked without 'new'");
+									goto raise;
+								}
+
+								if (--m_Countdown <= 0 && !Interrupt())
+									goto raise;
+
+								m_Frames[m_FrameCount - 1].Pc = pc;
+
+								if (!Enter(f, a + 1, count, i.B, false, false))
+									goto raise;
+
+								goto enter;
+							}
+
+							m_Frames[m_FrameCount - 1].Pc = pc;
+							m_NativeTop = a + 2 + count;
+							NewTarget = null;
+							bool ok = f.Native(this, a + 1, count, bp + i.B);
+							m_NativeTop = 0;
+
+							if (!ok || --m_Countdown <= 0 && !Interrupt())
+								goto raise;
+
+							stack = Stack;
+						}
+						continue;
+					case Op.New:
+						{
+							int a = bp + i.A;
+							int count = i.N >= 0 ? i.N : m_Frames[m_FrameCount - 1].Open - a - 2;
+							ref Value callee = ref stack[a];
+
+							if (!callee.IsFunction || !((JsFunction)callee.Object).IsConstructor)
+							{
+								NotAFunction(function, pc - 1, ref callee, "a constructor");
+								goto raise;
+							}
+
+							JsFunction f = (JsFunction)callee.Object, target = i.C != 0 ? m_Frames[m_FrameCount - 1].NewTarget : f;
+							m_Frames[m_FrameCount - 1].Pc = pc;
+
+							if (f.Native != null)
+							{
+								m_NativeTop = a + 2 + count;
+								NewTarget = target;
+								bool ok = f.Native(this, a + 1, count, bp + i.B);
+								m_NativeTop = 0;
+
+								if (!ok || target != f && !Adopt(bp + i.B, target))
+									goto raise;
+
+								stack = Stack;
+								continue;
+							}
+
+							if (--m_Countdown <= 0 && !Interrupt())
+								goto raise;
+
+							if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
+							{
+								stack[a + 1].SetEmpty(Tag.Hole); // its super() makes the object
+							}
+							else
+							{
+								Shape shape = target.Instance ?? MakeInstance(target);
+
+								if (shape == null)
+									goto raise;
+
+								var o = new PlainObject(shape);
+								Charge(PlainObject.Bytes + 16 * target.InstanceSlots);
+								o.Make(target.InstanceSlots);
+								stack = Stack;
+								stack[a + 1].SetObject(Tag.Object, o);
+							}
+
+							if (!Enter(f, a + 1, count, i.B, false, true))
+								goto raise;
+
+							ref Frame made = ref m_Frames[m_FrameCount - 1];
+
+							if (!ReferenceEquals(made.NewTarget, target))
+								made.NewTarget = target;
+						}
+						goto enter;
+					case Op.Spread:
+						{
+							int end = SpreadItems(bp + i.A);
+
+							if (end < 0)
+								goto raise;
+
+							m_Frames[m_FrameCount - 1].Open = end;
+							stack = Stack;
+						}
+						continue;
+					case Op.Ret:
+						{
+							ref Value v = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
+							ref Frame frame = ref m_Frames[m_FrameCount - 1];
+
+							if (frame.Constructs)
+							{
+								ref Value self = ref stack[bp];
+								JsFunction target = frame.NewTarget;
+
+								if (self.IsObject && ((PlainObject)self.Object).Shape.Count > target.InstanceSlots && !((PlainObject)self.Object).Shape.IsOwn)
+									target.InstanceSlots = ((PlainObject)self.Object).Shape.Count;
+
+								if (!v.HasProperties)
+								{
+									if (self.IsHole)
+									{
+										Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
+										goto raise;
+									}
+
+									v = ref self;
+								}
+							}
+
+							m_FrameCount--;
+
+							if (frame.FromHost)
+							{
+								m_Result = v;
+								return true;
+							}
+
+							ref Frame caller = ref m_Frames[m_FrameCount - 1];
+							stack[caller.Base + frame.Result].Set(ref v);
+							JsFunction back = caller.Function;
+							function = back.Code;
+							cells = back.Cells;
+							code = function.Code;
+							caches = function.Caches;
+							K = function.K;
+							bp = caller.Base;
+							pc = caller.Pc;
+						}
+						continue;
+
+					case Op.Throw:
+						Error.Set(ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]));
+						m_IsNew = i.N == 0; // 1: the end of a finally, which goes on with an old error
+						goto raise;
+					case Op.Fail:
+						FailType((string)K[i.A].Object);
+						goto raise;
+
+					case Op.Closure:
+						stack[bp + i.A].SetObject(Tag.Function, MakeClosure(function.Functions[i.B], bp, cells, m_Frames[m_FrameCount - 1].Function));
+						continue;
+					case Op.Class:
+						if (!MakeClass(function, function.Classes[i.B], bp, cells, i.C, bp + i.A))
+							goto raise;
+
+						stack = Stack;
+						continue;
+					case Op.NewObject:
+						{
+							ObjectLiteral literal = function.Objects[i.C];
+							var o = new PlainObject(literal.Shape ?? MakeLiteral(literal));
+							int count = literal.Keys.Length;
+
+							Charge(PlainObject.Bytes + 16 * count);
+							o.Make(count);
+
+							for (int k = 0; k < count; k++)
+								o.At(k).Set(ref stack[bp + i.B + k]);
+
+							stack[bp + i.A].SetObject(Tag.Object, o);
+						}
+						continue;
+					case Op.NewArray:
+						{
+							Charge(JsArray.Bytes + 16 * i.C);
+							var items = new Value[i.C];
+
+							for (int k = 0; k < items.Length; k++)
+								items[k].Set(ref stack[bp + i.B + k]);
+
+							stack[bp + i.A].SetObject(Tag.Array, new JsArray(ArrayShape, items, items.Length));
+						}
+						continue;
+					case Op.AddItems:
+						{
+							JsArray o = (JsArray)stack[bp + i.A].Object;
+
+							for (int k = 0; k < i.C; k++)
+								if (!SetItem(o, o.Length, ref stack[bp + i.B + k]))
+									goto raise;
+						}
+						continue;
+					case Op.RegExp:
+						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((RegExpProgram)K[i.B].Object));
+						continue;
+					case Op.ForOfPrep:
+						if (!ToList(bp + i.A))
+							goto raise;
+
+						stack[bp + i.A + 1].SetNumber(0);
+						continue;
+					case Op.ForOf:
+						{
+							JsArray o = (JsArray)stack[bp + i.A].Object;
+							ref Value at = ref stack[bp + i.A + 1];
+							int k = (int)at.Number;
+
+							if (k < o.Length)
+							{
+								at.Number = k + 1;
+								ref Value item = ref o.Items[k];
+
+								if (!item.IsHole)
+									stack[bp + i.B].Set(ref item);
+								else
+									stack[bp + i.B].SetEmpty(Tag.Undefined);
+
+								if (--m_Countdown <= 0 && !Interrupt())
+									goto raise;
+							}
+							else
+							{
+								pc = i.C;
+							}
+						}
+						continue;
+
+					default:
+						if (!Rare(ref i, function, bp))
+							goto raise;
+
+						stack = Stack;
+						continue;
+
+					not_yet:
+						{
+							var name = K[i.Op == Op.GetUp || i.Op == Op.GetCell ? i.C : i.B].Object as string;
+							Fail("ReferenceError", name == "this" ? "Must call super constructor in derived class before accessing 'this' or returning from derived constructor"
+								: "Cannot access '" + name + "' before initialization");
+						}
+
+						goto raise;
+				}
+
+				jump:
+				if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
+					goto raise;
+
+				pc = i.C;
+				continue;
+
+				raise:
+				m_Frames[m_FrameCount - 1].Pc = pc;
+
+				if (!Unwind())
+					return false;
+
+				goto enter;
+			}
+		}
+
+		bool NotAFunction(FunctionCode function, int pc, ref Value callee, string what)
+		{
+			// The name of what was called, as the engine for Lua finds it: from the instruction that wrote the register.
+			short a = function.Code[pc].A;
+
+			for (int k = pc - 1; k >= 0; k--)
+			{
+				Instr w = function.Code[k];
+
+				if (w.A == a && (w.Op == Op.Self || w.Op == Op.GetField || w.Op == Op.GetGlobal))
+					return FailType(function.Names[w.C] + " is not " + what);
+			}
+
+			return FailType(TypeOf(ref callee) + " is not " + what);
+		}
+	}
+}

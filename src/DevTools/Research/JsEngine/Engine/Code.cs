@@ -1,0 +1,158 @@
+namespace JsEngine
+{
+	// R(x) is slot base + x. R(0) is this, then come the parameters, the other variables and the temporaries. RK(x) is R(x), or the constant
+	// K[~x] when x < 0. A jump has its target in C.
+	enum Op : byte
+	{
+		Move,       // R(A) = R(B)
+		LoadK,      // R(A) = K[B]
+		GetGlobal,  // R(A) = the global with the name of cache C
+		GetUp,      // R(A) = the variable B of the closure, whose name is K[C]
+		SetUp,      // the variable A of the closure, whose name is K[B], = RK(C)
+		GetCell,    // R(A) = the variable in the cell R(B), whose name is K[C]
+		SetCell,    // the variable in the cell R(A), whose name is K[B], = RK(C); N = 1: it must have been declared
+		NewCell,    // R(A) = a cell; N = 1: that must not be read yet
+		CellFrom,   // R(A) = a cell with the value of R(A), a parameter
+		NextCell,   // R(A) = a cell with the value of the cell R(A): the next iteration has its own
+		GetField,   // R(A) = R(B).name, with cache C
+		GetLength,  // the same for length
+		SetField,   // R(A).name = RK(C), with cache B; N = 1: it is the field of a class, which asks no prototype
+		GetElem,    // R(A) = R(B)[RK(C)]
+		SetElem,    // R(A)[RK(B)] = RK(C)
+		Delete,     // R(A) = delete R(B)[RK(C)]
+		TypeOf,     // R(A) = typeof R(B)
+		InstanceOf, // R(A) = R(B) instanceof R(C)
+		In,         // R(A) = RK(B) in R(C)
+		Self,       // R(A + 1) = R(B), R(A) = R(B).name with cache C
+
+		AddRR, SubRR, MulRR, DivRR, ModRR,  // R(A) = R(B) op R(C)
+		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
+		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
+		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
+		Neg, Not, ToNumber, // R(A) = op R(B)
+		Inc,        // R(A) = the number R(A) + N
+		CmpLt, CmpLe, CmpEq, // R(A) = RK(B) op RK(C); N = 1: not
+
+		Jmp,
+		JmpT, JmpF, // if R(A) is truthy, or not
+		JmpNullish, // if R(A) is undefined or null
+		OrJmp,      // if R(B) is falsy (N = 0), truthy (1) or neither undefined nor null (2) then R(A) = R(B), to C
+		LtJf, LtJt, LeJf, LeJt, // if RK(A) op RK(B) is false (Jf) or true (Jt)
+		EqJf, EqJt, // ===
+		LooseJf, LooseJt, // ==
+		LoopLt,     // R(A)++, to C if R(A) < RK(B)
+
+		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread, which left the end of the list in the frame. C = 1: this is undefined
+		New,        // R(B) = new R(A) ..; C = 1: super(..), for the new.target of this function
+		Spread,     // the elements of R(A) into R(A) ..
+		Ret,        // return RK(A)
+		Throw,      // throw RK(A)
+		Fail,       // the TypeError K[A]
+		Closure,    // R(A) = function B
+		Class,      // R(A) = class B, which extends R(C) if C >= 0
+		NewObject,  // R(A) = the literal C with its values from R(B) on
+		NewArray,   // R(A) = [the C values from R(B) on]
+		AddItems,   // the C values from R(B) on go to the end of the array R(A)
+		RegExp,     // R(A) = the literal K[B]
+		ForOfPrep,  // R(A) is an array, R(A + 1) = 0
+		ForOf,      // R(B) = the next element, or to C
+
+		// What Runtime.Rare does, outside the loop.
+		SloppyThis, // R(0) = the global object if it is undefined or null
+		Callee,     // R(A) = this function
+		CheckThis,  // an error if super() has not made R(0) yet
+		SetThis,    // R(0) = R(B), what super() made
+		SetHome,    // super in the function R(A) starts at the prototype of R(B)
+		GetSuper,   // R(A) = super[RK(C)] for the object R(B)
+		SuperConstructor, // R(A) = what this class extends
+		GetNewTarget, // R(A) = new.target
+		GetGlobalOr, // as GetGlobal, but undefined when there is none
+		SetGlobal,  // the global with the name of cache B = RK(C)
+		DefineElem, // R(A)[RK(B)] = RK(C), as in a literal: whatever there is, setter or not
+		Method,     // the function R(C) becomes R(A)[RK(B)]; N: MemberKind, 4: static, 8: R(A) is a literal and not a class
+		SetProto,   // the prototype of the literal R(A) = R(B)
+		CopyProperties, // ...R(B) in the literal R(A)
+		RestProperties, // R(A) = what R(B) has but for the N keys from R(C) on
+		CheckObject, // an error if R(A) is undefined or null
+		ToList,     // R(A) = an array of what R(A) gives one after the other
+		RestItems,  // R(A) = the elements of the array R(B) from K on
+		KeysIn,     // R(A) = the array of the names that for (x in R(A)) visits
+		AddList,    // ...R(B) at the end of the array R(A)
+		Power,      // R(A) = R(B) ** R(C)
+	}
+
+	struct Instr
+	{
+		public Op Op;
+		public sbyte N;
+		public short A, B, C;
+	}
+
+	// What an access with a name found the last time: Slot in the object itself (Holder null) or in the prototype Holder, -1 for nowhere. For an
+	// assignment that added the name, Next is the shape after it. Everything about prototypes holds while Runtime.Epoch is Epoch.
+	struct PropertyCache
+	{
+		public Shape Shape;
+		public Shape Next;
+		public PlainObject Holder;
+		public int Slot;
+		public int Epoch;
+	}
+
+	// An error between From and To (instructions, To not included) goes on at Target, with the error in Register. The innermost comes first.
+	struct Handler
+	{
+		public int From, To, Target, Register;
+	}
+
+	// The cells of the function around it, a cell in one of its registers, or the value of one of its registers.
+	enum CaptureFrom : byte { Cells, Cell, Value }
+
+	struct Capture
+	{
+		public CaptureFrom From;
+		public int Index;
+	}
+
+	sealed class ObjectLiteral
+	{
+		public Name[] Keys;
+		public Shape Shape;
+	}
+
+	enum MemberKind : byte { Method, Getter, Setter }
+
+	sealed class ClassCode
+	{
+		public int Constructor = -1;
+		public string Name;
+		public Name[] Names;
+		public int[] Functions;
+		public MemberKind[] Kinds;
+		public bool[] Statics;
+	}
+
+	sealed class FunctionCode
+	{
+		public string Name;
+		public Instr[] Code;
+		public Value[] K;
+		public Name[] Names; // of the caches
+		public PropertyCache[] Caches;
+		public int[] Positions; // of each instruction, in the source
+		public Handler[] Handlers;
+		public string Source;
+		public int Start, End; // in the source
+		public FunctionCode[] Functions;
+		public Capture[] Captures;
+		public ObjectLiteral[] Objects;
+		public ClassCode[] Classes;
+		public int Parameters;
+		public bool HasRest; // the register after the parameters gets the array
+		public int FrameSize;
+		public Parsing.FunctionKind Kind;
+		public bool Strict;
+		public int Arguments; // the register for `arguments`, or -1
+		public int Length; // as a script sees it: the parameters before the first with a default
+	}
+}

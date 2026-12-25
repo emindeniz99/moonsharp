@@ -1440,6 +1440,11 @@ namespace JsEngine
 				}
 
 				int length = Math.Max(at + 1, o.Items.Length < 4 ? 4 : 2 * o.Items.Length);
+
+				// new Array(5000000).fill(0) knows how much it will have.
+				if (at < o.Size)
+					length = (int)Math.Min(length, o.Size);
+
 				Value copy = value;
 
 				if (!Room(16L * (length - o.Items.Length) + 24))

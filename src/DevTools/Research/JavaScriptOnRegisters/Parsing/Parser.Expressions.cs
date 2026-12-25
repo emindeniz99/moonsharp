@@ -163,7 +163,7 @@ namespace JsEngine.Parsing
 			int at = L.Start;
 			int paren = m_ParenDepthForOptional;
 			m_ParenDepthForOptional = 0;
-			n.Consequent = ParseMaybeAssign(false);
+			n.Consequent = m_TS ? ParseConsequent() : ParseMaybeAssign(false);
 			m_ParenDepthForOptional = paren;
 			CheckCover(at);
 			Expect(T.Colon);
@@ -322,7 +322,7 @@ namespace JsEngine.Parsing
 
 			if (IsName(n_await) && (m_Async || (m_Module && !m_InFunction) || m_InStaticBlock))
 			{
-				if (m_InStaticBlock || m_InClassField)
+				if (m_InStaticBlock || m_InClassField && !m_Async)
 					Fail("await is not valid here");
 
 				var n = new YieldExpression(NodeKind.AwaitExpression);
@@ -798,7 +798,7 @@ namespace JsEngine.Parsing
 			var n = new NumericLiteral { Value = L.Number };
 			int start = L.Start;
 
-			if (L.LegacyOctal && m_Strict)
+			if (L.LegacyOctal && (m_Strict || m_TS))
 				Fail("Octal literals are not allowed in strict mode");
 
 			L.Next();

@@ -228,6 +228,9 @@ namespace JsEngine
 
 		int Function(FunctionNode f, string name, ClassNode c = null)
 		{
+			if (f.DecoratorAt > 0)
+				Refuse("Decorators are not supported", f.DecoratorAt, m_Source, m_SourceName);
+
 			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c, m_IsAsync = f.Async, m_IsGenerator = f.Generator };
 			m_Functions.Add(inner.Body(f, name));
 			return m_Functions.Count - 1;
@@ -250,6 +253,10 @@ namespace JsEngine
 				if (f.Params[k].Kind == NodeKind.TSParameterProperty)
 				{
 					f.Params[k] = ((TSParameterProperty)f.Params[k]).Parameter;
+
+					if (!(Target(f.Params[k]) is Identifier))
+						Refuse("A parameter property needs a name and not a pattern", f.Params[k].Start, m_Source, m_SourceName);
+
 					m_ParameterFields.Add((Identifier)Target(f.Params[k]));
 				}
 
@@ -580,9 +587,6 @@ namespace JsEngine
 
 		void Field(PropertyDefinition p, int self)
 		{
-			if (p.Accessor)
-				throw NotYet("an accessor field");
-
 			int save = m_Next;
 			Scope outer = m_Scope;
 

@@ -35,9 +35,4 @@
 - RegExp.leftContext
 - RegExp.rightContext
 - RegExpExecArray.prototype.@@unscopables
-- decodeURI
-- decodeURIComponent
-- encodeURI
-- encodeURIComponent
-- escape
-- unescape
+- SuppressedError.prototype.cause

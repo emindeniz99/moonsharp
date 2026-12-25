@@ -38,8 +38,8 @@ static class SampleCheck
 		cube.Turned = 0;
 		Frames(4);
 #if UNITY_EDITOR
-		// start() comes with the next frame
-		Is("changed", (cube.Turned < 90) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
+		const string took = "JavaScript: took the new code of Assets/Spinner/Resources/Spinner.js. Variables stay, and start() does not run again";
+		Is("changed", (cube.Turned < 90) + Lines(), "True" + took);
 		Frames(4);
 		Change(spinner, code.Replace("90 *", "90 * *"));
 		cube.Turned = 0;
@@ -55,7 +55,7 @@ static class SampleCheck
 		Change(spinner, code);
 		cube.Turned = 0;
 		Frames(4);
-		Is("a repaired script", (cube.Turned > 0) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
+		Is("a repaired script", (cube.Turned > 0) + Lines(), "True" + took);
 #else
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif

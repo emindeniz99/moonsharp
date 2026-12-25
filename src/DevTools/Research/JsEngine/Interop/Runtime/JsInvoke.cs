@@ -72,6 +72,10 @@ namespace JsEngine.Generated
 		{
 			m_Handle = f;
 			m_Count = count;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			f.Registry.Engine.HoldForCall();
+			m_IsHeld = true;
+#endif
 			Runtime r = f.Registry.Engine.Used;
 			m_Entry = r.Open();
 
@@ -159,7 +163,26 @@ namespace JsEngine.Generated
 			return e;
 		}
 
-		public void End() { m_Handle.Runtime.Close(ref m_Entry); }
+		public void End()
+		{
+			m_Handle.Runtime.Close(ref m_Entry);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			LetGo();
+#endif
+		}
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+		bool m_IsHeld;
+
+		// Also what generated code does after an exception, wherever it was.
+		public void LetGo()
+		{
+			if (m_IsHeld)
+				m_Handle.Registry.Engine.LetGoOfCall();
+
+			m_IsHeld = false;
+		}
+#endif
 
 		// null or undefined: then it is the end of the call too.
 		public bool EndsWithNothing()

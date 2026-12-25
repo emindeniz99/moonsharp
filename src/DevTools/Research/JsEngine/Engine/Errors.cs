@@ -634,7 +634,7 @@ namespace JsEngine
 			}
 		}
 
-		static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
+		internal static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
 
 		// An object by its class: #<Object>, or [object Date] if it has a toString of its own.
 		string ClassOf(JsObject o)
@@ -744,7 +744,7 @@ namespace JsEngine
 		// A text that a script asked for and that is wrong. False.
 		bool FailRefused(JsError e)
 		{
-			Fail("SyntaxError", e.Message.Substring("SyntaxError: ".Length));
+			Fail("SyntaxError", (e.Text ?? e.Message).Substring("SyntaxError: ".Length)); // the place is in its stack
 			var trace = (Error.Object as JsObject)?.Data as Trace;
 
 			if (trace != null)

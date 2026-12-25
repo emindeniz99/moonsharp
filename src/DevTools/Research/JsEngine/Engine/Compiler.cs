@@ -196,7 +196,7 @@ namespace JsEngine
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript }, out error);
+			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn }, out error);
 
 			if (program == null)
 				throw Refused(error, file);
@@ -1460,6 +1460,9 @@ namespace JsEngine
 						if (pattern != null)
 							pattern.After = Here;
 					}
+					break;
+				case NodeKind.CallExpression:
+					NoTarget((Expression)target, 0, "for-loop"); // for (f() of list): elsewhere the parser refuses it
 					break;
 				default:
 					throw NotYet("an assignment to " + target.Kind);

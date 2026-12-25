@@ -25,6 +25,8 @@ namespace JsEngine.Parsing
 		public bool TypeScript;
 		/// <summary>How deep statements and expressions may nest. An error beyond it, not a stack overflow.</summary>
 		public int MaxDepth = 200;
+		/// <summary>Asked after each 1,024 words and signs. False: the time or the memory is over, and the parse ends with an error.</summary>
+		public Func<bool> GoesOn;
 		/// <summary>The engine's names. Without one the parse has its own.</summary>
 		public NameTable Names = null;
 		/// <summary>For the text of a direct eval: the scope with the call, the place there, and the private names that are known there.</summary>
@@ -71,7 +73,7 @@ namespace JsEngine.Parsing
 		Parser(string source, ParserOptions options)
 		{
 			m_Names = options.Names ?? new NameTable();
-			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript };
+			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
 			m_Refs = new Identifier[source.Length / 8 + 16]; // about as many as a script that is not minified has
 			m_RefScopes = new Scope[m_Refs.Length];
 			m_TS = options.TypeScript;

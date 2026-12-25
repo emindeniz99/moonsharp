@@ -194,7 +194,8 @@ namespace JsEngine
 				if (Stack[c].IsNumber)
 					length = Stack[c].Number;
 
-				length = double.IsNaN(length) ? 0 : Math.Max(0, Math.Truncate(length) - count);
+				length = Math.Truncate(length) - count;
+				length = length > 0 ? length : 0; // neither NaN nor -0, which Math.Max of IL2CPP gives
 			}
 
 			Define(f, NameLength, Flags.Configurable, Value.Of(length));
@@ -342,15 +343,14 @@ namespace JsEngine
 		// And no more than one: "}); (function() {" would end it and begin another one.
 		bool IsFunction(string source)
 		{
-			if (!Room(TreeBytes(source)))
+			if (!MayCompile(source))
 				return false;
 
-			CountOnly((int)Math.Min(4L * source.Length, int.MaxValue / 2));
 			Parsing.ParseError error;
-			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error);
+			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions { GoesOn = CompilesOn }, out error);
 
 			if (program == null)
-				return Fail("SyntaxError", error.Message);
+				return !m_Stopped && Fail("SyntaxError", error.Message);
 
 			var all = program.Body.Length == 1 ? program.Body[0] as Parsing.ExpressionStatement : null;
 			return all != null && all.Expression is Parsing.FunctionNode || Fail("SyntaxError", "Unexpected token '}'");

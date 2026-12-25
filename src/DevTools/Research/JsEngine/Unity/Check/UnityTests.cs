@@ -2,12 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using JsEngine;
 using UnityEngine;
 using UnityEngine.Events;
 
-[assembly: JsExport(typeof(UnityAction), typeof(UnityAction<int>))]
+[assembly: JsExport(typeof(UnityAction), typeof(UnityAction<int>), typeof(Func<double, double>), typeof(Action<long>))]
 
 [JsExport]
 public class Button
@@ -98,6 +99,120 @@ static class UnityTests
 		while (k > 0)
 			File.Delete("Assets/form" + --k + ".js");
 	}
+
+#if UNITY_EDITOR
+	// A file is saved while the game runs: objects keep their variables, and where that cannot be the scripts start again and say why.
+	static void Reloads()
+	{
+		const string took = "JavaScript: took the new code of Assets/live.ts. Variables stay, and start() does not run again", again = "JavaScript: started again, since ";
+		string ship = @"import { step } from './part'; import { other } from './part';
+			export default class Ship extends JsBehaviour {
+				count = 0; hit = () => { console.log('hit ' + this.count); };
+				constructor() { super(); console.log('made'); }
+				start() { console.log('start'); setInterval(this.hit, 500); }
+				update(seconds: number) { this.count += step(); }
+				onDestroy() { console.log('destroyed ' + this.count); }
+			}";
+		File.WriteAllText("Assets/live.ts", ship); File.WriteAllText("Assets/part.ts", "export const other = 1; export function step() { return 1; }");
+		Scene.Play();
+		var b = new GameObject("live").AddComponent<JsBehaviour>();
+		b.Script = (JsFile)Scene.Import("Assets/live.ts");
+		Engine engine = JsGame.Engine;
+		int hour = 0;
+
+		// Saves files and plays until the editor has looked.
+		Func<string[], string> save = files =>
+		{
+			Lines();
+
+			for (int k = 0; k < files.Length; k += 2)
+			{
+				File.WriteAllText(files[k], files[k + 1]);
+				File.SetLastWriteTimeUtc(files[k], DateTime.UtcNow.AddHours(++hour));
+			}
+
+			Scene.Frame(); Scene.Frame(); Scene.Frame();
+			return string.Join("; ", Lines().Split(new[] { "; " }, StringSplitOptions.None).Where(l => !l.StartsWith("hit") || l.Contains("!")).Select(l => l.Split('|')[0].Trim()));
+		};
+		Func<string, string> change = text => save(new[] { "Assets/live.ts", ship = text });
+		Func<double> count = () => b.Instance.Get("count").AsNumber();
+
+		Scene.Frame(); Scene.Frame();
+		Equal("begins", Lines().StartsWith("made; start"), true);
+		double before = count(); JsValue instance = b.Instance;
+		Equal("update", change(ship.Replace("+= step()", "+= 100 * step()")), took);
+		Equal("the variables stay", count() > 100 && count() % 100 >= before && count() % 100 < before + 3 && b.Instance.Equals(instance), true);
+		Equal("a timer has the new code", change(ship.Replace("'hit ' + ", "'hit! ' + ")).Contains("hit! "), true);
+		Equal("a new method of Unity", change(ship.Replace("onDestroy()", "lateUpdate() { this.late = true; } onDestroy()")).Contains(took) + " " + b.Instance.Get("late"), "True true");
+		Equal("and gone", change(ship.Replace("lateUpdate() { this.late = true; } ", "")).Contains(took) + " " + (b.LateEach == null), "True True");
+		Equal("onTriggerEnter2D, which nobody sends", change(ship.Replace("onDestroy()", "onTriggerEnter2D() { } onDestroy()")).Contains("onTriggerEnter2D() of a script is never called"), true);
+
+		// Two files, and the one that needs the other comes first
+		string part = "export const other = 1, more = 5; export function step() { return 1; }";
+		string both = save(new[] { "Assets/live.ts", ship = ship.Replace("{ other }", "{ more }").Replace("100 * step()", "more * step()"), "Assets/part.ts", part });
+		Equal("two files", both.Contains("took the new code of Assets/part.ts, Assets/live.ts") && !both.Contains("Error"), true);
+
+		// A mistake changes nothing, and its repair neither
+		before = count();
+		Equal("a mistake", change(ship + "}").Contains("SyntaxError: Unexpected token '}' (Assets/live.ts:"), true);
+		Equal("goes on", count() > before && b.Instance.Equals(instance), true);
+		Equal("repaired", change(ship = ship.Substring(0, ship.Length - 1)).Contains("Error"), false);
+		before = count();
+
+		// A file that is not there yet
+		string missing = change("import { late } from './late';\n" + ship.Replace("more * step()", "late"));
+		Equal("no such file", missing.Contains("Cannot find module './late'"), true);
+		string there = save(new[] { "Assets/late.ts", "export const late = 1000;" });
+		Equal("now it is there", there.Contains("took the new code of Assets/live.ts") + " " + (count() > before + 1000) + b.Instance.Equals(instance) + ReferenceEquals(engine, JsGame.Engine), "True TrueTrueTrue");
+
+		// Not a file of the project
+		File.WriteAllText("private.ts", "export const secret = 1;");
+		Equal("the disk of the developer", save(new[] { "Assets/idle.js", "import { secret } from '../private.ts'; console.log(secret);" , "Assets/live.ts", "import './idle.js';\n" + ship }).Contains("Cannot find module '../private.ts'"), true);
+		save(new[] { "Assets/idle.js", "", "Assets/live.ts", ship });
+
+		// What only a new object has
+		string last = "";
+		Func<string, string, string> start = (from, to) =>
+		{
+			string all = change(ship.Replace(from, to));
+			Equal("a new object after " + to, all.Contains("destroyed ") && all.Contains("; made") && all.Contains("; start"), true);
+			last = all.Substring(all.IndexOf(again) + again.Length);
+			return last.Split(new[] { "; " }, StringSplitOptions.None)[0];
+		};
+		Equal("a field", start("count = 0;", "count = 0; speed = 5;"), "the field speed of Ship is new (Assets/live.ts)");
+		Equal("its value", start("speed = 5", "speed = 6"), "the field speed of Ship has changed (Assets/live.ts)");
+		Equal("another engine", ReferenceEquals(engine, JsGame.Engine), false);
+		Equal("a function in a field", change(ship.Replace("'hit! ' + ", "'hit!! ' + ")).Contains(took), true);
+		Equal("constructor", start("super();", "super(); this.x = 1;"), "constructor() of Ship has changed (Assets/live.ts)");
+		Equal("start", start("console.log('start');", "console.log('start'); this.y = 1;"), "start() of Ship has changed (Assets/live.ts)");
+		Equal("a function in start", change(ship.Replace("setInterval(this.hit, 500);", "setInterval(this.hit, 500); setTimeout(() => { console.log('x!'); }, 1e9);")).Contains(again), true);
+		Equal("and its text", change(ship.Replace("'x!'", "'y!'")).Contains(took), true);
+		start("this.y = 1;", "const far = 3; setInterval(() => { console.log('z!'); }, 500);");
+		Equal("a function that is held wants another variable", start("'z!'", "'z!' + far"), "a function that is held never saw the variable far, which it wants now (Assets/live.ts)");
+		Equal("another parent", start("export default class Ship extends JsBehaviour", "class Base extends JsBehaviour { } export default class Ship extends Base").Contains("Ship"), true);
+		File.Delete("Assets/part.ts"); File.Delete("Assets/late.ts"); Lines(); Scene.Frame(); Scene.Frame(); Scene.Frame();
+		Equal("a file that is gone", Lines().Contains(again + "Assets/late.ts is gone"), true);
+
+		// A new start with a mistake in it: the old scripts go on, until a change repairs it
+		before = count();
+		string wrong = change(ship.Replace("speed = 6", "speed = 7") + " null.x;");
+		Equal("a mistake in a new start", wrong.Contains("Cannot read properties of null") && !wrong.Contains("destroyed") && count() > before, true);
+		Equal("a good one", change(ship.Replace(" null.x;", "")).Contains(again), true);
+
+		// A file that never ran
+		File.WriteAllText("Assets/idle.js", "export default class Idle extends JsBehaviour { update() { console.log('idle!'); } start( }");
+		new GameObject("idle").AddComponent<JsBehaviour>().Script = (JsFile)Scene.Import("Assets/idle.js");
+		Equal("a mistake from the beginning", Lines().Contains("SyntaxError"), true);
+		before = count();
+		Equal("begins now", save(new[] { "Assets/idle.js", "export default class Idle extends JsBehaviour { update() { console.log('idle!'); } }" }).Contains("idle!") && count() > before, true);
+		Scene.Stop();
+
+		foreach (string file in new[] { "live.ts", "idle.js", "../private.ts" })
+			File.Delete("Assets/" + file);
+
+		Lines();
+	}
+#endif
 
 	static void Behaviours()
 	{
@@ -436,10 +551,72 @@ static class UnityTests
 	}
 #endif
 
+#if UNITY_EDITOR
+	// What a second thread gets when it meets the first one, in the editor and in development builds: Engine.Threads.cs.
+	static void Threads()
+	{
+		const string met = "InvalidOperationException: Thread # calls a JavaScript engine while thread # is in it";
+		var engine = new Engine(new EngineOptions { ModuleLoader = (name, from) => new JsSource(name, name == "bad.js" ? "throw 1" : "export const a = 1") });
+		JsExports.AddTo(engine);
+		Func<double, double> twice = engine.Run("n => { const a = [n, n]; return a[0] + a[1]; }").To<Func<double, double>>();
+		Action<long> big = engine.Run("n => { }").To<Action<long>>();
+		JsValue f = engine.Run("n => n * 2"), waiting = engine.Run("Promise.resolve(1)");
+		var button = new Button();
+		Func<Action, string> elsewhere = what =>
+		{
+			string got = null;
+			var thread = new System.Threading.Thread(() => got = System.Text.RegularExpressions.Regex.Replace(Thrown(what), "hread [0-9]+", "hread #"));
+			thread.Start();
+			thread.Join();
+			return got;
+		};
+		var all = new Dictionary<string, Action>
+		{
+			{ "Run", () => engine.Run("1") }, { "Compile", () => engine.Compile("1") }, { "Import", () => engine.Import("a.js") }, { "Tick", () => engine.Tick(0.1) }, { "Call", () => f.Call(1) }, { "a delegate", () => twice(1) },
+			{ "Get", () => engine.Global.Get("a") }, { "Set", () => engine.Global.Set("a", 1) }, { "Export", () => engine.Export(button) }, { "NewObject", () => engine.NewObject() }, { "NewArray", () => engine.NewArray() },
+			{ "NewPromise", () => engine.NewPromise() }, { "NewFunction", () => engine.NewFunction("g", c => default(JsValue)) }, { "NewBytes", () => engine.NewBytes(new ArraySegment<byte>(new byte[4])) },
+			{ "TryGetResult", () => { JsValue result; waiting.TryGetResult(out result); } }, { "Dispose", () => engine.Dispose() },
+		};
+		var results = new List<string>();
+		engine.Global.Set("meet", engine.NewFunction("meet", c => { foreach (KeyValuePair<string, Action> one in all) results.Add(one.Key + ": " + elsewhere(one.Value)); return default(JsValue); }));
+
+		Equal("the script goes on", engine.Run("let sum = 0; for (let k = 0; k < 3; k++) { const kept = [k, k + 1]; if (k === 1) meet(); sum += kept[0] + kept[1]; } sum").ToString(), "9");
+		foreach (string one in results) Equal("a second thread, " + one, one.Contains(met) || one.EndsWith("InvalidOperationException: another thread is using this engine") || one.StartsWith("Dispose: ") && one.EndsWith("the engine is running a script"), true);
+		Equal("all were tried", results.Count, all.Count);
+
+		// Whatever happened, the next thread can have it: nothing stays closed.
+		foreach (Action wrong in new Action[] { () => engine.Run("throw 1"), () => engine.Run("("), () => big(long.MaxValue), () => engine.Export(new object()), () => engine.Import("bad.js"), () => engine.Reload("a.js"), () => engine.Run("meet.call(null, nothing)") })
+			Equal("after an error", Thrown(wrong) != "nothing" && elsewhere(() => Equal("alone", twice(4), 8.0)) == "nothing", true);
+
+		// Two that call as often as they can: each call is right or says what is wrong, and nothing else happens.
+		int right = 0, refused = 0, bad = 0;
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		Action race = () =>
+		{
+			for (int k = 1; watch.ElapsedMilliseconds < 400; k++)
+				try { System.Threading.Interlocked.Add(ref twice(k) == 2.0 * k ? ref right : ref bad, 1); engine.NewObject(); engine.Run("[1, 2].map(n => n * " + k + ").length"); }
+				catch (InvalidOperationException e) { System.Threading.Interlocked.Add(ref e.Message.Contains("while thread") ? ref refused : ref bad, 1); }
+				catch (Exception) { System.Threading.Interlocked.Increment(ref bad); }
+		};
+		var other = new System.Threading.Thread(() => race());
+		other.Start();
+		race();
+		other.Join();
+		Equal("two threads at once: " + right + " right, " + refused + " refused, " + bad + " wrong", right > 0 && refused > 0 && bad == 0, true);
+		engine.Dispose();
+		engine.Dispose();
+		Equal("after Dispose", elsewhere(() => engine.NewObject()).Split(':')[0], "ObjectDisposedException");
+	}
+#endif
+
 	internal static int RunAll()
 	{
 		Types();
 		Forms();
+#if UNITY_EDITOR
+		Threads();
+		Reloads();
+#endif
 		Behaviours();
 		Later();
 		Hint();

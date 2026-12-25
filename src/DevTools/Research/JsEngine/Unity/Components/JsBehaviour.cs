@@ -20,9 +20,12 @@ namespace JsEngine
 	{
 		[SerializeField, Tooltip("A .js or .ts file with a class: export default class Player extends JsBehaviour")] JsFile script;
 		[SerializeField, Tooltip("Lets a code editor stop the scripts of the game at breakpoints, in the editor and in development builds. One component with it is enough.")] bool debugger = false;
-		JsValue m_Module, m_Class, m_Instance; // m_Class: from Create, in place of a file
+		JsValue m_Module, m_Class, m_Instance; // m_Class: of the instance, or for one that is still to come
 		Action m_Enable, m_Disable, m_Destroy;
 		internal Action StartOnce;
+#if ENABLE_PROFILER
+		internal Unity.Profiling.ProfilerMarker Marker;
+#endif
 		internal Action<float> UpdateEach, FixedEach, LateEach;
 		internal Action<bool> Paused;
 		internal JsMessages Messages;
@@ -138,17 +141,14 @@ namespace JsEngine
 				}
 
 				IsWaiting = false;
-
 				m_Instance = JsGame.Make(this, type, script != null ? script.Path : null);
+				m_Class = type;
+#if ENABLE_PROFILER
+				string className = type.Get("name").ToString();
+				Marker = new Unity.Profiling.ProfilerMarker(Unity.Profiling.ProfilerCategory.Scripts, className != "default" && className.Length > 0 || script == null ? className : script.name);
+#endif
 				StartOnce = m_Instance.To<Action>("start");
-				UpdateEach = m_Instance.To<Action<float>>("update");
-				FixedEach = m_Instance.To<Action<float>>("fixedUpdate");
-				LateEach = m_Instance.To<Action<float>>("lateUpdate");
-				m_Enable = m_Instance.To<Action>("onEnable");
-				m_Disable = m_Instance.To<Action>("onDisable");
-				m_Destroy = m_Instance.To<Action>("onDestroy");
-				Paused = m_Instance.To<Action<bool>>("onApplicationPause");
-				JsGame.FindMessages(this, m_Instance);
+				Bind();
 			}
 			catch (Exception e)
 			{
@@ -162,6 +162,52 @@ namespace JsEngine
 
 			if (IsOn)
 				Call(m_Enable);
+		}
+
+		void Bind()
+		{
+			UpdateEach = m_Instance.To<Action<float>>("update");
+			FixedEach = m_Instance.To<Action<float>>("fixedUpdate");
+			LateEach = m_Instance.To<Action<float>>("lateUpdate");
+			m_Enable = m_Instance.To<Action>("onEnable");
+			m_Disable = m_Instance.To<Action>("onDisable");
+			m_Destroy = m_Instance.To<Action>("onDestroy");
+			Paused = m_Instance.To<Action<bool>>("onApplicationPause");
+			JsGame.FindMessages(this, m_Instance);
+		}
+
+#if UNITY_EDITOR
+		// A mistake keeps it from having an object.
+		internal bool IsIdle { get { return script != null && m_Instance.IsNullish && !IsWaiting; } }
+
+		// Its file or one that this imports has new code. Methods can be new or gone, and one that had a mistake can begin. False: its object is of another class now.
+		internal bool TakeNewCode()
+		{
+			if (IsIdle)
+			{
+				Begin();
+				return true;
+			}
+
+			if (IsWaiting || m_Instance.IsNullish)
+				return true;
+
+			JsValue exports;
+
+			if (script != null && m_Module.TryGetResult(out exports) && !exports.Get("default").Equals(m_Class))
+				return false;
+
+			RemoveMessages();
+			m_Failures = 0;
+			Bind();
+			return true;
+		}
+#endif
+
+		void RemoveMessages()
+		{
+			for (; !ReferenceEquals(Messages, null); Messages = Messages.Next)
+				Messages.Remove();
 		}
 
 		// The script's end: its last calls, and nothing of it stays.
@@ -180,10 +226,7 @@ namespace JsEngine
 			StartOnce = m_Enable = m_Disable = m_Destroy = null;
 			UpdateEach = FixedEach = LateEach = null;
 			Paused = null;
-
-			for (; !ReferenceEquals(Messages, null); Messages = Messages.Next)
-				Messages.Remove();
-
+			RemoveMessages();
 			IsWaiting = false;
 			m_Failures = 0;
 		}

@@ -182,8 +182,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int NameSource;
 		// The numbers of the positions of 'function' and of its 'end', for debug.getinfo.
 		public int FirstSource, LastSource;
-		// The names of the locals, in ByteCode.SymbolLists.
-		public int SymbolList;
+		// The locals, with their names.
+		public SymbolRef[] Symbols;
 		// Parameters and locals come first, temporaries after them.
 		public int Parameters, Locals, FrameSize;
 		// The local that holds '...', or -1.
@@ -222,7 +222,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int k = 0; Functions != null && k < Functions.Length; k++)
 					upvalues += 48 + 8 * Functions[k].Upvalues.Length;
 
-				return 256 + names + upvalues + MemoryMeter.SymbolBytes * Locals + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8 + MemoryMeter.FieldCacheBytes) * Caches.Length + 12 * Statements.Length + 24 * Scopes.Length;
+				return 256 + names + upvalues + (MemoryMeter.SymbolBytes + 8) * Locals + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8 + MemoryMeter.FieldCacheBytes) * Caches.Length + 12 * Statements.Length + 24 * Scopes.Length;
 			}
 		}
 	}

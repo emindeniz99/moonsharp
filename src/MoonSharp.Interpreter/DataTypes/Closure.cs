@@ -59,7 +59,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal Upvalue[] Upvalues;
 
-		// The register code of the function, or null: set where the closure is made, or when the stack loop enters it.
+		// The code of the function.
 		internal Execution.VM.RegisterProto Register;
 
 		// The upvalue symbols of the function prototype (a SymbolRef[]), shared by every closure made from it;
@@ -88,11 +88,12 @@ namespace MoonSharp.Interpreter
 		/// <param name="idx">The index.</param>
 		/// <param name="symbols">The symbols.</param>
 		/// <param name="resolvedLocals">The resolved locals.</param>
-		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, DynValue[] resolvedLocals)
+		internal Closure(ByteCode chunk, int idx, RegisterProto code, SymbolRef[] symbols, DynValue[] resolvedLocals)
 		{
 			Chunk = chunk;
 
 			EntryPointByteCodeLocation = idx;
+			Register = code;
 
 			Upvalues = resolvedLocals.Length > 0 ? new Upvalue[resolvedLocals.Length] : s_NoUpvalues;
 
@@ -106,10 +107,11 @@ namespace MoonSharp.Interpreter
 		/// Initializes a new instance of the <see cref="Closure"/> class over captured upvalues, one per
 		/// symbol.
 		/// </summary>
-		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, Upvalue[] upvalues)
+		internal Closure(ByteCode chunk, int idx, RegisterProto code, SymbolRef[] symbols, Upvalue[] upvalues)
 		{
 			Chunk = chunk;
 			EntryPointByteCodeLocation = idx;
+			Register = code;
 			Upvalues = upvalues ?? s_NoUpvalues;
 			m_SymbolsOrDelegates = symbols ?? s_NoSymbols;
 		}

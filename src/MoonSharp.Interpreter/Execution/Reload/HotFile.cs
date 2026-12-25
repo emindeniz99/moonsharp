@@ -195,7 +195,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 					upvalues[k] = run.Find(name) ?? Upvalue.CreateClosed(LuaValue.Nil);
 			}
 
-			return new Closure(source.Chunk, source.Main.Address, symbols, upvalues) { Register = source.Main.Code };
+			return new Closure(source.Chunk, source.Main.Address, source.Main.Code, symbols, upvalues);
 		}
 
 		static Upvalue Function(Func<ScriptExecutionContext, CallbackArguments, DynValue> f)

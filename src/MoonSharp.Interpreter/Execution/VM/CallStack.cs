@@ -208,9 +208,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.Flags = CallStackItemFlags.None;
 			frame.CCalls = 0;
 			frame.SavedPc = 0;
-			frame.Debug_EntryPoint = 0;
 
-			if (frame.Debug_Symbols != 0)
+			if (frame.CallingSourceRef != null)
 				frame.Clear(); // Processor.CompleteFrame
 		}
 

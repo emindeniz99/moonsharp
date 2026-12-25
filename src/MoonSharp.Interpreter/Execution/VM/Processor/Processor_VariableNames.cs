@@ -139,7 +139,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (r < p.Locals)
 			{
-				name = function.Chunk.SymbolLists[p.SymbolList][r].i_Name;
+				name = p.Symbols[r].i_Name;
 
 				if (name == WellKnownSymbols.VARARGS)
 					return null;

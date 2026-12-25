@@ -408,11 +408,6 @@ namespace MoonSharp.Interpreter
 		// No function of any chunk has more registers, also of those that are gone (Processor.ClearRegisters).
 		internal int LargestFrame;
 
-		internal void AllowRegisters()
-		{
-			m_MainProcessor.AllowRegisters();
-		}
-
 		MemoryMeter Measure()
 		{
 			MemoryMeter meter = NewMeter();
@@ -745,15 +740,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Counts the instructions that a load has added to <paramref name="chunk"/> since the last time.
+		/// Counts what a load has added to <paramref name="chunk"/> since the last time, and a step for each function.
 		/// </summary>
 		internal void CountCode(ByteCode chunk)
 		{
 			long bytes = chunk.Bytes - chunk.CountedBytes;
-			int added = chunk.Count - chunk.CountedInstructions;
+			int added = chunk.Count - chunk.CountedFunctions;
 			Charge(bytes);
 			chunk.CountedBytes += bytes;
-			chunk.CountedInstructions += added;
+			chunk.CountedFunctions += added;
 			m_MainProcessor.CountLoadWork(added);
 		}
 
@@ -1399,20 +1394,21 @@ namespace MoonSharp.Interpreter
 		private DynValue MakeClosure(ByteCode chunk, int address, Table envTable = null)
 		{
 			this.CheckScriptOwnership(envTable);
+			RegisterProto code = chunk.RegisterCodeAt(address);
 			Closure c;
 
 			if (envTable == null)
 			{
 				// if we find the meta for a new chunk, we use the value in the meta for the _ENV upvalue
-				if (chunk.RegisterCodeAt(address).IsChunk)
+				if (code.IsChunk)
 				{
-					c = new Closure(chunk, address,
+					c = new Closure(chunk, address, code,
 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
 						new DynValue[1]);
 				}
 				else
 				{
-					c = new Closure(chunk, address, new SymbolRef[0], new DynValue[0]);
+					c = new Closure(chunk, address, code, new SymbolRef[0], new DynValue[0]);
 				}
 			}
 			else
@@ -1425,11 +1421,8 @@ namespace MoonSharp.Interpreter
 					DynValue.NewTable(envTable)
 				};
 
-				c = new Closure(chunk, address, syms, vals);
+				c = new Closure(chunk, address, code, syms, vals);
 			}
-
-			// A call from C# enters the register code by the function, not by its first instruction.
-			c.Register = chunk.RegisterCodeAt(address);
 
 			return DynValue.NewClosure(c);
 		}

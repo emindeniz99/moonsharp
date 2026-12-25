@@ -7,18 +7,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		private SourceRef GetCurrentSourceRef(int instructionPtr)
 		{
-			SourceRef source = RegisterSource(instructionPtr);
-
-			if (source != null)
-				return source;
-
-			instructionPtr = PlaceAddress(instructionPtr);
-
-			if (m_RunningChunk != null && m_RunningChunk.IsAddress(instructionPtr))
-			{
-				return m_RunningChunk.SourceOf(instructionPtr);
-			}
-			return null;
+			return RegisterSource(instructionPtr)
+				?? (m_RunningChunk != null && m_RunningChunk.IsAddress(instructionPtr) ? m_RunningChunk.SourceOf(instructionPtr) : null);
 		}
 
 
@@ -27,30 +17,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private SourceRef CallLocation(ref CallStackItem frame, int below)
 		{
-			return frame.CallingSourceRef ?? RegisterSource(frame.ReturnAddress - 1, below) ?? ReturnPoint(PlaceAddress(frame.ReturnAddress - 1, below), below).Source;
+			return frame.CallingSourceRef ?? RegisterSource(frame.ReturnAddress - 1, below);
 		}
 
 		/// <summary>
-		/// A place that a function returns to: it is in the chunk of the innermost Lua function that stays, whichever chunk
-		/// is the running one.
-		/// </summary>
-		private CodeAddress ReturnPoint(int address, int depth = 0)
-		{
-			return new CodeAddress(ChunkAt(depth), address);
-		}
-
-		/// <summary>
-		/// The position of the call that returns to <paramref name="returnAddress"/>: ReturnPoint(returnAddress - 1).Source,
-		/// for every call of a C# function.
+		/// The position of the call that returns to <paramref name="returnAddress"/>, for every call of a C# function.
 		/// </summary>
 		private SourceRef CallSource(int returnAddress)
 		{
-			if (returnAddress < 1 || m_ExecutionStack.Count == 0)
-				return null;
-
-			Closure caller = m_ExecutionStack.Peek().Function;
-			ByteCode chunk = caller != null ? caller.Chunk : ChunkAt(1);
-			return chunk != null && returnAddress <= chunk.Count ? RegisterSource(returnAddress - 1) ?? chunk.SourceOf(PlaceAddress(returnAddress - 1)) : null;
+			return RegisterSource(returnAddress - 1);
 		}
 
 		/// <summary>

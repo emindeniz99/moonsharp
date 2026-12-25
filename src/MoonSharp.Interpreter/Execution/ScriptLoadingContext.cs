@@ -59,7 +59,6 @@ namespace MoonSharp.Interpreter.Execution
 		public DataStructs.GrowingArray<SourceRef> Refs { get; set; }
 		// The first 'break' that no loop is around.
 		public SourceRef BreakOutsideLoop;
-		public bool Anonymous { get; set; }
 		public bool IsDynamicExpression { get; set; }
 		public Lexer Lexer { get; set; }
 		// For a text that can be exchanged while the script lives (ScriptOptions.HotReload); else null.

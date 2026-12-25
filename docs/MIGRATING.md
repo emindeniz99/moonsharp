@@ -6394,7 +6394,8 @@ says what happened. An IL2CPP game downloads about 90 KB less (ARM64, High strip
 - **Make stored bytecode again** that such a script wrote. It is refused: "bad binary format (the chunk has no register code: make this
   bytecode again with this version)", and `Script.CanLoadDump` is false.
 - **Look at limits that count.** A loop counts about half the instructions for `InterruptHandler`, for an instruction limit and for
-  `Coroutine.AutoYieldCounter`, so a budget lasts longer, and code takes less of a memory limit. What else such a script can notice is the list in
+  `Coroutine.AutoYieldCounter`, so a budget lasts longer, and code takes less of a memory limit. So does a call that waits, also in a script that ran as register
+  code before: 64 bytes, not 72. What else such a script can notice is the list in
   [Scripts run as register code](#scripts-run-as-register-code).
 - **The environment variable `REGISTER_VM=0`** of this repository's test runners and of `moonsharp-host` ends them with a message. Take it out.
 - **Tell us** if a script ran on the old engine because it behaves differently on the new one: that is a bug here.

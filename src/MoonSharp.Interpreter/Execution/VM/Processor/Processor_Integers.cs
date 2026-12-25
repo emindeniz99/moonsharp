@@ -118,12 +118,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			get { return m_Lua55; }
 		}
 
-		void LengthToInteger()
-		{
-			ref LuaValue top = ref m_ValueStack.Peek();
-			top.SetInteger((long)top.Number);
-		}
-
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		internal static bool IsNumber(DataType type)
 		{
@@ -155,7 +149,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (b == 0) return false;
 						result.SetInteger(LuaInteger.Modulo(a, b));
 						return true;
-					case OpCode.IDiv:
+					case OpCode.FloorDiv:
 						if (b == 0) return false;
 						result.SetInteger(LuaInteger.FloorDivide(a, b));
 						return true;
@@ -172,7 +166,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Div: x /= y; break;
 				case OpCode.Mod: x = Modulo(x, y); break;
 				case OpCode.Mod55: x = LuaInteger.Modulo(x, y); break;
-				case OpCode.IDiv: x = Math.Floor(x / y); break;
+				case OpCode.FloorDiv: x = Math.Floor(x / y); break;
 				default: x = Power(x, y); break;
 			}
 
@@ -194,21 +188,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : LuaInteger.LessEq(l.Integer, r.Number);
 
 			return r.Type == LuaValue.IntegerType ? LuaInteger.LessEq(l.Number, r.Integer) : l.Number <= r.Number;
-		}
-
-		static string ArithmeticEvent55(OpCode op)
-		{
-			switch (op)
-			{
-				case OpCode.Mod55: return "__mod";
-				case OpCode.IDiv: return "__idiv";
-				case OpCode.BAnd: return "__band";
-				case OpCode.BOr: return "__bor";
-				case OpCode.BXor: return "__bxor";
-				case OpCode.Shl: return "__shl";
-				case OpCode.Shr: return "__shr";
-				default: return ArithmeticEvent(op);
-			}
 		}
 
 		// A string that reads as a numeral becomes that number, an integer where the numeral is one.
@@ -244,74 +223,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (op < OpCode.BAnd || op > OpCode.Shr)
 				return NumberArithmetic(op, ref l, ref r, ref result) ? null
-					: op == OpCode.IDiv ? "attempt to divide by zero" : "attempt to perform 'n%0'";
+					: op == OpCode.FloorDiv ? "attempt to divide by zero" : "attempt to perform 'n%0'";
 
 			long a, b;
 
 			if (!ToInteger(ref l, out a) || !ToInteger(ref r, out b))
 				return "number has no integer representation";
 
-			switch (op)
-			{
-				case OpCode.BAnd: a &= b; break;
-				case OpCode.BOr: a |= b; break;
-				case OpCode.BXor: a ^= b; break;
-				case OpCode.Shl: a = LuaInteger.ShiftLeft(a, b); break;
-				default: a = LuaInteger.ShiftRight(a, b); break;
-			}
-
-			result.SetInteger(a);
+			result.SetInteger(BitsOf(op, a, b));
 			return null;
 		}
 
 		/// <summary>
-		/// A binary arithmetic or bitwise operator on the two values on top of the stack where the short path
-		/// of <see cref="ExecArithmetic"/> does not apply: integers, the strings of a Lua 5.5 script and the
-		/// operators that only Lua 5.5 has.
+		/// <see cref="ExecArithmetic"/> of a Lua 5.5 script, with the bitwise operators.
 		/// </summary>
-		private int ExecArithmetic55(OpCode op, int instructionPtr)
+		private int ExecArithmetic55(OpCode op, ref LuaValue left, ref LuaValue right, int resume)
 		{
-			LuaValue[] items = m_ValueStack.Items;
-			int top = m_ValueStack.Count;
-
-			// Two integers, in place, for the operators and operands that need no second look.
-			if (items[top - 2].Type == LuaValue.IntegerType && items[top - 1].Type == LuaValue.IntegerType)
-			{
-				ref LuaValue left = ref items[top - 2];
-				long a = left.Integer, b = items[top - 1].Integer;
-				bool done = true;
-
-				switch (op)
-				{
-					case OpCode.Add: left.SetInteger(unchecked(a + b)); break;
-					case OpCode.Sub: left.SetInteger(unchecked(a - b)); break;
-					case OpCode.Mul: left.SetInteger(unchecked(a * b)); break;
-					case OpCode.Div: left.SetNumber((double)a / (double)b); break;
-					case OpCode.BAnd: left.SetInteger(a & b); break;
-					case OpCode.BOr: left.SetInteger(a | b); break;
-					case OpCode.BXor: left.SetInteger(a ^ b); break;
-					case OpCode.Mod55:
-					case OpCode.IDiv:
-						// Of two numbers that are not negative, C#'s quotient and remainder are Lua's.
-						if (a >= 0 && b > 0)
-							left.SetInteger(op == OpCode.IDiv ? a / b : a % b);
-						else
-							done = false;
-						break;
-					default:
-						done = false;
-						break;
-				}
-
-				if (done)
-				{
-					m_ValueStack.Count = top - 1;
-					return instructionPtr;
-				}
-			}
-
-			LuaValue ls = items[top - 2].ToScalar();
-			LuaValue rs = items[top - 1].ToScalar();
+			LuaValue ls = left.ToScalar(), rs = right.ToScalar();
 			bool bitwise = op >= OpCode.BAnd && op <= OpCode.Shr;
 			LuaValue ln = ls, rn = rs;
 
@@ -332,19 +260,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return Raise(bitwise ? NoIntegerError(ToInteger(ref ln, out whole) ? 0 : 1) : new ScriptRuntimeException(error));
 				}
 
-				items[top - 1].SetNil();
-				items[top - 2].Set(result);
-				m_ValueStack.Count = top - 1;
-				return instructionPtr;
+				m_ValueStack.Push(result);
+				return resume;
 			}
 
-			m_ValueStack.RemoveLast(2);
-			int ip = Internal_InvokeBinaryMetaMethod(ls, rs, ArithmeticEvent55(op), op <= OpCode.Power ? ArithmeticBit(op) : 0, instructionPtr);
+			int ip = Internal_InvokeBinaryMetaMethod(ls, rs, ArithmeticEvent(op), ArithmeticBit(op), resume);
 			if (ip != -1) return ip;
 
 			// The arithmetic metamethods of strings report a string that is no numeral.
 			if (!bitwise && (ls.Type == DataType.String || rs.Type == DataType.String))
-				return Raise(new ScriptRuntimeException("attempt to {0} a '{1}' with a '{2}'", ArithmeticEvent55(op).Substring(2), ls.Type.ToLuaTypeString(), rs.Type.ToLuaTypeString()));
+				return Raise(new ScriptRuntimeException("attempt to {0} a '{1}' with a '{2}'", ArithmeticEvent(op).Substring(2), ls.Type.ToLuaTypeString(), rs.Type.ToLuaTypeString()));
 
 			// Lua blames the first operand that is no number; for a bitwise operator, a string before others.
 			bool leftWrong = !IsNumber(ln.Type);
@@ -361,19 +286,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Unary minus and bitwise not where the short path of <see cref="ExecNeg"/> does not apply.
+		/// Unary minus and bitwise not of a Lua 5.5 script.
 		/// </summary>
-		private int ExecUnary55(OpCode op, int instructionPtr)
+		private int ExecUnary55(OpCode op, ref LuaValue operand, int resume)
 		{
-			ref LuaValue top = ref m_ValueStack.Peek();
-
-			if (op == OpCode.Neg && top.Type == LuaValue.IntegerType)
-			{
-				top.Integer = unchecked(-top.Integer);
-				return instructionPtr;
-			}
-
-			LuaValue v = m_ValueStack.Pop().ToScalar();
+			LuaValue v = operand.ToScalar();
 			LuaValue n = v;
 			long i;
 
@@ -389,7 +306,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						n.SetNumber(-n.Number);
 
 					m_ValueStack.Push(n);
-					return instructionPtr;
+					return resume;
 				}
 			}
 			else if (IsNumber(n.Type))
@@ -398,10 +315,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return Raise(NoIntegerError(0));
 
 				m_ValueStack.PushSlot().SetInteger(~i);
-				return instructionPtr;
+				return resume;
 			}
 
-			int ip = Internal_InvokeUnaryMetaMethod(v, op == OpCode.Neg ? "__unm" : "__bnot", op == OpCode.Neg ? MetaUnm : 0, instructionPtr);
+			int ip = Internal_InvokeUnaryMetaMethod(v, op == OpCode.Neg ? "__unm" : "__bnot", op == OpCode.Neg ? MetaUnm : 0, resume);
 			if (ip != -1) return ip;
 
 			// As the binary operators: the metamethod of strings reports a string that is no numeral.
@@ -455,10 +372,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// <see cref="ExecForPrep"/> for the three values from <paramref name="at"/> on: returns <paramref name="runs"/>, or
-		/// <paramref name="skips"/> when the loop does not run.
+		/// Makes the three values from <paramref name="at"/> on, the start, the limit and the step, what the loop counts with. Whether it
+		/// runs, as 1 or 0, or ERROR_TRAP.
 		/// </summary>
-		private int ForPrep(int at, int runs, int skips)
+		private int ForPrep(int at)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
@@ -510,7 +427,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			items[at].Set(limit);
 			items[at + 1].Set(step);
 			items[at + 2].Set(init);
-			return run ? runs : skips;
+			return run ? 1 : 0;
 		}
 
 		/// <summary>

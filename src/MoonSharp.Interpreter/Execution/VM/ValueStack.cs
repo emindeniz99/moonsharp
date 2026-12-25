@@ -98,28 +98,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// <see cref="PushCopy"/> for two values. After the first push a reference to the second would be into the old array.
-		/// </summary>
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		public void PushCopies(ref LuaValue first, ref LuaValue second)
-		{
-			int head = Count;
-
-			if (head + 1 < Items.Length)
-			{
-				Items[head].Set(ref first);
-				Items[head + 1].Set(ref second);
-				Count = head + 2;
-			}
-			else
-			{
-				LuaValue copy1 = first, copy2 = second;
-				Push(copy1);
-				Push(copy2);
-			}
-		}
-
-		/// <summary>
 		/// Pushes an object, as <see cref="LuaValue.SetObject"/> says.
 		/// </summary>
 		public void PushObject(DataType type, object value)

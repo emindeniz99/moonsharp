@@ -64,9 +64,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					ref CallStackItem frame = ref m_ExecutionStack.Push();
 					frame.BasePointer = m_ValueStack.Count;
 					frame.ArgCount = pushed;
-					frame.Debug_EntryPoint = function.EntryPointByteCodeLocation;
 					frame.ReturnAddress = -1;
-					frame.SetFunction(function);
+					frame.Function = function;
 					frame.CallingSourceRef = s_HostCallLocation;
 					frame.Flags = CallStackItemFlags.CallEntryPoint;
 

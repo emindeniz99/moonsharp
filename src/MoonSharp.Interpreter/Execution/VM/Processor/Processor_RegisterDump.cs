@@ -137,8 +137,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private static void WriteRegisterFunction(ByteCode chunk, BinaryWriter bw, RegisterProto p, bool locations)
 		{
-			SymbolRef[] symbols = chunk.SymbolLists[p.SymbolList];
-
 			// A name that a traceback made of the position (ByteCode.NameOf) is made again.
 			bool named = p.Name != null && p.NameSource < 0;
 
@@ -170,7 +168,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (named)
 				bw.Write(p.Name);
 
-			foreach (SymbolRef symbol in symbols)
+			foreach (SymbolRef symbol in p.Symbols)
 				bw.Write(symbol.i_Name);
 
 			// The names of upvalues are those of the variables that they are.
@@ -471,7 +469,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Before the arrays are made: each is as long as the dump at most, all of them together are not.
 			m_Script.ChargeLoad(12L * length + 12L * statements + 24L * scopes + 16L * caches + (long)MemoryMeter.ValueBytes * constants
-				+ 80L * names + 24L * functions + (long)MemoryMeter.SymbolBytes * p.Locals);
+				+ 80L * names + 24L * functions + (MemoryMeter.SymbolBytes + 8L) * p.Locals);
 
 			p.Code = p.Run = new RInstr[length];
 			p.Sources = new int[length];
@@ -485,7 +483,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			p.Name = (has & HAS_NAME) != 0 ? br.ReadString() : null;
 			chunk.AddString(p.Name);
 
-			SymbolRef[] symbols = new SymbolRef[p.Locals];
+			SymbolRef[] symbols = p.Symbols = new SymbolRef[p.Locals];
 
 			for (int k = 0; k < symbols.Length; k++)
 			{
@@ -493,8 +491,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				symbols[k].i_VarArgs = k == p.VarArgs;
 				chunk.AddKey(symbols[k].i_Name);
 			}
-
-			p.SymbolList = chunk.AddSymbolList(symbols);
 
 			for (int f = 0; f < functions; f++)
 			{

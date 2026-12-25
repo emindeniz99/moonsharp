@@ -725,9 +725,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);
 
-			if (frame.Debug_Symbols > 0 && frame.BasePointer >= 0)
+			if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
 			{
-				SymbolRef[] symbols = frame.Function.Chunk.SymbolLists[frame.Debug_Symbols - 1];
+				SymbolRef[] symbols = frame.Function.Register.Symbols;
 				int len = Math.Min(symbols.Length, m_ValueStack.Count - frame.BasePointer);
 
 				for (int i = 0; i < len; i++)
@@ -922,7 +922,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					wis.Add(new WatchItem()
 					{
-						Address = c.Debug_EntryPoint,
+						Address = c.Function.EntryPointByteCodeLocation,
 						FrameIndex = i,
 						BasePtr = c.BasePointer,
 						RetAddress = c.ReturnAddress,

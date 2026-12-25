@@ -18,10 +18,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ref CallStackItem frame = ref CompleteFrame(frameIndex);
 
-			if (frame.Debug_Symbols <= 0 || frame.BasePointer < 0)
+			if ((frame.Flags & CallStackItemFlags.RegisterFrame) == 0)
 				return null;
 
-			SymbolRef[] symbols = frame.Function.Chunk.SymbolLists[frame.Debug_Symbols - 1];
+			SymbolRef[] symbols = frame.Function.Register.Symbols;
 			int count = Math.Min(symbols.Length, m_ValueStack.Count - frame.BasePointer);
 
 			for (int i = 0; i < count; i++)
@@ -52,9 +52,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (n < 1 || n > GetParameterCount(closure, out isVarArg))
 				return null;
 
-			ByteCode chunk = closure.Chunk;
-
-			return chunk.SymbolLists[closure.Register.SymbolList][n - 1].i_Name;
+			return closure.Register.Symbols[n - 1].i_Name;
 		}
 	}
 }

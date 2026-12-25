@@ -330,7 +330,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case Operator.Power:
 					return OpCode.Power;
 				case Operator.IDiv:
-					return OpCode.IDiv;
+					return OpCode.FloorDiv;
 				case Operator.BAnd:
 					return OpCode.BAnd;
 				case Operator.BOr:

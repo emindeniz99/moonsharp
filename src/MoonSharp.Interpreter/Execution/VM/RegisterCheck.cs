@@ -86,7 +86,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (++m_Looked == WorkUnit)
 			{
 				m_Looked = 0;
-				m_Processor.CheckWork(WorkUnit);
+				m_Processor.WorkInCall(WorkUnit);
 			}
 		}
 
@@ -1134,7 +1134,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					Jump(pc, to, pending, i.B, 1);
 					return true;
 				case ROp.ForPrepI:
-					// ExecForPrep makes the three what ForLoopI changes where they are.
+					// ForPrep makes the three what ForLoopI changes where they are.
 					ReadMany(pc, i.A, 3);
 					Register(pc, i.B);
 

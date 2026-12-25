@@ -26,16 +26,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>The text, when it can be exchanged while the script lives (ScriptOptions.HotReload); else null.</summary>
 		internal Reload.HotSource Hot;
 
-		// What the arrays below come from, until Seal.
+		// What the array below comes from, until Seal.
 		LoadBuffers m_Buffers = LoadBuffers.Take();
-		internal SymbolRef[][] SymbolLists;
 		SourceRef[] m_Sources;
-		int m_SymbolListCount, m_SourceCount;
+		int m_SourceCount;
 
 		/// <summary>
 		/// The address after the last function.
 		/// </summary>
-		internal int Count;
+		internal int Count { get { return RegisterReturns + m_RegisterCount; } }
 
 		/// <summary>
 		/// The identifiers of the source, each once: the Script keeps them for later chunks while a chunk uses them.
@@ -50,7 +49,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal RegisterProto[] Registers = new RegisterProto[0];
 		int m_RegisterCount;
 		long m_RegisterBytes;
-		/// <summary>What the register compiler holds of the function that it compiles.</summary>
+		/// <summary>What the compiler holds of the function that it compiles.</summary>
 		internal long UnfinishedBytes;
 
 		// The addresses below the first function mean the same in every chunk (Processor.ExecuteInstructions).
@@ -69,7 +68,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Append(ref Registers, ref m_RegisterCount, code);
 			UnfinishedBytes = 0;
 			m_RegisterBytes += code.Bytes;
-			Count++;
 		}
 
 		/// <summary>
@@ -77,7 +75,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void SealRegisters()
 		{
-			Script.AllowRegisters();
 			Array.Resize(ref Registers, m_RegisterCount);
 
 			for (int k = 0; k < m_RegisterCount; k++)
@@ -100,10 +97,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public ByteCode(Script script)
 		{
 			Script = script;
-			SymbolLists = m_Buffers.SymbolLists;
 			m_Sources = m_Buffers.Sources;
 			Append(ref m_Sources, ref m_SourceCount, null);
-			Count = RegisterReturns;
 		}
 
 		/// <summary>
@@ -142,8 +137,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Names.TrimExcess();
 			LoadBuffers buffers = m_Buffers;
 			m_Buffers = null;
-			LoadBuffers.CopyOut(ref SymbolLists, m_SymbolListCount, m_SymbolListCount, ref buffers.SymbolLists);
-			LoadBuffers.CopyOut(ref m_Sources, m_SourceCount, m_SourceCount, ref buffers.Sources);
+			LoadBuffers.CopyOut(ref m_Sources, m_SourceCount, ref buffers.Sources);
 			buffers.Release();
 		}
 
@@ -190,16 +184,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>Until <see cref="Seal"/>.</summary>
 		internal LoadBuffers Buffers { get { return m_Buffers; } }
-
-		internal int AddSymbolList(SymbolRef[] symbols)
-		{
-			Append(ref SymbolLists, ref m_SymbolListCount, symbols);
-
-			// The list itself, which a dump can make as long as it is: counted with the strings, the other part of
-			// the code without a size of its own.
-			m_StringBytes += 8L * symbols.Length;
-			return m_SymbolListCount - 1;
-		}
 
 		/// <summary>
 		/// Counts the name of a field, once.
@@ -307,7 +291,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			get
 			{
-				return (long)MemoryMeter.SymbolBytes * m_SymbolListCount + (long)MemoryMeter.SourceRefBytes * m_SourceCount + m_RegisterBytes + UnfinishedBytes + m_StringBytes
+				return (long)MemoryMeter.SourceRefBytes * m_SourceCount + m_RegisterBytes + UnfinishedBytes + m_StringBytes
 					+ MemoryMeter.ChunkBytes + 8L * Names.Count;
 			}
 		}
@@ -316,32 +300,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// What <see cref="Script.CountCode"/> has counted of the chunk while it is loaded.
 		/// </summary>
 		internal long CountedBytes;
-		internal int CountedInstructions;
-	}
-
-	/// <summary>
-	/// An address with the chunk it is in. Every chunk counts from 0, so for anything that outlives an instruction the
-	/// address alone says nothing.
-	/// </summary>
-	internal struct CodeAddress
-	{
-		public readonly ByteCode Chunk;
-		public readonly int Address;
-
-		public CodeAddress(ByteCode chunk, int address)
-		{
-			Chunk = chunk;
-			Address = address;
-		}
-
-		public bool Exists
-		{
-			get { return Chunk != null && Address >= 0 && Address < Chunk.Count; }
-		}
-
-		public SourceRef Source
-		{
-			get { return Exists ? Chunk.SourceOf(Address) : null; }
-		}
+		internal int CountedFunctions;
 	}
 }

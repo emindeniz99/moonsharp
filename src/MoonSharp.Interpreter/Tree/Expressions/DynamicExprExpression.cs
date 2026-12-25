@@ -10,7 +10,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public DynamicExprExpression(Expression exp, ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
-			lcontext.Anonymous = true;
 			m_Exp = exp;
 		}
 

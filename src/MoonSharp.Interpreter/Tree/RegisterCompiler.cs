@@ -179,7 +179,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			// The scopes stay open: a __close at the end still sees the locals, in a debugger.
 			if (c.Body is CompositeStatement)
-				Block(c.Body, false);
+				Block(c.Body);
 			else
 				Statement(c.Body); // |x| x
 
@@ -214,7 +214,7 @@ namespace MoonSharp.Interpreter.Tree
 				NameSource = c.Name == null && !c.IsChunk ? first : -1,
 				FirstSource = first,
 				LastSource = m_Position,
-				SymbolList = m_Bc.AddSymbolList(m_Symbols),
+				Symbols = m_Symbols,
 				Parameters = c.Parameters,
 				Locals = m_Locals,
 				FrameSize = m_Max,
@@ -686,16 +686,12 @@ namespace MoonSharp.Interpreter.Tree
 				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceAt(m_Position), "chunk has too many syntax levels");
 		}
 
-		void Block(Statement s, bool endScopes = true)
+		void Block(Statement s)
 		{
 			Enter();
-			int scopes = m_Scopes.Count;
 
 			foreach (Statement x in ((CompositeStatement)s).m_Statements)
 				Statement(x);
-
-			if (endScopes)
-				EndScopes(scopes);
 
 			m_Depth--;
 		}
@@ -1039,7 +1035,7 @@ namespace MoonSharp.Interpreter.Tree
 					return;
 				}
 
-				int before = local ? OperandBefore(symbol, value, false) : Symbol(symbol.m_Ref, Temporary(), 0);
+				int before = local ? OperandBefore(symbol, value, false) : Symbol(symbol.m_Ref, Temporary());
 				result = local ? symbol.m_Ref.i_Index : Temporary();
 				Operator(s.m_CompoundOperator.FromLine, op, result, before, value);
 
@@ -1210,7 +1206,7 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
-			int table = Symbol(s.m_FuncSymbol, -1, 0);
+			int table = Symbol(s.m_FuncSymbol, -1);
 
 			foreach (string accessor in s.m_TableAccessors)
 			{
@@ -1257,7 +1253,7 @@ namespace MoonSharp.Interpreter.Tree
 		void BlockAndClose(Statement s, RuntimeScopeBlock scope, SourceRef end)
 		{
 			int scopes = m_Scopes.Count;
-			Block(s, false);
+			Block(s);
 			m_Place = new Place(end);
 			CloseBlock(scope); // the __close still sees the locals, in a debugger
 			EndScopes(scopes);
@@ -1351,7 +1347,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
-			Block(s.m_Block, false);
+			Block(s.m_Block);
 
 			EndIteration(s.m_End);
 			Close(s.m_StackFrame);
@@ -1372,7 +1368,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			// The condition sees the locals of the block.
 			int scopes = m_Scopes.Count;
-			Block(s.m_Block, false);
+			Block(s.m_Block);
 			EndIteration(s.m_Until);
 
 			if (s.m_StackFrame.HasToBeClosed || Captures(s.m_StackFrame, s.m_StackFrame.From))
@@ -1428,7 +1424,7 @@ namespace MoonSharp.Interpreter.Tree
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;
 			Declare(s.m_VarName.i_Index, prepare + 1);
-			Block(s.m_InnerBlock, false);
+			Block(s.m_InnerBlock);
 
 			EndIteration(s.m_RefEnd);
 			Close(s.m_StackFrame);
@@ -1503,7 +1499,7 @@ namespace MoonSharp.Interpreter.Tree
 			foreach (SymbolRef name in s.m_Names)
 				Declare(name.i_Index, start + 2);
 
-			Block(s.m_Block, false);
+			Block(s.m_Block);
 
 			EndIteration(s.m_RefEnd);
 			Close(s.m_StackFrame);
@@ -1622,7 +1618,7 @@ namespace MoonSharp.Interpreter.Tree
 		void CheckGlobal(GlobalStatement s, int name)
 		{
 			int save = m_Next;
-			int value = Symbol(s.m_Names[name], Temporary(), 0);
+			int value = Symbol(s.m_Names[name], Temporary());
 			Emit(0, ROp.GlobalDef, value, Operand(Constant(DynValue.NewString(s.m_Names[name].i_Name))), 0);
 			m_Next = save;
 		}
@@ -1873,7 +1869,7 @@ namespace MoonSharp.Interpreter.Tree
 			}
 			else if (e is SymbolRefExpression)
 			{
-				r = Symbol(((SymbolRefExpression)e).m_Ref, to, 0);
+				r = Symbol(((SymbolRefExpression)e).m_Ref, to);
 			}
 			else if (e is IndexExpression)
 			{
@@ -2000,7 +1996,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Next = save;
 		}
 
-		int Symbol(SymbolRef symbol, int to, int line)
+		int Symbol(SymbolRef symbol, int to)
 		{
 			if (symbol.i_Type == SymbolRefType.Local)
 			{
@@ -2017,13 +2013,13 @@ namespace MoonSharp.Interpreter.Tree
 				Emit(ROp.GetUpval, r, symbol.i_Index, 0);
 			else if (symbol.i_Env.i_Type == SymbolRefType.Upvalue && HasCaches)
 			{
-				Emit(line, ROp.GetTabUp, r, symbol.i_Env.i_Index, Cache(symbol.i_Name));
+				Emit(ROp.GetTabUp, r, symbol.i_Env.i_Index, Cache(symbol.i_Name));
 				Flag(true);
 			}
 			else
 			{
 				int save = m_Next;
-				GetField(line, r, EnvOf(symbol), symbol.i_Name, true);
+				GetField(0, r, EnvOf(symbol), symbol.i_Name, true);
 				m_Next = save;
 			}
 

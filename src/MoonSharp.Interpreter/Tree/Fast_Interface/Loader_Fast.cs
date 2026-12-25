@@ -19,7 +19,6 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			try
 			{
 				lcontext.IsDynamicExpression = true;
-				lcontext.Anonymous = true;
 
 				Expression exp;
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
@@ -56,8 +55,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			};
 		}
 
-		// Fills bytecode with the register code of the function, or with the instructions that compile gives, and returns the address where
-		// it starts.
+		// Fills bytecode with the code of the function and of those in it, and returns the address where it starts.
 		private static int Emit(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext, RegisterCandidate function)
 		{
 			lcontext.Lexer.CountTokens();

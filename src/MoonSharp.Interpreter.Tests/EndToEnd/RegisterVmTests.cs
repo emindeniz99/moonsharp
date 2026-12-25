@@ -1510,6 +1510,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"hold = change a = 1 + obj.Value",
 				// an iterator that is no function, and a return of more values than the stack takes one by one
 				"for k in setmetatable({}, { __call = function(_, s, c) return not c and z or nil end }) do a = k end", "a = { hundreds() } b = #a",
+				"for k in setmetatable({}, { __iterator = function() big(change) return function(_, c) return not c and z or nil end end }) do a = k end",
 			};
 
 			var source = new StringBuilder(@"
@@ -2552,7 +2553,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_AnIntegerAndAFloatTakeNoGeneralWay()
 		{
-			// The general methods take their operands from above the registers. Marks there show whether one ran:
+			// The general methods leave their result above the registers. Marks there show whether one ran:
 			// for a comparison that took 543 machine instructions instead of 60.
 			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
@@ -2563,7 +2564,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Type value = itemsOf.FieldType.GetElementType();
 			var number = value.GetField("Number", any);
 
-			s.Globals["mark"] = (Action<bool>)(set =>
+			s.Globals["mark"] = (Action<bool, int>)((set, _) =>
 			{
 				Array items = (Array)itemsOf.GetValue(stack);
 				object v = Activator.CreateInstance(value);
@@ -2574,16 +2575,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					value.GetField("Type", any).SetValue(v, DataType.Number);
 				}
 
-				for (int k = (int)countOf.GetValue(stack) + 1; k < items.Length; k++)
+				for (int k = (int)countOf.GetValue(stack); k < items.Length; k++)
 					items.SetValue(v, k);
 			});
 
-			s.Globals["used"] = (Func<bool, int>)(_ =>
+			s.Globals["used"] = (Func<int, int, int>)((_, __) =>
 			{
 				Array items = (Array)itemsOf.GetValue(stack);
 				int used = 0;
 
-				for (int k = (int)countOf.GetValue(stack) + 1; k < items.Length; k++)
+				for (int k = (int)countOf.GetValue(stack); k < items.Length; k++)
 					if ((double)number.GetValue(items.GetValue(k)) != -77.5)
 						used++;
 
@@ -2591,7 +2592,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 
 			Func<string, string, string, int> run = (x, y, body) => (int)s.DoString("local x, y = " + x + ", " + y
-				+ " local z mark(true) " + body + " local n = used(true) mark(false) return n").Number;
+				+ " local z mark(true, 0) " + body + " local n = used(0, 0) mark(false, 0) return n").Number; // two arguments: as many registers as a loop
 
 			Assert.AreNotEqual(0, run("'1'", "2", "z = x + y"), "a string takes the general way");
 

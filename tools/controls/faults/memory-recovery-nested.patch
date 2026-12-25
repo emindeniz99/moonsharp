@@ -1,5 +1,5 @@
 Fault: every message handler inside another gets a reserve of its own past the memory limit
-Test: unit MemoryLimitTests.MemoryLimit_TheReserveOfAHandlerGoesBack
+Test: unit MemoryLimitTests.MemoryLimit_OneHandlerAtATimeHasAReserve
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 index c0673acf..1267c1fa 100644

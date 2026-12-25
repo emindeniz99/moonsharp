@@ -1233,18 +1233,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function nested(n) if n > 0 then return xpcall(nested, handler, n - 1) end return deep(1) end
 				return function() for i = 1, 20 do xpcall(deep, handler, 1) nested(5) measure() end end");
 
-			for (int k = 0; k < 40; k++)
+			int bad = 0;
+
+			for (int k = 0; k < 100; k++)
 			{
 				long limit = s.MeasureMemory() + 20000 + 1511 * k;
 				s.MemoryLimit = limit;
 				most = 0;
 
 				try { s.Call(run); }
-				catch (ScriptRuntimeException) { }
+				catch (ScriptRuntimeException) { most = long.MaxValue; } // no memory outside of every xpcall
 
 				s.MemoryLimit = 0;
-				Assert.LessOrEqual(most, limit + 256 * 24 + 64 * 72 + 2000, "limit " + k);
+				bad += most > limit ? 1 : 0;
 			}
+
+			// 7 and 12: limits too small for the script, and a little more than the limit until the next measurement. When the
+			// room of the 40 handlers stays, 60 and more.
+			Assert.Less(bad, 25);
+		}
+
+		// A coroutine has stacks of its own. With a reserve for each, a script could hold as many as it nests handlers.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_OneHandlerAtATimeHasAReserve(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			DynValue run = s.DoString(@"
+				local function deep(n) local a, b, c, d = n, n, n, n return deep(n + 1) + a end
+				local function inner(m) return 'inner ' .. m end
+				local function outer(m) return select(2, coroutine.wrap(function() return xpcall(deep, inner, 1) end)()) end
+				return function() return select(2, xpcall(deep, outer, 1)) end");
+			int ran = 0, limits = 200;
+
+			for (int k = 0; k < limits; k++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 21511 + 1511 * k;
+				string message;
+
+				try { message = s.Call(run).String; }
+				catch (ScriptRuntimeException ex) { message = ex.Message; } // the limit is too small for the calls around it
+
+				s.MemoryLimit = 0;
+				StringAssert.Contains("not enough memory", message);
+				ran += message.StartsWith("inner") ? 1 : 0;
+			}
+
+			// 0 and 43, where the stack had room without one; 125 when each stack gets one.
+			Assert.Less(ran, 70);
 		}
 	}
 }

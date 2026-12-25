@@ -122,16 +122,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["outer2"] = DynValue.NewCallback((c, a) => s.Call(a[0], a[1]), "outer2");
 			s.Globals["lambda"] = (Action<int>)(n => { });
 
-			foreach (bool registers in new[] { true, false })
-			{
-				s.Options.RegisterVm = registers;
-				StringAssert.EndsWith(expected, s.DoString("return select(2, pcall(function() host:OneNumber('x') end))").String);
-				StringAssert.EndsWith(expected, s.DoString("return select(2, pcall(host.OneNumber, 'x'))").String);
-				Assert.AreEqual(expected, MessageOf(() => s.DoString("outer(host.OneNumber, 'x')")));
-				Assert.AreEqual(expected, MessageOf(() => s.DoString("outer2(host.OneNumber, 'x')")));
-				// The compiler's name of a lambda says nothing.
-				Assert.AreEqual("bad argument #1 'n' (int expected, got string)", MessageOf(() => s.DoString("lambda('x')")));
-			}
+			StringAssert.EndsWith(expected, s.DoString("return select(2, pcall(function() host:OneNumber('x') end))").String);
+			StringAssert.EndsWith(expected, s.DoString("return select(2, pcall(host.OneNumber, 'x'))").String);
+			Assert.AreEqual(expected, MessageOf(() => s.DoString("outer(host.OneNumber, 'x')")));
+			Assert.AreEqual(expected, MessageOf(() => s.DoString("outer2(host.OneNumber, 'x')")));
+			// The compiler's name of a lambda says nothing.
+			Assert.AreEqual("bad argument #1 'n' (int expected, got string)", MessageOf(() => s.DoString("lambda('x')")));
 
 			Assert.AreEqual(expected, MessageOf(() => s.Call(method, "x")));
 		}
@@ -151,35 +147,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				UserData.UnregisterType<Shop>();
 				UserData.RegisterType<Shop>(mode);
 
-				foreach (bool registers in new[] { true, false })
+				Script s = new Script();
+				s.Globals["shop"] = new Shop();
+				s.Globals["Shop"] = typeof(Shop);
+
+				foreach (string name in new[] { "Sell", "Close" })
 				{
-					Script s = new Script();
-					s.Options.RegisterVm = registers;
-					s.Globals["shop"] = new Shop();
-					s.Globals["Shop"] = typeof(Shop);
+					string f = name == "Sell" ? "shop.Sell" : "Shop.Close";
+					string method = name == "Sell" ? "shop:Sell" : "Shop.Close";
 
-					foreach (string name in new[] { "Sell", "Close" })
+					foreach (string call in new[]
 					{
-						string f = name == "Sell" ? "shop.Sell" : "Shop.Close";
-						string method = name == "Sell" ? "shop:Sell" : "Shop.Close";
+						"f(1, 'x')", "local r = f(1, 'x')", "return f(1, 'x')", method + "(1, 'x')", "return " + method + "(1, 'x')", "for i = 1, 3 do " + method + "(1, i == 3 and 'x' or i) end",
+						"check(pcall(f, 1, 'x'))", "check(xpcall(f, function(m) return m end, 1, 'x'))", "check(pcall(function() f(1, 'x') end))",
+						"check(coroutine.resume(coroutine.create(f), 1, 'x'))", "check(coroutine.resume(coroutine.create(function() " + method + "(1, 'x') end)))",
+						"coroutine.wrap(function() coroutine.yield() f(1, 'x') end)()", "local t = setmetatable({}, { __index = function() return f(1, 'x') end }) return t.a",
+						"(('a'):gsub('a', function() f(1, 'x') end))", "table.sort({ 1, 2 }, function() f(1, 'x') end)",
+					})
+					{
+						string code = "local f = " + f + " local function check(ok, m) assert(not ok) error(m, 0) end " + (call[0] == '(' ? "local r = " + call : call);
 
-						foreach (string call in new[]
-						{
-							"f(1, 'x')", "local r = f(1, 'x')", "return f(1, 'x')", method + "(1, 'x')", "return " + method + "(1, 'x')", "for i = 1, 3 do " + method + "(1, i == 3 and 'x' or i) end",
-							"check(pcall(f, 1, 'x'))", "check(xpcall(f, function(m) return m end, 1, 'x'))", "check(pcall(function() f(1, 'x') end))",
-							"check(coroutine.resume(coroutine.create(f), 1, 'x'))", "check(coroutine.resume(coroutine.create(function() " + method + "(1, 'x') end)))",
-							"coroutine.wrap(function() coroutine.yield() f(1, 'x') end)()", "local t = setmetatable({}, { __index = function() return f(1, 'x') end }) return t.a",
-							"(('a'):gsub('a', function() f(1, 'x') end))", "table.sort({ 1, 2 }, function() f(1, 'x') end)",
-						})
-						{
-							string code = "local f = " + f + " local function check(ok, m) assert(not ok) error(m, 0) end " + (call[0] == '(' ? "local r = " + call : call);
+						if (call.StartsWith("coroutine.wrap"))
+							code = code.Replace(" end)()", " end) local w = 1").Replace("coroutine.wrap(", "local go = coroutine.wrap(") + " go() go()";
 
-							if (call.StartsWith("coroutine.wrap"))
-								code = code.Replace(" end)()", " end) local w = 1").Replace("coroutine.wrap(", "local go = coroutine.wrap(") + " go() go()";
-
-							StringAssert.EndsWith("bad argument #2 '" + (name == "Sell" ? "price" : "hour") + "' to '" + name + "' (int expected, got string)",
-								Assert.Throws<ScriptRuntimeException>(() => s.DoString(code), code).DecoratedMessage, mode + ", register code " + registers + ": " + code);
-						}
+						StringAssert.EndsWith("bad argument #2 '" + (name == "Sell" ? "price" : "hour") + "' to '" + name + "' (int expected, got string)",
+							Assert.Throws<ScriptRuntimeException>(() => s.DoString(code), code).DecoratedMessage, mode + ": " + code);
 					}
 				}
 			}
@@ -334,46 +326,42 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_AnEndlessRecursionKeepsTwoHundredCalls()
 		{
-			foreach (bool registers in new[] { true, false })
+			Script s = new Script();
+			s.Globals["clr"] = (Action)(() => { throw new InvalidOperationException("of the game"); });
+			var ex = (InterpreterException)Caught(s, "local function f(n) return f(n + 1) + 1 end\nf(1)");
+
+			StringAssert.EndsWith("stack overflow", ex.Message);
+			Assert.AreEqual(201, ex.CallStack.Count);
+			StringAssert.StartsWith("... ", ex.CallStack[100].Name);
+			Assert.IsNull(ex.CallStack[100].Location);
+			Assert.AreEqual(1, ex.CallStack[99].Location.FromLine);
+			Assert.AreEqual(1, ex.CallStack[101].Location.FromLine);
+			Assert.AreEqual(2, ex.CallStack[200].Location.FromLine);
+
+			Assert.AreEqual(201, ex.ScriptStack.Count);
+			ScriptStackFrame gap = ex.ScriptStack[100];
+			Assert.Greater(gap.Omitted, 10000);
+			Assert.AreEqual(ex.CallStack[100].Name, gap.ToString());
+			Assert.AreEqual(gap.Omitted, ex.CallStack[200].FrameIndex + 1 - 200);
+			Assert.AreEqual(0, ex.ScriptStack[99].Omitted);
+			Assert.AreEqual(2, ex.ScriptStack[200].Line);
+			StringAssert.Contains("  ... " + (gap.Omitted + 100) + " more\n", ex.StackTrace);
+
+			// The outermost ones are on a line of their own: the first after the gap too.
+			ex = (InterpreterException)Caught(s, "local function f(n) if n == 0 then local t; t.x = 1 end\nif n < 200 then return f(n - 1) + 1 end\nreturn f(n - 1) + 1 end\nf(400)");
+			Assert.AreEqual(2, ex.CallStack[99].Location.FromLine);
+			Assert.AreEqual(3, ex.CallStack[101].Location.FromLine);
+
+			// 200 calls are all there, one more is not.
+			foreach (int calls in new[] { 200, 201 })
 			{
-				Script s = new Script();
-				s.Options.RegisterVm = registers;
-				s.Globals["clr"] = (Action)(() => { throw new InvalidOperationException("of the game"); });
-				var ex = (InterpreterException)Caught(s, "local function f(n) return f(n + 1) + 1 end\nf(1)");
-
-				StringAssert.EndsWith("stack overflow", ex.Message);
-				Assert.AreEqual(201, ex.CallStack.Count);
-				StringAssert.StartsWith("... ", ex.CallStack[100].Name);
-				Assert.IsNull(ex.CallStack[100].Location);
-				Assert.AreEqual(1, ex.CallStack[99].Location.FromLine);
-				Assert.AreEqual(1, ex.CallStack[101].Location.FromLine);
-				Assert.AreEqual(2, ex.CallStack[200].Location.FromLine);
-
-				Assert.AreEqual(201, ex.ScriptStack.Count);
-				ScriptStackFrame gap = ex.ScriptStack[100];
-				Assert.Greater(gap.Omitted, 10000);
-				Assert.AreEqual(ex.CallStack[100].Name, gap.ToString());
-				Assert.AreEqual(gap.Omitted, ex.CallStack[200].FrameIndex + 1 - 200);
-				Assert.AreEqual(0, ex.ScriptStack[99].Omitted);
-				Assert.AreEqual(2, ex.ScriptStack[200].Line);
-				StringAssert.Contains("  ... " + (gap.Omitted + 100) + " more\n", ex.StackTrace);
-
-				// The outermost ones are on a line of their own: the first after the gap too.
-				ex = (InterpreterException)Caught(s, "local function f(n) if n == 0 then local t; t.x = 1 end\nif n < 200 then return f(n - 1) + 1 end\nreturn f(n - 1) + 1 end\nf(400)");
-				Assert.AreEqual(2, ex.CallStack[99].Location.FromLine);
-				Assert.AreEqual(3, ex.CallStack[101].Location.FromLine);
-
-				// 200 calls are all there, one more is not.
-				foreach (int calls in new[] { 200, 201 })
-				{
-					ex = (InterpreterException)Caught(s, "local function f(n) if n == 0 then local t; t.x = 1 end return f(n - 1) + 1 end\nf(" + (calls - 2) + ")");
-					Assert.AreEqual(calls, ex.ScriptStack.Sum(f => Math.Max(f.Omitted, 1)));
-					Assert.AreEqual(calls == 200 ? 0 : 1, ex.ScriptStack.Sum(f => f.Omitted));
-				}
-
-				var clr = Assert.Throws<InvalidOperationException>(() => s.DoString("local function f(n) if n == 0 then clr() end return f(n - 1) + 1 end f(1000)"));
-				Assert.AreEqual(201, ((IReadOnlyList<ScriptStackFrame>)clr.Data[InterpreterException.ScriptStackKey]).Count);
+				ex = (InterpreterException)Caught(s, "local function f(n) if n == 0 then local t; t.x = 1 end return f(n - 1) + 1 end\nf(" + (calls - 2) + ")");
+				Assert.AreEqual(calls, ex.ScriptStack.Sum(f => Math.Max(f.Omitted, 1)));
+				Assert.AreEqual(calls == 200 ? 0 : 1, ex.ScriptStack.Sum(f => f.Omitted));
 			}
+
+			var clr = Assert.Throws<InvalidOperationException>(() => s.DoString("local function f(n) if n == 0 then clr() end return f(n - 1) + 1 end f(1000)"));
+			Assert.AreEqual(201, ((IReadOnlyList<ScriptStackFrame>)clr.Data[InterpreterException.ScriptStackKey]).Count);
 		}
 
 		// Every error made the name of each function on the stack that has none of its own, also when pcall caught it.
@@ -381,7 +369,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void FirstError_TheNameOfAFunctionWithoutOneIsMadeOnce()
 		{
 			var s = new Script();
-			s.Options.RegisterVm = true;
 			DynValue f = s.DoString("return function() error('x') end");
 			string[] names = new string[2];
 
@@ -415,11 +402,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_ACoroutineThatDiesDeepInARecursionKeepsTwoHundredCalls()
 		{
-			foreach (bool registers in new[] { true, false })
-			{
-				var s = new Script(CoreModules.Preset_Complete);
-				s.Options.RegisterVm = registers;
-				DynValue r = s.DoString(@"
+			var s = new Script(CoreModules.Preset_Complete);
+			DynValue r = s.DoString(@"
 					local function last(n) local t
 						t.x = 1 end
 					local function f(n) if n == 0 then last() end
@@ -436,24 +420,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					for i = 0, 205 do local l = debug.getinfo(deep, i, 'n') names[#names + 1] = l and (l.name or '?') or 'none' end
 					return debug.traceback(deep), debug.traceback(short), deep, info.currentline, table.concat(names, ' ')");
 
-				// The first 10 and the last 11 levels, as before: the same text for both depths.
-				Assert.AreEqual(r.Tuple[1].String, r.Tuple[0].String);
-				StringAssert.Contains("\n\t...", r.Tuple[0].String);
-				Assert.AreEqual(7, r.Tuple[3].Number, "first is the outermost call");
-				StringAssert.StartsWith("last f f f", r.Tuple[4].String);
-				StringAssert.EndsWith("f f f ? none none none none none none", r.Tuple[4].String);
+			// The first 10 and the last 11 levels, as before: the same text for both depths.
+			Assert.AreEqual(r.Tuple[1].String, r.Tuple[0].String);
+			StringAssert.Contains("\n\t...", r.Tuple[0].String);
+			Assert.AreEqual(7, r.Tuple[3].Number, "first is the outermost call");
+			StringAssert.StartsWith("last f f f", r.Tuple[4].String);
+			StringAssert.EndsWith("f f f ? none none none none none none", r.Tuple[4].String);
 
-				WatchItem[] calls = r.Tuple[2].Coroutine.GetStackTrace(0);
-				Assert.AreEqual(201, calls.Length);
-				Assert.AreEqual("... 4803 more", calls[100].Name);
-				Assert.AreEqual(3, calls[0].Location.FromLine);
-				Assert.AreEqual(4, calls[1].Location.FromLine);
+			WatchItem[] calls = r.Tuple[2].Coroutine.GetStackTrace(0);
+			Assert.AreEqual(201, calls.Length);
+			Assert.AreEqual("... 4803 more", calls[100].Name);
+			Assert.AreEqual(3, calls[0].Location.FromLine);
+			Assert.AreEqual(4, calls[1].Location.FromLine);
 
-				for (int i = 2; i < 200; i++)
-					Assert.AreEqual(i == 100 ? 0 : 5, i == 100 ? 0 : calls[i].Location.FromLine, i.ToString());
+			for (int i = 2; i < 200; i++)
+				Assert.AreEqual(i == 100 ? 0 : 5, i == 100 ? 0 : calls[i].Location.FromLine, i.ToString());
 
-				Assert.AreEqual(7, calls[200].Location.FromLine);
-			}
+			Assert.AreEqual(7, calls[200].Location.FromLine);
 		}
 
 		[Test]

@@ -21,13 +21,5 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			if (!lcontext.Scope.IsInLoop && lcontext.BreakOutsideLoop == null)
 				lcontext.BreakOutsideLoop = m_Ref;
 		}
-
-
-
-		public override void Compile(ByteCode bc)
-		{
-			using (bc.EnterSource(m_Ref))
-				bc.LoopTracker.Loops[bc.LoopTracker.Loops.Count - 1].CompileBreak(bc);
-		}
 	}
 }

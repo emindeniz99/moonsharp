@@ -33,7 +33,7 @@ profiler.Reset();                           // and from the beginning
 - The first line is all time in the script. The time between two calls of the host, and while a script [waits for C#](await.md), is not in it.
 - As data: `GetFunctions()` gives a list of `ScriptProfileEntry`, sorted by self.
 
-Coroutines count for the code that resumed them. Both engines are covered. Nothing here starts a thread or reads names by reflection
+Coroutines count for the code that resumed them. Nothing here starts a thread or reads names by reflection
 of members, so it is made for IL2CPP players too; it has not run in Unity yet.
 
 ## In Unity

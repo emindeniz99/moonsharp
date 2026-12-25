@@ -1,5 +1,5 @@
 Fault: register code: ipairs ends where the table does and does not ask __index
-Test: unit Lua55NumberTests.Lua55_IpairsReadsTheMetatableBehindTheTable REGISTER_VM=1
+Test: unit Lua55NumberTests.Lua55_IpairsReadsTheMetatableBehindTheTable
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs

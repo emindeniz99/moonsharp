@@ -1,6 +1,6 @@
 Fault: register code: a function of another script runs in this one
-Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1
-Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError
+Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index 67ac01ae..d255ca72 100644

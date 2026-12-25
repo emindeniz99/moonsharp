@@ -1,6 +1,6 @@
 Fault: register code: { ... } of many values counts as one step
-Test: unit InterruptTests.Interrupt_CountsTheValuesThatAreNoArguments REGISTER_VM=1
-Test: unit InterruptTests.Interrupt_CountsTheValuesThatAreNoArguments REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit InterruptTests.Interrupt_CountsTheValuesThatAreNoArguments
+Test: unit InterruptTests.Interrupt_CountsTheValuesThatAreNoArguments MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index 5849776d..f0d2d380 100644

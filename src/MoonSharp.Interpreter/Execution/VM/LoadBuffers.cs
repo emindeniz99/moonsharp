@@ -16,15 +16,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// one file after the other.
 		static LoadBuffers s_Small;
 		static WeakReference s_Large;
-		const int MaxSmall = 3500; // instructions, 126 KB; what the others hold is about half of that
+		const int MaxSmall = 3500; // positions
 
-		internal CodeInstruction[] Code = NoItems<CodeInstruction>.Array;
-		internal int[] SourceOf = NoItems<int>.Array;
-		internal LuaValue[] Constants = new LuaValue[64];
-		internal FieldSite[] Fields = new FieldSite[64];
-		internal SymbolRef[] Symbols = new SymbolRef[64];
 		internal SymbolRef[][] SymbolLists = new SymbolRef[64][];
-		internal string[] Names = new string[64];
 		internal SourceRef[] Sources = new SourceRef[64];
 		internal readonly Dictionary<string, DynValue> Keys = new Dictionary<string, DynValue>();
 		// The places that can have a breakpoint, for SourceText.Refs.
@@ -44,7 +38,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Keys.Clear();
 			Refs.Clear();
 
-			if (Code.Length <= MaxSmall && Sources.Length <= MaxSmall)
+			if (Sources.Length <= MaxSmall)
 				Interlocked.Exchange(ref s_Small, this);
 			else
 				Interlocked.Exchange(ref s_Large, new WeakReference(this));

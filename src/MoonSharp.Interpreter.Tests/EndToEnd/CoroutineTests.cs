@@ -731,30 +731,26 @@ checkresume(6, false, 'cannot resume dead coroutine');
 		[Test]
 		public void Coroutine_AFinishedOneIsNotKeptByTheLibrary()
 		{
-			foreach (bool registers in new[] { false, true })
+			Script s = new Script(CoreModules.Preset_Complete);
+
+			foreach (string body in new[] { "local x = ('abc'):find('b+')", "local x = ('abc'):match('(b)')", "local x = ('abc'):gsub('%a', function(c) return c .. c end)", "for w in ('a b'):gmatch('%a') do end",
+				"local x = string.format('%5.2f %s', 1.5, {})", "local t = { 3, 1, 2 } table.sort(t, function(a, b) return a < b end)", "local x = table.concat({ 1, 2 }, ', ')", "pcall(string.rep)", "local x = tostring(setmetatable({}, { __tostring = function() return 'x' end }))" })
 			{
-				Script s = new Script(CoreModules.Preset_Complete);
-				s.Options.RegisterVm = registers;
+				var coroutines = new System.WeakReference[10];
 
-				foreach (string body in new[] { "local x = ('abc'):find('b+')", "local x = ('abc'):match('(b)')", "local x = ('abc'):gsub('%a', function(c) return c .. c end)", "for w in ('a b'):gmatch('%a') do end",
-					"local x = string.format('%5.2f %s', 1.5, {})", "local t = { 3, 1, 2 } table.sort(t, function(a, b) return a < b end)", "local x = table.concat({ 1, 2 }, ', ')", "pcall(string.rep)", "local x = tostring(setmetatable({}, { __tostring = function() return 'x' end }))" })
-				{
-					var coroutines = new System.WeakReference[10];
+				for (int i = 0; i < coroutines.Length; i++)
+					coroutines[i] = RunOne(s, body);
 
-					for (int i = 0; i < coroutines.Length; i++)
-						coroutines[i] = RunOne(s, body);
+				int alive = 0;
+				System.GC.Collect();
+				System.GC.WaitForPendingFinalizers();
+				System.GC.Collect();
 
-					int alive = 0;
-					System.GC.Collect();
-					System.GC.WaitForPendingFinalizers();
-					System.GC.Collect();
+				foreach (System.WeakReference one in coroutines)
+					alive += one.IsAlive ? 1 : 0;
 
-					foreach (System.WeakReference one in coroutines)
-						alive += one.IsAlive ? 1 : 0;
-
-					// Unity's and Mono's collectors, with fewer generations, may keep a few, as below.
-					Assert.LessOrEqual(alive, System.GC.MaxGeneration < 2 ? 5 : 0, registers + " " + body);
-				}
+				// Unity's and Mono's collectors, with fewer generations, may keep a few, as below.
+				Assert.LessOrEqual(alive, System.GC.MaxGeneration < 2 ? 5 : 0, body);
 			}
 		}
 

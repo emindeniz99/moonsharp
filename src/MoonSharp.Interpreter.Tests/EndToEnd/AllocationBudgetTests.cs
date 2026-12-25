@@ -847,7 +847,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					sources[n] = source = new System.Text.StringBuilder().Insert(0, line, (int)n).ToString();
 
 				Script s = new Script(CoreModules.None);
-				s.Options.RegisterVm = false;
 				s.LoadString(source);
 			};
 		}
@@ -882,7 +881,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			SkipUnlessMeasurable();
 			Script s = new Script(CoreModules.None);
-			s.Options.RegisterVm = false;
 			string source = new System.Text.StringBuilder().Insert(0, "v = f.g(v, 12, 'text')\n", 200).ToString();
 			AssertBudget("load_again", n => { for (long i = 0; i < n; i++) s.LoadString(source); }, 100, 505000);
 		}

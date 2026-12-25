@@ -5,7 +5,7 @@ using MoonSharp.Interpreter;
 
 /// <summary>
 /// weak PROGRAMS OUT: runs the programs of weak_steps.py. Between two steps the host asks for a collection of the weak tables, so
-/// what is left has to be exactly what weak_steps.lua prints on Lua. Environment: LUA_VERSION, REGISTER_VM, and OWN=1 lets
+/// what is left has to be exactly what weak_steps.lua prints on Lua. Environment: LUA_VERSION, and OWN=1 lets
 /// the script collect instead: then a few entries may stay, but none may go that Lua keeps.
 /// </summary>
 static class Weak
@@ -20,7 +20,6 @@ static class Weak
 		{
 			output.Append('#').Append(i + 1).Append('\n');
 			var script = new Script(CoreModules.Preset_Complete, Environment.GetEnvironmentVariable("LUA_VERSION") == "5.2" ? LuaVersion.Lua52 : LuaVersion.Lua55);
-			script.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
 			script.Globals["P"] = (Action<string>)(s => output.Append(s).Append('\n'));
 
 			// Every fourth program under a memory limit that it does not reach: it measures now and then.

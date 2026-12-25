@@ -14,7 +14,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			public Statement Block;
 			public RuntimeScopeBlock StackFrame;
 			public SourceRef Source;
-			public int EndJump; // the jump over the blocks after it, while the statement compiles
 		}
 
 		internal IfBlock[] m_Ifs = new IfBlock[1];
@@ -48,6 +47,15 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Refs.Add(m_End);
 		}
 
+		/// <summary>'if condition then block end', for code that is not in the text.</summary>
+		internal IfStatement(ScriptLoadingContext lcontext, Expression condition, Statement block, SourceRef place)
+			: base(lcontext)
+		{
+			m_IfCount = 1;
+			m_Ifs[0] = new IfBlock() { Exp = condition, Block = block, Source = place };
+			m_End = place;
+		}
+
 		IfBlock CreateIfBlock(ScriptLoadingContext lcontext)
 		{
 			Token type = CheckTokenType(lcontext, TokenType.If, TokenType.ElseIf);
@@ -78,51 +86,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			ifblock.Source = type.GetSourceRef().SetNoBreakPoint();
 			lcontext.Refs.Add(ifblock.Source);
 			return ifblock;
-		}
-
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			int lastIfJmp = -1;
-
-			for (int i = 0; i < m_IfCount; i++)
-			{
-				IfBlock ifblock = m_Ifs[i];
-
-				using (bc.EnterSource(ifblock.Source))
-				{
-					if (lastIfJmp >= 0)
-						bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
-
-					ifblock.Exp.Compile(bc);
-					lastIfJmp = bc.Emit_Jump(OpCode.Jf, -1);
-					bc.Emit_Enter(ifblock.StackFrame);
-					ifblock.Block.Compile(bc);
-				}
-
-				using (bc.EnterSource(m_End))
-				{
-					bc.Emit_Leave(ifblock.StackFrame);
-					ifblock.EndJump = bc.Emit_Jump(OpCode.Jump, -1);
-				}
-			}
-
-			bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
-
-			if (m_Else != null)
-			{
-				using (bc.EnterSource(m_Else.Source))
-				{
-					bc.Emit_Enter(m_Else.StackFrame);
-					m_Else.Block.Compile(bc);
-				}
-
-				using (bc.EnterSource(m_End))
-					bc.Emit_Leave(m_Else.StackFrame);
-			}
-
-			for (int i = 0; i < m_IfCount; i++)
-				bc.SetNumVal(m_Ifs[i].EndJump, bc.GetJumpPointForNextInstruction());
 		}
 
 

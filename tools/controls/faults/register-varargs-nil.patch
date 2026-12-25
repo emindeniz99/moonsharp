@@ -1,6 +1,6 @@
 Fault: register code: local a, b = ... leaves in b what the register held before
-Test: unit VarargsTupleTests.VarArgs_PartsOfThemMatchSelectOverATable REGISTER_VM=1
-Test: unit VarargsTupleTests.VarArgs_PartsOfThemMatchSelectOverATable REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit VarargsTupleTests.VarArgs_PartsOfThemMatchSelectOverATable
+Test: unit VarargsTupleTests.VarArgs_PartsOfThemMatchSelectOverATable MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..cf6113b7 100644

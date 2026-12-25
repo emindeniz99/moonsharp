@@ -28,18 +28,5 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Refs.Add(m_End);
 		}
 
-
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			using(bc.EnterSource(m_Do))
-				bc.Emit_Enter(m_StackFrame);
-
-			m_Block.Compile(bc);
-
-			using (bc.EnterSource(m_End))
-				bc.Emit_Leave(m_StackFrame);
-		}
-
 	}
 }

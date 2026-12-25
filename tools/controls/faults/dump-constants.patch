@@ -1,15 +1,26 @@
 Fault: a dump with a constant of an unknown type loads, with nil in its place
-Test: unit BinaryDumpTests.BinDump_EachCheckOfTheReaderRefusesItsDamage
+Test: unit CheckedBytecodeTests.CheckedRegisters_ConstantsAndUpvaluesExist
 
-diff --git a/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs b/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
---- a/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Instruction.cs
-@@ -209,7 +209,7 @@ namespace MoonSharp.Interpreter.Execution.VM
- 				case DataType.Table :
- 					return DynValue.NewTable(envTable);
- 				default:
--					throw new NotSupportedException(string.Format("Unsupported type in chunk dump : {0}", dt));
-+					return DynValue.NewNil();
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterDump.cs
+index 7a3e598f..172c77c1 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterDump.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterDump.cs
+@@ -532,17 +532,17 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					case K_NIL: break;
+ 					case K_FALSE: p.K[i] = LuaValue.FromBoolean(false); break;
+ 					case K_TRUE: p.K[i] = LuaValue.FromBoolean(true); break;
+ 					case K_SMALL_NUMBER: p.K[i] = LuaValue.FromNumber(br.ReadInt32()); break;
+ 					case K_NUMBER: p.K[i] = LuaValue.FromNumber(br.ReadDouble()); break;
+ 					case K_SMALL_INTEGER: p.K[i] = LuaValue.FromInteger(br.ReadInt32()); break;
+ 					case K_INTEGER: p.K[i] = LuaValue.FromInteger(br.ReadInt64()); break;
+ 					case K_STRING: p.K[i] = LuaValue.FromString(br.ReadString()); chunk.AddKey((string)p.K[i].Object); break;
+-					default: throw InvalidRegisterCode();
++					default: break;
+ 				}
  			}
- 		}
  
+ 			for (int i = 0; i < p.Keys.Length; i++)
+ 			{
+ 				p.Keys[i] = br.ReadString();
+ 				chunk.AddKey(p.Keys[i]);
+ 			}

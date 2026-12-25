@@ -68,6 +68,15 @@ namespace MoonSharp.Interpreter.Loaders
             s_PlaySession++;
         }
 
+        /// <summary>
+        /// The scripts under Resources have changed: every loader reads them again before it gives the next one. The editor code of
+        /// the package calls it when a script is saved in Play mode.
+        /// </summary>
+        public static void ReadAgain()
+        {
+            s_PlaySession++;
+        }
+
         void ReadAgainInANewPlaySession()
         {
             if (m_PlaySession != s_PlaySession && m_AssetsPath != null)

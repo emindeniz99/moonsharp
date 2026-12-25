@@ -74,36 +74,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return literal != null && (literal.Value.Type == DataType.String || literal.Value.Type == DataType.Number);
 		}
 
-		public override void Compile(ByteCode bc)
-		{
-			for (int i = 0; i < m_Parts.Count; i++)
-			{
-				m_Parts[i].CompileScalar(bc);
-
-				if (!m_ConvertLast && !IsText(m_Parts[i]))
-					EmitToStr(bc, 0, m_Lines[i]);
-			}
-
-			for (int below = m_Parts.Count - 1; m_ConvertLast && below >= 0; below--)
-			{
-				int i = m_Parts.Count - 1 - below;
-
-				if (IsText(m_Parts[i]))
-					continue;
-
-				bc.Emit_Swap(0, below);
-				EmitToStr(bc, 0, m_Lines[i]);
-				bc.Emit_Swap(0, below);
-			}
-
-			EmitToStr(bc, m_Parts.Count, m_Line);
-		}
-
-		static void EmitToStr(ByteCode bc, int parts, int line)
-		{
-			bc.SetLuaLine(bc.Emit_ToStr(parts), line);
-		}
-
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
 			var text = new StringBuilder();

@@ -23,12 +23,8 @@ static class Awaits
 {
 	const long MaxInstructions = 3000000;
 	// load counts 1,024 steps at each 1,024th address of the code, and the addresses differ from Script to Script.
-	static int[] Near = Offsets(-20);
-
-	static int[] Offsets(int least)
-	{
-		return new[] { 0, 1024, -1024, 2048, -2048 }.SelectMany(x => Enumerable.Range(least, 21 - least).OrderBy(Math.Abs).Select(y => x + y)).Skip(1).ToArray();
-	}
+	// A wait in "return f()" counts two instructions more than an answer at once: a budget ends earlier with waits.
+	static readonly int[] Near = new[] { 0, 1024, -1024, 2048, -2048 }.SelectMany(x => Enumerable.Range(-300, 321).OrderBy(Math.Abs).Select(y => x + y)).Skip(1).ToArray();
 
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 	const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
@@ -519,16 +515,6 @@ static class Awaits
 		int seed = args.Length > 2 ? int.Parse(args[2]) : 1, show = args.Length > 3 ? int.Parse(args[3]) : 3, only = args.Length > 4 ? int.Parse(args[4]) - 1 : -1;
 		UserData.RegisterType<Methods>(InteropAccessMode.Reflection);
 		Script.DefaultOptions.UseLuaErrorLocations = false;
-		// REGISTER_VM=1 or 0: with register code or without, where this interpreter has that option; unset is its default. A wait
-		// in "return f()" counts two instructions more with it: a budget ends earlier with waits.
-		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
-
-		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
-			registers.SetValue(Script.DefaultOptions, engine == "1", null);
-
-		if (registers != null && (bool)registers.GetValue(Script.DefaultOptions, null))
-			Near = Offsets(-300);
-
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
 		var loop = new Loop();
 		SynchronizationContext.SetSynchronizationContext(loop);

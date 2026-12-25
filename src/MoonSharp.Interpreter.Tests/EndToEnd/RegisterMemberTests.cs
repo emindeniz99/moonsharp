@@ -6,8 +6,8 @@ using NUnit.Framework;
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
 	/// <summary>
-	/// Methods, properties and fields of C# objects from both engines: register code goes a shorter way to them than stack
-	/// code, and a script and the C# code must not see it.
+	/// Methods, properties and fields of C# objects: register code goes a shorter way to them than the call of a function,
+	/// and a script and the C# code must not see it.
 	/// </summary>
 	[TestFixture]
 	public class RegisterMemberTests
@@ -54,17 +54,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			foreach (LuaVersion version in new[] { LuaVersion.Lua55, LuaVersion.Lua52 })
 				foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized })
-					foreach (bool registers in new[] { false, true })
-						using (new RegistrySnapshot(typeof(Probe)))
-						{
-							UserData.RegisterType<Probe>(mode);
-							var script = new Script(version);
-							script.Options.RegisterVm = registers;
-							var probe = new Probe { Script = script };
-							script.Globals["p"] = probe;
-							probe.Function = script.DoString("local function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end return deep");
-							test(version + " " + mode + (registers ? " registers: " : " stack: "), script, probe);
-						}
+					using (new RegistrySnapshot(typeof(Probe)))
+					{
+						UserData.RegisterType<Probe>(mode);
+						var script = new Script(version);
+						var probe = new Probe { Script = script };
+						script.Globals["p"] = probe;
+						probe.Function = script.DoString("local function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end return deep");
+						test(version + " " + mode + ": ", script, probe);
+					}
 		}
 
 		static string Run(Script script, string code)

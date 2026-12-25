@@ -6,8 +6,8 @@ namespace MoonSharp.PhoneTest
 {
 	/// <summary>
 	/// The ways this library can run a script. The game programs, the speed table and the frames go through each of them.
-	/// phone.py defines PHONE_LUA55 and PHONE_REGISTER_VM when the library it packs has ScriptOptions.LanguageVersion and
-	/// ScriptOptions.RegisterVm, so a new switch of the library needs a line in phone.py (SWITCHES) and one here.
+	/// phone.py defines PHONE_LUA55 when the library it packs has ScriptOptions.LanguageVersion, so a new switch of the library
+	/// needs a line in phone.py (SWITCHES) and one here.
 	/// </summary>
 	public sealed class PhoneEngine
 	{
@@ -25,23 +25,12 @@ namespace MoonSharp.PhoneTest
 		{
 			var all = new List<PhoneEngine>();
 #if PHONE_LUA55
-			Add(all, "Lua 5.5", () => new Script(CoreModules.Preset_Default, LuaVersion.Lua55));
-			Add(all, "Lua 5.2", () => new Script(CoreModules.Preset_Default, LuaVersion.Lua52));
+			all.Add(new PhoneEngine("Lua 5.5", () => new Script(CoreModules.Preset_Default, LuaVersion.Lua55)));
+			all.Add(new PhoneEngine("Lua 5.2", () => new Script(CoreModules.Preset_Default, LuaVersion.Lua52)));
 #else
-			Add(all, "Lua 5.2", () => new Script());
+			all.Add(new PhoneEngine("Lua 5.2", () => new Script()));
 #endif
 			return all;
-		}
-
-		static void Add(List<PhoneEngine> all, string name, Func<Script> create)
-		{
-#if PHONE_REGISTER_VM
-			// the default first, then the other
-			foreach (bool registers in new[] { Script.DefaultOptions.RegisterVm, !Script.DefaultOptions.RegisterVm })
-				all.Add(new PhoneEngine(registers ? name + " registers" : name, () => { Script s = create(); s.Options.RegisterVm = registers; return s; }));
-#else
-			all.Add(new PhoneEngine(name, create));
-#endif
 		}
 	}
 

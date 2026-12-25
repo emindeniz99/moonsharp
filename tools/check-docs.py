@@ -21,7 +21,7 @@ TOPICS = [
     ("Unity, IL2CPP and other platforms", r"unity|il2cpp|aot|trimm|platform name|\.NET 1[01]|dynamic code|2\.0\.0|first release"),
     ("JSON hosts, command line, browser and Java",
      r"^hosts? (json|contexts|choose|refuse)|of the hosts|the hosts refuse|json hosts|scripthost|worker|moonsharp-host|command line|the shell|validate|browser|host's error|host context"),
-    ("Bytecode and register code", r"dump|binary chunk|binarychunks|register code"),
+    ("Bytecode and register code", r"dump|binary chunk|binarychunks|register code|stack engine"),
     ("Debuggers", r"debugger"),
     ("Limits, memory and threads",
      r"\blimit(s|ed)?\b(?! and step)|memory|interrupt|counts? (as|less) work|thread|200 levels|tables can be read-only|warmup|instructions counted|source behind"),

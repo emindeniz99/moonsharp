@@ -43,8 +43,7 @@ It needs clang, lld, ninja, CMake and ccache on Linux x64. Without `--xlua` that
 | choosing.md | Other Lua engines in C# | *Engines in C#* and *.NET 10* |
 | game-start.md | the table | *Before the first frame*, `inc`: the first column, and *taken* for the memory |
 | frame-garbage.md | the table | *Frames*: `normal` and `careful`, `inc` for the setting on, `whole` for off, and `all` of the bytes. The page has a run of the same day with 209 KB of other code; this one agrees within its spread |
-| unity-setup.md | nine small games, On against Off | *Engines in C#*: "Collector on over off", register |
-| README.md | "0.7 of the time" | *Engines in C#*: "register over stack" |
+| unity-setup.md | nine small games, On against Off | *Engines in C#*: "Collector on over off" |
 
 **`call_string` shows 0 bytes for xLua-NG:** its bridge keeps short ASCII strings, up to 32 bytes in 512 places for each `LuaEnv`, when the same text
 comes again (`LuaDLLBridge.cs`, `shortString`). The program passes the same 11 letters each time; a string that is new or longer costs 64 bytes.
@@ -52,7 +51,7 @@ comes again (`LuaDLLBridge.cs`, `shortString`). The program passes the same 11 l
 **What it does not measure again:**
 
 - **NovaSharp and Lunil.** They have no NuGet packages, and this repository does not run other projects' build scripts. Their numbers stay those
-  of 2026-12-24 in [Rivals](../Rivals/README.md), as multiples of the stack engine of that noon. Lua-CSharp is the package 0.5.8 here; there it was
+  of 2026-12-24 in [Rivals](../Rivals/README.md), as multiples of the stack engine of that noon, which is gone. Lua-CSharp is the package 0.5.8 here; there it was
   its `main` a few commits later.
 - **The columns "before"** of frame-garbage.md and game-start.md, which are about old commits.
 - **`ballast.lua`**, the other code that a game has loaded, is written new by the script (1,500 small functions, 260 KB): the file of

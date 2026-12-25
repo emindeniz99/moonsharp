@@ -1,6 +1,6 @@
 Fault: register code: i, t[i] = i + 1, v stores under the new i
-Test: unit Lua52ConformanceTests.MultipleAssignment_EvaluatesTargetsFirst REGISTER_VM=1
-Test: unit Lua52ConformanceTests.MultipleAssignment_EvaluatesTargetsFirst REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit Lua52ConformanceTests.MultipleAssignment_EvaluatesTargetsFirst
+Test: unit Lua52ConformanceTests.MultipleAssignment_EvaluatesTargetsFirst MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
 --- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs

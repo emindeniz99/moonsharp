@@ -80,6 +80,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Lua55 = parentProcessor.m_Lua55;
 			m_Parent = parentProcessor;
 			m_State = CoroutineState.NotStarted;
+
+			if (m_Script.HotFiles != null)
+				m_Script.HotFiles.Add(this);
 		}
 
 		//Takes the value and execution stack from recycleProcessor
@@ -94,6 +97,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Lua55 = parentProcessor.m_Lua55;
 			m_Parent = parentProcessor;
 			m_State = CoroutineState.NotStarted;
+
+			if (m_Script.HotFiles != null)
+				m_Script.HotFiles.Add(this);
+		}
+
+		/// <summary>
+		/// Whether a call of the host is in this script, or in a coroutine of it.
+		/// </summary>
+		internal bool IsRunning
+		{
+			get { return m_Debug.EntryDepth > 0; }
 		}
 
 		public DynValue Call(DynValue function, DynValue[] args)

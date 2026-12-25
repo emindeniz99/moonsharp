@@ -7,7 +7,7 @@ using MoonSharp.Interpreter;
 /// after PROGRAMS SEED: a script under a memory limit runs programs of limits.py with pcall or xpcall, many of which fail with
 /// "not enough memory", lets go of what they made and goes on, all in one call of the host. After each it has to be able to do
 /// what a new script can do under the same limit: a deep recursion, a long string, a large table, a coroutine, a load, a sort.
-/// Environment: LUA_VERSION, REGISTER_VM.
+/// Environment: LUA_VERSION.
 /// </summary>
 static class After
 {
@@ -69,7 +69,6 @@ static class After
 		{
 			string[] some = programs.Skip(from).Take(4).ToArray();
 			var script = new Script(CoreModules.Preset_Complete, version);
-			script.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
 			Table g = script.Globals;
 			int fuel = 0, now = 0;
 			string[] want = null, got = new string[13];

@@ -183,7 +183,7 @@ long a timeout of its own.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
-statement changes when the compiler does, and the [register engine](register-code.md) counts fewer than the stack engine did, about half
+statement changes when the compiler does, and [register code](register-code.md) counts about half of what MoonSharp counted before it
 in a loop. So measure your own scripts with room to spare, and measure again after an update. Library calls cost more time per
 instruction than a loop. A time limit bounds latency whatever the
 script does between checks, and a context can set both.
@@ -1035,7 +1035,7 @@ Bytes brotli per file (file names without their fingerprint):
 | **Total** | **1,279,137** | **2,573,125** |
 
 Since 2026-10-29 (1,126,768 and 2,199,293 bytes) the download grew by 152 KB and 374 KB. 141 KB of the 152 are the
-interpreter, 133 KB then: its IL went from 173 to 420 KB. The loop, the calls and the coroutines of the two engines are 77 KB of
+interpreter, 133 KB then: its IL went from 173 to 420 KB. The loop, the calls and the coroutines of the two engines of then are 77 KB of
 that, the compiler to register code 16 KB, the check of bytecode before it runs 21 KB, and the library of Lua 5.5 about 15 KB.
 
 The assemblies of the AOT build keep their raw size, but the SDK strips the

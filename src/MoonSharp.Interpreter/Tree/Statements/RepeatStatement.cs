@@ -36,42 +36,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Refs.Add(m_Until);
 		}
 
-		public override void Compile(ByteCode bc)
-		{
-			Loop L = new Loop()
-			{
-				Scope = m_StackFrame
-			};
-
-			bc.PushSourceRef(m_Repeat);
-
-			bc.LoopTracker.Loops.Add(L);
-
-			// Cleared once; each iteration ends with Emit_Leave (see ForLoopStatement).
-			bc.Emit_Enter(m_StackFrame);
-
-			int start = bc.GetJumpPointForNextInstruction();
-
-			m_Block.Compile(bc);
-			L.SetContinuePoint(bc);
-
-			bc.PopSourceRef();
-			bc.PushSourceRef(m_Until);
-			bc.Emit_Debug("..end");
-
-			m_Condition.Compile(bc);
-			bc.Emit_Leave(m_StackFrame);
-			bc.Emit_Jump(OpCode.Jf, start);
-
-			bc.LoopTracker.Loops.RemoveLast();
-
-			int exitpoint = bc.GetJumpPointForNextInstruction();
-
-			L.SetBreakPoint(bc, exitpoint);
-
-			bc.PopSourceRef();
-		}
-
 
 	}
 }

@@ -124,30 +124,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			top.SetInteger((long)top.Number);
 		}
 
-		// The constant of a fused instruction (InstructionFusion.NoInteger, OtherConst).
-		private LuaValue FusedConstant(int flags, int at)
-		{
-			if ((flags & InstructionFusion.NoInteger) != 0)
-				return m_RunningChunk.Constants[at];
-
-			return (flags & InstructionFusion.OtherConst) != 0 ? LuaValue.FromInteger(at) : LuaValue.FromNumber(at);
-		}
-
-		// The same when it is an integer.
-		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		private bool IntegerConstant(int flags, int at, out long value)
-		{
-			if ((flags & InstructionFusion.NoInteger) == 0)
-			{
-				value = at;
-				return (flags & InstructionFusion.OtherConst) != 0;
-			}
-
-			ref LuaValue constant = ref m_RunningChunk.Constants[at];
-			value = constant.Integer;
-			return constant.Type == LuaValue.IntegerType;
-		}
-
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		internal static bool IsNumber(DataType type)
 		{
@@ -218,65 +194,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return r.Type == LuaValue.IntegerType ? l.Integer <= r.Integer : LuaInteger.LessEq(l.Integer, r.Number);
 
 			return r.Type == LuaValue.IntegerType ? LuaInteger.LessEq(l.Number, r.Integer) : l.Number <= r.Number;
-		}
-
-		/// <summary>
-		/// A fused comparison or arithmetic instruction of a Lua 5.5 chunk whose operands are not two integers
-		/// and not two floats: the address of the next instruction, or -1 with nothing changed when an operand
-		/// is no number or the operation fails, which the instructions it replaces then report.
-		/// </summary>
-		private int FusedNumberOp(ref CodeInstruction i, int basePointer)
-		{
-			if (i.FusedOpCode == OpCode.JEqI)
-			{
-				int equal = FusedEquals(ref i, basePointer);
-				return equal < 0 ? -1 : equal != 0 ? i.Next : i.Target;
-			}
-
-			ValueStack stack = m_ValueStack;
-			LuaValue[] items = stack.Items;
-			int top = stack.Count;
-			int flags = i.NumVal3;
-
-			// One operand at most is a constant; then it is a number.
-			bool leftConst = (flags & InstructionFusion.LeftConst) != 0, rightConst = (flags & InstructionFusion.RightConst) != 0;
-			int leftAt = ((flags & InstructionFusion.LeftLocal) != 0 ? basePointer : top) + i.NumVal;
-			int rightAt = ((flags & InstructionFusion.RightLocal) != 0 ? basePointer : top) + i.NumVal2;
-
-			if ((!leftConst && !IsNumber(items[leftAt].Type)) || (!rightConst && !IsNumber(items[rightAt].Type)))
-				return -1;
-
-			LuaValue l = leftConst ? FusedConstant(flags, i.NumVal) : items[leftAt];
-			LuaValue r = rightConst ? FusedConstant(flags, i.NumVal2) : items[rightAt];
-
-			top -= flags >> InstructionFusion.PopShift;
-			OpCode op;
-
-			switch (i.FusedOpCode)
-			{
-				case OpCode.JLtI: stack.Count = top; return NumberLess(ref l, ref r) ? i.Next : i.Target;
-				case OpCode.JLeI: stack.Count = top; return NumberLessEq(ref l, ref r) ? i.Next : i.Target;
-				case OpCode.AddI: op = OpCode.Add; break;
-				case OpCode.SubI: op = OpCode.Sub; break;
-				case OpCode.MulI: op = OpCode.Mul; break;
-				case OpCode.DivI: op = OpCode.Div; break;
-				case OpCode.ModI: op = OpCode.Mod55; break;
-				default: return -1;
-			}
-
-			LuaValue result = default(LuaValue);
-
-			if (!NumberArithmetic(op, ref l, ref r, ref result))
-				return -1;
-
-			stack.Count = top;
-
-			if (i.Target >= 0)
-				items[basePointer + i.Target].Set(ref result);
-			else
-				stack.PushSlot().Set(ref result);
-
-			return i.Next;
 		}
 
 		static string ArithmeticEvent55(OpCode op)
@@ -412,7 +329,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (error != null)
 				{
 					long whole;
-					return Raise(bitwise ? NoIntegerError(instructionPtr - 1, ToInteger(ref ln, out whole) ? 0 : 1) : new ScriptRuntimeException(error));
+					return Raise(bitwise ? NoIntegerError(ToInteger(ref ln, out whole) ? 0 : 1) : new ScriptRuntimeException(error));
 				}
 
 				items[top - 1].SetNil();
@@ -439,7 +356,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				leftWrong = true;
 			}
 
-			return Raise(NamedTypeError(bitwise ? BitwiseOperation : ArithmeticOperation, wrong.Type, instructionPtr - 1, leftWrong ? 1 : 0, TypeName(ref wrong))
+			return Raise(NamedTypeError(bitwise ? BitwiseOperation : ArithmeticOperation, wrong.Type, leftWrong ? 1 : 0, TypeName(ref wrong))
 				?? new ScriptRuntimeException("attempt to {0} a {1} value", bitwise ? BitwiseOperation : ArithmeticOperation, TypeName(ref wrong)));
 		}
 
@@ -478,7 +395,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (IsNumber(n.Type))
 			{
 				if (!ToInteger(ref n, out i))
-					return Raise(NoIntegerError(instructionPtr - 1, 0));
+					return Raise(NoIntegerError(0));
 
 				m_ValueStack.PushSlot().SetInteger(~i);
 				return instructionPtr;
@@ -492,7 +409,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return Raise(new ScriptRuntimeException("attempt to unm a 'string' with a 'string'"));
 
 			string what = op == OpCode.Neg ? ArithmeticOperation : BitwiseOperation;
-			return Raise(NamedTypeError(what, v.Type, instructionPtr - 1, 0, TypeName(ref v))
+			return Raise(NamedTypeError(what, v.Type, 0, TypeName(ref v))
 				?? new ScriptRuntimeException("attempt to {0} a {1} value", what, TypeName(ref v)));
 		}
 
@@ -535,17 +452,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static ScriptRuntimeException ForError(string what, ref LuaValue value)
 		{
 			return new ScriptRuntimeException("bad 'for' {0} (number expected, got {1})", what, ScriptRuntimeException.TypeName(value.ToDynValue(), true));
-		}
-
-		/// <summary>
-		/// Starts a numeric for of Lua 5.5 (forprep in lvm.c). The stack holds the initial value, the limit and
-		/// the step, as written; it leaves what <see cref="ExecForLoop55"/> works on: for a loop over
-		/// integers the number of iterations left, the step and the counter; else the limit, the step and
-		/// the counter as floats. Jumps to NumVal when the loop does not run.
-		/// </summary>
-		private int ExecForPrep(ref CodeInstruction i, int instructionPtr)
-		{
-			return ForPrep(m_ValueStack.Count - 3, instructionPtr, i.NumVal);
 		}
 
 		/// <summary>
@@ -635,36 +541,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// -by of the smallest integer does not fit.
 			return by == 1 ? count : count / (by > 0 ? (ulong)by : unchecked((ulong)(-(by + 1)) + 1UL));
-		}
-
-		/// <summary>
-		/// Ends an iteration of a numeric for of Lua 5.5 over floats, as the ForLoop instruction does for Lua 5.2.
-		/// The loop over integers is in the instruction loop.
-		/// </summary>
-		private int ExecForLoop55(ref CodeInstruction i, int instructionPtr, int basePointer)
-		{
-			LuaValue[] items = m_ValueStack.Items;
-			int from = i.NumVal2;
-
-			if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= basePointer + from)
-				CloseUpvalues(basePointer + from);
-
-			for (int k = from; k <= i.NumVal3; k++)
-				items[basePointer + k].SetUndeclared();
-
-			int top = m_ValueStack.Count;
-			ref LuaValue counter = ref items[top - 1];
-			double step = items[top - 2].Number;
-			double value = counter.Number + step;
-
-			if (step > 0 ? value <= items[top - 3].Number : items[top - 3].Number <= value)
-			{
-				counter.Number = value;
-				items[basePointer + i.Slot].SetNumber(value);
-				return i.NumVal;
-			}
-
-			return instructionPtr;
 		}
 
 		/// <summary>

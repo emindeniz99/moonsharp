@@ -192,4 +192,25 @@ benchmark lock [C]:
 | Dump with the block, read, checked and taken | 32.1 | 1.51 times as fast as source |
 
 Reading and checking the block takes 7.3 ms of the 32.1. The dumps are 730 KB with the block and 493 KB without.
+
+On code per chunk (`a10b2221`, 2026-12-25), 180 files, 418 KB of source, 836 KB of dumps with the block, the same
+method with a switch for the stack check too, two runs under the lock (.NET 8, x64, JIT) [C]:
+
+| Load | ms, run 1 | run 2 |
+|---|---:|---:|
+| From source, with register code | 24.3 | 23.5 |
+| Dump, no check, block not read | 11.8 | 11.7 |
+| Dump, stack check, block not read | 15.2 | 15.1 |
+| Dump, stack check, block read and checked | 20.1 | 19.9 |
+| SHA-256 of the same dumps | 0.75 | 0.74 |
+
+The stack check is 3.4 ms, a sixth of the checked load; reading and checking the block is 4.9 ms, a quarter. The
+checked dump loads in 83% of the time of its source, the unchecked one without register code in 49%.
+
+**Check once and keep a hash?** A hash costs 0.75 ms here, so a second load of a known dump could take about 12.5 ms
+plus the read of the block, against 20.1. It is not built, for three reasons. The hash has to be kept where no player
+can write it: beside the file it is the "trust this file" switch that the design refuses, and inside the process it
+helps only a host that loads one dump twice in a run, which a host does better by keeping the function. .NET's SHA-256
+uses the processor's instructions; Unity's is managed code and was not measured [U]. And the numbers that decide are
+IL2CPP's, which nobody has yet (ROADMAP).
 `MoonSharp.Interpreter.dll` (netstandard2.0, Release) grows from 781,312 to 798,208 bytes.

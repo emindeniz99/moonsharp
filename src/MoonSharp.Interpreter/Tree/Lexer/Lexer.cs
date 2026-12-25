@@ -32,6 +32,9 @@ namespace MoonSharp.Interpreter.Tree
 		// The script runs Lua 5.5: '//', '&', '|', '~', '<<' and '>>' are operators.
 		internal bool Lua55;
 
+		// The text of a file: a first line that starts with '#' is a comment, as lua's loadfile has it ("# generated").
+		internal bool File;
+
 		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, NameTable names = null,
 			Execution.VM.Processor processor = null, LuauFeatures luau = LuauFeatures.None)
 		{
@@ -387,7 +390,7 @@ namespace MoonSharp.Interpreter.Tree
 				case '$':
 					return PotentiallyDoubleCharOperator('{', TokenType.Op_Dollar, TokenType.Brk_Open_Curly_Shared, fromLine, fromCol, "$", "${");
 				case '#':
-					if (m_Cursor == 0 && m_Code.Length > 1 && m_Code[1] == '!')
+					if (m_Cursor == 0 && (File || (m_Code.Length > 1 && m_Code[1] == '!')))
 						return ReadHashBang(fromLine, fromCol);
 
 					return CreateSingleCharToken(TokenType.Op_Len, fromLine, fromCol, "#");

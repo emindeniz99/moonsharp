@@ -108,6 +108,9 @@ namespace MoonSharp.Interpreter.Debugging
 
 		// A library function that is C in Lua and Lua here: require. Its lines are not for a user's eyes.
 		internal bool IsLibraryCode;
+
+		// Read by LoadFile: see Lexer.File.
+		internal bool IsFile;
 		/// <summary>
 		/// Gets the source identifier inside a script
 		/// </summary>

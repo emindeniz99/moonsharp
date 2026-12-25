@@ -851,6 +851,45 @@ limit. The stacks of a deep recursion (up to 22 MB) go when the error is caught 
 a limit they stay** for as long as the `Script`: a script that fails so in each frame would otherwise make them anew each time. A chunk
 that a script compiles counts while something holds a function of it.
 
+## Weak tables
+
+A cache by game object should not keep the objects alive. In Lua that is a table with `__mode`:
+
+```lua
+local cache = setmetatable({}, { __mode = "k" })   -- "k": weak keys, "v": weak values, "kv": both
+```
+
+Here such a table holds its entries like any other until somebody asks. Then those go whose key (or value) nothing else holds, neither a script nor C#:
+
+- **The game calls `Script.CollectWeakTablesBlocking()`** where a pause does not show: at a change of level, in a menu, on a loading screen.
+- **A script calls `collectgarbage()`**. In a script without weak tables that does what it always did and does not block.
+
+```csharp
+var script = new Script();   // the one of the game
+int gone = script.CollectWeakTablesBlocking();   // how many entries went
+```
+
+The name says what it costs. When there is an entry to decide about, this is one full garbage collection of the whole process, which stops the thread: 10 to 30 ms on a
+desktop with 500,000 objects, longer on a phone. On top come 1 to 2 microseconds for each such entry and a walk over what the script holds, as for the
+memory limit. Without such an entry there is no collection. Not in every frame, and once for each `Script` that has weak tables.
+
+What to know:
+
+- An entry goes by the C# object, not by the userdata that Lua sees. A destroyed `GameObject` is still an object in C#: it goes when no field of the
+  game and no script refers to it.
+- Strings, numbers, booleans, C# functions, and objects that C# compares by value (a `Vector3`) never make an entry go: a script can make the same key again.
+- A value may refer to its own key.
+- On Mono and IL2CPP a few entries can stay until a later call: their collector takes any old word on the stack for a reference, and what that object
+  holds stays with it. On .NET a `collectgarbage()` in a
+  script can leave the last objects that it used; they go with `CollectWeakTablesBlocking()` after the script has returned. In a script with `__mode` the place on
+  the stack that calls from C# used is overwritten each time that they have run 1,000 instructions, so the objects of a level that `endLevel()` drops go
+  when the next call collects. In the editor (Mono) they can wait for a later collection, when a short call used one of them just before. Do not wait in
+  a loop until a certain entry is gone.
+- Entries that stay keep their place in `pairs`, and a loop over the table may collect.
+- With a memory limit a weak table counts in full, since it holds its entries until then.
+- When only C# holds a function that uses the table (a handler of an event), give the metatable its `__mode` before `setmetatable`, as above. Set later, it is not
+  seen there.
+
 ## Reloading scripts
 
 `load` with an existing id replaces the module, and the next `invoke` uses the

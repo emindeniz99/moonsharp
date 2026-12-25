@@ -1,0 +1,16 @@
+Fault: string.format in the interrupt handler overwrites the string.format that it came into
+Test: unit LibraryLimitTests.Limits_AHandlerThatFormatsInsideAFormat
+
+diff --git a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaFormatter.cs b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaFormatter.cs
+--- a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaFormatter.cs
++++ b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaFormatter.cs
+@@ -293,9 +293,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
+ 
+ 		// The interrupt handler can call Lua, and that string.format.
+ 		static void Work(ScriptExecutionContext executionContext, StringBuilder sb, int units)
+ 		{
+-			t_Builder = null;
+ 			executionContext.LibraryWork(units);
+ 			t_Builder = sb;
+ 		}
+ 

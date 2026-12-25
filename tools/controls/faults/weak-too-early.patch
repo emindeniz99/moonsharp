@@ -1,0 +1,16 @@
+Fault: an entry goes when the script does not hold its key, whatever C# holds
+Test: unit WeakTableTests.Weak_GoesByTheObjectBehindAUserdata
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+index 1ed25379..695b8cd7 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+@@ -174,6 +174,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				{
+ 					Box box = (Box)taken[i].Target;
+ 
++					box = null;
++
+ 					if (box == null)
+ 						continue;
+ 

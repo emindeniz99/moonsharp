@@ -117,6 +117,11 @@ namespace MoonSharp.Interpreter
 			}
 		}
 
+		internal bool IsComparedByReference
+		{
+			get { return Object != null && HashSourceOf(Object.GetType()) == HashSource.Identity; }
+		}
+
 		/// <summary>
 		/// The userdata that a table keeps as a new key: for a struct a copy, because a script can change the fields of
 		/// the one it has.

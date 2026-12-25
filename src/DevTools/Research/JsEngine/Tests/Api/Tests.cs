@@ -244,6 +244,19 @@ static class Tests
 		Check.That(Check.Throws<JsException>(() => engine.Run("setTimeout('text', 0)")).ErrorText.StartsWith("TypeError"), "a text is no function");
 	}
 
+	static void Debugger()
+	{
+		var engine = new Engine();
+		int port = engine.StartDebugger();
+		Check.Throws<InvalidOperationException>(() => engine.StartDebugger());
+		Check.Same(false, engine.WaitForDebugger(1));
+		var client = new System.Net.Sockets.TcpClient("127.0.0.1", port);
+		Check.Same(3.0, engine.Run("1 + 2").AsNumber()); // nobody has said what is to stop
+		client.Close();
+		engine.Dispose();
+		Check.Throws<System.Net.Sockets.SocketException>(() => new System.Net.Sockets.TcpClient("127.0.0.1", port));
+	}
+
 	static void Finalizers()
 	{
 		using var engine = new Engine();

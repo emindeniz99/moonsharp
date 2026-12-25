@@ -231,6 +231,7 @@ namespace JsEngine
 			if (m_Registry != null)
 				m_Registry.Dispose();
 
+			CloseDebugger();
 			m_Runtime = null;
 		}
 
@@ -240,6 +241,8 @@ namespace JsEngine
 		{
 			return file.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".mts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cts", StringComparison.OrdinalIgnoreCase);
 		}
+
+		internal bool IsDisposed { get { return m_Runtime == null; } }
 
 		// The runtime, for a thread that may use it.
 		internal Runtime Used

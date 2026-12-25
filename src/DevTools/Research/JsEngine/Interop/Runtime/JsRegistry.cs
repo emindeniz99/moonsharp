@@ -17,11 +17,17 @@ namespace JsEngine.Generated
 		internal readonly Engine Engine;
 		internal readonly Runtime Runtime;
 		readonly Dictionary<Type, JsClass> m_Classes = new Dictionary<Type, JsClass>();
+		readonly Dictionary<string, JsClass> m_Named = new Dictionary<string, JsClass>(); // as scripts name them
 		readonly Dictionary<Type, JsStruct> m_Structs = new Dictionary<Type, JsStruct>();
 		readonly Dictionary<Type, Func<JsFunctionHandle, Delegate>> m_Delegates = new Dictionary<Type, Func<JsFunctionHandle, Delegate>>();
 		// The script's object of a C# object whose class is not partial.
 		readonly ConditionalWeakTable<object, PlainObject> m_Objects = new ConditionalWeakTable<object, PlainObject>();
 		readonly ConditionalWeakTable<JsFunction, JsFunctionHandle> m_Handles = new ConditionalWeakTable<JsFunction, JsFunctionHandle>();
+
+#if UNITY_EDITOR
+		// A script has read a property with a struct as a new object: Transform.position.
+		internal Action<string> Copied;
+#endif
 
 		sealed class Link
 		{
@@ -50,10 +56,20 @@ namespace JsEngine.Generated
 
 		public void Add(JsClass c)
 		{
-			if (m_Classes.ContainsKey(c.Type))
-				return;
+			JsClass same;
 
-			m_Classes[c.Type] = c;
+			if (m_Named.TryGetValue(c.Name, out same) && same.Type != c.Type)
+				throw new InvalidOperationException("two classes have the name " + c.Name + " for scripts: " + same.Type.AssemblyQualifiedName.Split(',')[0] + " of " + same.Type.Assembly.GetName().Name + " and "
+					+ c.Type.FullName + " of " + c.Type.Assembly.GetName().Name + ". [JsName(\"..\")] gives one of them another name");
+
+			// Another assembly has the type too, perhaps with other members.
+			if (m_Classes.TryGetValue(c.Type, out same))
+			{
+				Runtime.AddMore(same, c);
+				return;
+			}
+
+			m_Classes[c.Type] = m_Named[c.Name] = c;
 			JsClass above = null;
 			JsStruct s;
 
@@ -92,13 +108,9 @@ namespace JsEngine.Generated
 			m_Listeners.Add(new WeakReference<JsFunctionHandle>(handle));
 		}
 
-		internal bool IsOver { get; private set; }
-
 		// Events of C# go on without the scripts, and keep nothing of them.
 		internal void Dispose()
 		{
-			IsOver = true;
-
 			foreach (WeakReference<JsFunctionHandle> listener in m_Listeners)
 			{
 				JsFunctionHandle handle;
@@ -191,6 +203,21 @@ namespace JsEngine.Generated
 			public override bool Invoke(int member, ref JsCall c) { return false; }
 		}
 
+		// The class with this name in scripts, or the one that the class of a script stands for; null if there is none.
+		internal Type TypeOf(JsValue name)
+		{
+			JsClass found = null;
+
+			if (name.Type == JsType.String)
+				m_Named.TryGetValue(name.AsString(), out found);
+			else
+				foreach (JsClass c in m_Named.Values)
+					if (name.Type == JsType.Function && c.Constructor == name.For(Engine).Object)
+						found = c;
+
+			return found == null ? null : found.Type;
+		}
+
 		// Null for a type without generated code.
 		internal Delegate DelegateOf(JsFunctionHandle f, Type type)
 		{
@@ -240,7 +267,7 @@ namespace JsEngine.Generated
 			PlainObject made = Runtime.MakeExported(c.Shape, o);
 			var link = exported == null ? null : exported.JsObject as Link;
 
-			if (exported != null && (link == null || link.Registry.IsOver)) // an engine that is gone needs it no more
+			if (exported != null && (link == null || link.Registry.Engine.IsDisposed)) // an engine that is gone needs it no more
 				exported.JsObject = new Link { Registry = this, Object = made };
 			else
 				m_Objects.Add(o, made); // of somebody else, or it belongs to another engine already

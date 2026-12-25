@@ -30,6 +30,17 @@ var temporal = JsTemporal.With(name => Resources.Load<TextAsset>("zones/" + name
 - `Temporal.Now` has the offset `EngineOptions.TimeZoneMinutes`, as `Date` has it, or the zone that the second argument names. A name that nobody knows is an `ArgumentException` when the engine is made.
 - **No data are in the module.** So old names of zones are zones of their own: `Asia/Calcutta` has the same times as `Asia/Kolkata`, but `equals` says no, and `until` with days between the two is an error. In the standard they are the same.
 
+**What a file with all zones would take**, `zones.txt`, for this module and `Intl`; not there yet. All 597 names of IANA's 2026f (public domain), in its main form, whose changes from 1800 to 2400 are those of Node's ICU but for the zones that
+2026f itself changed:
+
+| | bytes | with deflate |
+|---|---:|---:|
+| the whole history, from the 1840s | 97,610 | 21,812 |
+| from 1970 | 66,148 | 11,739 |
+| from 2000 | 28,149 | 7,465 |
+
+Closer packings save up to 2,400 bytes of the first and need more code. **The proposal is the whole history:** only a game that adds the file pays the 10 KB, and with less a birthday in 1965 is wrong by an hour and nobody is told.
+
 ## How it is made
 
 - **Nanoseconds are a struct of 128 bits**, `Wide`. Since 1970 they need 74 bits, in a duration 84, and rounding multiplies them with up to 20 more. A `double` has 53, a `long` 64. The engine's big integers would be an object for each

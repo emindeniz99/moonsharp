@@ -50,6 +50,14 @@ namespace JsEngine
 				return !result.HasProperties || FailType("Cannot convert object to primitive value");
 			}
 
+			return AskForPrimitive(self, textFirst, out result);
+		}
+
+		// The same without Symbol.toPrimitive: toString and valueOf.
+		bool AskForPrimitive(Value self, bool textFirst, out Value result)
+		{
+			result = self;
+
 			for (int k = 0; k < 2; k++)
 			{
 				int at = Top();
@@ -149,7 +157,7 @@ namespace JsEngine
 			return Numerals.ToText(d);
 		}
 
-		static int ToInt32(double d)
+		internal static int ToInt32(double d)
 		{
 			if (d > -9e18 && d < 9e18)
 				return unchecked((int)(long)d);
@@ -176,14 +184,24 @@ namespace JsEngine
 			Value a, b;
 			double x, y;
 
-			if (!ToPrimitive(ref l, false, out a, op == 0 ? "default" : null) || !ToPrimitive(ref r, false, out b, op == 0 ? "default" : null))
-				return false;
+			if (op != 0)
+			{
+				Value right = r;
 
-			if (op == 0 && (a.IsText || b.IsText))
-				return Join(ref a, ref b, to);
+				if (!ToNumber(ref l, out x) || !ToNumber(ref right, out y))
+					return false;
+			}
+			else
+			{
+				if (!ToPrimitive(ref l, false, out a, "default") || !ToPrimitive(ref r, false, out b, "default"))
+					return false;
 
-			if (!ToNumber(ref a, out x) || !ToNumber(ref b, out y))
-				return false;
+				if (a.IsText || b.IsText)
+					return Join(ref a, ref b, to);
+
+				if (!ToNumber(ref a, out x) || !ToNumber(ref b, out y))
+					return false;
+			}
 
 			switch (op)
 			{

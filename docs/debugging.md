@@ -30,16 +30,16 @@ server.Dispose(); // when the host ends; a stopped script goes on
 - A stopped script blocks the thread that called it. In Unity that is the main thread, so the editor
   or player does not respond until the script goes on, and play mode cannot be left: continue in VS Code
   first. A time limit (`TimeLimitMs`, or one in `InterruptHandler`) keeps counting.
-- While a breakpoint is set or a step is under way, an attached script counts more instructions than without a
+- During a step, and in a function with a breakpoint, an attached script counts more instructions than without a
   debugger, so an instruction limit can stop it earlier.
 - `ReplaceAttachedScript(old, new)` keeps the thread for a new `Script`, for example after a
   hot reload. `Detach(script)` ends debugging and lets the script go on.
 - An attached script runs as fast as without a debugger while there is nothing to look for: no client, or a
-  client with no breakpoint that waits for errors. From the first breakpoint on, in any file, until the last one
-  is taken away, and during a step, the debugger looks at every instruction and the scripts take about six
-  times as long. A function that runs at that moment stays slow until it returns
-  ([register-code.md](register-code.md#what-still-runs-as-stack-code)), and so does the chunk that runs when the debugger
-  comes: attach before the first script loads, or let the files that you load return and call their functions.
+  client that waits for a breakpoint or an error. A breakpoint is a mark in the code of its function: that function
+  takes four to six times as long while it has one, the others do not. During a step, and from a pause to its stop,
+  the debugger is asked where each statement starts: a step over a long call takes about three times as long as the
+  call alone. The functions that run at that moment go on as they were
+  ([what still runs as stack code](register-code.md#what-still-runs-as-stack-code)).
 - The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship;
   [in Unity](#in-unity) it is out by itself.
 
@@ -165,4 +165,12 @@ until then a script that sends it something, such as a log message, waits.
   `pcall(error, "x")`.
 - The client gets the first 10,000 characters of a value, 1,000 when it is a field of an opened table, and the first
   10,000 fields. `#t` and `t[15000]` in a watch still see all of it.
+- A step stops where a statement starts, as Lua's own line hook does: also at the `end` of a loop in each round, at
+  `while` and `for ... in` again in each round, at an `elseif` and at the `end` of a function. It does not stop in
+  the rest of a line after a call in it has returned, so a step out of a function, or over the last line of one, stops
+  at the next line of the caller. `repeat`, `else` and the `end` of an `if` or of a `do` block are no places to stop
+  either. A breakpoint on such a line is hit; its function runs slower while it has one, and a step in it stops at
+  those places too.
+- A breakpoint with a condition computes the condition each time its line begins, which takes about a microsecond:
+  a short loop with one takes 40 to 60 times as long.
 - Source maps are not supported.

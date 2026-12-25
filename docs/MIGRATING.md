@@ -6119,18 +6119,30 @@ way. Every runtime writes what .NET wrote, and a Lua 5.5 script what Lua 5.5.1 w
 While a debugger is attached, the interpreter called `IDebugger.IsPauseRequested` before every instruction and ran the
 script without fused instructions and without register code: 6 to 12 times the time, also with no client and no
 breakpoint. Now it does that only while there is something to look for: until the first statement after the debugger
-came, during a step, while a pause is asked for, and as long as any breakpoint is set. Otherwise the script runs as
-without a debugger, and `IsPauseRequested` is called when a call of the host begins and every 10,000 instructions.
+came, during a step, and while a pause is asked for. Otherwise the script runs as without a debugger, and
+`IsPauseRequested` is called when a call of the host begins and every 10,000 instructions. A breakpoint is a trap in
+the code of its function, which asks the debugger where a line of that function begins. Register code is not left for
+a debugger that looks: it asks where each of its statements starts.
 
 - An `IDebugger` that sets a flag of its own and answers it in `IsPauseRequested` still stops the script, but up to
   10,000 instructions later, or with the next call of the host. For a stop at the next statement it calls the new
   `DebugService.RequestPause()`, from any thread; it need not answer true in `IsPauseRequested` then. The debug server of
   the library does.
 - A breakpoint counts when `DebugService.ResetBreakPoints` or a `DebuggerAction` sets it. One written directly into
-  `SourceRef.Breakpoint` is hit only while the debugger looks for another reason. The field cannot tell the script: it
-  is a public field since 2.0.0, which a compiled debugger writes as a field, and a `SourceRef` does not know its `Script`.
-- A step from a stop at an error goes on in the next statement of a function that ran as register code. It ended in the
-  rest of the line with `pcall` when the function was stack code from its start.
+  `SourceRef.Breakpoint` is hit only once one of the two has been called for that source afterwards, or the source was
+  loaded afterwards. The field cannot tell the script: it is a public field since 2.0.0, which a compiled debugger
+  writes as a field, and a `SourceRef` does not know its `Script`.
+- A breakpoint that another thread sets while a script runs is hit from the script's next call of the host on, or up
+  to 10,000 instructions later; one that is set during a stop, at once.
+- A step stops where a statement starts. So a step out of a function, a step over its last line, and a step from a
+  stop at an error go on at the next statement of the caller; they ended in the rest of the line that made the call.
+  A step no longer stops at `repeat`, at `else`, at the `end` of an `if` or of a `do` block, or a second time on the
+  line of a `for ... in` when its loop ends. It still stops at the `end` of a loop in each round, at `while` and
+  `for ... in` in each round, at an `elseif` and at the `end` of a function. A debugger that steps by `SourceRef`, not by line, gets
+  one stop for a statement, not one for each part of it. Functions that
+  [run as stack code](register-code.md#what-still-runs-as-stack-code) stop where they did.
+- A pause stops where the next statement starts, which can be one statement earlier than before.
+- A function with a breakpoint counts more instructions for `InterruptHandler` than without, as every function did.
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
 
 **Affected:** hosts with an `IDebugger` of their own. Scripts and the debug server: nothing but the speed.

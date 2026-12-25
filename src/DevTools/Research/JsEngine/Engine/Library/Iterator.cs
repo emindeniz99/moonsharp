@@ -27,8 +27,14 @@ namespace JsEngine
 
 				double length;
 				var array = Of.IsArray ? (JsArray)Of.Object : null;
+				var view = Of.IsObject && ((JsObject)Of.Object).Kind == ObjectKind.View ? (ElementView)((JsObject)Of.Object).Data : null;
 
-				if (array != null)
+				if (view != null && view.IsOut)
+					return r.FailType("the buffer of the typed array is detached or too short") ? 1 : -1;
+
+				if (view != null)
+					length = view.Length;
+				else if (array != null)
 					length = array.Length;
 				else if (!r.Get(ref Of, r.NameLength, to) || !r.ToNumber(ref r.Stack[to], out length))
 					return -1;
@@ -212,6 +218,11 @@ namespace JsEngine
 			if (o.Shape != ArrayShape && (o.Shape.Proto != ArrayProto || o.Shape.Find(SymbolIterator) >= 0))
 				return false;
 
+			return ArraysIteratePlainly();
+		}
+
+		bool ArraysIteratePlainly()
+		{
 			if (ArrayProto.Shape != m_PlainArrays || ArrayIteratorProto.Shape != m_PlainIterators)
 			{
 				m_PlainArrays = ArrayProto.Shape;
@@ -235,10 +246,10 @@ namespace JsEngine
 			Value self = Stack[at];
 
 			if (self.IsNullish || !Get(ref self, SymbolIterator, at + 1))
-				return self.IsNullish && FailType(TextOf(self) + " is not iterable");
+				return self.IsNullish && NotIterable(ref self);
 
 			if (!Stack[at + 1].IsFunction)
-				return FailType((self.HasProperties ? TypeOf(ref self) : TextOf(self)) + " is not iterable");
+				return NotIterable(ref self);
 
 			if (!CallWith((JsFunction)Stack[at + 1].Object, self, 0, default(Value), at))
 				return false;
@@ -281,6 +292,13 @@ namespace JsEngine
 			return step;
 		}
 
+		// An element of the array Stack[at] that is not among its items: an accessor, one of a prototype, or none.
+		bool ReadHole(int at, int k, int to)
+		{
+			Value self = Stack[at], key = Value.Of((double)k);
+			return ReadElement(ref self, ref key, to);
+		}
+
 		int StepOnce(int at, int to)
 		{
 			if (Stack[at + 1].IsNumber)
@@ -295,7 +313,11 @@ namespace JsEngine
 				}
 
 				Stack[at + 1].SetNumber(k + 1);
-				Stack[to].Set(ref Item(o, k));
+
+				if (o.Items[k].IsHole)
+					return ReadHole(at, k, to) ? 1 : -1;
+
+				Stack[to].Set(ref o.Items[k]);
 				return 1;
 			}
 
@@ -392,7 +414,8 @@ namespace JsEngine
 		// Stack[at] as an array of what it gives one after the other. An array that is iterated plainly is one itself, so do not change it.
 		bool ToList(int at)
 		{
-			if (Stack[at].IsArray && IteratesPlainly((JsArray)Stack[at].Object))
+			// The callers read the items without a look at accessors.
+			if (Stack[at].IsArray && ((JsArray)Stack[at].Object).Odd == null && IteratesPlainly((JsArray)Stack[at].Object))
 				return true;
 
 			int state, before;
@@ -451,8 +474,11 @@ namespace JsEngine
 				if (!Get(ref self, SymbolAsyncIterator, at + 1))
 					return false;
 
-				if (Stack[at + 1].IsFunction)
+				if (!Stack[at + 1].IsNullish)
 				{
+					if (!Stack[at + 1].IsFunction)
+						return FailType(TextOf(Stack[at + 1]) + " is not a function");
+
 					Stack[at + 2].SetBoolean(false);
 
 					if (!CallWith((JsFunction)Stack[at + 1].Object, self, 0, default(Value), at))

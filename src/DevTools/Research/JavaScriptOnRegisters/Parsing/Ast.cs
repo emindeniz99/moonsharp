@@ -127,11 +127,19 @@ namespace JsEngine.Parsing
 		public bool Captured;
 		/// <summary>Something assigns to it after its declaration.</summary>
 		public bool Assigned;
+		/// <summary>How many places in the text assign to it.</summary>
+		public int Writes;
+		/// <summary>For the compiler: only the i++ of its for loop assigns to it, so for a closure of one round it has one value.</summary>
+		public bool PerRound;
 		/// <summary>
 		/// A read may come before the declaration ran (let, const, class, a parameter beside defaults), and must ask.
 		/// False is a promise; see the head of this file.
 		/// </summary>
 		public bool NeedsCheck;
+		/// <summary>Some code names it. TypeScript drops an import that has no use: it can be a type.</summary>
+		public bool Used;
+		/// <summary>TypeScript: it is a property of the object in this variable: what a namespace exports, a member of an enum.</summary>
+		public Variable Holder;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>
 		public int Slot = -1;
 		/// <summary>The parser's: where the last var of this name stands, and whether a plain function declared it.</summary>
@@ -408,6 +416,7 @@ namespace JsEngine.Parsing
 	// Modules
 	// ---------------------------------------------------------------------------------------------------------------
 
+	/// <summary>Specifiers is null for import "x", and empty for import { } from "x".</summary>
 	internal sealed class ImportDeclaration : Statement
 	{
 		public ModuleSpecifier[] Specifiers;
@@ -784,6 +793,8 @@ namespace JsEngine.Parsing
 		public TSEnumMember[] Members;
 		public bool Const;
 		public Scope Scope;
+		/// <summary>A variable of Scope for the object of the enum.</summary>
+		public Variable Object;
 		public TSEnumDeclaration() : base(NodeKind.TSEnumDeclaration) { }
 	}
 
@@ -804,6 +815,9 @@ namespace JsEngine.Parsing
 		public Identifier Id;
 		public Statement[] Body;
 		public Scope Scope;
+		/// <summary>A variable of Scope for the object of the namespace.</summary>
+		public Variable Object;
+		internal TSModuleDeclaration Outer; // the namespace that exports it
 		public TSModuleDeclaration() : base(NodeKind.TSModuleDeclaration) { }
 	}
 

@@ -15,7 +15,11 @@ namespace JsEngine
 		void SetupArray()
 		{
 			JsFunction array = m_Array = Constructor("Array", 1, ArrayProto, (r, at, n, to) => r.NewArray(at, n, to));
-			Method(PropertiesOf(array), "isArray", 1, (r, at, n, to) => r.Return(to, Value.Of(n > 0 && r.Stack[at + 1].IsArray)));
+			Method(PropertiesOf(array), "isArray", 1, (r, at, n, to) =>
+			{
+				bool yes;
+				return r.IsList(r.Argument(at, n, 0), out yes) && r.Return(to, Value.Of(yes));
+			});
 			Method(array, "of", 0, (r, at, n, to) =>
 			{
 				JsArray items;
@@ -38,9 +42,12 @@ namespace JsEngine
 			Method(ArrayProto, "reduce", 1, (r, at, n, to) => r.Reduce(at, n, to, false));
 			Method(ArrayProto, "reduceRight", 1, (r, at, n, to) => r.Reduce(at, n, to, true));
 
-			Changing("push", 1, (r, at, n, to) =>
+			Method(ArrayProto, "push", 1, (r, at, n, to) =>
 			{
-				var o = (JsArray)r.Stack[at].Object;
+				var o = r.Stack[at].Object as JsArray;
+
+				if (o == null || o.Odd != null)
+					return r.PushLike(at, n, to);
 
 				for (int k = 1; k <= n; k++)
 					if (!r.SetItem(o, o.Length, ref r.Stack[at + k]))
@@ -49,9 +56,12 @@ namespace JsEngine
 				r.Stack[to].SetNumber(o.Length);
 				return true;
 			});
-			Changing("pop", 0, (r, at, n, to) =>
+			Method(ArrayProto, "pop", 0, (r, at, n, to) =>
 			{
-				var o = (JsArray)r.Stack[at].Object;
+				var o = r.Stack[at].Object as JsArray;
+
+				if (o == null || o.Odd != null)
+					return r.PopLike(at, to);
 
 				if (o.Length == 0)
 					return r.Return(to, Value.Undefined);
@@ -282,6 +292,60 @@ namespace JsEngine
 			m_NativeTop = top;
 			Stack[at].SetObject(Tag.Array, items);
 			return true;
+		}
+
+		// push and pop as the standard writes them, for a proxy, something that is like an array, or one with odd elements.
+		bool PushLike(int at, int n, int to)
+		{
+			double length;
+			JsObject o;
+			int c;
+
+			if (!ToObject(Stack[at], out o) || !Reserve(1, out c))
+				return false;
+
+			Stack[at] = Value.Of(o);
+
+			if (!GetLength(at, NameLength, c, out length))
+				return false;
+
+			if (length + n > 9007199254740991)
+				return FailType("Pushing " + n + " elements on an array-like of length " + NumberText(length) + " is disallowed by ECMA-262");
+
+			for (int k = 1; k <= n; k++)
+			{
+				Value self = Stack[at], key = Value.Of(length++);
+
+				if (!Work(4) || !WriteElement(ref self, ref key, ref Stack[at + k]))
+					return false;
+			}
+
+			Value own = Stack[at], after = Value.Of(length);
+			return Put(ref own, NameLength, ref after) && Return(to, after);
+		}
+
+		bool PopLike(int at, int to)
+		{
+			double length;
+			JsObject o;
+			int c;
+
+			if (!ToObject(Stack[at], out o) || !Reserve(2, out c))
+				return false;
+
+			Stack[at] = Value.Of(o);
+
+			if (!GetLength(at, NameLength, c, out length))
+				return false;
+
+			Value self = Stack[at], after = Value.Of(Math.Max(length - 1, 0)), key = after;
+
+			Stack[c].SetEmpty(Tag.Undefined);
+
+			if (length > 0 && (!ReadElement(ref self, ref key, c) || !DeleteElement(ref self, ref key, c + 1)))
+				return false;
+
+			return Put(ref self, NameLength, ref after) && Return(to, Stack[c]);
 		}
 
 		// A method that changes arrays, for something that is like one: on a copy, which is written back.
@@ -795,7 +859,10 @@ namespace JsEngine
 			for (int k = 0; k <= n; k++)
 			{
 				Value item = r.Stack[at + k];
-				bool spreads = item.IsArray;
+				bool spreads;
+
+				if (!r.IsList(item, out spreads))
+					return false;
 
 				if (item.HasProperties)
 				{

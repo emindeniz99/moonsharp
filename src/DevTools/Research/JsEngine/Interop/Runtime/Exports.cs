@@ -38,8 +38,23 @@ namespace JsEngine
 		internal readonly Value Value;
 		internal readonly bool Stopped; // by a limit of the host
 
-		internal JsException(Runtime runtime, string message, Value value, bool stopped) : base(message)
+		// Message has the place in it. Text is without it, Name the kind, such as TypeError, or null for throw 5. Line and Column count from 1; 0 when nobody
+		// knows. ScriptStack has the functions of the script, StackTrace those of C#.
+		public string Text { get; }
+		public string Name { get; }
+		public string File { get; }
+		public int Line { get; }
+		public int Column { get; }
+		public string ScriptStack { get; }
+
+		internal JsException(Runtime runtime, JsError error, Value value, bool stopped) : base(error.Message)
 		{
+			Text = error.Text ?? error.Message;
+			Name = error.Name;
+			File = error.File;
+			Line = error.Line;
+			Column = error.Column;
+			ScriptStack = error.ScriptStack ?? error.Message;
 			Runtime = runtime;
 			Value = value;
 			Stopped = stopped;

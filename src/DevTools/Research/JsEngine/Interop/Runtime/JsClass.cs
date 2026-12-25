@@ -222,8 +222,7 @@ namespace JsEngine
 			if (!outermost)
 				return;
 
-			// Call does not count the registers of a library function, such as a getter, that it calls above the last frame: 16 more.
-			Array.Clear(Stack, 0, Math.Min(m_Used + 16, Stack.Length));
+			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
 			m_Used = 0;
 			m_Result.SetEmpty(Tag.Undefined);
 			Error.SetEmpty(Tag.Undefined);
@@ -231,7 +230,7 @@ namespace JsEngine
 
 		internal JsException WrongResult(string message)
 		{
-			return new JsException(this, "TypeError: " + message, Value.Of(MakeError(ErrorProto("TypeError"), message)), false);
+			return new JsException(this, new JsError("TypeError: " + message) { Text = "TypeError: " + message, Name = "TypeError" }, Value.Of(MakeError(ErrorProto("TypeError"), message)), false);
 		}
 
 		// After a call that failed.
@@ -239,14 +238,8 @@ namespace JsEngine
 		{
 			Value error = Error;
 			bool stopped = m_Stopped;
-			string place = m_Place, text;
-			m_Stopped = false;
 			Close(at, outermost);
-
-			if (!ToText(ref error, out text))
-				text = "an error without a text";
-
-			return new JsException(this, text + (place != null ? " (" + place + ")" : ""), error, stopped);
+			return new JsException(this, ErrorFor(error), error, stopped);
 		}
 	}
 }

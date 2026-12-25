@@ -332,7 +332,7 @@ namespace JsEngine
 		}
 	}
 
-	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error }
+	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View }
 
 	// Everything with properties. Each of the kinds of value that a script can hold as an object has one sealed class, so the loop casts to exactly that,
 	// which is one comparison; whatever is not in a hurry uses this one.
@@ -428,21 +428,40 @@ namespace JsEngine
 	// keep no reference into it across one. False: the error is in Runtime.Error (Runtime.Fail). Never a .NET exception.
 	delegate bool Native(Runtime runtime, int at, int count, int to);
 
+	// What a function of the library has and one of a script does not, or only one that got another name.
+	sealed class LibraryPart
+	{
+		public Native Native;
+		public string Name;
+		public int Length;
+		public bool Constructs; // new may call it: Runtime.NewTarget is the function after new then
+	}
+
 	sealed class JsFunction : JsObject
 	{
 		public FunctionCode Code;
 		public Cell[] Cells;
-		public Native Native;
-		public string Name;
-		public int Length; // of a library function
-		public bool IsClass;
+		public Value[] Values; // of variables that nobody assigns to
 		public JsObject Home; // super.x starts at its prototype
-		public bool Constructs; // a library function that new may call: Runtime.NewTarget is the function after new then
+		LibraryPart m_Library;
 		// What new gives an object: made at the first one, and how many slots the last ones had.
 		public Shape Instance;
 		public int InstanceSlots;
+		public bool IsClass;
 
-		public const int Bytes = 112;
+		public const int Bytes = 104;
+
+		// Few fields, since closures are many and each collection walks over them.
+		LibraryPart Library { get { return m_Library ?? (m_Library = new LibraryPart()); } }
+		public Native Native { get { return m_Library != null ? m_Library.Native : null; } set { Library.Native = value; } }
+		public int Length { get { return m_Library != null ? m_Library.Length : 0; } set { Library.Length = value; } }
+		public bool Constructs { get { return m_Library != null && m_Library.Constructs; } set { Library.Constructs = value; } }
+
+		public string Name
+		{
+			get { return m_Library != null && m_Library.Name != null ? m_Library.Name : Code != null ? Code.Name : null; }
+			set { if (value != Name) Library.Name = value; }
+		}
 
 		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
@@ -455,9 +474,25 @@ namespace JsEngine
 		void Visit(MemoryMeter meter); // Add what it holds and Count its own bytes
 	}
 
+	// The elements of a typed array, a PlainObject of the kind View with this as its Data. The core knows only this class: the rest, in Library/Buffers.cs, is
+	// not in a program that does not install it.
+	abstract class ElementView : IHeld
+	{
+		public abstract int Length { get; } // 0 when the buffer is gone or too short now
+		public abstract bool IsOut { get; } // that one: iterators end with an error
+		public abstract double Get(int at);
+		public abstract void Set(int at, double value);
+		public abstract void Visit(MemoryMeter meter);
+	}
+
 	// For C# outside: what a script did not catch.
 	sealed class JsError : Exception
 	{
 		public JsError(string message) : base(message) { }
+
+		// Message has the place in it. Text is what the error says, Name the name of its kind, and ScriptStack the text of its stack with the functions of the
+		// script. Line and Column count from 1; 0 when nobody knows. Name is null for what is no error object: throw 5.
+		public string Text, Name, File, ScriptStack;
+		public int Line, Column;
 	}
 }

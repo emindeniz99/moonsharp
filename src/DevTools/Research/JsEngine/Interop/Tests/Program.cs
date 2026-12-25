@@ -52,6 +52,12 @@ static class Program
 		catch (Exception e) { return e.GetType().Name + ": " + e.Message; }
 	}
 
+	static JsException Catch(Action a)
+	{
+		try { a(); return null; }
+		catch (JsException e) { return e; }
+	}
+
 	static void Allocates(string what, Action once, long most)
 	{
 		for (int k = 0; k < 200; k++) once();
@@ -185,6 +191,41 @@ static class Program
 		Js("this === globalThis", "true");
 		s_Script.Run("(async () => { later = await Promise.resolve(3); e.hp = later; })();");
 		Js("later", "0"); s_Script.RunJobs(); Js("later + e.hp", "6");
+
+		// places
+		s_Script.Run("const boom = () => {\n  e.throw('from C#');\n};\nfunction placed(a, b) { boom(); }\nfunction inside(a, b) { e.each(1, () => {\n null.x; }); }", "game.js");
+		JsException error = Catch(() => s_Script.Function<Adder>("placed")(1, 2));
+		Equal("place", error.Text + "|" + error.Name + "|" + error.File + ":" + error.Line + ":" + error.Column, "Error: from C#|Error|game.js:2:5");
+		Equal("message", error.Message, "Error: from C# (game.js:2:5)");
+		Equal("stack", error.ScriptStack.Contains("placed (game.js:4:") && !error.ScriptStack.Contains("System."), true);
+		error = Catch(() => s_Script.Function<Adder>("inside")(1, 2));
+		Equal("place through C#", error.Name + "|" + error.File + ":" + error.Line, "TypeError|game.js:6");
+		Js("(() => { try { boom(); } catch (x) { return x.stack.includes('game.js:2:5') + ',' + x.stack.includes('Enemy.cs'); } })()", "true,false");
+		error = Catch(() => s_Script.Run("let a = 1;\nlet = = 2;", "wrong.js"));
+		Equal("place of syntax", error.Name + "|" + error.File + ":" + error.Line, "SyntaxError|wrong.js:2");
+		error = Catch(() => s_Script.Run("\nthrow 5", "five.js"));
+		Equal("throw 5", error.Text + "|" + error.Name + "|" + error.Line, "5||2");
+
+		// TypeScript
+		s_Script.Set("ts", new Enemy("typed"));
+		Equal("TypeScript", s_Script.Run(@"
+			interface Point { x: number; y: number; z: number }
+			declare const ts: Enemy;
+			enum Power { Low = 1, High = 3 }
+			class Captain extends Enemy {
+				constructor(public readonly rank: Power, private troops: Enemy[] = []) { super('captain'); }
+				order<T extends Unit>(to: T, hp: number): T { to.hp = hp; return to; }
+				override speak(): string { return `${this.name} of rank ${Power[this.rank]}: ${super.speak()}`; }
+			}
+			const captain = new Captain(Power.High);
+			const at: Point = { x: 1, y: 2, z: 3 };
+			captain.position = at as Vector3;
+			[captain.speak(), captain.order(ts, 12).hp, captain.position.z, captain.mood === Mood.Calm, captain instanceof Unit, captain.which(<number>1.5)].join()", "captain.ts"),
+			"captain of rank High: enemy speaks,12,3,true,true,double");
+		s_Script.Run("function typed(a: number, b: number): number { return a * b; }", "typed.ts");
+		Equal("TypeScript from C#", s_Script.Function<Adder>("typed")(6, 7), 42);
+		error = Catch(() => s_Script.Run("const wrong: number = 1;\n\n(ts as any).add('1', 2);", "wrong.ts"));
+		Equal("place in TypeScript", error.File + ":" + error.Line, "wrong.ts:3");
 
 		// two scripts with one object
 		JsScript second = Make();

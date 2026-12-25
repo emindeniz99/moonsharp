@@ -1,0 +1,50 @@
+< 23 TypeError: (1 , o.b) is not a function 12:165
+> 23 TypeError: (intermediate value) is not a function 12:165
+< 31 ReferenceError: foo is not defined 16:11
+> 31 ReferenceError: foo is not defined 16:15
+< 39 ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor 7:34
+> 39 ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor 7:23
+< 52 TypeError: Cannot read properties of undefined (reading 'c') 18:188
+< 53 TypeError: Cannot read properties of undefined (reading 'x') 18:209
+> 52 TypeError: Cannot read properties of undefined (reading 'c') 18:190
+> 53 TypeError: Cannot read properties of undefined (reading 'x') 18:211
+< 58 TypeError: Cannot read properties of undefined (reading 'c') 18:294
+< 59 TypeError: Cannot convert undefined or null to object 18:304
+> 58 TypeError: Cannot read properties of undefined (reading 'c') 18:295
+> 59 TypeError: Cannot convert undefined or null to object 18:313
+< 64 ReferenceError: foo is not defined 20:26
+> 64 ReferenceError: foo is not defined 20:22
+< 68 ReferenceError: Cannot access 'Late' before initialization 20:137
+> 68 ReferenceError: Cannot access 'Late' before initialization 20:141
+< 70 TypeError: Assignment to constant variable. 20:220
+> 70 TypeError: Assignment to constant variable. 20:219
+< 73 ReferenceError: foo is not defined 20:330
+< 74 TypeError: Assignment to constant variable. 20:369
+> 73 ReferenceError: foo is not defined 20:326
+> 74 TypeError: Assignment to constant variable. 20:368
+< 77 TypeError: Cannot destructure 'u' as it is undefined. 22:78
+> 77 TypeError: Cannot destructure 'u' as it is undefined. 22:84
+< 81 TypeError: Cannot read properties of undefined (reading 'b') 22:190
+> 81 TypeError: Cannot destructure property 'b' of 'undefined' as it is undefined. 22:190
+< 83 TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator)) 22:243
+> 83 TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator)) 22:244
+< 85 TypeError: Cannot destructure 'u' as it is undefined. 22:307
+> 85 TypeError: Cannot destructure 'u' as it is undefined. 22:326
+< 90 TypeError: o.nested is not iterable 24:124
+> 90 TypeError: o.nested is not iterable 24:122
+< 94 TypeError: u is not iterable (cannot read property undefined) 24:186
+< 95 TypeError: Spread syntax requires ...iterable[Symbol.iterator] to be a function 24:203
+< 96 TypeError: o.b is not iterable 24:238
+> 94 TypeError: u is not iterable 24:191
+> 95 TypeError: 5 is not iterable 24:208
+> 96 TypeError: o.b is not iterable 24:236
+< 103 TypeError: Cannot convert a Symbol value to a string 26:160
+> 103 TypeError: Cannot convert a Symbol value to a string 26:157
+< 107 TypeError: Class extends value 5 is not a constructor or null 28:5
+< 108 TypeError: Class extends value undefined is not a constructor or null 28:62
+< 109 TypeError: Class extends value f() { return this; } is not a constructor or null 28:97
+> 107 TypeError: Class extends value 5 is not a constructor or null 28:13
+> 108 TypeError: Class extends value undefined is not a constructor or null 28:46
+> 109 TypeError: Class extends value f() { return this; } is not a constructor or null 28:79
+< 115 TypeError: Cannot delete property 'a' of #<Object> 28:286
+> 115 TypeError: Cannot delete property 'a' of #<Object> 28:300

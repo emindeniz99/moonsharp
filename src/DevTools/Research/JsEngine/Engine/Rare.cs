@@ -18,6 +18,11 @@ namespace JsEngine
 
 		Went Outside(ref Instr i, FunctionCode function, int bp, int pc)
 		{
+			m_Pc = pc;
+
+			if (i.Op == Op.HandOver)
+				return HandOverItems(bp + i.B, i.C) ? Went.To : Went.On;
+
 			if (i.Op > Op.AsyncFail)
 				return Rare(ref i, function, bp) ? Went.On : Went.Wrong;
 
@@ -72,8 +77,27 @@ namespace JsEngine
 						if (!KeyOf(ref c, false, out at, out name))
 							return false;
 
+						if (self.Home.Shape.Proto == null)
+							return FailType("Cannot read properties of null (reading '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+
 						return GetFrom(self.Home.Shape.Proto, b, at >= 0 ? NameOf(NumberText(at), false) : name, a);
 					}
+				case Op.SetSuper:
+					{
+						int at;
+						Name name;
+						bool done;
+
+						if (!KeyOf(ref b, true, out at, out name))
+							return false;
+
+						if (self.Home.Shape.Proto == null)
+							return FailType("Cannot set properties of null (setting '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+
+						return SetWithReceiver(self.Home.Shape.Proto, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + (at >= 0 ? NumberText(at) : name.ToString()) + "' of object"));
+					}
+				case Op.CheckResult:
+					return b.HasProperties || b.IsUndefined || FailType("Derived constructors may only return object or undefined");
 				case Op.GetGlobalOr:
 					{
 						Name name = function.Names[i.C];
@@ -165,6 +189,9 @@ namespace JsEngine
 							return DefineOwn(target, at, null, ref d, true, out done);
 						}
 
+						if (!CanDefine(target, name))
+							return false;
+
 						if (string.IsNullOrEmpty(f.Name))
 							f.Name = name.Text ?? "[" + name.Description + "]";
 
@@ -195,7 +222,7 @@ namespace JsEngine
 						return CopyProperties(rest, b, but);
 					}
 				case Op.CheckObject:
-					return !Stack[a].IsNullish || FailType("Cannot destructure '" + TextOf(Stack[a]) + "' as it is " + TextOf(Stack[a]) + ".");
+					return !Stack[a].IsNullish || NotTakenApart(ref Stack[a], null);
 				case Op.IteratorNext:
 					{
 						int step = StepIterator(a, bp + i.B);
@@ -274,18 +301,52 @@ namespace JsEngine
 			if (!KeyOf(ref key, true, out at, out name))
 				return false;
 
+			if (m_HasProxy && ProxyOf(o) != null)
+			{
+				bool done;
+				var d = new Descriptor { Has = Parts.Value | (Parts)Flags.All, Flags = Flags.All, Value = value };
+				return DefineOwn(o, at, name, ref d, true, out done);
+			}
+
 			if (at >= 0)
 				return SetElement(o, at, ref value);
 
+			if (o.Kind == ObjectKind.View && IsNumeral(name))
+				return FailType("Invalid typed array index");
+
+			if (!CanDefine(o, name))
+				return false;
+
 			Define(o, name, Flags.All, value);
 			return true;
+		}
+
+		// static ["prototype"] of a class is none.
+		bool CanDefine(JsObject o, Name name)
+		{
+			int slot = o.Shape.Find(name);
+
+			if (slot < 0)
+				return !o.IsClosed || FailType("Cannot define property " + name + ", object is not extensible");
+
+			return (o.Shape.FlagsOf(slot) & Flags.Configurable) != 0 || FailType(name == NamePrototype && o is JsFunction && ((JsFunction)o).IsClass ? "Classes may not have a static property named 'prototype'" : "Cannot redefine property: " + name);
 		}
 
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
 		bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
 			JsArray elements = ElementsOf(o);
-			int before = items.Count;
+			int before = items.Count, viewed = o.Kind == ObjectKind.View ? ((ElementView)o.Data).Length : 0;
+
+			if (viewed > 0 && (!Room(48L * viewed) || !Work(viewed)))
+				return false;
+
+			for (int k = 0; k < viewed; k++)
+				if (seen == null || seen.Add(NumberText(k)))
+					items.Add(Value.Of(NumberText(k)));
+
+			if (m_HasProxy && ProxyOf(o) != null)
+				return EnumerableKeys(o, items, seen);
 
 			for (int k = 0; elements != null && k < elements.Length; k++)
 			{
@@ -320,6 +381,31 @@ namespace JsEngine
 			return Work(items.Count - before);
 		}
 
+		// The same for a proxy.
+		bool EnumerableKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
+		{
+			var keys = new Rows<Value>();
+
+			if (!OwnKeysOf(o, keys, true, false))
+				return false;
+
+			for (int k = 0; k < keys.Count; k++)
+			{
+				int place;
+				Name name;
+				Descriptor d;
+				bool found;
+
+				if (!KeyOf(ref keys.Items[k], true, out place, out name) || !FindOwn(o, place, name, out d, out found))
+					return false;
+
+				if (found && (seen == null || seen.Add((string)keys.Items[k].Object)) && (d.Flags & Flags.Enumerable) != 0)
+					items.Add(keys.Items[k]);
+			}
+
+			return true;
+		}
+
 		bool KeysIn(int at)
 		{
 			var items = new Rows<Value>();
@@ -338,8 +424,8 @@ namespace JsEngine
 			{
 				var seen = new HashSet<string>();
 
-				for (JsObject o = ObjectOf(ref Stack[at]); o != null; o = o.Shape.Proto)
-					if (!OwnKeys(o, items, seen))
+				for (JsObject o = ObjectOf(ref Stack[at]); o != null;)
+					if (!Work(1) || !OwnKeys(o, items, seen) || !PrototypeOf(o, out o))
 						return false;
 			}
 
@@ -373,7 +459,9 @@ namespace JsEngine
 
 			var keys = new Rows<Value>();
 
-			if (!OwnKeys(o, keys, null))
+			bool isProxy = m_HasProxy && ProxyOf(o) != null;
+
+			if (isProxy ? !OwnKeysOf(o, keys, true, true) : !OwnKeys(o, keys, null))
 				return false;
 
 			// A symbol is a name here too.
@@ -388,6 +476,20 @@ namespace JsEngine
 
 				if (but != null && but.Contains(key.IsText ? NameOf((string)key.Object, true) : key.Object))
 					continue;
+
+				if (isProxy)
+				{
+					int place;
+					Name name;
+					Descriptor d;
+					bool found;
+
+					if (!KeyOf(ref key, true, out place, out name) || !FindOwn(o, place, name, out d, out found))
+						return false;
+
+					if (!found || (d.Flags & Flags.Enumerable) == 0)
+						continue;
+				}
 
 				if (!Spare(1, out at) || !ReadElement(ref from, ref key, at) || !DefineElement(to, ref key, ref Stack[at]))
 					return false;

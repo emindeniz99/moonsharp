@@ -88,6 +88,9 @@ namespace JsEngine
 					Add(f.Home);
 					Add(f.Instance);
 
+					if (f.Values != null)
+						Add(f.Values, f.Values.Length);
+
 					if (f.Native != null)
 						Add(f.Native.Target as IHeld);
 

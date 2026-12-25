@@ -33,17 +33,18 @@ namespace JsEngine
 		public long MemoryLimit { get { return Runtime.MemoryLimit; } set { Runtime.MemoryLimit = value; } }
 
 		// Runs a program and gives the text of its last value.
-		public string Run(string source, bool typeScript = false)
+		// file: the name that errors say. One that ends with .ts is TypeScript.
+		public string Run(string source, string file = "script.js")
 		{
 			JsFunction program;
 
 			try
 			{
-				program = Compiler.CompileScript(Runtime, source, typeScript, false);
+				program = Compiler.CompileScript(Runtime, source, file.EndsWith(".ts", StringComparison.Ordinal), false, file);
 			}
 			catch (JsError e)
 			{
-				throw new JsException(Runtime, e.Message, Value.Undefined, false);
+				throw new JsException(Runtime, e, Value.Undefined, false);
 			}
 
 			var call = new JsInvoke(new JsFunctionHandle(this, program), 0);
@@ -62,7 +63,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				throw new JsException(Runtime, e.Message, Value.Undefined, false);
+				throw new JsException(Runtime, e, Value.Undefined, false);
 			}
 		}
 

@@ -41,10 +41,11 @@ const damage = (target, power) => target.hit(power * 2); // what C# asks for by 
 ```
 
 - One C# object is one object of the script, so `===` works. A script cannot add members to it.
+- What no script caught is a `JsException` with `File`, `Line`, `Column` and `ScriptStack`. `script.Run(source, "boss.ts")`: the name is for errors, and `.ts` is TypeScript.
 - Overloads: the one with the most parameters that the call has arguments for and whose kinds fit; a whole number goes to `int` before `double`,
   an object to the nearest class. The generator writes the choice.
 - A wrong argument is a `TypeError` that names the member, the place, what it wants and what it got. Nothing is converted: `'1'` is no number, 1.5 no `int`.
-- An exception of C# is an `Error` with its message and without its stack trace. What a script throws through C# comes out as it was, and no `catch`
+- An exception of C# is an `Error` with its message and the place of the call in the script, and without the stack trace of C#. What a script throws through C# comes out as it was, and no `catch`
   stops the time limit on its way through C#.
 - `long` and `ulong` are numbers up to 2^53; a larger result is a `RangeError`, not a wrong value.
 - Only public members of exported types are there. An object of a class that is not exported shows its nearest exported base class; without one, `Set` and
@@ -96,11 +97,6 @@ Unity has on by default. Bytes are the same in both.
 tools/upm/stage-local-package.sh   # in the root of the repository
 DEFINES=UNITY_6000_0_OR_NEWER ARCH=x64 Bench/bench.sh UNITY_DATA_DIR OUT   # INCREMENTAL=3 and another OUT for the other collector
 ```
-
-## Open
-
-- `Runtime.Call` does not raise `m_Used` for a library function, so `CallFunction` leaves the last object that a getter saw in a register. `Close` clears 16
-  registers more; the exact place is `Call`: `m_Used = Math.Max(m_Used, at + 1 + count)`.
 
 ## Left out
 

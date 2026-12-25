@@ -313,7 +313,7 @@ namespace JsEngine
 		}
 
 		// 123.4500 with so many decimals.
-		static int Plain(ReadOnlySpan<char> digits, int count, int point, int decimals, Span<char> text, int at)
+		static int Plain(Span<char> digits, int count, int point, int decimals, Span<char> text, int at)
 		{
 			if (point <= 0)
 				text[at++] = '0';
@@ -331,7 +331,7 @@ namespace JsEngine
 		}
 
 		// 1.23e+45 with length digits.
-		static int Scientific(ReadOnlySpan<char> digits, int count, int length, int exponent, Span<char> text, int at)
+		static int Scientific(Span<char> digits, int count, int length, int exponent, Span<char> text, int at)
 		{
 			for (int k = 0; k < length; k++)
 			{
@@ -360,6 +360,28 @@ namespace JsEngine
 
 			if (d < 0)
 				text[at++] = '-';
+
+			long bits = BitConverter.DoubleToInt64Bits(d) & long.MaxValue;
+			int down = 1075 - (int)(bits >> 52);
+
+			// d is m / 2^down, and m * 1000 fits.
+			if (decimals <= 3 && down > 0 && down < 64)
+			{
+				ulong m = (ulong)bits & 0xFFFFFFFFFFFFF | 1UL << 52, scaled = m * (ulong)s_Exact[decimals] + (1UL << down - 1) >> down;
+				int length = decimals + 1;
+
+				for (ulong rest = scaled / (ulong)s_Exact[length]; rest > 0; rest /= 10)
+					length++;
+
+				if (decimals > 0)
+					text[at++ + length - decimals] = '.';
+
+				// The decimals after the point, the others one place before.
+				for (int k = 0; k < length; k++, scaled /= 10)
+					text[at + length - 1 - k - (k >= decimals && decimals > 0 ? 1 : 0)] = (char)('0' + (int)(scaled % 10));
+
+				return text.Slice(0, at + length).ToString();
+			}
 
 			if (d != 0)
 			{

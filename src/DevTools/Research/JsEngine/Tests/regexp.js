@@ -29,5 +29,19 @@
   r = /(\w)(\w)?/g; m = r.exec("abc"); const n = r.exec("abc"); out.push(show(m), show(n), Array.isArray(m)); m[1] = "z"; m.push("q"); out.push(m.join(), m.length, m.index);
   function make() { return /x/g; } out.push(make() === make()); make().x = 1; out.push(make().x);
   out.push(/\bſ/iu.test("ſ"), /^\p{Lu}+$/u.exec("ÀÉ")[0], /[\p{L}--[a-z]]/v.exec("abcD")[0], /(?<=\$)\d+/.exec("a $42")[0]);
+  // split and matchAll search with a copy that the class of the object makes.
+  {
+    const calls = [];
+    class Counted extends RegExp { constructor(p, f) { super(p, f); calls.push(String(p) + "," + f); } exec(s) { calls.push("exec " + this.lastIndex); return super.exec(s); } }
+    out.push("a1b2".split(new Counted("\\d")).join("|"), calls.splice(0).join(";"), [..."a1b22".matchAll(new Counted("(\\d)", "g"))].map(m => m[1] + m.index).join(), calls.splice(0).join(";"));
+    class Other extends RegExp { static get [Symbol.species]() { return function (p, f) { calls.push(f); return new RegExp("b", f); }; } }
+    out.push("abcbd".split(new Other("c")).join("|"), "abcbd".split(new Other("c", "iy"), 2).join("|"), [..."abcb".matchAll(new Other("c", "g"))].join(), calls.splice(0).join(";"));
+    const own = /,/; own.constructor = { [Symbol.species]: null }; out.push("a,b".split(own).join("|")); own.constructor = undefined; out.push("a,b".split(own).join("|"));
+    own.constructor = 5; out.push(thrown(() => "a,b".split(own))); own.constructor = { [Symbol.species]: 5 }; out.push(thrown(() => "a,b".split(own)));
+    const some = { flags: "u", constructor: function (p, f) { this.f = f; this.exec = s => { calls.push(this.lastIndex); this.lastIndex++; return this.lastIndex > 2 ? { length: 3, 1: "x", 2: "y" } : null; }; } };
+    some.constructor[Symbol.species] = some.constructor; out.push(RegExp.prototype[Symbol.split].call(some, "a😀cd").join("|"), RegExp.prototype[Symbol.split].call(some, "abcde", 4).join("|"), calls.splice(0).join());
+    out.push(thrown(() => RegExp.prototype[Symbol.split].call({ constructor: undefined, flags: "q" }, "a")), "".split(new Counted("a")).length, "".split(new Counted("")).length, "ab".split(new Counted("")).join("|"), "a1b".split(new Counted("(\\d)")).join("|"), "abc".split(new Counted("b"), 0).length);
+    const before = RegExp.prototype.constructor; RegExp.prototype.constructor = Other; out.push("abcbd".split(/c/).join("|")); RegExp.prototype.constructor = before; out.push("abcbd".split(/c/).join("|"));
+  }
   return out.map(function (x) { return "" + x; }).join("\n");
 })()

@@ -17,6 +17,7 @@ namespace JsEngine
 
 				return boxed ? r.Room(PlainObject.Bytes + 40) && r.Return(to, Value.Of(r.Box(Value.Of(d), r.NumberProto))) : r.Return(to, Value.Of(d));
 			}));
+			NumberProto.Data = new Boxed { Value = Value.Of(0.0) }; // the prototype is itself the number 0
 			const double MaxSafe = 9007199254740991;
 			Define(number, NameOf("MAX_SAFE_INTEGER", true), Flags.None, Value.Of(MaxSafe));
 			Define(number, NameOf("MIN_SAFE_INTEGER", true), Flags.None, Value.Of(-MaxSafe));

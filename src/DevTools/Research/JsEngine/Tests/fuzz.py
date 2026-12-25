@@ -1,5 +1,5 @@
-"""fuzz.py regexp|strings|programs|numbers COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
-import random, sys, json
+"""fuzz.py regexp|programs|numbers|dates|strings COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
+import random, re, sys, json
 kind, count, r = sys.argv[1], int(sys.argv[2]), random.Random(int(sys.argv[3]))
 
 def atom(d):
@@ -80,6 +80,23 @@ elif kind == 'numbers':
         return '%d' % ((m << q) + r.choice([0, 0, 1, -1])) if k == 4 and q < 900 else '%de-%d' % (m * 5 ** q * 100 + r.choice([0, 0, 1, -1]), q + 2)
     print('(function () { const out = []; function t(s, k, b) { const d = +s; out.push("" + d + " " + (d < 1e21 ? d.toFixed(k) : "") + " " + d.toPrecision(k + 1) + " " + d.toExponential(k) + " " + d.toString(b) + " " + parseInt(s, b) + " " + parseFloat(s + "x") + " " + JSON.stringify(-d)); }')
     for _ in range(count): print('t("%s", %d, %d);' % (number(), r.choice([0, 1, 2, 3, 6, r.randrange(100)]), r.randrange(2, 37)))
+    print('return out.join("\\n"); })()')
+elif kind == 'dates':
+    pick = r.choice
+    def part():
+        return pick([str(r.randrange(100)), str(r.randrange(1, 32)), '%02d' % r.randrange(1, 32), str(r.randrange(1900, 2100)), pick(['Jan', 'feb', 'March', 'DEC', 'Sept', 'mayor']), pick(['Tue', 'x', 'Z', 'GMT', 'UTC', 'EST', 'pdt', 'T', 'AM', 'pm']),
+            '%d:%02d' % (r.randrange(26), r.randrange(61)), '%02d:%02d:%02d' % (r.randrange(25), r.randrange(60), r.randrange(60)), '%d:%d:%d.%d' % (r.randrange(24), r.randrange(60), r.randrange(60), r.randrange(10 ** r.randrange(1, 8))),
+            pick('+-') + str(r.randrange(10 ** r.randrange(1, 6))), pick('+-') + '%02d:%02d' % (r.randrange(24), r.randrange(60)), '(' + pick(['x', '1', 'a(b)c', '']) + pick([')', ')', ')', ''])])
+    def text():
+        if r.random() < .35: return ''.join(part() + pick([' ', ' ', '/', '-', ', ', '.', ':', '', 'T']) for _ in range(r.randrange(1, 7)))
+        if r.random() < .5: return pick(['', '', '', '+00', '-00', '+20']) + '%04d-%02d-%02d' % (r.randrange(10000), r.randrange(14), r.randrange(33)) + pick(['', 'T', ' ', 't']) + pick(['', '%02d:%02d' % (r.randrange(25), r.randrange(60)), '%02d:%02d:%02d.%d' % (r.randrange(24), r.randrange(60), r.randrange(60), r.randrange(10000))]) + pick(['', 'Z', '+03:00', '-0830', ' GMT', '+3'])
+        return ' '.join(part() for _ in range(r.randrange(2, 6)))
+    print('(function () { const out = []; function s(x) { out.push(x + ": " + Date.parse(x)); } function t(n, k, v) { const d = new Date(n); const i = Date.parse(d.toISOString()), a = d["set" + k](v); out.push(n + " " + i + " " + a + " " + d + " " + d.toUTCString() + " " + d.toLocaleString() + " " + d.getDay()); }')
+    for _ in range(count):
+        if r.random() < .6:
+            s = text()
+            if not re.search(r'[+-]\d{6}', s[1:]): print('s(%s);' % json.dumps(s)) # V8's 32 bits overflow in a zone of a million hours
+        else: print('t(%d, "%s", %d);' % (r.randrange(-10 ** 13, 10 ** 13) if r.random() < .5 else r.randrange(-8640000000000000, 8640000000000001), pick(['FullYear', 'Month', 'Date', 'Hours', 'Minutes', 'Seconds', 'Milliseconds', 'UTCMonth', 'UTCDate', 'Time']), pick([r.randrange(-5, 70), r.randrange(-10 ** 6, 10 ** 6)])))
     print('return out.join("\\n"); })()')
 elif kind == 'strings':
     # Random calls of the methods of a text, with patterns and without.

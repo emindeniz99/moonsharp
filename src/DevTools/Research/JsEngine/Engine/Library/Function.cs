@@ -32,7 +32,7 @@ namespace JsEngine
 			Method(FunctionProto, "call", 1, (r, at, n, to) =>
 			{
 				if (!r.Stack[at].IsFunction)
-					return r.FailType("Function.prototype.call was called on something else");
+					return r.FailType(SourceAt(r.m_Frames[r.m_FrameCount - 1].Function.Code, r.m_Pc - 1) + " is not a function");
 
 				var f = (JsFunction)r.Stack[at].Object;
 
@@ -204,31 +204,34 @@ namespace JsEngine
 			bool ok;
 			m_NativeDepth++;
 
+			// It can call a getter, whose registers have to come after the arguments.
+			m_NativeTop = at + 1 + count;
+			Shape shape = f.Native != null || f.Code.Kind == Parsing.FunctionKind.DerivedConstructor ? null : target.Instance ?? MakeInstance(target);
+
 			if (f.Native != null)
 			{
-				m_NativeTop = at + 1 + count;
 				NewTarget = target;
-				ok = f.Native(this, at, count, to) && (target == f || Adopt(to, target));
+				ok = f.Native(this, at, count, to) && (target == f || f.Native.Target is BoundFunction || f.Native.Target is ProxyTarget || Adopt(to, target)); // a bound one has seen to it
 			}
 			else
 			{
 				if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
 					Stack[at].SetEmpty(Tag.Hole); // its super() makes the object
-				else
+				else if (shape != null)
 				{
-					var o = new PlainObject(target.Instance ?? MakeInstance(target));
+					var o = new PlainObject(shape);
 					Charge(PlainObject.Bytes + 16 * target.InstanceSlots);
 					o.Make(target.InstanceSlots);
 					Stack[at].SetObject(Tag.Object, o);
 				}
 
 				m_NativeTop = 0;
-				ok = Enter(f, at, count, 0, true, true);
+				ok = (shape != null || f.Code.Kind == Parsing.FunctionKind.DerivedConstructor) && Enter(f, at, count, 0, true, true);
 
 				if (ok)
 				{
 					m_Frames[m_FrameCount - 1].NewTarget = target;
-					ok = Run();
+					ok = RunInside();
 				}
 
 				if (ok)

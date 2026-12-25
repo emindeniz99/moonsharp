@@ -19,5 +19,13 @@ Object.prototype.b = "from the prototype"; { const { a, b } = lacks(); p(a, b); 
 function rec(n) { if (n === 0) return { a: 0, b: 1 }; const { a, b } = rec(n - 1); return { a: b, b: a + b }; } { const { a, b } = rec(40); p(a, b); }
 function thrower() { throw new TypeError("no"); } try { const { a } = thrower(); p(a); } catch (e) { p(e.message); } p(out.a, out.b);
 for (let i = 0; i < 2; i++) { for (const { a, b } of [two(i), arrow(i)]) p(a, b); }
+function pair(x) { return [x, x + 1]; } const duo = (a, b) => [b, a]; function one() { return [1]; } function holes() { return [, 2, , 4]; } function long() { return [1, 2, 3, 4, 5]; } function same() { const l = [7, 8]; return l; } function text() { return "xyz"; } function apart() { return [...pair(1), 3]; }
+for (let i = 0; i < 2; i++) for (const f of [pair, duo, one, holes, long, same, text, apart]) { const [a, b, c] = f(i, 2); const [, d] = f(i, 3); const [e, ...r] = f(i); const [g = "none"] = f(); p(f.name, a, b, c, d, e, r, g); }
+{ const [a, b] = pair(1), [c] = duo(a, b), { length } = pair(1), { 0: z, 1: y } = pair(5); p(a, b, c, length, z, y); } { let [a, b] = pair(1); const f = () => a + b; p(f()); a = 10; p(f()); } { var [v2, w2] = pair(8); p(v2, w2); } { let a, b; [a, b] = pair(3); p(a, b); [a, b] = [b, a]; p(a, b); }
+{ const [[a, b], c] = [pair(1), 5]; p(a, b, c); } { const [a, b] = new Con(1).a ? pair(1) : one(); p(a, b); } try { const [a] = two(1); p(a); } catch (e) { p(e instanceof TypeError); } function fibs(n) { if (n < 1) return [0, 1]; const [a, b] = fibs(n - 1); return [b, a + b]; } { const [a, b] = fibs(50); p(a, b); }
+{ const plain = Array.prototype[Symbol.iterator]; Array.prototype[Symbol.iterator] = function* () { yield "changed"; }; const [a, b] = pair(1); const got = a + "," + b; Array.prototype[Symbol.iterator] = plain; const [c, d] = pair(1); p(got, c, d); }
+const watched = () => { let k = 0; return { [Symbol.iterator]() { return this; }, next() { return { value: k++, done: false }; }, return() { p("closed"); return {}; } }; };
+function inLoop() { for (const x of watched()) if (x === 2) return [x, "loop"]; } function inLoop2() { for (const x of watched()) if (x === 2) return { a: x, b: "loop" }; } function inTry() { try { return [1, "try"]; } finally { p("finally"); } } function inCatch() { try { throw 5; } catch (e) { return [e, "catch"]; } }
+{ const [a, b] = inLoop(); p(a, b); const { a: c, b: d } = inLoop2(); p(c, d); const [e, f] = inTry(); p(e, f); const [g, h] = inCatch(); p(g, h); }
 return o.join("\n");
 })()

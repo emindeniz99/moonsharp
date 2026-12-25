@@ -332,6 +332,7 @@ namespace JsEngine
 			return true;
 		}
 
+		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool FailClass(JsFunction f) { return FailType("Class constructor " + f.Name + " cannot be invoked without 'new'"); }
 
 		// Not in the loop: every local variable and call there is paid by all instructions.
@@ -397,23 +398,57 @@ namespace JsEngine
 			return new JsArray(ArrayShape, items, count);
 		}
 
-		// Instead of returning the literal whose values are in the registers from `first` on: they go to the variables that the caller takes them apart into, and
-		// the frame ends. False: the caller wants the object.
-		bool HandOver(ObjectLiteral literal, int first)
+		// What the caller of the top frame does with its result, if it only takes it apart.
+		PatternCode Wanted()
 		{
 			ref Frame frame = ref m_Frames[m_FrameCount - 1];
 
 			if (frame.FromHost || frame.Constructs)
-				return false;
+				return null;
 
 			ref Frame caller = ref m_Frames[m_FrameCount - 2];
 			FunctionCode code = caller.Function.Code;
 			ref Instr next = ref code.Code[caller.Pc];
+			return next.Op == Op.Unpack ? code.Patterns[next.B] : null;
+		}
 
-			if (next.Op != Op.Unpack)
+		// The same for [..] and [a, b], as long as nobody has changed how arrays are iterated.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool HandOverItems(int first, int count)
+		{
+			PatternCode pattern = Wanted();
+
+			if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly())
 				return false;
 
-			PatternCode pattern = code.Patterns[next.B];
+			int to = m_Frames[m_FrameCount - 2].Base;
+			int[] registers = pattern.Registers;
+
+			for (int k = 0; k < registers.Length; k++)
+			{
+				if (registers[k] < 0)
+					continue;
+
+				if (k < count && !Stack[first + k].IsHole)
+					Stack[to + registers[k]].Set(ref Stack[first + k]);
+				else
+					Stack[to + registers[k]].SetEmpty(Tag.Undefined);
+			}
+
+			m_Frames[m_FrameCount - 2].Pc = pattern.After;
+			m_FrameCount--;
+			return true;
+		}
+
+		// Instead of returning the literal whose values are in the registers from `first` on: they go to the variables that the caller takes them apart into, and
+		// the frame ends. False: the caller wants the object.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool HandOver(ObjectLiteral literal, int first)
+		{
+			PatternCode pattern = Wanted();
+
+			if (pattern == null || pattern.Keys == null)
+				return false;
 
 			if (!ReferenceEquals(pattern.Last, literal))
 				Match(pattern, literal);
@@ -423,10 +458,12 @@ namespace JsEngine
 			if (places == null)
 				return false;
 
-			for (int k = 0; k < places.Length; k++)
-				Stack[caller.Base + pattern.Registers[k]].Set(ref Stack[first + places[k]]);
+			int to = m_Frames[m_FrameCount - 2].Base;
 
-			caller.Pc = pattern.After;
+			for (int k = 0; k < places.Length; k++)
+				Stack[to + pattern.Registers[k]].Set(ref Stack[first + places[k]]);
+
+			m_Frames[m_FrameCount - 2].Pc = pattern.After;
 			m_FrameCount--;
 			return true;
 		}
@@ -452,6 +489,7 @@ namespace JsEngine
 		}
 
 		// The arguments under the frame into the registers from a on; their end, or -1.
+		[MethodImpl(MethodImplOptions.NoInlining)]
 		int SpreadRest(int a)
 		{
 			ref Frame frame = ref m_Frames[m_FrameCount - 1];

@@ -69,6 +69,7 @@ namespace JsEngine
 		AsyncFail,  // and the error R(A)
 
 		// What Runtime.Rare does, outside the loop.
+		HandOver,   // return [the C values from R(B) on]: ends the function if the caller only takes the array apart, else the next ones make it
 		SloppyThis, // R(0) = the global object if it is undefined or null
 		Callee,     // R(A) = this function
 		CheckThis,  // an error if super() has not made R(0) yet
@@ -145,8 +146,8 @@ namespace JsEngine
 	// const {a, b} = f(): when f returns a literal, its values go straight to the registers of a and b, and nobody makes the object.
 	sealed class PatternCode
 	{
-		public Name[] Keys;
-		public int[] Registers;
+		public Name[] Keys; // null for const [a, b] = f()
+		public int[] Registers; // -1 for const [, b]
 		public int After; // the instruction after those that take an object apart
 		public ObjectLiteral Last; // the literal that Places is for: where it has each key, or null if it lacks one
 		public int[] Places;

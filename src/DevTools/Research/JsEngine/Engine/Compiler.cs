@@ -340,7 +340,7 @@ namespace JsEngine
 				EmitReturn(~Constant(Value.Undefined));
 			}
 			else
-				EmitReturn(Operand((Expression)f.Body));
+				EmitReturn(Result((Expression)f.Body));
 
 			if (answers)
 			{
@@ -967,8 +967,8 @@ namespace JsEngine
 							int value = m_Next;
 
 							// A variable in a register gets the value at once.
-							if (Direct(p, declares) != null)
-								value = Direct(p, declares).Slot;
+							if (Direct(p.Value, declares) != null)
+								value = Direct(p.Value, declares).Slot;
 							else
 								Temporary();
 
@@ -1000,6 +1000,7 @@ namespace JsEngine
 				case NodeKind.ArrayPattern:
 					{
 						Node[] elements = ((ArrayPattern)target).Elements;
+						PatternCode pattern = UnpackItems(elements, from, declares);
 						int list = Temporary(2);
 						Load(list, from);
 						Emit(Op.ForOfPrep, list, 0, 0);
@@ -1020,6 +1021,9 @@ namespace JsEngine
 						int end = Here;
 						Emit(Op.IteratorClose, list, 0, 0);
 						CloseOnError(list, start, end, false);
+
+						if (pattern != null)
+							pattern.After = Here;
 					}
 					break;
 				default:
@@ -1098,7 +1102,7 @@ namespace JsEngine
 				case NodeKind.ReturnStatement:
 					{
 						Expression e = ((ReturnStatement)n).Argument;
-						int value = e == null ? ~Constant(Value.Undefined) : Operand(e);
+						int value = e == null ? ~Constant(Value.Undefined) : Result(e);
 
 						if (value >= 0 && m_Loops.Exists(l => l.IsFinally || l.Iterator >= 0) && VariableIn(value) != null)
 							value = Move(Temporary(), value); // the finally can change the variable
@@ -1282,12 +1286,50 @@ namespace JsEngine
 			Emit(m_IsAsync && !m_IsGenerator ? Op.AsyncReturn : Op.Ret, value, 0, 0);
 		}
 
-		// The variable whose register gets the value of a property of a pattern at once, or null.
-		Variable Direct(Property p, bool declares)
+		// The value of a return. Nothing jumps over the last instruction of an array literal.
+		int Result(Expression e)
 		{
-			var id = p != null && declares ? p.Value as Identifier : null;
+			int value = Operand(e);
+			Instr last = m_Code.Count > 0 ? m_Code[m_Code.Count - 1] : default(Instr);
+
+			if (e.Kind == NodeKind.ArrayExpression && last.Op == Op.NewArray && last.A == value && m_ThisCell < 0 && !m_IsAsync && !m_IsGenerator && !m_Loops.Exists(l => l.IsFinally || l.Iterator >= 0))
+			{
+				m_Code[m_Code.Count - 1] = new Instr { Op = Op.HandOver, B = last.B, C = last.C };
+				Emit(Op.NewArray, last.A, last.B, last.C);
+			}
+
+			return value;
+		}
+
+		// The variable whose register gets a value of a pattern at once, or null.
+		Variable Direct(Node p, bool declares)
+		{
+			var id = declares ? p as Identifier : null;
 			Variable v = id != null ? Of(id) : null;
 			return v != null && !InCell(v) && IsOwn(v) ? v : null;
+		}
+
+		// The same for [a, b].
+		PatternCode UnpackItems(Node[] elements, int from, bool declares)
+		{
+			if (elements.Length == 0 || m_Code.Count == 0 || m_Code[m_Code.Count - 1].Op != Op.Call || m_Code[m_Code.Count - 1].B != from)
+				return null;
+
+			var pattern = new PatternCode { Registers = new int[elements.Length] };
+
+			for (int k = 0; k < elements.Length; k++)
+			{
+				Variable v = Direct(elements[k], declares);
+
+				if (elements[k] != null && v == null)
+					return null;
+
+				pattern.Registers[k] = v != null ? v.Slot : -1;
+			}
+
+			m_Patterns.Add(pattern);
+			Emit(Op.Unpack, from, m_Patterns.Count - 1, 0);
+			return pattern;
 		}
 
 		// Unpack for { a, b } = R(from) after a call that made it, or null.
@@ -1301,7 +1343,7 @@ namespace JsEngine
 			for (int k = 0; k < properties.Length; k++)
 			{
 				var p = properties[k] as Property;
-				Variable v = Direct(p, declares);
+				Variable v = Direct(p != null ? p.Value : null, declares);
 				string text = v == null || p.Computed ? null : KeyText(p.Key);
 
 				if (text == null || Runtime.IndexOf(text) >= 0)

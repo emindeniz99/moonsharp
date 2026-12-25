@@ -293,6 +293,9 @@ namespace MoonSharp.Interpreter
 		/// Reads the value of number key <paramref name="key"/> into <paramref name="value"/> when it is in the array
 		/// part and not nil; else false, with <paramref name="value"/> unchanged.
 		/// </summary>
+#if ENABLE_IL2CPP // il2cpp compiles each file of C++ alone, so without this it is a call
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		internal bool TryGetArrayValue(double key, ref LuaValue value)
 		{
 			LuaValue[] arr = m_Array;
@@ -375,6 +378,9 @@ namespace MoonSharp.Interpreter
 		/// the array part and not nil; else false, also for a read-only table, whose error the general path raises, and for
 		/// one with floats only, for which it converts.
 		/// </summary>
+#if ENABLE_IL2CPP // il2cpp compiles each file of C++ alone, so without this it is a call
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		internal bool TrySetArrayValue(double key, ref LuaValue value)
 		{
 			LuaValue[] arr = m_Array;

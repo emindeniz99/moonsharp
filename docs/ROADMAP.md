@@ -134,6 +134,8 @@ the days, the risk, and the cheapest experiment that could stop it.
    ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and
    0.65 to 0.67 on an Apple M1. A phone is still to run.
 3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.
+   In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
+   and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
 4. **The call from register code into C#** without the way through the stack engine: on two branches, see above.
 5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register
    code. Errors, the debugger and dumps read it today.

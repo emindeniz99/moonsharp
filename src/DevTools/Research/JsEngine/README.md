@@ -25,7 +25,12 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 - **Messages** are those of V8: `o.nested.b is not a function`, `Cannot destructure property 'a' of 'u' as it is undefined.` The names are read from the source when the error happens. `mistakes.js` has 151
   mistakes: 126 give the same message, line and column as Node, and `mistakes.txt` shows both sides of the other 25, 21 of which differ only in the column.
 - **console.** `Runtime.Console` is one delegate, `(level, text)`; without it nothing is formatted. `log`, `info`, `warn`, `error`, `debug`, `trace`, `assert`, `count`, `time`, `group`, `dir` and `table` print objects as Node
-  does (`console.js`, 314 lines the same) and call no getter. `ConsoleDepth` is 2, `ConsoleLength` cuts a call at 100,000 characters.
+  does (`console.js`, 345 lines the same) and call no getter. `ConsoleDepth` is 2; `ConsoleLength` cuts a call at 100,000 characters and `ConsoleObjectLength` an object at about 10,000. `app log Tests/big.js`
+  prints a million numbers, a circle of objects, 100,000 names and such: 0.001 to 0.5 ms on NativeAOT, up to 0.9 on Mono, and the first call up to 2 (7 to 12 for a text of 5 MB that is not joined yet).
+  With `Console` null 12,000 calls make no garbage.
+- **In Unity** `Debug.LogException(e)` shows the text of a `JsError` and its `StackTrace`, which begins with lines such as `Enemy.aim () (at Assets/enemy.ts:8)`. The Console makes links of them that open the
+  file at the line, if `Evaluate` and `ModuleSource.Name` get the path in the project. The link has no column. In a message of its own nothing is a link, so give the texts of `console.error` through
+  `JsError.WithLinks(text)`, in the editor only. This follows Unity's published source (2021.3 and 6000.0); nobody has clicked it in an editor yet.
 - **Library functions** are `bool Native(Runtime, int at, int count, int to)`: `this` and the arguments are registers from `at` on, the result goes to `Stack[to]`, false is an error, and
   `NewTarget` is the function after `new`.
 - **Limits.** `TimeLimitMs` and `MemoryLimit`. Each jump back, each call, each loop of the library and each step of a regular expression counts down to one check. Each allocation is

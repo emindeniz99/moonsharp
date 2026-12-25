@@ -561,11 +561,12 @@ namespace JsEngine
 			if ((s = ThisText(at)) == null)
 				return false;
 
+			ReadOnlySpan<char> from = s;
 			int k = 0;
 
 			// Most texts are ASCII, and many do not change.
-			for (; k < s.Length; k++)
-				if (s[k] >= 128 || (upper ? s[k] >= 'a' && s[k] <= 'z' : s[k] >= 'A' && s[k] <= 'Z'))
+			for (; k < from.Length; k++)
+				if (from[k] >= 128 || (upper ? from[k] >= 'a' && from[k] <= 'z' : from[k] >= 'A' && from[k] <= 'Z'))
 					break;
 
 			if (k == s.Length)
@@ -576,8 +577,8 @@ namespace JsEngine
 
 			var text = new char[s.Length];
 
-			for (k = 0; k < s.Length && s[k] < 128; k++)
-				text[k] = (char)(upper ? s[k] >= 'a' && s[k] <= 'z' ? s[k] - 32 : s[k] : s[k] >= 'A' && s[k] <= 'Z' ? s[k] + 32 : s[k]);
+			for (k = 0; k < from.Length && from[k] < 128; k++)
+				text[k] = (char)(upper ? from[k] >= 'a' && from[k] <= 'z' ? from[k] - 32 : from[k] : from[k] >= 'A' && from[k] <= 'Z' ? from[k] + 32 : from[k]);
 
 			if (k == s.Length)
 				return Return(to, new string(text));

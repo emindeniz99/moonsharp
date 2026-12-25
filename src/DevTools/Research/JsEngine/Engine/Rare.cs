@@ -412,7 +412,8 @@ namespace JsEngine
 			if (!KeyOf(ref key, true, out at, out name))
 				return false;
 
-			if (m_HasProxy && ProxyOf(o) != null)
+			// With an accessor at a place somewhere: one of a prototype must not get the value.
+			if (m_HasProxy && ProxyOf(o) != null || at >= 0 && m_HasOdd)
 			{
 				bool done;
 				var d = new Descriptor { Has = Parts.Value | (Parts)Flags.All, Flags = Flags.All, Value = value };

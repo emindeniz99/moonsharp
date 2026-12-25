@@ -13,4 +13,5 @@ for (const a of [true, false]) out.push(new Function('a', 'let x = 0; if (a) {' 
 { const f = new Function('try { x; ' + filler(9000, 'let_') + '} catch (e) { return e.name; }'); out.push(f()); }
 { const f = new Function('n', 'let x = 0; ' + filler(long) + ' try { return n(); } catch (e) { return e.message; }'); out.push(f(() => { throw new Error('far'); })); }
 { let x = 0; const f = new Function('o', 'return ' + 'o.a+'.repeat(20000) + 'o.b'); out.push(f({ a: 1, b: 2 })); }
+{ let n = 0; globalThis.emit_ = x => { n += x; }; globalThis.one_ = 1; new Function('emit_(one_);'.repeat(60000) + 'emit_(2);')(); out.push(n); } // 240,000 instructions without a jump
 out.join("\n")

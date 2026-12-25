@@ -842,7 +842,7 @@ namespace JsEngine
 				case NodeKind.StringLiteral: v = Value.Of(((StringLiteral)e).Value); return true;
 				case NodeKind.BooleanLiteral: v = Value.Of(((BooleanLiteral)e).Value); return true;
 				case NodeKind.NullLiteral: v = Value.Null; return true;
-				case NodeKind.Identifier: return Of((Identifier)e) == null && !((Identifier)e).Dynamic && ((Identifier)e).Name == "undefined";
+				case NodeKind.Identifier: return ((Identifier)e).Name == "undefined" && Of((Identifier)e) == null && !((Identifier)e).Dynamic;
 				case NodeKind.TemplateLiteral:
 					{
 						var t = (TemplateLiteral)e;
@@ -884,7 +884,7 @@ namespace JsEngine
 				&& v.Holder == null && v.Scope != null && v.Scope.Kind != ScopeKind.Script && v.Scope.Kind != ScopeKind.Module && v.Scope.Kind != ScopeKind.Class;
 		}
 
-		bool IsOwn(Variable v) { return (m_External == null || !m_External.Contains(v)) && m_Scopes.Contains(v.Scope.Function); }
+		bool IsOwn(Variable v) { return (m_External == null || !m_External.Contains(v)) && (v.Scope.Function == m_Scopes[0] || m_Scopes.Count > 1 && m_Scopes.Contains(v.Scope.Function)); }
 
 		void NewVariable(Variable v)
 		{

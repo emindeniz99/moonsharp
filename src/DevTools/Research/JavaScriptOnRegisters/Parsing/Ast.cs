@@ -94,6 +94,11 @@ namespace JsEngine.Parsing
 	{
 		/// <summary>The expression stood in parentheses: (a, b), (a) = 1, (function () {})().</summary>
 		public bool Parenthesized;
+		// Of an Identifier. Here they fill the 8 bytes of Parenthesized; there they would be 8 bytes more for the most frequent node.
+		/// <summary>The parser's note that this use is the target of an assignment, until the variable is known.</summary>
+		internal bool Written;
+		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
+		public bool Dynamic;
 
 		protected Expression(NodeKind kind) : base(kind) { }
 	}
@@ -500,10 +505,6 @@ namespace JsEngine.Parsing
 		public string Name;
 		/// <summary>After the parse: the variable that a use or a declaration names. Null: a global, a property name or a label.</summary>
 		public Variable Variable;
-		/// <summary>The parser's note that this use is the target of an assignment, until the variable is known.</summary>
-		internal bool Written;
-		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
-		public bool Dynamic;
 		public Identifier() : base(NodeKind.Identifier) { }
 	}
 

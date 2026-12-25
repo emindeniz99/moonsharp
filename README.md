@@ -276,7 +276,7 @@ Give the version another number each time you pack: NuGet keeps the first packag
   ([docs/source-generator.md](docs/source-generator.md)).
 - **A sandbox in one line** for scripts you do not trust, a mod or a level from a player: `Script.CreateSandboxed()` has no files, no
   bytecode, read-only libraries, 100 ms for each call and 16 MB ([docs/safe-scripts.md](docs/safe-scripts.md)).
-- **Bytecode**, which loads in about two thirds of the time of source, as IL2CPP code on Linux x64 ([docs/game-start.md](docs/game-start.md)).
+- **Bytecode**, which loads in about half of the time of source, as IL2CPP code on Linux x64 ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
 
 How fast is it? As IL2CPP code on Linux x64, nine small games take 2.2 times as long as with xLua-NG, which runs Lua in C, and 2.4 times on an

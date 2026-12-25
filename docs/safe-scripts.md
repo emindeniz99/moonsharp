@@ -192,7 +192,7 @@ run the same files.
 - **Load on the machine.** A script may use its whole time limit in every call. Limit how often it is called.
 - **The `debug` module, `io` and dumps.** Do not give any of them to a script that you do not trust. Reading a file asks no limit.
 - **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 637 KB on Linux x64 and 705 KB on ARM64
-  ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack) before the register engine). On a smaller stack the player ends. A thread that
+  ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack) before scripts ran as register code). On a smaller stack the player ends. A thread that
   you start yourself for scripts gets 1 MB or more.
 
 The tests that the tables name are part of the suite that runs on .NET, Mono, NativeAOT and as IL2CPP code.

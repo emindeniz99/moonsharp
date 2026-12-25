@@ -59,7 +59,7 @@ through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns
 
 Player Settings > Other Settings > "Use incremental GC" is on in a new project. It splits a collection over several frames, and makes
 C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux x64, not on a phone; the
-first row on 2026-12-25 with the [register engine](register-code.md), the others before it ([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
+first row on 2026-12-25 with [register code](register-code.md), the others before it ([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
 
 | | On | Off |
 |---|---|---|

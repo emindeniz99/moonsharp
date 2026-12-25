@@ -5044,22 +5044,21 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 ## Scripts run as register code
 
-**Before:** scripts ran as stack code. **After:** each function is compiled to register code and runs that. Results, errors and their positions are those of the stack code. The old engine is gone since
-([what its users have to do](#the-stack-engine-is-gone)).
+**Before:** scripts ran as stack code. **After:** each function is compiled to [register code](register-code.md) and runs that. Results, errors and
+their positions are the same. For a while an option chose between the two; now there is register code alone
+([what users of the option have to do](#the-stack-engine-is-gone)).
 
 **Affected:** every host. What it can notice:
 
 - Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
-  nil and 1. In stack code a C# function gets a value of type `Void` there.
+  nil and 1. In stack code a C# function got a value of type `Void` there.
 - The code of a chunk holds less memory, which the memory limit counts: `a = a + b` 176 bytes, not 700.
 - `Script.Dump` and `string.dump` write register code, and every load checks it by rules of its own: code that breaks one is the load error
   `bad binary format (register code: ...)` ([what a dump holds](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)).
-- An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. Register code knows the register that the operand is in; stack code
-  looks back over its instructions and gives up at a comparison or a jump in the other operand. `local t, x; t[1] = (x == nil)`:
-  "attempt to index local 't' (a nil value)" where stack code says "attempt to index a nil value". No message names another variable
-  than before.
-- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
+- An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. `local t, x; t[1] = (x == nil)`: "attempt to index local 't' (a nil value)", where
+  it was "attempt to index a nil value". No message names another variable than before.
+- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. It named the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
   that the functions on the call stack show their locals as they are. Two breakpoints are passed by, once, when the debugger attaches
@@ -5072,7 +5071,7 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
 - Operators of rising priority inside each other, more than about 38 times `x or x and x == x .. x + x * -x ^ (`, are the syntax error "chunk
-  has too many syntax levels". Stack code took five times as many, Lua takes 22.
+  has too many syntax levels". It was five times as many, and Lua takes 22.
 - The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
   NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
 

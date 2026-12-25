@@ -170,7 +170,8 @@ until then a script that sends it something, such as a log message, waits.
   `while` and `for ... in` again in each round, at an `elseif` and at the `end` of a function. It does not stop in
   the rest of a line after a call in it has returned, so a step out of a function, or over the last line of one, stops
   at the next line of the caller. `repeat`, `else` and the `end` of an `if` or of a `do` block are no places to stop
-  either: a breakpoint on such a line moves to the next line where a statement starts, as one on an empty line does.
+  either, nor is `global x` of Lua 5.5 without a value: a breakpoint on such a line moves to the next line where a statement starts, as one on an
+  empty line does.
 - A breakpoint with a condition computes the condition each time its line begins, which takes about a microsecond:
   a short loop with one takes 40 to 60 times as long.
 - Source maps are not supported.

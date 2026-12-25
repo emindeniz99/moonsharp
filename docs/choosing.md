@@ -122,7 +122,7 @@ source have the one of the game programs on Linux x64: 2026-12-25, one machine, 
 | Lua passes a struct of three floats and gets one back | 227 ns, 96 bytes | 124 ns, 0 bytes |
 | C# calls a Lua function: two numbers; an object | 170 ns, 0 bytes; 253 ns, 64 bytes | 40 ns, 0 bytes; 65 ns, 0 bytes |
 | C# reads a number from a Lua table | 24 ns, 0 bytes | 26 ns, 0 bytes |
-| Start of a game: 50 C# types with generated bindings and 204 KB of Lua, medians ([M](../src/DevTools/Research/PageNumbers/README.md)) | 39 ms with source, 28 ms with bytecode | 16 ms with source, 11 ms with bytecode |
+| Start of a game: 50 C# types with generated bindings and 204 KB of Lua, medians ([M](../src/DevTools/Research/PageNumbers/README.md)) | 39 ms with source, 28 ms with bytecode at `af03d33f`. Since then it takes 0.69 and 0.61 of that ([M](../src/DevTools/Research/PageNumbers/results-2026-12-25-start.md)), xLua-NG was not measured again | 16 ms with source, 11 ms with bytecode |
 | Ran in a Unity player | Android phone, 2026-12-25. As IL2CPP code on Linux x64, about 2,260 tests pass and 2 to 4 fail, for reasons outside the library ([M](research/2026-12-24-incremental-collector.md#result)) | Android phone, iOS Simulator, macOS, WebGL; not Windows or Linux ([X](https://github.com/emindeniz99/xlua-ng#supported-versions-and-platforms)) |
 | Ran outside Unity | .NET, Mono, NativeAOT (Linux x64), browser, JVM (Linux x64) ([M](hosting.md)) | .NET and Mono, with a library built for the system |
 | New Lua code after release | yes, as text or bytecode | yes, as text or bytecode |

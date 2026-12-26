@@ -152,21 +152,9 @@ namespace JsEngine
 
 		internal static bool IsOfPackage(string path) { return path.StartsWith("node_modules/", StringComparison.Ordinal); }
 
-		// For who only reads files.
-		internal static Runtime NewReader()
-		{
-			var r = new Runtime();
-#if JSENGINE_JSX
-			JsJsx.Library.Install(r);
-#endif
-			return r;
-		}
-
 		/// <summary>Reads all files without running them. The first mistake in the syntax is a <see cref="JsException"/>.</summary>
-		internal void Check()
+		internal void Check(Runtime r)
 		{
-			Runtime r = NewReader();
-
 			foreach (KeyValuePair<string, string> file in m_Files)
 			{
 				// A file of a package can be one of CommonJS.

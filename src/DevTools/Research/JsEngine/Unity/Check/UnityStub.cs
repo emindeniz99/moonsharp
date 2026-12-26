@@ -653,30 +653,3 @@ namespace UnityEditor.AssetImporters
 	[AttributeUsage(AttributeTargets.Class)]
 	public class ScriptedImporterAttribute : Attribute { public ScriptedImporterAttribute(int version, string[] exts, string[] overrideExts) { } }
 }
-
-namespace UnityEngine.Networking
-{
-	public sealed class UnityWebRequest : IDisposable
-	{
-		public enum Result { InProgress, Success, ConnectionError }
-		public sealed class DownloadHandler { public byte[] data; }
-
-		public static Func<string, byte[]> Server; // null: no network
-		string m_Address;
-		public int timeout;
-		public Result result;
-		public DownloadHandler downloadHandler;
-
-		public static UnityWebRequest Get(string address) { return new UnityWebRequest { m_Address = address }; }
-
-		public object SendWebRequest()
-		{
-			byte[] data = Server != null ? Server(m_Address) : null;
-			result = data != null ? Result.Success : Result.ConnectionError;
-			downloadHandler = new DownloadHandler { data = data };
-			return null;
-		}
-
-		public void Dispose() { }
-	}
-}

@@ -29,7 +29,7 @@ namespace JsEngine.Editor
 				files[file.Key] = file.Value;
 #endif
 			var scripts = new JsScripts(version, files);
-			scripts.Check();
+			scripts.Check(JsGame.NewReader());
 			return scripts;
 		}
 

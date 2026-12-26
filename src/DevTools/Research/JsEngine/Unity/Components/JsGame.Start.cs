@@ -17,6 +17,16 @@ namespace JsEngine
 		static readonly HashSet<string> s_Failed = new HashSet<string>(); // the files of scripts that had an error since they started
 		static HashSet<string> s_FailedBefore; // those before the trial; null if no script ran before it
 
+		// For who only reads files: with the modules that change what a file can have.
+		internal static Runtime NewReader()
+		{
+			var r = new Runtime();
+#if JSENGINE_JSX
+			JsJsx.Library.Install(r);
+#endif
+			return r;
+		}
+
 		/// <summary>The scripts of <see cref="Start"/> that run in place of the game's own, or null.</summary>
 		public static JsScripts Scripts { get; private set; }
 
@@ -30,7 +40,7 @@ namespace JsEngine
 		public static void Start(JsScripts scripts, Action<Exception> done = null)
 		{
 			if (scripts != null)
-				scripts.Check();
+				scripts.Check(NewReader());
 
 			Action<Exception> before = s_Done;
 			s_Next = scripts;

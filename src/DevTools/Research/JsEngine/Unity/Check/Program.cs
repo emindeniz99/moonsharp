@@ -243,17 +243,17 @@ static class SampleCheck
 		System.Threading.SynchronizationContext.SetSynchronizationContext(main);
 		var web = new GameObject("Web");
 		web.SetActive(false);
-		var sample = web.AddComponent<WebSample>();
+		var webSample = web.AddComponent<WebSample>();
 #if UNITY_EDITOR
-		Scene.Send(sample, "Reset");
-		Is("Unity fills the fields", sample.Url.Path + " " + sample.WebSocket.Path, "Packages/org.moonsharp.jsengine/Modules/Web/url.js Packages/org.moonsharp.jsengine/Modules/Web/websocket.js");
+		Scene.Send(webSample, "Reset");
+		Is("Unity fills the fields", webSample.Url.Path + " " + webSample.WebSocket.Path, "Packages/org.moonsharp.jsengine/Modules/Web/url.js Packages/org.moonsharp.jsengine/Modules/Web/websocket.js");
 #if !JSENGINE_WEB
 		web.SetActive(true);
 		Is("the sample without the tick", Lines(), "Warning: Project Settings > JavaScript Engine has a tick for Web, which this sample needs");
 #endif
 #else
 		foreach (FieldInfo field in typeof(WebSample).GetFields())
-			field.SetValue(sample, Scene.Import("Packages/org.moonsharp.jsengine/Modules/Web/" + (field.Name == "DomException" ? "dom-exception" : field.Name == "StructuredClone" ? "structured-clone" : field.Name.ToLowerInvariant()) + ".js"));
+			field.SetValue(webSample, Scene.Import("Packages/org.moonsharp.jsengine/Modules/Web/" + (field.Name == "DomException" ? "dom-exception" : field.Name == "StructuredClone" ? "structured-clone" : field.Name.ToLowerInvariant()) + ".js"));
 
 		web.SetActive(true);
 		JsGame.Engine.Global.Set("server", Server.Start());

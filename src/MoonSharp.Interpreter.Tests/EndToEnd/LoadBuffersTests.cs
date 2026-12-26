@@ -96,6 +96,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 			}
 
+			// Two names are compared only when they meet in one chain, and the secret of the hash places them anew in each run. So there
+			// are so many with the same first eight characters, and so many of one length above sixteen, that some always meet.
+			for (int k = 1000; k < 1400; k++)
+			{
+				names.Add("and_whil" + k);
+				names.Add("and_whileandlocalend" + k);
+			}
+
 			var code = new System.Text.StringBuilder("local t = {} ");
 
 			for (int k = 0; k < names.Count; k++)

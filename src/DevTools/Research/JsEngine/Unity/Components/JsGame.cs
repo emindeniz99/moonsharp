@@ -37,6 +37,9 @@ namespace JsEngine
 #if JSENGINE_TEMPORAL // a tick in Project Settings > JavaScript Engine; a module that is added here is in all games with its tick
 				JsTemporal.Library,
 #endif
+#if JSENGINE_INTL
+				JsIntl.Library, // English; what a game adds later, JsIntl.For(locale, files), takes its place
+#endif
 #if JSENGINE_SOURCEMAPS
 				JsSourceMaps.Library,
 #endif
@@ -54,16 +57,6 @@ namespace JsEngine
 #endif
 			}
 		};
-
-		// For who only reads files.
-		internal static Runtime NewReader()
-		{
-			var r = new Runtime();
-#if JSENGINE_JSX
-			JsJsx.Library.Install(r);
-#endif
-			return r;
-		}
 
 		/// <summary>The engine. When the scripts start again it is another one, so ask each time.</summary>
 		public static Engine Engine

@@ -12,6 +12,7 @@ namespace JsEngine
 	public sealed class JsScripts
 	{
 		const int Magic = 0x3153534a, MagicWithBytecode = 0x3253534a; // JSS1, JSS2
+		// Both in the order of their paths. A SortedDictionary would be 25 KB of machine code with IL2CPP.
 		readonly Dictionary<string, string> m_Files = new Dictionary<string, string>();
 		readonly Dictionary<string, JsSource> m_Bytecode = new Dictionary<string, JsSource>();
 
@@ -23,7 +24,7 @@ namespace JsEngine
 			foreach (KeyValuePair<string, string> file in files ?? throw new ArgumentNullException(nameof(files)))
 				m_Files[file.Key] = file.Value ?? throw new ArgumentException("no text for " + file.Key, nameof(files));
 
-			InOrder(m_Files);
+			Sort(m_Files);
 		}
 
 		/// <summary>
@@ -40,12 +41,11 @@ namespace JsEngine
 				else
 					m_Bytecode[file.Name] = file;
 
-			InOrder(m_Files);
-			InOrder(m_Bytecode);
+			Sort(m_Files);
+			Sort(m_Bytecode);
 		}
 
-		// By their paths. A SortedDictionary would be 25 KB of machine code with IL2CPP.
-		static void InOrder<T>(Dictionary<string, T> files)
+		static void Sort<T>(Dictionary<string, T> files)
 		{
 			var all = new Dictionary<string, T>(files);
 			var paths = new string[all.Count];
@@ -218,7 +218,7 @@ namespace JsEngine
 		internal static bool IsOfPackage(string path) { return path.StartsWith("node_modules/", StringComparison.Ordinal); }
 
 		/// <summary>Reads all files without running them. The first mistake in the syntax is a <see cref="JsException"/>.</summary>
-		internal void Check(Runtime r) // of who only reads files
+		internal void Check(Runtime r)
 		{
 			foreach (string path in m_Bytecode.Keys)
 			{

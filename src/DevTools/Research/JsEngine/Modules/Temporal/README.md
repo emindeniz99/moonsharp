@@ -63,6 +63,7 @@ PROGRAM=". ../Zones" ../../Tests/il2cpp.sh DATA OUT     # the tests as an IL2CPP
 ## What is open
 
 - **Why `TimeZoneInfo` does not know `Europe/Istanbul` in Unity 2022.3 on macOS** is being looked at there. On Linux only a missing folder of zones gives that message; long and short files are both read.
-- **`toLocaleString` in the player's language** is the work of `Intl`, with `TemporalValue.cs` of [Zones](../Zones/README.md): 374 runs of test262 wait for that or for other calendars.
+- **`toLocaleString` in the player's language** is there with the module [Intl](../Intl/README.md), added after this one, which knows the values by `TemporalValue.cs` of [Zones](../Zones/README.md). Without it `toLocaleString` is `toString`: 374 runs of test262
+  wait for that or for other calendars.
 - **The runner of `research/javascript-conformance`** knows no modules yet. `Tests/test262.sh` gives it Temporal from outside. When it compiles `Modules/**/*.cs` itself, `feature Temporal` goes out of `left-out/new-engine.txt`.
 - **On a phone** nothing was run yet: neither the times nor the way to the player's zone in [guide.md](guide.md).

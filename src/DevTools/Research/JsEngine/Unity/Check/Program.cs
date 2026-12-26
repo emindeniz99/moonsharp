@@ -208,8 +208,8 @@ static class SampleCheck
 
 		SettingsPage();
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
-			if (!File.ReadAllText(module).Contains("||")) // Zones, which is compiled with any of the modules that use it
-				Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => module.EndsWith("JsEngine." + m.Symbol.Substring(9) + ".asmdef", StringComparison.OrdinalIgnoreCase) && File.ReadAllText(module).Contains("\"" + m.Symbol + "\"") && m.Needs.All(n => n.Contains("_NO_") || File.ReadAllText(module).Contains("\"" + n + "\""))), 1);
+			// Zones is compiled with any of the modules that use it, and has no line.
+			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => module.EndsWith("JsEngine." + m.Symbol.Substring(9) + ".asmdef", StringComparison.OrdinalIgnoreCase) && File.ReadAllText(module).Contains("\"" + m.Symbol + "\"") && m.Needs.All(n => n.Contains("_NO_") || File.ReadAllText(module).Contains("\"" + n + "\""))), File.ReadAllText(module).Contains("||") ? 0 : 1);
 
 		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All)
 			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).IndexOf("\"" + m.Symbol.Replace('_', '.') + "\"", StringComparison.OrdinalIgnoreCase) > 0, true);

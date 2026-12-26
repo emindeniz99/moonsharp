@@ -19,7 +19,7 @@ sealed class Case
 	readonly Random m_Random;
 	string m_Head, m_Drive;
 	readonly List<string> m_Functions = new List<string>();
-	bool m_IsMixed, m_IsTop;
+	bool m_IsMixed, m_IsTop, m_HasEval; // m_HasEval: some call eval by its name, which reads the variables around it: a file needs the text for that
 
 	Case(int seed) { m_Random = new Random(seed); }
 
@@ -64,14 +64,18 @@ sealed class Case
 		}
 
 		int number = 0;
-		List<string> all = functions.Where(f => f.Kind == "").Select(f => f.Text).ToList();
 		string name = Path.GetFileNameWithoutExtension(file);
 
-		for (int k = 0; k < all.Count; k += Together, number++)
+		foreach (bool hasEval in new[] { false, true })
 		{
-			var c = new Case(seed * 7919 + number) { Name = name + " from " + k, m_Head = head, m_Drive = drive, m_IsMixed = isMixed };
-			c.m_Functions.AddRange(all.Skip(k).Take(Together));
-			yield return c;
+			List<string> all = functions.Where(f => f.Kind == "" && HasEval(f.Text) == hasEval).Select(f => f.Text).ToList();
+
+			for (int k = 0; k < all.Count; k += Together, number++)
+			{
+				var c = new Case(seed * 7919 + number) { Name = name + (hasEval ? " with eval from " : " from ") + k, m_Head = head, m_Drive = drive, m_IsMixed = isMixed, m_HasEval = hasEval };
+				c.m_Functions.AddRange(all.Skip(k).Take(Together));
+				yield return c;
+			}
 		}
 
 		foreach ((string kind, string text) in functions.Where(f => f.Kind == "top" && !HasEval(f.Text)))
@@ -94,7 +98,7 @@ sealed class Case
 				else
 					engine.Compile("(" + f + ")");
 
-				return !HasEval(f);
+				return true;
 			}
 			catch (JsException) { return false; }
 		}).ToList();
@@ -177,6 +181,9 @@ sealed class Case
 			return null;
 
 		if (m_IsTop && (way.Form == "package" || way.Form == "commonjs" || way.With == "reload"))
+			return null;
+
+		if (m_HasEval && (way.From == "places" || way.From == "code"))
 			return null;
 
 		List<string> functions = Functions(way);
@@ -301,7 +308,7 @@ sealed class Case
 		int loaded = cache?.Loaded ?? 0;
 		Live second = Open();
 
-		if (cache != null && cache.Loaded == loaded && way.With != "debugger")
+		if (cache != null && cache.Loaded == loaded && way.With != "debugger" && !m_HasEval)
 			throw new Exception("nothing came from the cache");
 
 		if (way.With == "reload")

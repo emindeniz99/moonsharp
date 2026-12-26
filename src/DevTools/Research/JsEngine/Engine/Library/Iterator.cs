@@ -125,7 +125,7 @@ namespace JsEngine
 
 		readonly JsFunction m_StepLibrary = new JsFunction { Name = "next", Native = s_NextKey };
 
-		static Native NextOf<T>() where T : LibraryIterator { return (r, at, n, to) =>
+		internal static Native NextOf<T>() where T : LibraryIterator { return (r, at, n, to) =>
 		{
 			T i;
 
@@ -146,7 +146,7 @@ namespace JsEngine
 		JsFunction m_ArrayValues, m_ArrayNext, m_TextIterate;
 
 		// A prototype for the iterators of one kind of collection.
-		JsObject NewIteratorProto(string tag, Native next)
+		internal JsObject NewIteratorProto(string tag, Native next)
 		{
 			var proto = new PlainObject(NewRoot(IteratorProto)) { IsProto = true };
 			Method(proto, "next", 0, next);
@@ -156,7 +156,7 @@ namespace JsEngine
 
 		Dictionary<JsObject, Shape> m_IteratorShapes;
 
-		Value MakeIterator(JsObject proto, LibraryIterator state)
+		internal Value MakeIterator(JsObject proto, LibraryIterator state)
 		{
 			Shape shape;
 
@@ -267,7 +267,7 @@ namespace JsEngine
 		}
 
 		// Stack[at], anything iterable, becomes an iterator in Stack[at] and Stack[at + 1].
-		bool OpenIterator(int at, bool hasMethod = false) // hasMethod: Stack[at + 1] is its Symbol.iterator, which is read once
+		internal bool OpenIterator(int at, bool hasMethod = false) // hasMethod: Stack[at + 1] is its Symbol.iterator, which is read once
 		{
 			if (Stack[at].IsArray && IteratesPlainly((JsArray)Stack[at].Object))
 			{
@@ -314,7 +314,7 @@ namespace JsEngine
 
 		// 1: the next value is in Stack[to], 0: there is none, -1: an error. After the last two nothing has to be closed. At the end Stack[to] is the value that a
 		// generator returned.
-		int StepIterator(int at, int to, bool ofEnd = false, bool isDropped = false)
+		internal int StepIterator(int at, int to, bool ofEnd = false, bool isDropped = false)
 		{
 			int step = StepOnce(at, to, ofEnd, isDropped);
 
@@ -442,7 +442,7 @@ namespace JsEngine
 		}
 
 		// When nobody wants the rest. failed: because of an error, which stays the error.
-		bool CloseIterator(int at, bool failed)
+		internal bool CloseIterator(int at, bool failed)
 		{
 			Value self = Stack[at], error = Error;
 			bool plain = self.IsUndefined || Stack[at + 1].IsNumber, isNew = m_IsNew;

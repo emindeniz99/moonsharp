@@ -200,6 +200,9 @@ namespace JsEngine
 
 			try
 			{
+#if JSENGINE_PACKAGE
+				IsPackage = late.File.Compiled != null;
+#endif
 				Compiler.CompileLate(this, code);
 				return true;
 			}
@@ -215,6 +218,12 @@ namespace JsEngine
 			{
 				return Fail("SyntaxError", e.Message);
 			}
+#if JSENGINE_PACKAGE
+			finally
+			{
+				IsPackage = false;
+			}
+#endif
 		}
 
 		// A host compiles the texts of strangers too: the limits are asked before, for the memory, and by the parser and the compiler after each piece of work, for the time.

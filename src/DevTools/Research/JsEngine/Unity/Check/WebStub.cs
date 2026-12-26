@@ -42,6 +42,11 @@ namespace UnityEngine.Networking
 		readonly CancellationTokenSource m_Stop = new CancellationTokenSource();
 		Dictionary<string, string> m_Headers;
 
+		public static Func<string, byte[]> Server; // answers what Get asks, for the sample Parts. null: no network
+		bool m_IsGet;
+		public int timeout { get; set; }
+		public static UnityWebRequest Get(string url) { return new UnityWebRequest(url, "GET") { m_IsGet = true, downloadHandler = new DownloadHandlerBuffer() }; }
+
 		public UnityWebRequest(string url, string method) { m_Message = new HttpRequestMessage(new HttpMethod(method), url); this.url = url; }
 		public string url { get; private set; }
 		public DownloadHandler downloadHandler { get; set; }
@@ -56,22 +61,15 @@ namespace UnityEngine.Networking
 		public void Abort() { m_Stop.Cancel(); }
 		public void Dispose() { }
 
-		// For the sample Parts, whose coroutine the stub runs at once: what Server has for the address is there at once too.
-		public static Func<string, byte[]> Server; // null: no network
-		public int timeout;
-		bool m_IsGet;
-		public static UnityWebRequest Get(string url) { return new UnityWebRequest(url, "GET") { downloadHandler = new DownloadHandlerBuffer(), m_IsGet = true }; }
-
 		public UnityWebRequestAsyncOperation SendWebRequest()
 		{
 			var operation = new UnityWebRequestAsyncOperation();
 
 			if (m_IsGet)
 			{
-				byte[] data = Server?.Invoke(url);
+				byte[] data = Server != null ? Server(url) : null;
 				result = data != null ? Result.Success : Result.ConnectionError;
 				downloadHandler.data = data;
-				operation.End();
 				return operation;
 			}
 

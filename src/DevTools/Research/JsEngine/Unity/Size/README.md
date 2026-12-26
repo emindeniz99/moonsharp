@@ -2,7 +2,7 @@
 
 `size.sh` measures what the package adds to a game, and `ticks.sh` what each tick of *Project Settings > JavaScript Engine* is worth: it compiles the game with and without the symbol and writes the difference
 into `../Editor/JsSizes.cs`, where the page has its KB from. KB are 1,000 bytes of download: IL2CPP of Unity 2022.3.62f3 for ARM64 with `-Os`, the whole program with .NET, without Unity's own C++. The game is a
-component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,881 at High. The rows of Temporal and of packages and parts are the difference in the same game with Unity 6000.0.85f1.
+component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,881 at High.
 
 | Tick | Minimal | High |
 |---|---:|---:|
@@ -17,8 +17,8 @@ component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,88
 | `\p{..}` in regular expressions | 35 | 27 |
 | TypeScript | 21 | 26 |
 | **Small**: the first seven off | **135** | **130** |
-| Temporal, which a new project does not have, like the rest | 111 | 97 |
-| Package, with the installer of parts in use | 66 | 77 |
+| Temporal, which a new project does not have, like the rest | 97 | 94 |
+| Package | 14 | 11 |
 | Web, with Package in it, and without the texts of its parts, which are assets: 31 KB for all, with gzip | 29 | 33 |
 | Atomics | 12 | 11 |
 | DeterministicMath | 17 | 14 |

@@ -17,7 +17,7 @@ file Originals.cs
 
 == original-inner: only the outermost function of a package gets the originals
 file Originals.cs
-- foreach (FunctionCode inner in code.Functions)
+- else
 - PutInto(inner);
 +
 
@@ -153,7 +153,7 @@ file JsParts.cs
 - m_CannotRead = e;
 + m_CannotRead = null;
 
-== original-late: a function that is compiled at its first call reads what the game has put there
+== original-late: a function that is compiled at its first call gets what the game made of the library
 file Originals.cs
-- code.Late.File.Compiled = PutInto;
-+
+- inner.Late.File.Compiled = PutInto;
++ { }

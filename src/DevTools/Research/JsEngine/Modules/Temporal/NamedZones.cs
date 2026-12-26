@@ -10,7 +10,6 @@ namespace JsEngine
 
 		public NamedZone(ZoneRules rules) : base(rules.Id, 0) { m_Rules = rules; }
 
-		public int Bytes { get { return 32 + m_Rules.Bytes; } }
 		public override string Primary { get { return m_Rules.Primary; } }
 
 		public override long OffsetAt(Wide epoch) { return m_Rules.OffsetAt(SecondOf(epoch)) * NsPerSecond; }
@@ -29,23 +28,17 @@ namespace JsEngine
 	sealed partial class TemporalLibrary
 	{
 		readonly JsZones m_Source; // or null
-		readonly Dictionary<string, NamedZone> m_Zones = new Dictionary<string, NamedZone>(StringComparer.OrdinalIgnoreCase); // those that were found: some hundred names at most
+		readonly Dictionary<string, Zone> m_Zones = new Dictionary<string, Zone>(StringComparer.OrdinalIgnoreCase); // those that were found: some hundred names at most
 
-		// For the memory limit, which finds this object as the target of its functions: a host can have a zone for every name that a script makes up.
-		public void Visit(MemoryMeter meter)
-		{
-			foreach (NamedZone zone in m_Zones.Values)
-				meter.Count(zone.Bytes + 48);
-		}
+		long m_ZoneBytes; // what they hold
+
+		// For the memory limit, which finds this object as the target of its functions.
+		public void Visit(MemoryMeter meter) { meter.Count(m_ZoneBytes); }
 
 		// GetAvailableNamedTimeZoneIdentifier.
 		bool FindNamed(string name, out Zone zone)
 		{
-			NamedZone found;
-			bool isThere = m_Zones.TryGetValue(name, out found);
-			zone = found;
-
-			if (isThere)
+			if (m_Zones.TryGetValue(name, out zone))
 				return true;
 
 			if (!R.Work(1000))
@@ -56,9 +49,9 @@ namespace JsEngine
 			if (rules == null)
 				return FailRange("The time zone '" + Runtime.Shortened(name) + "' is not known" + JsZones.Advice(m_Source));
 
-			R.Charge(rules.Bytes);
-			m_Zones[name] = found = new NamedZone(rules);
-			zone = found;
+			m_ZoneBytes += rules.Bytes + 150;
+			R.Charge(rules.Bytes + 150);
+			m_Zones[name] = zone = new NamedZone(rules);
 			return true;
 		}
 	}

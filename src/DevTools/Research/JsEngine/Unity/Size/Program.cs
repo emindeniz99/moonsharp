@@ -26,8 +26,8 @@ static class Program
 			JsGame.Add(JsPhysics.AddTo);
 			JsGame.Add(JsPhysics2D.AddTo);
 #endif
-#if PACKAGE // no code of the package names it, so a game that does not either has only the hooks for it
-			JsGame.Options.Libraries.Add(new JsParts("a", (d, s) => true, (f, done) => done(null), f => null, (f, b) => { }).Library);
+#if PACKAGE
+			JsGame.Options.Libraries.Add(JsPackage.Global("Library", () => null));
 #elif WEB
 			foreach (JsLibrary part in new[] { JsWeb.DOMException(() => null), JsWeb.Events(() => null), JsWeb.Url(() => null), JsWeb.Base64(() => null), JsWeb.Encoding(() => null),
 				JsWeb.StructuredClone(() => null), JsWeb.Performance(() => null), JsWeb.Crypto(() => null), JsWeb.Fetch(() => null, r => r.Answer(200)),

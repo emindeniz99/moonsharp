@@ -71,7 +71,7 @@ own classes in every script, and underline what is wrong. The file is written an
   Such a `p` is a new object of 112 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
   when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts`, `.tsx`, `.js` and `.jsx` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
-- **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl` and `fetch` are not.
+- **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `Temporal` and `fetch` have a tick on the settings page.
 - **JSX and packages of npm** have a tick each: [below](#jsx-and-packages-of-npm).
 - **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` too.
 - **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.
@@ -192,7 +192,8 @@ tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error co
 Below that is what a new project does not have: the debugger in release builds, and
 
 - **Temporal**: dates and times that know time zones;
-- **Package** and **Web**: libraries of npm, [parts of the game](../Modules/Package/parts.md) that come after it was opened, and what they ask for: `URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more. The sample *Web* has a field for each part, so a game contains those that it needs;
+- **Intl**: numbers, prices, dates, plurals and names in the player's language;
+- **Package** and **Web**: libraries of npm, parts of the game that come later, and what they ask for: `URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more. The sample *Web* has a field for each part, so a game contains those that it needs;
 - [**JSX** and **packages of npm**](#jsx-and-packages-of-npm);
 - **Atomics** and **DeterministicMath**: `SharedArrayBuffer` for libraries that name it, and `Math` with the same last digit on every device.
 
@@ -224,8 +225,15 @@ Neither React nor Preact knows how to draw in Unity: they need a renderer, which
 
 `Modules/Jsx` and `Modules/Packages` in the repository have a page each with the details. For your own files beside a script, `import levels from "./levels.json"` works with the tick *Packages of npm*.
 
-`Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown, and time zones with names. `Documentation~/parts.md` is about a small game that downloads levels, libraries and
-new scripts after it was opened, with the sample *Parts*.
+```csharp
+JsGame.Options.Libraries.Add(JsIntl.For("tr-TR", turkish.text)); // 1.234.567,89, prices and plurals in the player's language
+```
+
+`Intl` knows English by itself, and that is all the tick gives. The other languages are files in `Modules/Intl/Languages`: `turkish` above is `tr.txt` in a field of the type `TextAsset`. Unity puts only files into the game that
+something refers to.
+
+`Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown, and time zones with names. `Documentation~/parts.md` is about a small game that downloads levels, libraries and new scripts
+after it was opened, with the sample *Parts*.
 
 ## On a phone
 

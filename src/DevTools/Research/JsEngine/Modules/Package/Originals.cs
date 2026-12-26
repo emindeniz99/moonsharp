@@ -73,12 +73,6 @@ namespace JsEngine
 
 		public void PutInto(FunctionCode code)
 		{
-			if (code.Late != null)
-			{
-				code.Late.File.Compiled = PutInto;
-				return;
-			}
-
 			var constants = new Rows<Value>(); // not a List: IL2CPP makes 10 KB of code for one of a struct
 			PlainObject globals = m_Copies[R.Global];
 
@@ -113,7 +107,10 @@ namespace JsEngine
 			}
 
 			foreach (FunctionCode inner in code.Functions)
-				PutInto(inner);
+				if (inner.Late != null) // it has no instructions before its first call
+					inner.Late.File.Compiled = PutInto;
+				else
+					PutInto(inner);
 		}
 
 		// ---- reading ----

@@ -4,7 +4,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; data="$1"; mkdir -p "$2"; out="$(cd "$2" && pwd)"; page="$here/../Editor/JsModules.cs"; list="$here/../Editor/JsSizes.cs"
 parts() { sed -n "s/.*Part(\"[^\"]*\", \"\([A-Z_]*\)\", \($1\),.*/\1/p" "$page"; }
-modules() { for module in "$here"/../../Modules/*/; do basename "$module"; done | grep -vx Zones; } # Zones comes with those that use it
+modules() { for module in "$here"/../../Modules/*/; do basename "$module"; done | grep -vx Zones; } # which has no tick: it comes with Temporal and Intl
 bytes() { # NAME LEVEL: the download of the game with ticks as NAME says, into a file
   [ ! -s "$out/$1-$2.txt" ] || return 0
   export KINDS=player DEFINES="" MODULE=""

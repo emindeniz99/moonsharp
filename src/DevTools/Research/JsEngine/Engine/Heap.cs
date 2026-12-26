@@ -640,7 +640,7 @@ namespace JsEngine
 			string file;
 			int line, column;
 			PlaceOf(code, position, out file, out line, out column);
-			return file + ":" + line;
+			return line > 0 ? file + ":" + line : file; // a file of compiled code can be without lines
 		}
 
 		public string NameOf(FunctionCode code, string name) { return WrittenName(code, null, 0) ?? name; }

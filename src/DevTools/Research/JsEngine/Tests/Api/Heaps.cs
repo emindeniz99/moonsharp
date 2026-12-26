@@ -101,6 +101,13 @@ static partial class Tests
 			Check.Same("globalThis.boss" + (parts == JsBytecode.Source ? made : " = Enemy"), engine.WhoKeeps(engine.Run("boss")));
 			Check.Throws<InvalidOperationException>(() => Saved(engine.Compile("1", "one.js"), parts));
 		}
+
+		foreach (JsBytecode parts in new[] { JsBytecode.Places, JsBytecode.Code })
+		{
+			using var engine = new Engine();
+			engine.Load(Saved("class Enemy { }\nfunction last() { }\nlast.boss = new Enemy();", "enemy.ts", parts)).Run();
+			Check.Same("globalThis.last -> function last (enemy.ts" + (parts == JsBytecode.Places ? ":2" : "") + ").boss = Enemy", engine.WhoKeeps(engine.Run("last.boss")));
+		}
 	}
 
 	static void HeapWaysThroughCollections()

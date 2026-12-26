@@ -143,7 +143,7 @@ catch (JsException e)
 }
 ```
 
-One type for all: a mistake in the syntax, an error of a script, and a limit (`IsLimit`), which no `try` of a script can catch. After each of them the engine goes on working. What a script holds in its
+One type for all: a mistake in the syntax, an error of a script, and a limit (`IsLimit`), which no `try` of a script can catch. After each of them the engine goes on working. A module that a limit has cut runs again at the next `Import`; an error of its own stays. What a script holds in its
 global variables stays there, also when that is why the memory was used up: then a new engine is the way out.
 
 ## Promises

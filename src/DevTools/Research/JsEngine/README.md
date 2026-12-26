@@ -213,7 +213,7 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
    (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
 13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
     A `double` becomes 8 or 16 bits only by way of `int`: `(short)d` of a larger number is another one on ARM64. Numbers become texts through `r.NumberText` and `Numerals`, never `ToString`.
-14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 24 packages of npm as they come, with the module [Packages](Modules/Packages/README.md), against Node 24: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
+14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 28 packages of npm, Prettier, Terser and Babel among them, as they come, with the module [Packages](Modules/Packages/README.md), against Node 24: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
     mathjs, decimal.js and others. `packages.txt` has version, hash and what each needs; they are downloaded into a cache, never committed, and install nothing. Run it after a change of properties, shapes or the compiler: it found what test262 does not.
 
 ## Measured

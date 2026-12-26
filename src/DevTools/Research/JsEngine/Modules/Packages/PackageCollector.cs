@@ -44,7 +44,8 @@ namespace JsEngine
 
 	sealed class PackageCollector
 	{
-		const string Space = @"(?:\s|/\*.*?\*/)*", InQuotes = Space + @"\(" + Space + @"(['""`])((?:(?!\1)[^\\\n])+)\1" + Space + @"[,)]";
+		// Each comment can be read in one way only, is not tried again and is short: else a file of comments has no end.
+		const string Space = @"(?>(?:\s|/\*(?>(?:[^*]|\*(?!/)){0,1000})\*/)*)", InQuotes = Space + @"\(" + Space + @"(['""`])((?:(?!\1)[^\\\n])+)\1" + Space + @"[,)]";
 		static readonly Regex s_Import = new Regex(@"(?<![\w$.])import" + InQuotes, RegexOptions.Singleline), s_Require = new Regex(@"\G(?:" + Space + @"\." + Space + "resolve)?" + InQuotes, RegexOptions.Singleline);
 
 		readonly Runtime m_Runtime;
@@ -91,6 +92,7 @@ namespace JsEngine
 				catch (JsError e)
 				{
 					m_Mistakes.Add(e.Message);
+					continue; // it cannot run, so what it would import is not needed
 				}
 				catch (NotSupportedException e)
 				{

@@ -1,5 +1,5 @@
 // hostile SEED COUNT: scripts that call the parts of the web with values that do harm (hostile.js), with limits for time and memory and a network that answers at the wrong time, twice, with nonsense or
-// not at all. The host may get a JsException and nothing else, soon, and the engine works afterwards.
+// not at all. The host may get a JsException and nothing else, soon, and the engine works afterwards. JOBS=1: one after the other.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,7 +18,7 @@ static class Hostile
 		var kinds = new HashSet<string>();
 		string script = WebTests.Text("hostile.js")();
 
-		for (int w = 0; w < Math.Min(3, Environment.ProcessorCount); w++)
+		for (int w = 0; w < Math.Min(int.Parse(Environment.GetEnvironmentVariable("JOBS") ?? "3"), Environment.ProcessorCount); w++)
 		{
 			var thread = new Thread(() =>
 			{
@@ -150,7 +150,7 @@ static class Hostile
 
 		void Do(Action what)
 		{
-			long start = Stopwatch.GetTimestamp(), bytes = GC.GetAllocatedBytesForCurrentThread();
+			long start = Stopwatch.GetTimestamp(), bytes = GC.GetTotalMemory(false); // (IL2CPP ends the program at GetAllocatedBytesForCurrentThread.)
 
 			try { what(); }
 			catch (JsException e)
@@ -167,7 +167,7 @@ static class Hostile
 
 			long time = (Stopwatch.GetTimestamp() - start) * 1000 / Stopwatch.Frequency;
 			Longest = Math.Max(Longest, time);
-			bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+			bytes = GC.GetTotalMemory(false) - bytes;
 
 			if (time > Late)
 				throw new Exception("took " + time + " ms, " + (bytes >> 20) + " MB");

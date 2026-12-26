@@ -25,8 +25,8 @@ namespace JsEngine
 		// All of its functions are there: BytecodeFile.ReadAll.
 		public static byte[] Write(Runtime runtime, FunctionCode top, Module module, JsBytecode parts)
 		{
-			if (top.Debug != null || top.From == null && runtime.HotReload)
-				throw new InvalidOperationException("The code of an engine with a debugger or HotReload cannot be saved: compile it in one without");
+			if (top.Debug != null || top.From == null && (runtime.HotReload || runtime.HeapRecorder != null))
+				throw new InvalidOperationException("The code of an engine with a debugger, HotReload or RecordHeap cannot be saved: compile it in one without");
 
 			if (top.From != null && ((BytecodeFile)top.From).Parts < parts)
 				throw new InvalidOperationException("The script came from a file that has less in it: " + ((BytecodeFile)top.From).Parts);

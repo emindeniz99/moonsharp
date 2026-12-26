@@ -32,7 +32,11 @@ sealed class CodeEditor : IDisposable
 			throw new Exception("the debugger does not answer");
 	}
 
-	void Send(string command, string arguments)
+	string m_Answer;
+	public bool HasAnswer { get { lock (m_Stream) return m_Answer != null; } }
+	public string TakeAnswer() { lock (m_Stream) { string a = m_Answer; m_Answer = null; return a ?? "none"; } }
+
+	public void Send(string command, string arguments)
 	{
 		lock (m_Stream)
 		{
@@ -60,6 +64,8 @@ sealed class CodeEditor : IDisposable
 
 				if (body.Contains("\"command\":\"configurationDone\""))
 					m_IsReady.Set();
+				else if (body.Contains("\"command\":\"evaluate\"") || body.Contains("\"command\":\"completions\""))
+					lock (m_Stream) m_Answer = body;
 				else if (body.Contains("\"event\":\"stopped\""))
 					Send("stackTrace", "{\"threadId\":1}");
 				else if (body.Contains("\"event\":\"output\""))

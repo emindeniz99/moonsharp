@@ -181,14 +181,25 @@ static class Host
 			+ " Array.from('ab').includes('b'), a.slice(1).indexOf(2), (1.5).toFixed(2), a.sort().join('') , 'a b'.split(' ').length, 'a'.toUpperCase(), (function () { return this; }).call(5) + 1, new Date(5).getTime(), Object.keys({ q: 1 }).join()].join(' '); };";
 		const string expected = "6,4 x-- 2 false 3 {\"a\":[3,1,2]} true true 1 1.50 123 2 A 6 5 q";
 		JsLibrary package = JsPackage.Global("Used", () => used);
+		// A long text: its functions are compiled when they are called the first time, here after the changes.
+		JsLibrary late = JsPackage.Global("Used", () => used + "//" + new string('-', 20000)), lateModule = JsPackage.Global("Used", () => used.Replace("globalThis.Used", "export const Used") + "//" + new string('-', 20000));
+		Func<JsLibrary, string> Twice = library =>
+		{
+			using Engine engine = New(library);
+			Run(engine, "Used; " + all);
+			return Run(engine, "let Math = 1, Date = 2; Used()");
+		};
+		Check("a long text", expected + " | " + expected, () => Run(all + " Used()", late) + " | " + Twice(late));
+		Check("a long module", expected + " | " + expected, () => Run(all + " Used()", lateModule) + " | " + Twice(lateModule));
+		Check("the script after it", "changed map", () => Run("function mine() { try { return [1, 2, 3].map(x => x * 2 + 1).join() + 'a function that is long enough to wait for its first call'; } catch (e) { return e.message; } } Used; " + all + " Used(); mine(); //" + new string('-', 20000), late));
 		Check("nothing changed", expected, () => Run("Used()", package));
 		Check("changed before it loads", expected, () => Run(all + " Used()", package));
 		Check("changed after it loaded", expected + " " + expected, () => Run("const first = Used(); " + all + " first + ' ' + Used()", package));
 		// Of a long text a function is compiled at its first call, when the script has changed all.
-		JsLibrary late = JsPackage.Global("Used", () => used.Replace("[a.map", "[(() => [3, 1, 2].map(x => x - 0))().map") + "/*" + new string(' ', 20000) + "*/");
-		Check("compiled after the change", expected, () => Run("const keep = Used; " + all + " keep()", late));
-		Check("compiled after the change of the globals", expected, () => Run("const keep = Used; globalThis.Map = globalThis.Array = globalThis.JSON = globalThis.Object = null; let Math = 1, Date = 2; keep()", late));
-		Check("a late function of the game sees its own", "changed map 7", () => Run("const keep = Used, own = () => { try { return [1].map(x => x).length + 'This function is long enough to be compiled at its first call, and not before it.'; } catch (e) { return e.message + ' ' + Reflect; } };" + all + " let Reflect = 7; keep(); own()" + "/*" + new string(' ', 20000) + "*/", late));
+		JsLibrary wide = JsPackage.Global("Used", () => used.Replace("[a.map", "[(() => [3, 1, 2].map(x => x - 0))().map") + "/*" + new string(' ', 20000) + "*/");
+		Check("compiled after the change", expected, () => Run("const keep = Used; " + all + " keep()", wide));
+		Check("compiled after the change of the globals", expected, () => Run("const keep = Used; globalThis.Map = globalThis.Array = globalThis.JSON = globalThis.Object = null; let Math = 1, Date = 2; keep()", wide));
+		Check("a late function of the game sees its own", "changed map 7", () => Run("const keep = Used, own = () => { try { return [1].map(x => x).length + 'This function is long enough to be compiled at its first call, and not before it.'; } catch (e) { return e.message + ' ' + Reflect; } };" + all + " let Reflect = 7; keep(); own()" + "/*" + new string(' ', 20000) + "*/", wide));
 		Check("the script sees its own", "changed map", () => Run(all + " Used(); try { [1].map(x => x) } catch (e) { e.message }", package));
 		Check("the globals too", expected, () => Run("globalThis.Map = globalThis.Array = globalThis.JSON = globalThis.Object = null; let Math = 1, Date = 2; Used()", package));
 		// Each of these is a call that the engine makes itself, by the standard. The page has the list: README.md, "What a package gets".

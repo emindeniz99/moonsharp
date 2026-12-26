@@ -9,15 +9,17 @@ if [ -e "$out" ] && ! grep -qs "\"$scope\"" "$out/package.json"; then echo "$out
 rm -rf "$out"; mkdir -p "$out/Runtime/Parsing" "$out/Runtime/RegExp" "$out/Documentation~"; out="$(cd "$out" && pwd)"
 cp "$here/package.json" "$here/README.md" "$here/THIRD-PARTY-NOTICES.md" "$here/LICENSE" "$out/"
 # Links that point into the repository
-sed -E 's/\[([^]]*)\]\((Engine|Tests|Unity|Interop|Modules)[^)]*\)/`\1`/g' "$here/../API.md" > "$out/Documentation~/API.md"
+for page in API Profiler Heap; do sed -E 's/\[([^]]*)\]\((Engine|Tests|Unity|Interop|Modules)[^)]*\)/`\1`/g' "$here/../$page.md" > "$out/Documentation~/$page.md"; done
 sed -E 's/\[([^]]*)\]\(\.\.[^)]*\)/\1/g' "$here/../Modules/Temporal/guide.md" > "$out/Documentation~/dates.md"
 sed -E 's/\[([^]]*)\]\((\.\.|README)[^)]*\)/\1/g' "$here/../Modules/Package/parts.md" > "$out/Documentation~/parts.md"
-cp -r "$here/Editor" "$here/Components" "$here/Physics" "$here/Physics2D" "$out/"; cp -r "$here/Samples" "$out/Samples~"; cp -r "$here/VSCode" "$out/VSCode~"; cp "$here/JsEngine.asmdef" "$out/Runtime/"
+cp -r "$here/Editor" "$here/Components" "$here/Physics" "$here/Physics2D" "$here/Console" "$out/"; cp -r "$here/Samples" "$out/Samples~"; cp -r "$here/VSCode" "$out/VSCode~"; cp "$here/JsEngine.asmdef" "$out/Runtime/"
 upm_rsync_filtered "$here/../Engine" "$out/Runtime/Engine"; upm_rsync_filtered "$here/../Interop/Runtime" "$out/Runtime/Interop"; mkdir "$out/Runtime/Debugger"; cp "$here"/../Debugger/*.cs "$out/Runtime/Debugger/"
 # Unity compiles a module only when the project has its scripting define symbol (Editor/JsModules.cs).
 for module in "$here"/../Modules/*/; do to="$out/Modules/$(basename "$module")"; mkdir -p "$to"; cp "$module"*.cs "$module"*.asmdef "$to/"; find "$module" -maxdepth 1 \( -name '*.js' -o -name '*.d.ts' \) -exec cp {} "$to/" \;; if [ -d "$module/Languages" ]; then cp -r "$module/Languages" "$to/"; fi; done
 # The kind of Intl in TypeScript, which its build.mjs makes a file of the game from. Unity does not look into this folder.
 cp -r "$here/../Modules/Intl/Script" "$out/Modules/Intl/Script~"
+# The check of types, in the editor only; TypeScript itself is not in the package.
+mkdir "$out/Editor/TypeCheck"; cp "$here"/../TypeCheck/{CompilerPackage,TypeChecker}.cs "$here"/../TypeCheck/Editor/*.cs "$out/Editor/TypeCheck/"; cp "$here/../TypeCheck/check.js" "$out/Editor/TypeCheck/check.js.txt"
 cp "$here"/../types/*.d.ts "$here/../types/tsconfig.json" "$out/Editor/Types/"
 cp "$research"/JavaScriptOnRegisters/Parsing/*.cs "$out/Runtime/Parsing/"; cp "$research"/JavaScriptRegExp/Engine/*.cs "$out/Runtime/RegExp/"
 generate_unity_metas_recursive "$out" "$scope"

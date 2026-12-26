@@ -50,16 +50,16 @@ namespace JsEngine.Editor
 				Error = "ReferenceError: Temporal is not defined", Needs = new[] { "JSENGINE_NO_BIG_INTEGERS" } },
 			new Module { Name = "Intl", Symbol = "JSENGINE_INTL", Globals = new[] { "Intl" }, Text = "numbers, prices, dates and plurals in the player's language; English alone until the game adds files",
 				Error = "ReferenceError: Intl is not defined" },
-			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", Globals = new string[0], Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from",
+			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from",
 				Error = "no error, but the places are those in the bundle" },
-			new Module { Name = "JSX", Symbol = "JSENGINE_JSX", Globals = new string[0], Text = "elements such as <Button color=\"red\" /> in .tsx and .jsx files, for React, Preact and the like",
+			new Module { Name = "JSX", Symbol = "JSENGINE_JSX", Text = "elements such as <Button color=\"red\" /> in .tsx and .jsx files, for React, Preact and the like",
 				Error = "SyntaxError: Unexpected token '<'. JSX is not in this game" },
 			new Module { Name = "Packages of npm", Symbol = "JSENGINE_PACKAGES", Globals = new[] { "require", "process" }, Text = "import from the folder node_modules beside Assets, and require",
 				Error = "there is no file for import \"immer\"" },
-			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", Text = "libraries of npm as a part of the engine, and parts of the game that come after it was opened. A line for each in C#: JsGame.Options.Libraries.Add(JsPackage.Global(name, () => file.Code))" },
+			new Module { Name = "Bundled libraries", Symbol = "JSENGINE_PACKAGE", Text = "a library of npm that is one file, in the game or downloaded, as a part of the engine, and parts of the game that come after it was opened. A line for each in C#: JsGame.Options.Libraries.Add(JsPackage.Global(name, () => file.Code))" },
 			new Module { Name = "Web", Symbol = "JSENGINE_WEB", Needs = new[] { "JSENGINE_PACKAGE", "JSENGINE_NO_TYPED_ARRAYS", "JSENGINE_NO_WEAKREF" }, Error = "ReferenceError: fetch is not defined",
 				Text = "URL, fetch, WebSocket, TextEncoder and more that libraries of npm ask for. They are files in Modules/Web of this package: the sample Web gives the engine those that the game needs. "
-					+ "It ticks Package, which is in its KB, and keeps the typed arrays and WeakRef",
+					+ "It ticks Bundled libraries, which is in its KB, and keeps the typed arrays and WeakRef",
 				Globals = ("DOMException Event CustomEvent EventTarget AbortController AbortSignal URL URLSearchParams atob btoa TextEncoder TextDecoder structuredClone performance crypto fetch Headers Request Response Blob File FormData "
 					+ "WebSocket MessageEvent CloseEvent").Split(' ') },
 			new Module { Name = "Atomics", Symbol = "JSENGINE_ATOMICS", Globals = new[] { "Atomics", "SharedArrayBuffer" }, Text = "with SharedArrayBuffer, for libraries that ask for them. It keeps the typed arrays",
@@ -67,14 +67,25 @@ namespace JsEngine.Editor
 			new Module { Name = "DeterministicMath", Symbol = "JSENGINE_DETERMINISTICMATH", Text = "Math.sin, Math.pow and the like with the same last digit on every device" },
 		};
 
-		// A part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.
+		// Parts of the engine's own assembly: Engine/Api/Engine.Debugger.cs and JsHeap.cs.
 		internal static readonly Module Debugger = new Module
 		{
 			Name = "Debugger and profiler in release builds too", Symbol = "JSENGINE_DEBUGGER",
 			Text = "to look for a fault in a finished game. Who can connect to its port can run any code in the game. The editor and development builds have them without this tick"
+		}, Heap = new Module
+		{
+			Name = "CountHeap and WhoKeeps in release builds too", Symbol = "JSENGINE_HEAP",
+			Text = "to look for a leak in a finished game. With the stripping level High only a game that calls them grows. The editor and development builds have them without this tick"
 		};
 
-		static IEnumerable<Module> Every { get { return Parts.Concat(All).Append(Debugger); } }
+		// The assembly of the folder Console, whose code is only in the editor and in development builds, also with the tick.
+		internal static readonly Module Console = new Module
+		{
+			Name = "Console in the running game", Symbol = "JSENGINE_CONSOLE",
+			Text = "a button JS in the corner opens it, in the editor and in development builds: a line that you type runs in the game. A finished game does not have it"
+		};
+
+		static IEnumerable<Module> Every { get { return Parts.Concat(All).Append(Debugger).Append(Heap).Append(Console); } }
 		internal static NamedBuildTarget Selected { get { return NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup); } }
 
 #if UNITY_EDITOR // the tests compile this for a player too
@@ -131,6 +142,8 @@ namespace JsEngine.Editor
 				Show(m);
 
 			Show(Debugger);
+			Show(Heap);
+			Show(Console);
 			EditorGUILayout.Space();
 			Text("KB is what a part adds to the download of a phone, with the stripping level of this project (Player > Managed Stripping Level). Several together save a little more or less than their sum. "
 				+ "The ticks are for all platforms.");
@@ -138,6 +151,9 @@ namespace JsEngine.Editor
 			using (new EditorGUI.DisabledScope(s_Changes.Count == 0))
 				if (GUILayout.Button("Apply: Unity compiles again", GUILayout.ExpandWidth(false)))
 					Apply();
+
+			EditorGUILayout.Space();
+			TypeErrors.Show();
 		}
 
 		static void Show(Module m)

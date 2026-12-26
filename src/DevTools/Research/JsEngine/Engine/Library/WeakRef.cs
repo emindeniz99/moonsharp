@@ -58,7 +58,8 @@ namespace JsEngine
 
 		void VisitWeak(MemoryMeter meter)
 		{
-			if (m_Kept != null)
+			// Until the next job only: for who looks for a leak a WeakRef holds nothing.
+			if (m_Kept != null && meter.IsForLimit)
 			{
 				meter.Count(40L * m_Kept.Count);
 

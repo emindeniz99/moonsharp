@@ -492,6 +492,9 @@ static class InteropTests
 		Events();
 		Attached();
 		Review.Run(Equal);
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_HEAP
+		Heaps.Run(Equal);
+#endif
 		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");
 		return s_Bad == 0 ? 0 : 1;
 	}

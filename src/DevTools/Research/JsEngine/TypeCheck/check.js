@@ -6,7 +6,7 @@
 	const files = new Set(), versions = new Map(); let builder;
 	const read = ts.parseConfigFileTextToJson('/tsconfig.json', config), converted = ts.convertCompilerOptionsFromJson((read.config || {}).compilerOptions, '/');
 	const settings = Object.assign(converted.options, { noEmit: true }), wrong = [read.error, ...converted.errors].filter(Boolean);
-	const exists = path => path.startsWith('/lib/') ? parsed.has(path) || readFile(path) !== undefined : files.has(path);
+	const exists = path => path.startsWith('/lib/') ? parsed.has(path) || readFile(path) !== undefined : files.has(path) || /\/node_modules\/|\.json$/.test(path) && readFile(path) !== undefined;
 	const token = { isCancellationRequested: isStopped, throwIfCancellationRequested() { if (isStopped()) throw new ts.OperationCanceledException(); } };
 	const host = {
 		getSourceFile(path, languageVersion) {
@@ -25,7 +25,7 @@
 		}
 		let all;
 		try {
-			builder = ts.createSemanticDiagnosticsBuilderProgram([...files].filter(x => /\.[cm]?ts$/.test(x)), settings, host, builder);
+			builder = ts.createSemanticDiagnosticsBuilderProgram([...files].filter(x => /\.([cm]?ts|tsx)$/.test(x)), settings, host, builder);
 			all = [...wrong, ...builder.getOptionsDiagnostics(token), ...builder.getSyntacticDiagnostics(undefined, token), ...builder.getGlobalDiagnostics(token), ...builder.getSemanticDiagnostics(undefined, token)];
 		} catch (e) {
 			if (e instanceof ts.OperationCanceledException) return undefined; throw e;

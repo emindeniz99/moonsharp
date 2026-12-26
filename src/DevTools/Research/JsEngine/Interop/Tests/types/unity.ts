@@ -34,3 +34,19 @@ class Mover extends JsBehaviour {
 class Wrong extends JsBehaviour { override update(deltaTime: string) { } }
 // @ts-expect-error no such message
 class Unknown extends JsBehaviour { override upd() { } }
+
+class Waiter extends JsBehaviour {
+	override async start() {
+		await this.wait(2);
+		await this.waitUntil(() => cube.activeSelf, AbortSignal.any([this.destroyed, AbortSignal.timeout(500)]));
+		const c = new AbortController();
+		await Promise.all([this.waitFrame(c.signal), JsBehaviour.waitUnscaled(1), Waiter.wait(1, this.destroyed)]);
+		c.abort();
+		// @ts-expect-error a number
+		await this.wait("2");
+		// @ts-expect-error a function
+		await this.waitUntil(true);
+		// @ts-expect-error made by a controller
+		new AbortSignal();
+	}
+}

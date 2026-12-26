@@ -9,7 +9,7 @@ using JsEngine;
 using JsEngine.Parsing;
 
 // ways KIND SEED FILE...   FILE: from ../fuzz.py mixed or parts. Its functions, a few at a time, stand in the text of a script or module and run in every way that there is.
-//   same:   from the text, from a file of each kind and from the cache, as a script, a module, a package and a file of npm, after a reload, with a debugger, a profiler, limits: all say the same
+//   same:   from the text, from a file of each kind and from the cache, as a script, a module, a package and a file of npm, after a reload, with a debugger, a profiler, RecordHeap, limits: all say the same
 //   cut:    a limit ends them somewhere. Nothing of the script runs after it, no exception but JsException, what was cut answers alike in all ways, and the next run is as in a new engine
 //   each:   each function alone, ended after 1 step, after 2, and so on to its end
 //   modules: programs of several modules from ../fuzz_modules.py, each module from another source; SHOW: also the files for Node

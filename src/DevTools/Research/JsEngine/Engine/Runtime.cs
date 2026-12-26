@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace JsEngine
 {
@@ -35,6 +36,7 @@ namespace JsEngine
 #pragma warning disable 0169, 0649 // a finished game has no debugger and no profiler
 		DebugHook m_Debugger;
 		Watcher m_Watcher; // the debugger, the profiler, or null
+		public HeapRecorder HeapRecorder { get; set; } // or null
 		long m_StoppedTime; // in the debugger: no time of a script
 #pragma warning restore 0169, 0649
 		Check m_Check;
@@ -124,6 +126,13 @@ namespace JsEngine
 
 		// While Engine.Tick calls a timer and then what promises have waiting: when the time for both is over. Without a limit, and at other times, the largest number.
 		public long TaskDeadline = long.MaxValue;
+
+		// For another thread: the script that runs ends at its next check, as one whose time is over, and so does each after it.
+		public void EndSoon()
+		{
+			Volatile.Write(ref TaskDeadline, 0);
+			Volatile.Write(ref m_Deadline, 0);
+		}
 
 		public long NewDeadline { get { return TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue; } }
 

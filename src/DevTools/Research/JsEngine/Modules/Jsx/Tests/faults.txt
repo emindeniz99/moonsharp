@@ -7,7 +7,7 @@ file Modules/Jsx/JsxFile.cs
 
 == jsx-key-stays: the key is a property too
 file Modules/Jsx/JsxFile.cs
-- p.m_Stack[--p.m_Sp] = null;
+- p.m_Stack[--p.m_Sp] = default;
 + p.m_Sp += 0;
 
 == jsx-spread-child: one child that is a spread calls jsx and not jsxs
@@ -90,5 +90,5 @@ file Modules/Jsx/JsxFile.cs
 
 == jsx-in-ts: a .ts file takes JSX
 file Engine/Jsx.cs
-- if (runtime.Jsx != null && (file.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase)))
+- if (runtime.Jsx != null && Runtime.IsJsx(file))
 + if (runtime.Jsx != null)

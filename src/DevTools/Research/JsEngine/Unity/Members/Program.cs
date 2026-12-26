@@ -15,6 +15,15 @@ static class Program
 {
 	static int Main(string[] args)
 	{
+		// Members --has FOLDER TYPE MEMBER... : whether a type of the DLLs in FOLDER has these members, also internal ones.
+		if (args.Length > 3 && args[0] == "--has")
+		{
+			var of = new Library(args[1], "UnityEngine.CoreModule");
+			string[] not = args.Skip(3).Where(member => !of.Has(new Use { Type = args[2], Member = member })).ToArray();
+			Console.WriteLine(args[1] + ": " + args[2] + (not.Length == 0 ? " has all " + (args.Length - 3) : " has not " + string.Join(", ", not)));
+			return not.Length == 0 ? 0 : 1;
+		}
+
 		bool update = args.Length > 0 && args[0] == "--update";
 
 		if (update)
@@ -141,23 +150,24 @@ static class Program
 	{
 		sealed class Found { public MetadataReader In; public TypeDefinitionHandle Type; }
 
-		readonly string m_Folder;
+		readonly string m_Folder, m_First;
 		readonly Dictionary<string, MetadataReader> m_Files = new Dictionary<string, MetadataReader>();
 		readonly Dictionary<string, Dictionary<string, Found>> m_Types = new Dictionary<string, Dictionary<string, Found>>();
 		readonly Dictionary<string, HashSet<string>> m_Members = new Dictionary<string, HashSet<string>>();
 		readonly Names m_Names = new Names();
 
-		public Library(string folder)
+		public Library(string folder, string first = "netstandard")
 		{
 			m_Folder = folder;
+			m_First = first;
 
-			if (Open("netstandard") == null || Open("mscorlib") == null)
-				throw new FileNotFoundException("no netstandard.dll and mscorlib.dll in " + folder);
+			if (Open(first) == null || first == "netstandard" && Open("mscorlib") == null)
+				throw new FileNotFoundException("no " + first + ".dll, or no mscorlib.dll, in " + folder);
 		}
 
 		public bool Has(Use use)
 		{
-			HashSet<string> members = Members("netstandard", use.Type);
+			HashSet<string> members = Members(m_First, use.Type);
 			return members != null && (use.Member == null || members.Contains(use.Member));
 		}
 
@@ -232,7 +242,7 @@ static class Program
 				MethodDefinition method = m.GetMethodDefinition(handle);
 				var access = method.Attributes & System.Reflection.MethodAttributes.MemberAccessMask;
 
-				if (access >= System.Reflection.MethodAttributes.Family && access != System.Reflection.MethodAttributes.Assembly)
+				if (m_First != "netstandard" || access >= System.Reflection.MethodAttributes.Family && access != System.Reflection.MethodAttributes.Assembly)
 					members.Add(Names.Method(m.GetString(method.Name), method.DecodeSignature(m_Names, null)));
 			}
 

@@ -211,6 +211,9 @@ namespace JsEngine
 		}
 
 		// The value for engine, which must be the one that it belongs to.
+		// As in if (v).
+		internal bool IsTruthy { get { return m_Owner != null && m_Value.Truthy; } }
+
 		internal Value For(Engine engine)
 		{
 			if (m_Owner == null)

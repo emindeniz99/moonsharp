@@ -10,16 +10,16 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 |---|---|---|---|
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times: [how a game uses it](Temporal/guide.md) |
 | [Intl](Intl/README.md) | `JsIntl.For("tr-TR", files)` | `JSENGINE_INTL` | numbers, prices, dates and plurals in each language |
-| [SourceMaps](SourceMaps/README.md) | `JsSourceMaps.Library` | `JSENGINE_SOURCEMAPS` | errors, profiles and the debugger name the files before the bundler |
-| [Jsx](Jsx/README.md) | `JsJsx.Library` | `JSENGINE_JSX` | elements such as `<Button />` in `.jsx` and `.tsx` files |
-| [Packages](Packages/README.md) | `new JsPackages(exists, read).Library` | `JSENGINE_PACKAGES` | packages of npm, with `require` |
+| [SourceMaps](SourceMaps/README.md) | `JsSourceMaps.Library` | `JSENGINE_SOURCEMAPS` | errors, profiles, the debugger and the count of objects name the files before the bundler |
 | [Atomics](Atomics/README.md) | `JsAtomics.Library` | `JSENGINE_ATOMICS` | `SharedArrayBuffer` and `Atomics`, for libraries that name them; an engine is one thread |
 | [DeterministicMath](DeterministicMath/README.md) | `JsDeterministicMath.Library` | `JSENGINE_DETERMINISTICMATH` | `Math.sin`, `**` and the like with the same last digit on every device |
-| [Package](Package/README.md) | `JsPackage.Global(name, () => text)` | `JSENGINE_PACKAGE` | libraries in JavaScript, such as those of npm, as a part of the engine: in the game or downloaded, and [parts](Package/parts.md) that a game installs after it was opened |
+| [Package](Package/README.md) | `JsPackage.Global(name, () => text)` | `JSENGINE_PACKAGE` | a library that is one file, in the game or downloaded, as a part of the engine: it loads when a script needs it, and no script breaks it. Also [parts](Package/parts.md) that a game installs after it was opened. The tick is *Bundled libraries* |
 | [Web](Web/README.md) | `JsWeb.Url(() => text)` and nine more | `JSENGINE_WEB` with `JSENGINE_PACKAGE` | `URL`, `fetch`, `WebSocket`, `TextEncoder` and more that packages of npm ask for, themselves in JavaScript |
+| [Jsx](Jsx/README.md) | `JsJsx.Library` | `JSENGINE_JSX` | elements such as `<Button />` in `.jsx` and `.tsx` files |
+| [Packages](Packages/README.md) | `new JsPackages(exists, read).Library` | `JSENGINE_PACKAGES` | packages of npm as `npm install` leaves them in `node_modules`, with `require` |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The tick is all
-that a game needs: `JsGame` gives the module to its engine. Only Package and Web want a line in C# for each library, since they need its text: `JsGame.Options.Libraries.Add(..)` before the first script starts, as the sample
+that a game needs: `JsGame` gives the module to its engine. Only Package (*Bundled libraries*) and Web want a line in C# for each library, since they need its text: `JsGame.Options.Libraries.Add(..)` before the first script starts, as the sample
 *Web* does it. Without the tick a script that says `Temporal` gets an error, and the Console says which tick is missing. The line above is for an engine of one's own, and code that has to compile without the tick stands in
 `#if JSENGINE_TEMPORAL`.
 
@@ -30,6 +30,16 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 **Without a module** a finished game is the same as before the modules came, against the core at ac3de26b9: at High 3,888,752 bytes of machine code and 7,490,936 of the stripped file, to the byte. The metadata has 24 bytes more, since it says of
 some methods that they are internal and not private. At Minimal it has 14,744 bytes of code more, 9 KB of download: `JsScripts`, which was in the Unity package before and is in the engine now.
 
+What a game without a tick pays for the places in the core that the web, the waits and the console in Unity, and the count of objects have, in a game without `UnityEngine`:
+
+| | machine code, High | download | machine code, Minimal | download |
+|---|---:|---:|---:|---:|
+| the core at a459da5a | 3,889,500 | 2,913,900 | 5,069,832 | 3,720,597 |
+| with `Package`, `Web`, `Atomics`, `DeterministicMath` | +1,072 | +314 | +1,460 | +1,715 |
+| and the waits and the console | +1,668 | +2,172 | +2,160 | +2,723 |
+| and the count of objects | +476 | +566 | +568 | +788 |
+| all of it, against the core at 0086580e with JSX, packages and compiled files | +2,040 | +2,234 | +2,380 | +4,778 |
+
 **With it**, against the same game without it:
 
 | | machine code, High | download | machine code, Minimal | download |
@@ -38,13 +48,13 @@ some methods that they are internal and not private. At Minimal it has 14,744 by
 | its reader of `zones.txt` ([Zones](Zones/README.md)) more; the file from 2000 on is 9 KB with deflate | 6,816 | 3,588 | in it | in it |
 | `Intl` in C# with English; each other language is a file of 6 to 13 KB | 262,968 | 194,823 | 268,320 | 217,951 |
 | `SourceMaps` | 29,476 | 18,020 | 21,440 | 14,380 |
-| `Jsx` (measured with Unity 2022.3.62f3) | 20,008 | 14,389 | 20,728 | 19,229 |
-| `Packages` (the same) | 41,512 | 27,181 | 39,868 | 27,226 |
 | `Atomics` | 13,752 | 7,265 | 13,752 | 10,075 |
 | `DeterministicMath` | 15,700 | 14,119 | 15,636 | 14,042 |
 | `Package`, without the text of a library, with the big integers | 59,196 | 33,624 | 95,624 | 59,196 |
 | the installer in it, `JsParts` ([parts](Package/parts.md)), more | 87,368 | 57,856 | in it | in it |
 | `Web`, all ten parts, on top of `Package`; their texts are 30.7 KB with gzip | 24,136 | 17,340 | 21,464 | 18,069 |
+| `Jsx` (measured with Unity 2022.3.62f3) | 20,008 | 14,389 | 20,728 | 19,229 |
+| `Packages` (the same) | 41,512 | 27,181 | 39,868 | 27,226 |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 

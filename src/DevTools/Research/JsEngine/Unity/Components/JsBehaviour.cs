@@ -29,6 +29,7 @@ namespace JsEngine
 		internal Action<float> UpdateEach, FixedEach, LateEach;
 		internal Action<bool> Paused;
 		internal JsMessages Messages;
+		internal JsValue Controller; // of this.destroyed, once a script has asked for it
 		[NonSerialized] internal bool IsWaiting; // for the end of the file, which has an await at its top
 		[NonSerialized] internal bool IsOn, IsGone; // enabled, and destroyed: JsRunner does not ask Unity for each object in each frame
 		[NonSerialized] bool m_IsOpen;
@@ -236,6 +237,7 @@ namespace JsEngine
 				Call(m_Disable);
 
 			Call(m_Destroy);
+			JsGame.EndWaits(this);
 			Forget();
 		}
 
@@ -246,6 +248,7 @@ namespace JsEngine
 			UpdateEach = FixedEach = LateEach = null;
 			Paused = null;
 			RemoveMessages();
+			Controller = default(JsValue);
 			IsWaiting = false;
 			m_Failures = 0;
 		}

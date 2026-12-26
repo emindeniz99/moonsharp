@@ -20,6 +20,7 @@ app+=(late); lines=0 # every function compiled at its first call, also the short
 for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | library-2027.js | same-math.js) continue ;; esac; compare "all late: $(basename "$f")" "$f"; done
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/fuzz.py" programs 2000 "$seed" > "$tmp/f.js"; compare "all late: programs $seed" "$tmp/f.js"; done
 app=("$@"); echo "all functions late: $lines lines the same"
+lines=0; export JS_DEBUG=step; for f in chains known-math known-calls; do compare "$f.js with a debugger" "$here/$f.js"; done; unset JS_DEBUG; echo "with a debugger at each statement: $lines lines the same"
 # With the names of files and lines. NAME.txt has the lines that are another on purpose: what Node says and what this engine says.
 for f in stack async-stack mistakes console; do
   node "$here/named.cjs" "$here/$f.js" > "$tmp/node" 2>&1; "${app[@]}" run "$here/$f.js" > "$tmp/ours" 2>&1; diff "$tmp/node" "$tmp/ours" | grep '^[<>]' > "$tmp/diff"

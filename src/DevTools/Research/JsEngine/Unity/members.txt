@@ -8,6 +8,9 @@ System.Action`1::Void Invoke(!0)
 System.Action`2
 System.Action`2::Void .ctor(Object, IntPtr)
 System.Action`2::Void Invoke(!0, !1)
+System.Action`3
+System.Action`3::Void .ctor(Object, IntPtr)
+System.Action`3::Void Invoke(!0, !1, !2)
 System.Activator
 System.Activator::static !!0 CreateInstance`1()
 System.AppDomain
@@ -66,6 +69,7 @@ System.BitConverter::static Int32 ToInt32(Byte[], Int32)
 System.BitConverter::static Int64 DoubleToInt64Bits(Double)
 System.BitConverter::static Single Int32BitsToSingle(Int32)
 System.BitConverter::static Single ToSingle(Byte[], Int32)
+System.BitConverter::static String ToString(Byte[])
 System.BitConverter::static UInt64 ToUInt64(Byte[], Int32)
 System.Boolean
 System.Buffer
@@ -89,6 +93,7 @@ System.Byte
 System.Byte::String ToString(String)
 System.Char
 System.Char::String ToString()
+System.Char::static Boolean IsDigit(Char)
 System.Char::static Boolean IsHighSurrogate(Char)
 System.Char::static Boolean IsLetter(Char)
 System.Char::static Boolean IsLetterOrDigit(Char)
@@ -117,6 +122,7 @@ System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator
 System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator::!1 get_Current()
 System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator::Boolean MoveNext()
 System.Collections.Generic.Dictionary`2+ValueCollection::System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.Dictionary`2+ValueCollection::Void CopyTo(!1[], Int32)
 System.Collections.Generic.Dictionary`2::!1 get_Item(!0)
 System.Collections.Generic.Dictionary`2::Boolean ContainsKey(!0)
 System.Collections.Generic.Dictionary`2::Boolean Remove(!0)
@@ -223,9 +229,11 @@ System.Collections.Generic.Stack`1::Int32 get_Count()
 System.Collections.Generic.Stack`1::Void .ctor()
 System.Collections.Generic.Stack`1::Void Push(!0)
 System.Collections.IEnumerable
+System.Collections.IEnumerable::System.Collections.IEnumerator GetEnumerator()
 System.Collections.IEnumerator
 System.Collections.IEnumerator::Boolean MoveNext()
 System.Collections.IEnumerator::Object get_Current()
+System.Collections.IEnumerator::Void Reset()
 System.Comparison`1
 System.Comparison`1::Void .ctor(Object, IntPtr)
 System.Convert
@@ -255,6 +263,8 @@ System.Delegate::static System.Delegate Remove(System.Delegate, System.Delegate)
 System.Diagnostics.DebuggableAttribute
 System.Diagnostics.DebuggableAttribute+DebuggingModes
 System.Diagnostics.DebuggableAttribute::Void .ctor(System.Diagnostics.DebuggableAttribute+DebuggingModes)
+System.Diagnostics.DebuggerHiddenAttribute
+System.Diagnostics.DebuggerHiddenAttribute::Void .ctor()
 System.Diagnostics.Stopwatch
 System.Diagnostics.Stopwatch::System.TimeSpan get_Elapsed()
 System.Diagnostics.Stopwatch::field Int64 Frequency
@@ -353,6 +363,10 @@ System.IO.Stream::Void Dispose()
 System.IO.Stream::Void Flush()
 System.IO.Stream::Void Write(Byte[], Int32, Int32)
 System.IO.Stream::Void WriteByte(Byte)
+System.IO.TextWriter
+System.IO.TextWriter::Void Write(Char)
+System.IO.TextWriter::Void Write(Object)
+System.IO.TextWriter::Void Write(String)
 System.Int32
 System.Int32::Int32 CompareTo(Int32)
 System.Int32::String ToString()
@@ -367,6 +381,7 @@ System.Int32::static Int32 Parse(String, System.IFormatProvider)
 System.Int64
 System.Int64::Int32 CompareTo(Int64)
 System.Int64::String ToString()
+System.Int64::String ToString(String, System.IFormatProvider)
 System.Int64::String ToString(System.IFormatProvider)
 System.Int64::static Int64 Parse(String, System.IFormatProvider)
 System.InvalidCastException
@@ -415,6 +430,7 @@ System.Math::static Int32 Sign(Int64)
 System.Math::static Int64 Abs(Int64)
 System.Math::static Int64 Max(Int64, Int64)
 System.Math::static Int64 Min(Int64, Int64)
+System.Math::static Single Max(Single, Single)
 System.Math::static UInt32 Min(UInt32, UInt32)
 System.Math::static UInt64 Min(UInt64, UInt64)
 System.MemoryExtensions
@@ -447,6 +463,7 @@ System.Net.Sockets.TcpListener::Void .ctor(System.Net.IPAddress, Int32)
 System.Net.Sockets.TcpListener::Void Start()
 System.Net.Sockets.TcpListener::Void Stop()
 System.NotSupportedException
+System.NotSupportedException::Void .ctor()
 System.NotSupportedException::Void .ctor(String)
 System.Nullable`1
 System.Nullable`1::!0 GetValueOrDefault()
@@ -530,6 +547,8 @@ System.Runtime.CompilerServices.IsByRefLikeAttribute::Void .ctor()
 System.Runtime.CompilerServices.IsReadOnlyAttribute
 System.Runtime.CompilerServices.IsReadOnlyAttribute::Void .ctor()
 System.Runtime.CompilerServices.IsVolatile
+System.Runtime.CompilerServices.IteratorStateMachineAttribute
+System.Runtime.CompilerServices.IteratorStateMachineAttribute::Void .ctor(System.Type)
 System.Runtime.CompilerServices.RuntimeCompatibilityAttribute
 System.Runtime.CompilerServices.RuntimeCompatibilityAttribute::Void .ctor()
 System.Runtime.CompilerServices.RuntimeHelpers
@@ -553,6 +572,8 @@ System.Security.Cryptography.HashAlgorithm::Byte[] ComputeHash(Byte[])
 System.Security.Cryptography.HashAlgorithm::Byte[] TransformFinalBlock(Byte[], Int32, Int32)
 System.Security.Cryptography.HashAlgorithm::Byte[] get_Hash()
 System.Security.Cryptography.HashAlgorithm::Int32 TransformBlock(Byte[], Int32, Int32, Byte[], Int32)
+System.Security.Cryptography.MD5
+System.Security.Cryptography.MD5::static System.Security.Cryptography.MD5 Create()
 System.Security.Cryptography.RandomNumberGenerator
 System.Security.Cryptography.RandomNumberGenerator::Void GetBytes(Byte[], Int32, Int32)
 System.Security.Cryptography.RandomNumberGenerator::static System.Security.Cryptography.RandomNumberGenerator Create()
@@ -603,8 +624,12 @@ System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
 System.String::String ToUpperInvariant()
 System.String::String Trim()
+System.String::String TrimEnd()
 System.String::String TrimEnd(Char)
+System.String::String TrimEnd(Char[])
+System.String::String TrimStart()
 System.String::String TrimStart(Char)
+System.String::String TrimStart(Char[])
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
 System.String::String[] Split(Char[], System.StringSplitOptions)
@@ -642,8 +667,10 @@ System.Text.Encoding::String GetString(Byte[])
 System.Text.Encoding::String GetString(Byte[], Int32, Int32)
 System.Text.Encoding::static System.Text.Encoding get_ASCII()
 System.Text.Encoding::static System.Text.Encoding get_UTF8()
+System.Text.Encoding::static System.Text.Encoding get_Unicode()
 System.Text.NormalizationForm
 System.Text.RegularExpressions.Capture
+System.Text.RegularExpressions.Capture::Int32 get_Index()
 System.Text.RegularExpressions.Capture::String get_Value()
 System.Text.RegularExpressions.Group
 System.Text.RegularExpressions.Group::Boolean get_Success()
@@ -654,9 +681,14 @@ System.Text.RegularExpressions.Match::System.Text.RegularExpressions.GroupCollec
 System.Text.RegularExpressions.MatchCollection
 System.Text.RegularExpressions.MatchCollection::System.Collections.IEnumerator GetEnumerator()
 System.Text.RegularExpressions.Regex
+System.Text.RegularExpressions.Regex::Boolean IsMatch(String)
+System.Text.RegularExpressions.Regex::String Replace(String, String)
+System.Text.RegularExpressions.Regex::System.Text.RegularExpressions.Match Match(String)
 System.Text.RegularExpressions.Regex::System.Text.RegularExpressions.Match Match(String, Int32)
 System.Text.RegularExpressions.Regex::System.Text.RegularExpressions.MatchCollection Matches(String)
+System.Text.RegularExpressions.Regex::Void .ctor(String)
 System.Text.RegularExpressions.Regex::Void .ctor(String, System.Text.RegularExpressions.RegexOptions)
+System.Text.RegularExpressions.Regex::static String Replace(String, String, String)
 System.Text.RegularExpressions.RegexOptions
 System.Text.StringBuilder
 System.Text.StringBuilder::Char get_Chars(Int32)
@@ -666,6 +698,7 @@ System.Text.StringBuilder::System.Text.StringBuilder Append(Char)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Char, Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Char[], Int32, Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Append(Int64)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Object)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String, Int32, Int32)
@@ -674,6 +707,7 @@ System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormat
 System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object, Object)
 System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object, Object, Object)
 System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object[])
+System.Text.StringBuilder::System.Text.StringBuilder Clear()
 System.Text.StringBuilder::System.Text.StringBuilder Insert(Int32, String, Int32)
 System.Text.StringBuilder::Void .ctor()
 System.Text.StringBuilder::Void .ctor(Int32)
@@ -684,6 +718,7 @@ System.Text.StringBuilder::Void set_Length(Int32)
 System.ThreadStaticAttribute
 System.ThreadStaticAttribute::Void .ctor()
 System.Threading.Interlocked
+System.Threading.Interlocked::static !!0 CompareExchange`1(!!0&, !!0, !!0)
 System.Threading.Interlocked::static Int32 CompareExchange(Int32&, Int32, Int32)
 System.Threading.Interlocked::static Int32 Exchange(Int32&, Int32)
 System.Threading.Interlocked::static Int32 Increment(Int32&)

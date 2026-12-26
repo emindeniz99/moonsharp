@@ -152,7 +152,7 @@ namespace JsEngine
 
 				if (file.IsModule != (into != null))
 					wrong = file.Name + (into != null ? " is bytecode of a script and not of a module" : " is bytecode of a module: give it to EngineOptions.ModuleLoader");
-				else if (file.IsText || (m_Debugger != null || HotReload) && file.Source != null)
+				else if (file.IsText || (m_Debugger != null || HotReload || HeapRecorder != null) && file.Source != null)
 				{
 					text = file.Source;
 					isTypeScript = file.IsTypeScript;
@@ -204,8 +204,8 @@ namespace JsEngine
 			object wanted = null;
 			JsFunction made = null;
 
-			// A debugger and Reload need what only the compiler knows.
-			if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload)
+			// A debugger, Reload and a HeapRecorder need what only the compiler knows.
+			if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload && HeapRecorder == null)
 				made = Cache.Find(this, text, isTypeScript, name, into, parameters, parameters != null ? string.Join(",", parameters) : JsxFormOf(this, name), seen, out wanted);
 
 			if (made != null || m_Stopped || !MayCompile(text))

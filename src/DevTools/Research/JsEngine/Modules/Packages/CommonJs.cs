@@ -215,6 +215,15 @@ namespace JsEngine
 			}
 		}
 
+		public override string NameOf(object cell)
+		{
+			foreach (KeyValuePair<string, Cell> one in m_Cells)
+				if (one.Value == cell)
+					return one.Key;
+
+			return null;
+		}
+
 		public override void Visit(MemoryMeter meter)
 		{
 			meter.Count(200);

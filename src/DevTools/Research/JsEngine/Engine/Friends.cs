@@ -4,6 +4,10 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("JsEngine.Unity")]
 [assembly: InternalsVisibleTo("JsEngine.Editor")]
 
+#if JSENGINE_CONSOLE
+[assembly: InternalsVisibleTo("JsEngine.Unity.Console")]
+#endif
+
 // The modules (../Modules/README.md), each with the symbol that Unity compiles it with, so that a game without one has not even its name. Engine.csproj names them for .NET.
 #if JSENGINE_TEMPORAL
 [assembly: InternalsVisibleTo("JsEngine.Temporal")]
@@ -13,12 +17,6 @@ using System.Runtime.CompilerServices;
 #endif
 #if JSENGINE_SOURCEMAPS
 [assembly: InternalsVisibleTo("JsEngine.SourceMaps")]
-#endif
-#if JSENGINE_JSX
-[assembly: InternalsVisibleTo("JsEngine.Jsx")]
-#endif
-#if JSENGINE_PACKAGES
-[assembly: InternalsVisibleTo("JsEngine.Packages")]
 #endif
 #if JSENGINE_ATOMICS
 [assembly: InternalsVisibleTo("JsEngine.Atomics")]
@@ -31,4 +29,10 @@ using System.Runtime.CompilerServices;
 #endif
 #if JSENGINE_PACKAGE
 [assembly: InternalsVisibleTo("JsEngine.Package")]
+#endif
+#if JSENGINE_JSX
+[assembly: InternalsVisibleTo("JsEngine.Jsx")]
+#endif
+#if JSENGINE_PACKAGES
+[assembly: InternalsVisibleTo("JsEngine.Packages")]
 #endif

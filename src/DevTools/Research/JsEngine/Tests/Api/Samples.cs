@@ -278,6 +278,28 @@ static class Samples
 		profile.Stop();
 	}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_HEAP
+	public static void Heap()
+	{
+		using var engine = new Engine();
+		engine.RecordHeap();                                            // before the first script, and only in development
+		engine.Run("class Enemy { }\nconst listeners = [];\nfunction round() { const enemy = new Enemy(); listeners.push(() => enemy); }", "enemy.js");
+		JsValue round = engine.Global.Get("round");
+		round.Call();
+
+		JsHeap before = engine.CountHeap();
+
+		for (int k = 0; k < 10; k++)
+			round.Call();
+
+		Debug.Log(engine.CountHeap().Since(before));                    // +10 Enemy made at round (enemy.js:3)
+		Debug.Log(engine.WhoKeepsAll("Enemy"));                         // 11  listeners[*] -> function (anonymous) (enemy.js:3) -> enemy
+
+		Check.That(s_Log[0].Contains("+10  Enemy made at round (enemy.js:3)"), s_Log[0]);
+		Check.That(s_Log[1].Contains("11 x Enemy\n     11  listeners[*] -> function (anonymous) (enemy.js:3) -> enemy\n"), s_Log[1]);
+	}
+#endif
+
 	public static void RunAll()
 	{
 		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, AsBytecode, Cached, Classes,
@@ -289,6 +311,10 @@ static class Samples
 			s_Log.Clear();
 			Check.Run("sample " + sample.Method.Name, sample);
 		}
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_HEAP
+		s_Log.Clear();
+		Check.Run("sample Heap", Heap);
+#endif
 	}
 }
 

@@ -1,14 +1,9 @@
 # Type errors in Unity's Console, without Node
 
-**A design and a prototype, in no package and promised to nobody.** The compiler of TypeScript is a program in JavaScript, and [our engine](../README.md) runs it. So the Unity editor can say what `tsc --noEmit` says, on a machine that has
-Unity and no Node.
+The compiler of TypeScript is a program in JavaScript, and [our engine](../README.md) runs it. So the Unity editor can say what `tsc --noEmit` says, on a machine that has Unity and no Node.
+It is an optional part of the [Unity package](../Unity/README.md#type-errors-in-the-console), off until somebody sets a tick. Tried in 2022.3.62f3 and 6000.3.27f2 in batch mode; nobody has looked at it in an open editor.
 
-## What the user does
-
-1. Puts `typescript-6.0.3.tgz` from npm into the folder of the project, beside `Assets`, as it is: `https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz`. Or they have `node_modules/typescript` there already.
-2. Changes a script. The errors of all scripts are in the Console some seconds later, and those of later changes at once. A click on the place opens the file.
-
-Without the package nothing happens, and nothing is loaded. Nothing of it is shipped with ours, downloaded by it, or part of a game: all of this is in the editor.
+Nothing of TypeScript is shipped with the package or part of a game. The user brings it or clicks a button that says the address and the size; the download is compared with npm's hash (SHA-512).
 
 **Versions:** 5.9 and 6.0. From 7.0 on (July 2026) TypeScript is a native program, and its package has no `typescript.js`; the message says so. 6.0.3 is the last one that works, and it will not learn the syntax of later versions.
 
@@ -19,17 +14,27 @@ Without the package nothing happens, and nothing is loaded. Nothing of it is shi
 | [CompilerPackage.cs](CompilerPackage.cs) | gives the files of the package, from the folder or out of the `.tgz` |
 | [check.js](check.js) | asks the compiler for all messages. It keeps what it knows between two checks: the compiler's own `BuilderProgram` looks only at files that a change can reach |
 | [TypeChecker.cs](TypeChecker.cs) | an engine on a thread of its own, through the public API. Its methods never wait. A change during a check ends that check (the compiler asks between two statements), and the next one goes on from there |
-| [Editor/TypeErrors.cs](Editor/TypeErrors.cs) | tells the checker which `.ts` files Unity imported, deleted or moved, and writes to the Console |
+| [Editor/TypeErrors.cs](Editor/TypeErrors.cs) | tells the checker which `.ts`, `.tsx` and imported `.json` files Unity imported, deleted or moved, and gives the messages to the importer; the tick on the page of the settings |
+| [Editor/CompilerDownload.cs](Editor/CompilerDownload.cs) | the button |
 | [Trial.cs](Trial.cs) | an editor for tests: a main thread that must not wait |
 
-The settings are those of `Assets/tsconfig.json`, which the package can write already (*Assets > Create > JavaScript Types for Code Editors*), and the types of Unity and of the game come from `Assets/JsEngine.d.ts`.
+The settings are those of `Assets/tsconfig.json`, else those of the package. The types of the engine, of Unity and of the game's own C# classes come from the same text that is written to `Assets/JsEngine.d.ts` for
+code editors, but from memory, so nobody has to write that file.
 
 **What was decided, and why**
 
 - **A thread, not a process.** A second program would need Node or .NET on the user's machine.
-- **Nothing before the first change.** Opening a project, or pressing Play, loads no compiler.
+- **Nothing before the first change.** Opening a project, or pressing Play, loads no compiler. Without the tick, or without a `.ts` file, nothing ever does.
 - **A reload of C# ends it.** Unity throws away all managed state then, also at Play if Domain Reload is on. The next change of a script loads the compiler again, in the background. A check that a reload ended is made again.
-- **Only new messages.** Unity has no public way to take a line out of the Console. So a message that was there after the last check is not said again, and "no errors any more" is.
+- **A message stays in the Console until it is repaired**, also after Clear, Play and a reload of C#, and then goes by itself: [ScriptErrors.cs](../Unity/Editor/ScriptErrors.cs), for mistakes in the syntax too.
+  Unity has no public way to take a line out. The messages of an import (`LogImportError`) stay as well; the documentation does not say it. Tried on 2026-12-25 in 2022.3 and 6000.3, in batch mode.
+  So this one file calls two internal methods of `UnityEngine.Debug` by reflection, `LogSticky` and `RemoveLogEntriesByIdentifier`. **That is an exception to the rule "public Unity mechanisms only"**, for the editor alone:
+  2021.3, 2022.3 and 6000.0 have both, and `Unity/check.sh` says it of each editor. Without them the messages are common ones, a line says when a file has no error any more, and the page of the settings says so.
+- **What is wrong is kept** in `Library/JsEngine.Errors.txt`, so an editor that starts shows it without a check, and in `Library/JsEngine.TypeCheck.txt` the hash of each file that was checked. Unity imports files again that
+  have not changed; those are no reason to load the compiler.
+- **Errors in the declarations are not shown**, as with `skipLibCheck`: nobody could repair them. A project without Unity's physics has some.
+- **After C# was compiled** the declarations are compared with those of the last check. Only if they differ is there a check, and only then the compiler is loaded.
+- **The tick is a file in `ProjectSettings`**, not a scripting define symbol as for the modules: it changes nothing in a game, and all C# would be compiled again for it.
 - **It stops nothing.** A script with type errors runs, as everywhere else with TypeScript.
 - **Not while the game runs.** The compiler holds about 120 MB, in the heap of the editor, and each collection looks at them. So Play ends it, and what changed meanwhile is checked afterwards.
 
@@ -52,6 +57,21 @@ A folder with 16 scripts (a game of 14 and two others), the types of the engine 
   collector 7% without its write barriers. 5.5 million reads of a property missed their cache and cost 7.9% with what they call, since the nodes of a syntax tree have many shapes; 18.7 million
   questions whether a value is true went through a call, 2.8%.
 
+**In Play mode, and after the compiler was let go.** `app typecheck-play` on Unity's Mono (6000.0.85f1, x64), a "game" with 500,000 live arrays and 20 KB of garbage in each frame, 2 scripts and the declarations. No editor, and Mono's collector
+without its incremental mode, which an editor has:
+
+| | Objects | A full collection |
+|---|---:|---:|
+| Before | 96 MB | 22 to 31 ms |
+| The compiler waits for a change | 236 to 239 MB | 116 to 131 ms |
+| It was let go, as at Play, at ten moments, twice in Debug and twice in Release | 96 to 97 MB | 22 to 41 ms |
+
+- **So Play has none of it:** no object, no thread, and no call in a frame, since the check takes itself out of `EditorApplication.update`. A file that is saved in Play mode costs a flag.
+- **The process** has 137 to 154 MB a second later, 117 before, and 291 to 295 while the compiler waits.
+- **Play in the middle of the first check:** its thread ends some milliseconds to half a second later, once 1.2, for another thread can end a script (`Runtime.EndSoon`). Only the reading of the 9 MB cannot be ended. Who changes
+  a script for the first time and presses Play in the next three seconds has a thread of low priority for up to 3.7 seconds more (Debug; 1.7 in Release). The longest frame of the "game" afterwards took 4.2 ms, most
+  longest ones 0.1; frames while that thread ran were not measured.
+
 ## Is it right?
 
 - **All 12,046 test cases of TypeScript 5.9.3** (`tests/cases/compiler` and `conformance`), each checked alone with the settings of [types](../types), give the same 64,280 lines in our engine and in Node.
@@ -62,13 +82,18 @@ A folder with 16 scripts (a game of 14 and two others), the types of the engine 
 Tests/unity-mono.sh UNITY_DATA OUT                                                      # the host on Unity's own Mono; Tests/il2cpp.sh for IL2CPP
 OUT/app tsc PACKAGE types/tsconfig.json FOLDER TypeCheck/check.js                 # or a file that lists test cases, with absolute paths
 node Tests/typescript-compiler/node.cjs PACKAGE types/tsconfig.json FOLDER        # must say the same
-OUT/app typecheck typescript-6.0.3.tgz types/tsconfig.json FOLDER TypeCheck/check.js   # the prototype, with an editor that must not wait
-TypeCheck/stage.sh OUT UNITY_DATA                                                 # a folder for Assets, compiled against the DLLs of that editor
+OUT/app typecheck typescript-6.0.3.tgz types/tsconfig.json FOLDER TypeCheck/check.js   # with an editor that must not wait
+OUT/app typecheck-play typescript-6.0.3.tgz types/tsconfig.json FOLDER TypeCheck/check.js   # what a game notices of it; fails if memory stays behind
+TYPESCRIPT_TGZ=typescript-6.0.3.tgz Unity/check.sh                                # the part in the editor, on stubs of Unity: Unity/Check/Types.cs
 ```
 
 ## Not done
 
-- **No Unity editor ran it.** The editor part compiles against the DLLs of 2021.3 and 6000.0 without a warning; the Console, the links and the events of Play and of a reload want a try by hand.
-- A reload that comes while the 9 MB are read waits for the thread, or ends it: nothing in the engine stops a script from another thread, only the compiler's own questions do. A `Stop()` in the public API would do.
-- `paths`, `include` and `references` of a `tsconfig.json` are not read, nor are types from `node_modules/@types`: all `.ts` files below `Assets` are one program.
+- **No open editor.** In batch mode the check itself was right in both versions. What came of it, the messages that go when they are repaired, is played on stubs only (`Unity/Check/Types.cs`), and compiles with the
+  compilers and against the DLLs of 2021.3, 2022.3 and 6000.0. The steps are in the message of the commit that added it.
+- **Parts of the engine that a project leaves out** are missing for TypeScript's compiler too. Without big integers, `Proxy`, typed arrays, decorators,
+  TypeScript, `WeakRef`, the texts of the console or the classes of Unicode it says the same as with them; without regular expressions, `eval` and `using` it was not tried, since the engine did not compile without them on the day of the merge.
+- A reload that comes while the 9 MB are read waits for the thread, or ends it: up to 3.7 seconds in Debug, see above. A check of the time in our parser would end that too.
+- `paths`, `include` and `references` of a `tsconfig.json` are not read: all `.ts` and `.tsx` files below `Assets` are one program.
+- The types of packages are those in `node_modules` beside `Assets`, as TypeScript finds them, also in `node_modules/@types`. Another version that `npm install` brings counts from the next Play or start of the editor on.
 - Loading could begin when a code editor gets the focus, or the 9 MB be compiled once and kept: loading is a third of the wait.

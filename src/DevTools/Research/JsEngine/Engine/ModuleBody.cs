@@ -12,6 +12,7 @@ namespace JsEngine
 		public abstract void AddNames(Runtime r, HashSet<string> names);
 		public abstract bool IsOfNode(string importer); // for whom `default` is another one than for others, so they get a namespace object of their own
 		public abstract void Visit(MemoryMeter meter);
+		public abstract string NameOf(object cell); // of one of its cells: what it exports, or null
 	}
 
 	sealed partial class Module
@@ -92,6 +93,7 @@ namespace JsEngine
 		}
 
 		static bool IsOfNode(Module m, string importer) { return m.Body != null && m.Body.IsOfNode(importer); }
+		static string NameInBody(Module m, object cell) { return m.Body != null ? m.Body.NameOf(cell) : null; }
 
 		void AddNamesOfBody(Module m, HashSet<string> names, bool withDefault)
 		{
@@ -156,6 +158,7 @@ namespace JsEngine
 		static bool RunBody(Module m) { return false; }
 		static Cell ExportOfBody(Module m, string name, string importer) { return null; }
 		static bool IsOfNode(Module m, string importer) { return false; }
+		static string NameInBody(Module m, object cell) { return null; }
 		static void AddNamesOfBody(Module m, HashSet<string> names, bool withDefault) { }
 		static void VisitBody(Module m, MemoryMeter meter) { }
 		static bool IsUnknown(Module m) { return false; }

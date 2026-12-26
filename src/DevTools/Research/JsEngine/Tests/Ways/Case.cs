@@ -130,7 +130,7 @@ sealed class Case
 	{
 		foreach (string form in new[] { "script", "module", "package-module", "npm", "package", "commonjs" })
 			foreach (string from in form == "script" || form == "module" ? new[] { "text", "source", "places", "code", "cache", "key" } : new[] { "text", "cache" })
-				foreach (string with in from == "text" ? new[] { "", "limits", "profile", "debugger", "ts" } : new[] { "", "limits" })
+				foreach (string with in from == "text" ? new[] { "", "limits", "profile", "debugger", "heap", "ts" } : from == "source" ? new[] { "", "limits", "heap" } : new[] { "", "limits" })
 					if (with != "ts" || form == "script" || form == "module")
 						yield return new Way { Name = form + (with != "" ? " with " + with : "") + " from " + from, Form = form, From = from, With = with };
 
@@ -146,7 +146,17 @@ sealed class Case
 		public string Top;
 		public List<string> Unhandled = new List<string>();
 		public JsProfile Profile;
-		public void Dispose() { Profile?.Stop(); Engine?.Dispose(); }
+		public bool CountsHeap;
+
+		public void Dispose()
+		{
+			Profile?.Stop();
+
+			if (CountsHeap)
+				Engine.CountHeap();
+
+			Engine?.Dispose();
+		}
 	}
 
 	static byte[] Save(CompiledScript s, string from)
@@ -242,6 +252,11 @@ sealed class Case
 
 			if (way.With == "profile")
 				live.Profile = live.Engine.StartProfiling();
+			else if (way.With == "heap")
+			{
+				live.Engine.RecordHeap();
+				live.CountsHeap = true;
+			}
 			else if (way.With == "debugger")
 			{
 				var debugger = new Runtime.ScriptDebugger(live.Engine.Used) { IsOn = true, StopsAtAll = true };

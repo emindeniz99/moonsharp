@@ -7,7 +7,7 @@ using System.Text;
 namespace JsEngine.TypeCheck
 {
 	// The files of the npm package `typescript` that a check needs, from its folder or from the .tgz as npm gives it.
-	public sealed class CompilerPackage
+	sealed class CompilerPackage
 	{
 		readonly string m_Folder;
 		readonly Dictionary<string, byte[]> m_Files;

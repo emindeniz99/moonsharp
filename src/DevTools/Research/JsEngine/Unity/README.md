@@ -68,17 +68,22 @@ own classes in every script, and underline what is wrong. The file is written an
   `UnityEngine.Object`: `UnityObject.destroy(this.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), Only = new[] { "mass", "AddForce" })]` in a file of yours, also
   `Transform` for the rest of its members.
 - **A `Vector3` is a copy**, as in C#: change it and give it back, `const p = t.position; p.x += 1; t.position = p;`. `{x: 1, y: 2, z: 3}` does as well.
-  Such a `p` is a new object of 112 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
+  Such a `p` is a new object of 104 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
   when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts`, `.tsx`, `.js` and `.jsx` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
-- **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `Temporal` and `fetch` have a tick on the settings page.
+- **Waiting:** `await this.wait(2)` for two seconds of the game, `this.waitUnscaled(2)` for real ones, `this.waitFrame()` until the next frame, `this.waitUntil(() => door.open)` until it is true. In a loop:
+  `while (true) { await this.wait(1); this.blink(); }`. These waits end with the component: when it is destroyed, the function goes no further, but its `finally` runs. They go on while the component is only
+  switched off. Code without a component says `JsBehaviour.wait(2)`, which nothing ends. Hundreds that wait make no garbage; an `async update()` makes some in each frame, so begin in `start()`.
+- **To stop waiting,** each takes an `AbortSignal` as its last argument: `const c = new AbortController(); this.wait(5, c.signal)`, and `c.abort()` ends it with an error, `AbortError`, that you can catch. `this.destroyed` is the signal
+  of the component, for functions of yours.
+- **`await`, `setTimeout`, `setInterval`, `AbortController`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `Temporal`, `fetch`, `URL` and the like come with a [tick](#parts-that-are-off).
 - **JSX and packages of npm** have a tick each: [below](#jsx-and-packages-of-npm).
 - **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` too.
-- **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.
+- **Types are left out, not checked,** when a script runs. Your code editor checks them (step 6), and Unity itself if you [switch that on](#type-errors-in-the-console). `enum` and `constructor(private x)` work.
 
 ## When something is wrong
 
-- An error is in the Console with the file and the line, and with links to them. A mistake in the syntax is there as soon as the file is saved.
+- An error is in the Console with the file and the line, and with links to them. A mistake in the syntax is there as soon as the file is saved, and goes when it is repaired.
 - An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row `update` of that object is not called any more, until a script
   changes.
 - **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
@@ -92,6 +97,21 @@ own classes in every script, and underline what is wrong. The file is written an
 - `.js` files are taken only below `Assets`, and not in folders named `Plugins` or `WebGLTemplates`: those are for a browser.
 - Another package that imports `.ts` files, such as PuerTS: Unity then takes neither. The scripting define symbol `JSENGINE_NO_IMPORTER` makes this package step back.
 
+## Type errors in the Console
+
+For `.ts` files, in the editor only. No Node is needed: TypeScript's own compiler runs in this engine, in the background.
+
+1. Set the tick *Type errors of .ts files in the Console* at *Edit > Project Settings > JavaScript Engine*. It is off at first, and counts for everybody who has the project.
+2. The compiler is not in this package. Put `typescript-6.0.3.tgz` of npm beside the folder `Assets`, or click the button on the same page: it says the address and the size (4.5 MB). A project that has
+   `node_modules/typescript` needs neither. Versions 5.9 and 6.0 work; from 7 on TypeScript is another kind of program.
+
+- **The first errors** come some 10 seconds after the first change of a script, those of later changes in a fifth of a second. The link in the message opens the file at its line. An error stays in the Console, also after *Clear*, until it is repaired; then it goes by itself.
+- **Your C# classes** with `[JsExport]` are known, and known anew when Unity has compiled your C#. You need not write `Assets/JsEngine.d.ts` for this (step 6): that file is for your code editor.
+- **Not in Play mode.** What you change there is checked when you leave it.
+- It takes about 120 MB of the editor's memory until Unity compiles C# or you press Play. A script with type errors runs all the same.
+- The settings are those of `Assets/tsconfig.json`, if it is there, but for `include`, `paths` and `references`: all `.ts` files below `Assets` count.
+- With the symbol `JSENGINE_NO_IMPORTER` only files count for which you have chosen our importer.
+
 ## Stop a script at a breakpoint
 
 1. Copy the folder `VSCode~` of the package to `.vscode/extensions/jsengine-debug` in your home folder and start VS Code again. It is a description without code. Or build a file with
@@ -102,6 +122,20 @@ own classes in every script, and underline what is wrong. The file is written an
 
 Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:
 `adb forward tcp:4711 tcp:4711`, with nothing else on port 4711 of your computer.
+
+## Type a line while the game runs
+
+A line of JavaScript or TypeScript runs in the engine of the living game, between two frames: `GameObject.find("Enemy 1").getComponent(JsBehaviour).hp = 1`. What it gives is shown. `await` works, `let` and `const`
+stay for the next line, `$_` is the last result, and `$e` the last error of the game. `const m = await import("./Assets/Scripts/enemy")` gives what a file exports.
+
+- **In VS Code**, for the editor and for a phone on a cable: connect as for breakpoints, and type into the *Debug Console*. It offers the names that go on after `enemy.`, and has a history. This needs the switch
+  *Debugger* and no tick.
+- **In the game itself**, also on a phone: set the tick *Console in the running game* at *Edit > Project Settings > JavaScript Engine*. A button `JS` in the corner opens it, or the key left of 1; Escape closes it.
+  It shows what Unity logs, has names to tap, the lines of last time (`<` and `>`, or the arrows), and *Last error* with its place. `JsConsole.ShowsButton = false` in C# takes the button away, and
+  `JsConsole.IsOpen = true` opens the window in your own way.
+
+The console is in the editor and in development builds only; in a finished game `JsConsole` does nothing, also with the tick. It needs Unity's old input: with *Active Input Handling* set to *Input System Package (New)*
+alone, Unity gives windows of this kind no input, so use VS Code there. Who can type can do anything in the game: do not give a development build to strangers.
 
 ## New scripts after the game is in the store
 
@@ -166,6 +200,26 @@ File.WriteAllText("game.cpuprofile", profile.ToCpuProfile(Directory.GetCurrentDi
 
 When a script file changes, the scripts get a new engine, and the profile ends.
 
+## Which script holds on to memory?
+
+In the editor and in development builds the engine counts its objects, by their class and the line that made them, and says who holds them. Before the first scene:
+
+```csharp
+JsGame.Add(engine => engine.RecordHeap()); // each new engine notes where its scripts make objects
+```
+
+In the menu after a round, and again ten rounds later:
+
+```csharp
+JsHeap before = JsGame.Engine.CountHeap();
+// ten rounds later
+Debug.Log(JsGame.Engine.CountHeap().Since(before));   // +10  Enemy made at spawn (enemy.ts:14)
+Debug.Log(JsGame.Engine.WhoKeepsAll("Enemy"));        // globalThis.listeners[*] -> function onHit (hud.ts:20) -> enemy
+```
+
+Code that calls these belongs in `#if UNITY_EDITOR || DEVELOPMENT_BUILD`: a finished game does not contain them, but for a tick in *Project Settings > JavaScript Engine*. `JsGame.Engine.WriteHeapSnapshot(file)` writes a file for
+the page *Memory* of Chrome's developer tools.
+
 ## From C#
 
 ```csharp
@@ -189,12 +243,12 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 Nothing of a part without its tick is compiled. A script that uses it gets an error that names the tick, in the editor too: `Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine,
 tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error comes when the file is imported. `console.log` shows objects in the editor and in development builds whatever the tick says.
 
-Below that is what a new project does not have: the debugger in release builds, and
+Below that is what a new project does not have: in release builds the debugger and [the count of objects](#which-script-holds-on-to-memory), and
 
 - **Temporal**: dates and times that know time zones;
 - **Intl**: numbers, prices, dates, plurals and names in the player's language;
-- **Package** and **Web**: libraries of npm, parts of the game that come later, and what they ask for: `URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more. The sample *Web* has a field for each part, so a game contains those that it needs;
 - [**JSX** and **packages of npm**](#jsx-and-packages-of-npm);
+- **Bundled libraries** and **Web**: a library of npm that is one file, in the game or downloaded, parts of the game that come after it was opened, and what packages of npm ask for: `URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more. The sample *Web* has a field for each part, so a game contains those that it needs;
 - **Atomics** and **DeterministicMath**: `SharedArrayBuffer` for libraries that name it, and `Math` with the same last digit on every device.
 
 **Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A

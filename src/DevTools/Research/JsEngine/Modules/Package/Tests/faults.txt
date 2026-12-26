@@ -28,8 +28,10 @@ file PackageGlobal.cs
 
 == global-again: after a failure the global is gone
 file PackageGlobal.cs
-- Offer(); // what went wrong can be a limit, and the next call has a new one
-+
+- if (wanted[k])
+- Offer(k);
++ if (false)
++ Offer(k);
 
 == global-host: an exception while the text is read goes through the script
 file PackageGlobal.cs

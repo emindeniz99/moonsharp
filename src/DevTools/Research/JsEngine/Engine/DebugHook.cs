@@ -27,6 +27,22 @@ namespace JsEngine
 		public abstract void Thrown();
 	}
 
+	// Who wants to know every object that is held, and by whom: ../Heap.md. The core knows no more of it, and a program that never asks does not contain the rest.
+	abstract class HeapWalk
+	{
+		// What the object that MemoryMeter follows holds, each time that it does.
+		public abstract void Found(object o);
+	}
+
+	// Where objects are made, if somebody asked for it before the scripts were compiled: then an Op.Made follows each instruction that makes one.
+	abstract class HeapRecorder
+	{
+		// The instructions of a function are complete, but for those of the debugger. Then the code with them.
+		public abstract void Compiled(Rows<Instr> code, Rows<int> positions, Rows<Handler> handlers);
+		public abstract void Compiled(FunctionCode code);
+		public abstract void Made(ref Value v, int site);
+	}
+
 	// While a function is compiled: where its statements start and where its variables are.
 	abstract class DebugNotes
 	{

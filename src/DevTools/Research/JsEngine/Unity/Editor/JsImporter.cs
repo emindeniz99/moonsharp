@@ -13,16 +13,28 @@ namespace JsEngine.Editor
 	/// can be chosen for a file in the Inspector.
 	/// </summary>
 #if JSENGINE_NO_IMPORTER
-	[ScriptedImporter(1, new string[0], new[] { "ts", "tsx", "jsx", "mts", "mjs", "js" })]
+	[ScriptedImporter(Version, new string[0], new[] { "ts", "tsx", "jsx", "mts", "mjs", "js" })]
 #else
-	[ScriptedImporter(1, new[] { "ts", "tsx", "jsx", "mts", "mjs" }, new[] { "js" })]
+	[ScriptedImporter(Version, new[] { "ts", "tsx", "jsx", "mts", "mjs" }, new[] { "js" })]
 #endif
 	public sealed class JsImporter : ScriptedImporter
 	{
+		// Another number for each choice of these two ticks: Unity then imports the scripts again, and what was missing is no mistake any more.
+#if JSENGINE_JSX && JSENGINE_PACKAGES
+		const int Version = 7;
+#elif JSENGINE_JSX
+		const int Version = 6;
+#elif JSENGINE_PACKAGES
+		const int Version = 5;
+#else
+		const int Version = 4;
+#endif
+
 		public override void OnImportAsset(AssetImportContext ctx)
 		{
 			var file = ScriptableObject.CreateInstance<JsFile>();
 			var modules = new List<JsFile.Module>();
+			var mistakes = new List<string>(); // not LogImportError, whose messages stay in the Console: ScriptErrors
 			// A .d.ts file only tells an editor of types.
 			bool isScript = !ctx.assetPath.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase);
 			Add(ctx, modules, ctx.assetPath, File.ReadAllText(ctx.assetPath));
@@ -30,7 +42,7 @@ namespace JsEngine.Editor
 			for (int k = 0; k < modules.Count && isScript; k++)
 			{
 				string importer = modules[k].Path;
-				Module read = Read(ctx, modules[k]);
+				Module read = Read(ctx, modules[k], mistakes);
 
 				if (read == null)
 					continue;
@@ -49,7 +61,7 @@ namespace JsEngine.Editor
 						string mistake = "there is no file for import \"" + specifier + "\". For a package of npm there is a tick in Project Settings > JavaScript Engine";
 #endif
 						if (mistake != null)
-							ctx.LogImportError(importer + ": " + mistake, file);
+							mistakes.Add(ScriptErrors.Clean(importer + ": " + mistake));
 					}
 					else if (path == null)
 					{
@@ -57,7 +69,7 @@ namespace JsEngine.Editor
 						foreach (string p in paths)
 							ctx.DependsOnSourceAsset(p);
 
-						ctx.LogImportError(importer + ": there is no file for import \"" + specifier + "\"", file);
+						mistakes.Add(ScriptErrors.Clean(importer + ": there is no file for import \"" + specifier + "\""));
 					}
 					else if (!modules.Exists(m => m.Path == path))
 					{
@@ -68,6 +80,7 @@ namespace JsEngine.Editor
 			}
 
 			file.m_Modules = modules.ToArray();
+			file.m_Mistakes = mistakes.ToArray();
 			// References to the asset hold an id made from this name: it must never change.
 			ctx.AddObjectToAsset("script", file);
 			ctx.SetMainObject(file);
@@ -76,7 +89,7 @@ namespace JsEngine.Editor
 		static void Add(AssetImportContext ctx, List<JsFile.Module> modules, string path, string code) { modules.Add(new JsFile.Module { Path = path, Code = code }); }
 
 		// What the file imports, or null for one with a mistake.
-		static Module Read(AssetImportContext ctx, JsFile.Module file)
+		static Module Read(AssetImportContext ctx, JsFile.Module file, List<string> mistakes)
 		{
 			if (file.Path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
 				return null;
@@ -100,7 +113,7 @@ namespace JsEngine.Editor
 
 			// Each file says its own mistakes.
 			if (file.Path == ctx.assetPath)
-				ctx.LogImportError(mistake);
+				mistakes.Add(ScriptErrors.Clean(mistake));
 
 			return null;
 		}

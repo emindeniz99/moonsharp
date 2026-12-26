@@ -137,7 +137,8 @@ namespace JsEngine
 					info.Ops[k] = i.Op;
 					positions.Add(positions.Items[info.Pcs[k]]);
 					positions.Add(positions.Items[info.Pcs[k]]);
-					code.Add(i.Op == Op.Through ? back : i); // Through does what the instructions behind it do, which are not behind it here; without it they do it
+					// Op.Through looks at the instructions behind it, which are not here. They do the same without it.
+					code.Add(i.Op == Op.Through ? back : i);
 					code.Add(back);
 				}
 

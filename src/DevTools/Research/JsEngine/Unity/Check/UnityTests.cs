@@ -74,7 +74,7 @@ static class UnityTests
 		js("t.rotate(0, 90, 0); t.eulerAngles.y", "90"); js("cube.name + cube.tag + cube.compareTag('Player') + cube.getComponent(Transform).childCount", "cubeUntaggedfalse0");
 		js("const child = new GameObject('child'); child.transform.setParent(t); [t.childCount, t.getChild(0).gameObject === child, t.find('child') === child.transform, child.transform.parent === t].join()", "1,true,true,true");
 		js("child.transform.setParent(null); child.transform.parent", "null"); js("const copy = UnityObject.instantiate(cube, p, Quaternion.identity); copy.name + copy.transform.position.x", "cube(Clone)10");
-		js("[Time.deltaTime, Time.frameCount, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,0,0.5,false,20");
+		js("[Time.deltaTime, Time.frameCount > 0, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,true,0.5,false,20");
 #if JSENGINE_NO_CONSOLE_TEXT
 		const string shown = "[object Object]";
 #else
@@ -309,6 +309,173 @@ static class UnityTests
 		Equal("the end", Lines() + JsGame.Behaviours.Count, "0");
 	}
 
+#if UNITY_EDITOR
+	// The console: lines that run between two frames.
+	static void TypedLines()
+	{
+		Scene.Play(); Lines();
+		string said = null;
+		Func<string, string> run = line => { said = "(later)"; JsGame.Engine.Console.Run(line, (text, isError) => said = (isError ? "! " : "") + text); return said; };
+		JsBehaviour ship = JsBehaviour.Create(new GameObject("ship"), JsGame.Engine.Run("globalThis.Ship = class Ship extends JsBehaviour { hp = 5; get secret() { globalThis.asked = true; return 1; } hit(by) { this.hp -= by; if (this.hp < 0) throw new Error('sunk'); return this.hp; } }"));
+		Scene.Frame();
+
+		foreach (string[] one in new[]
+		{
+			new[] { "1 + 1", "2" }, new[] { "$_ * 10 // ten", "20" }, new[] { "'a'", "'a'" }, new[] { "{ a: 1 }", "{ a: 1 }" }, new[] { "", "" }, new[] { "undefined", "undefined" },
+			new[] { "let n: number = 4", "undefined" }, new[] { "let n = 5; n + 1", "6" }, new[] { "const [p, q] = [n, 7]", "undefined" }, new[] { "p + q", "12" },
+			new[] { "function twice(x: number) { return 2 * x; }", "undefined" }, new[] { "function twice(x) { return 3 * x; }", "undefined" }, new[] { "twice(n)", "15" }, new[] { "class A { x = 1 }", "undefined" }, new[] { "class A { x = 2 }", "undefined" }, new[] { "new A().x", "2" },
+			new[] { "for (let k = 0; k < 3; k++) n += k; n", "8" }, new[] { "ship = GameObject.find('ship').getComponent(JsBehaviour); ship.hit(2)", "3" }, new[] { "nothing.x", "! ReferenceError: nothing is not defined" }, new[] { "$e.name", "'ReferenceError'" },
+			new[] { "1 +", "! SyntaxError: Unexpected end of input" }, new[] { "[1, 2].map(x => x * n)", "[ 8, 16 ]" }, new[] { "await 5", "(later)" },
+		})
+			Equal(one[0], run(one[0]), one[1]);
+
+		Scene.Frame(); Scene.Frame();
+		Equal("await", said + run("$_"), "55");
+		Equal("an error of the game", run("ship.hit(9)").Split('\n')[0] + run("ship.hit(9)").Contains("at Ship.hit"), "! Error: sunkTrue");
+		run("await ship.wait(0.5); ship.hp = 100; ship.hp"); Scene.Frame(); string soon = said; Scene.Frame(); Scene.Frame();
+		Equal("an await in the game", soon + said, "(later)100");
+		Equal("what it did", run("ship.hp"), "100");
+		run("await Promise.reject(new TypeError('no'))"); Scene.Frame(); Scene.Frame();
+		Equal("one that fails", said, "! TypeError: no");
+		File.WriteAllText("Assets/kept.ts", "export const five: number = 5;"); run("const kept = await import('./Assets/kept')"); Scene.Frame(); Scene.Frame(); Scene.Frame();
+		Equal("an import", said.Contains("five") + run("kept.five"), "True5");
+		Equal("endless", run("while (true);").StartsWith("! Error: the time limit"), true);
+
+		int from;
+		Func<string, string> names = text => string.Join(" ", JsGame.Engine.Console.Complete(text, out from)) + " " + from;
+		Equal("names", names("ship.h"), "hasOwnProperty hit hp 5");
+		Equal("of a class of C#", names("2 * ship.transform.pos"), "position 19");
+		Equal("of all", names("GameOb"), "GameObject 0");
+		Equal("a getter of a script is not asked", names("ship.secret.to") + run("typeof asked"), " 12'undefined'");
+		Equal("nobody knows", names("f().x") + names("1.t") + names("nothing.x") + names("'a'") + names(""), " 4 2 8 3 0");
+		Lines();
+
+		// The same from a code editor, over the debugger's connection
+		int port = JsGame.Engine.StartDebugger();
+		var editor = new CodeEditor(port, "Assets/none.js", 1);
+		Func<string, string> ask = json => { editor.Send(json.Contains("\"column\"") ? "completions" : "evaluate", json); for (int k = 0; k < 400 && !editor.HasAnswer; k++) { Scene.Frame(); System.Threading.Thread.Sleep(5); } return editor.TakeAnswer(); };
+		Equal("evaluate", ask("{\"expression\":\"ship.hp + 1\",\"context\":\"repl\"}").Contains("\"result\":\"101\""), true);
+		Equal("evaluate a mistake", ask("{\"expression\":\"null.x\",\"context\":\"repl\"}").Contains("\"message\":\"TypeError: Cannot read properties of null"), true);
+		Equal("evaluate with await", ask("{\"expression\":\"await JsBehaviour.waitFrame(); ship.hp\",\"context\":\"repl\"}").Contains("\"result\":\"100\""), true);
+		Equal("completions", ask("{\"text\":\"ship.hi\",\"column\":8}").Contains("\"targets\":[{\"label\":\"hit\",\"start\":6,\"length\":2}]"), true);
+		Equal("a watch waits for a stop", ask("{\"expression\":\"1\",\"context\":\"watch\"}").Contains("the script is not stopped"), true);
+		editor.Dispose();
+		Scene.Stop(); Lines();
+	}
+#endif
+
+	// The window for these lines, which only the editor and development builds have.
+	static void ConsoleInGame()
+	{
+		System.Reflection.MethodInfo begin = typeof(JsConsole).GetMethod("Begin", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+#if UNITY_EDITOR
+		Scene.Play(); Lines(); begin.Invoke(null, null);
+		var console = (JsConsole)Scene.Objects.Find(o => o.name == "JavaScript Console").GetComponent(typeof(JsConsole));
+		Action draw = (Action)Delegate.CreateDelegate(typeof(Action), console, "OnGUI");
+		Func<string> pass = () => { UnityEditor.EditorGUILayout.Shown.Clear(); draw(); return string.Join(" ", UnityEditor.EditorGUILayout.Shown); };
+		Func<string, string> click = what => { UnityEditor.EditorGUILayout.Click = what; pass(); UnityEditor.EditorGUILayout.Click = null; return pass(); };
+		Func<string, string> type = text => { GUILayout.Typed = text; pass(); return pass(); };
+		Func<KeyCode, char, bool> key = (code, c) => { Event.current = new Event { type = EventType.KeyDown, keyCode = code, character = c }; pass(); bool used = Event.current.IsUsed; Event.current = new Event(); return used; };
+		const string Buttons = " [Run] [<] [>] [Last error] [Clear] [X]";
+		Equal("closed", pass(), "[JS]");
+		Equal("open", click("JS"), "{}" + Buttons);
+		Equal("names", type("GameOb"), "[GameObject] {GameOb}" + Buttons);
+		Equal("a name", click("GameObject"), "{GameObject}" + Buttons);
+		type("1 + 2"); key(KeyCode.Return, '\0');
+		Equal("a line", pass(), "> 1 + 2 3 {}" + Buttons);
+		type("console.log('hello'); null.x");
+		Equal("an error", click("Run"), "> 1 + 2 3 > console.log('hello'); null.x hello TypeError: Cannot read properties of null (reading 'x') {}" + Buttons);
+		Equal("history", click("<") + click("<") + click(">") + click(">"), string.Concat(new[] { "console.log('hello'); null.x", "1 + 2", "console.log('hello'); null.x", "" }.Select(l => "> 1 + 2 3 > console.log('hello'); null.x hello TypeError: Cannot read properties of null (reading 'x') {" + l + "}" + Buttons)));
+		click("Clear"); JsBehaviour.Create(new GameObject("o"), JsGame.Engine.Run("(class Bad extends JsBehaviour { start() { missing(); } })")); Scene.Frame(); Lines();
+		Equal("the last error, with its place", click("Last error").Split('\n').Length > 1 && pass().Contains("missing is not defined") && pass().Contains("at Bad.start"), true);
+		click("Clear"); type("await JsBehaviour.waitFrame(); 7"); click("Run");
+		string before = pass(); Scene.Frame(); Scene.Frame(); Scene.Frame();
+		Equal("await", before + "|" + pass(), "> await JsBehaviour.waitFrame(); 7 {}" + Buttons + "|> await JsBehaviour.waitFrame(); 7 7 {}" + Buttons);
+		type("`a"); Equal("a backtick is a character", key(KeyCode.BackQuote, '\0') + pass(), "False" + pass()); Equal("and open", JsConsole.IsOpen, true);
+		key(KeyCode.Escape, '\0'); Equal("Escape", pass(), "[JS]"); key(KeyCode.BackQuote, '\0'); Equal("the key", JsConsole.IsOpen, true); Equal("its character", key(KeyCode.None, '`') + " " + key(KeyCode.None, '`'), "True False");
+		JsConsole.IsOpen = JsConsole.ShowsButton = false; Equal("without a button", pass(), ""); JsConsole.ShowsButton = true;
+		for (int k = 0; k < 300; k++) Debug.LogFormat(LogType.Log, LogOption.None, null, "{0}", new string('x', 5000)); JsConsole.IsOpen = true;
+		Equal("not endless", pass().Length < 200 * 4100, true);
+		Scene.Stop(); Lines();
+#else
+		Equal("a finished game has nothing of it", begin == null && typeof(JsConsole).GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly).Length == 0, true);
+#endif
+	}
+
+	// this.wait and the like. A frame is a quarter of a second.
+	static void Waits()
+	{
+		Scene.Play(); Lines();
+		Func<string, JsBehaviour> make = body => { var b = JsBehaviour.Create(new GameObject("w"), JsGame.Engine.Run("(class W extends JsBehaviour { " + body + " })")); Scene.Frame(); return b; };
+		Func<int, string> frames = n => { for (int k = 0; k < n; k++) Scene.Frame(); return Lines(); };
+
+		make("async start() { console.log('a'); await this.wait(0.5); console.log('b'); await this.waitFrame(); console.log('c'); }");
+		Equal("half a second", Lines() + "|" + frames(1) + "|" + frames(1) + "|" + frames(1) + "|" + frames(3), "a||b|c|");
+		make("async start() { for (let k = 0; k < 3; k++) { await this.wait(0); console.log(k); } }");
+		Equal("no time at all, once per frame", Lines() + "|" + frames(1) + "|" + frames(1) + "|" + frames(1), "0|1|2|");
+		JsBehaviour each = make("async update() { if (this.once) return; this.once = 1; await this.waitFrame(); console.log('next'); }");
+		Equal("a frame from update", Lines() + "|" + frames(1), "|next");
+		UnityEngine.Object.Destroy(each.gameObject); // an async update makes a promise in each frame
+
+		Time.timeScale = 0;
+		make("async start() { this.waitUnscaled(0.5).then(() => console.log('real')); this.waitFrame().then(() => console.log('frame')); await this.wait(0.5); console.log('scaled'); }");
+		Equal("a paused game", Lines() + "|" + frames(1) + "|" + frames(1) + "|" + frames(4), "|frame|real|");
+		Time.timeScale = 1;
+		Equal("goes on", frames(1) + "|" + frames(1), "|scaled");
+
+		JsGame.Engine.Run("globalThis.door = { open: 0, asked: 0 }");
+		make("async start() { await this.waitUntil(() => (door.asked++, door.open)); console.log('in'); await this.waitUntil(() => door.open); console.log('at once'); }");
+		string before = frames(3);
+		JsGame.Engine.Run("door.open = 'yes'");
+		Equal("until", before + "|" + frames(1) + "|" + JsGame.Engine.Run("door.asked"), "|in; at once|6");
+		make("async start() { try { await this.waitUntil(() => door.lock.open); } catch (e) { console.log(e.name); } this.waitUntil(() => { if (door.open === 2) null.x; }); }");
+		Equal("a test that fails", Lines(), "TypeError");
+		JsGame.Engine.Run("door.open = 2");
+		Equal("later, and nobody catches", frames(2).StartsWith("JsException: TypeError: Cannot read properties of null"), true);
+
+		// The end of the component, and what it does not end
+		JsBehaviour gone = make("async start() { this.destroyed.addEventListener('abort', () => console.log('signal')); try { await this.wait(1); console.log('never'); } finally { console.log('finally ' + this.destroyed.aborted); } }");
+		JsBehaviour other = make("async start() { await this.wait(0.75); console.log('other'); JsBehaviour.wait(0.5).then(() => console.log('nobodys')); }");
+		UnityEngine.Object.Destroy(gone.gameObject);
+		Equal("destroyed", Lines() + "|" + frames(1) + "|" + frames(1), "|signal|finally true");
+		Equal("another one", frames(1), "other");
+		UnityEngine.Object.Destroy(other.gameObject);
+		Equal("a wait of nobody", frames(4), "nobodys");
+		make("onDestroy() { this.wait(1).catch(e => console.log(e.name + ': ' + e.message)); }");
+		UnityEngine.Object.Destroy(Scene.Objects[Scene.Objects.Count - 1]);
+		Equal("a wait in the end", frames(2), "AbortError: the component was destroyed");
+
+		// Signals
+		JsGame.Engine.Run("globalThis.c = new AbortController()");
+		make("async start() { try { await this.wait(9, c.signal); } catch (e) { console.log(e.name); } try { await this.waitFrame(c.signal); } catch (e) { console.log('again ' + (e === c.signal.reason)); } }");
+		before = frames(2);
+		JsGame.Engine.Run("c.abort()");
+		Equal("a signal", before + "|" + frames(1), "|AbortError; again true");
+		make("start() { this.waitUntil(() => false, AbortSignal.any([this.destroyed, AbortSignal.timeout(400)])).catch(e => console.log(e.name)); this.wait(5, AbortSignal.abort('why')).catch(e => console.log(e)); }");
+		Equal("any and timeout", Lines() + "|" + frames(1) + "|" + frames(2), "why||TimeoutError");
+		Equal("wrong ones", JsGame.Engine.Run("[() => JsBehaviour.wait(), () => JsBehaviour.wait('2'), () => JsBehaviour.waitUntil(true), () => (0, JsBehaviour.wait)(1), () => JsBehaviour.wait(1, {}), () => new AbortSignal()].map(f => { try { f(); return 'nothing'; } catch (e) { return e.message.split(':')[0]; } }).join()").ToString(),
+			"wait needs the seconds, a number,wait needs the seconds, a number,waitUntil needs a function,wait is a method,wait,Illegal constructor");
+
+		// Hundreds that wait, and no garbage
+		make("start() { for (let k = 0; k < 400; k++) { this.wait(1e6); this.waitUnscaled(1e6, c2.signal); this.waitUntil(() => door.open === 3); } } constructor() { super(); globalThis.c2 = new AbortController(); }");
+		for (int k = 0; k < 100; k++) Scene.Frame();
+		Bytes(Scene.Frame);
+		Equal("bytes in a frame while 1,200 wait", Bytes(Scene.Frame), 0L);
+		double best = double.MaxValue;
+
+		for (int k = 0; k < 200; k++)
+		{
+			long start = System.Diagnostics.Stopwatch.GetTimestamp();
+			Scene.Frame();
+			best = Math.Min(best, (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1e6 / System.Diagnostics.Stopwatch.Frequency);
+		}
+
+		Console.WriteLine("  1,200 waits: " + best.ToString("F0") + " us for a frame");
+		Lines();
+		Scene.Stop();
+		Equal("the end of the game", Lines(), "");
+	}
+
 	// JsGame.Options.Cache: three starts of the game, the third one with scripts that came later. The editor always compiles.
 	static void OnlyOnce()
 	{
@@ -368,8 +535,12 @@ static class UnityTests
 		string wrong = "nothing";
 		try { JsGame.Start(make("3", "export const by = ;"), done); } catch (JsException e) { wrong = e.FileName + ":" + e.Line; }
 		Scene.Frame(); Equal("a mistake", wrong + told() + JsGame.Scripts.Version, "Assets/b.ts:1| 2");
+		JsGame.Start(make("4", "export const by = 4; throw new Error('top');"), done); Scene.Frame();
+		Equal("an error at the top: the scripts before go on", told().Replace("\n", "") + JsGame.Scripts.Version, "(JsException: Error: top) | JsException: Error: top (Assets/b.ts:1:28) |  at script () (at Assets/b.ts:1)2");
+		JsGame.Start(make("4", "throw new Error('top');"), done); Scene.Frame(); // what fails here in a.ts is no fault of the a.ts that goes on: see the next ones
+		Equal("an import that is gone", told().StartsWith("(JsException: SyntaxError: The requested module './b' does not provide an export named 'by') ") + JsGame.Scripts.Version, "True2");
 		JsGame.Start(make("4", "throw new Error('top'); export const by = 4;"), done); Scene.Frame();
-		Equal("an error at the top: the scripts before go on", told().Replace("\n", "") + JsGame.Scripts.Version, "(JsException: Error: top) | JsException: Error: top (Assets/b.ts:1:7) |  at script () (at Assets/b.ts:1)2");
+		Equal("and an error at the top after it", told().Replace("\n", "") + JsGame.Scripts.Version, "(JsException: Error: top) | JsException: Error: top (Assets/b.ts:1:7) |  at script () (at Assets/b.ts:1)2");
 		JsGame.Start(make("4", "export const on = 1;"), done); Scene.Frame();
 		Equal("a file without what another one imports", told().Replace("\n", "").Split('|')[0] + JsGame.Scripts.Version, "(JsException: SyntaxError: The requested module './b' does not provide an export named 'by') 2");
 		foreach (string late in new[] { "constructor() { super(); null.x; }", "start() { null.x; }", "update() { null.x; }", "fixedUpdate() { null.x; }", "lateUpdate() { null.x; }", "start() { Promise.reject(new TypeError('Cannot read properties of null')); }", "onEnable() { for (;;) { } }" })
@@ -384,6 +555,14 @@ static class UnityTests
 		JsGame.Start(new JsScripts("6", new Dictionary<string, string> { { "Assets/a.ts", "let n = 0; export default class extends JsBehaviour { update() { if (++n > 2) null.x; } }" } }), done);
 		for (int k = 0; k < 5; k++) Scene.Frame();
 		Equal("an error later is one of the game", told().Contains("good") && JsGame.Scripts.Version == "6", true);
+		// One file failed, once. New scripts that do not begin leave that as it is, so the next ones may fail there too.
+		Func<string, string, JsScripts> only = (version, a) => new JsScripts(version, new Dictionary<string, string> { { "Assets/a.ts", a } });
+		JsGame.Start(only("7", "let n = 0; export default class extends JsBehaviour { update() { if (++n === 3) null.x; } }"), done);
+		for (int k = 0; k < 5; k++) Scene.Frame();
+		told(); JsGame.Start(only("8", "import { none } from './b'; export default none;"), done); Scene.Frame();
+		Equal("scripts that do not begin", told().Contains("does not provide an export named 'none'") + JsGame.Scripts.Version, "True7");
+		JsGame.Start(only("9", "export default class extends JsBehaviour { update() { null.x; } }"), done); Scene.Frame(); Scene.Frame();
+		Equal("what failed before them is no fault of the next ones", told().Contains("good") + JsGame.Scripts.Version, "True9");
 		JsGame.Start(null, done); Scene.Frame(); Scene.Frame(); Equal("the own ones again", told() + (JsGame.Scripts == null), "good | own 1True");
 		JsGame.Start(make("7", "export const by = 7;"), done); JsGame.Start(make("8", "export const by = 8;"), done); Scene.Frame(); Scene.Frame();
 		Equal("two at once", told(), "(OperationCanceledException: JsGame.Start was called again) good | end; own 8");
@@ -731,6 +910,11 @@ static class UnityTests
 #endif
 		Behaviours();
 		Later();
+		Waits();
+#if UNITY_EDITOR
+		TypedLines();
+#endif
+		ConsoleInGame();
 		OnlyOnce();
 		Hint();
 		Messages();

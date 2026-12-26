@@ -134,6 +134,19 @@ static class Host
 		Is("a function without a name", Error("var q={};q.b=()=>{null.x};q.b()" + Inline(Json(Mappings(new[] { new[] { 0, 0, 0, 0, 0, -1 }, new[] { 0, 26, 0, 5, 0, 0 } })))).ScriptStack.Split('\n')[1], "    at spawn (src/enemy.ts:1:1)");
 		Is("a limit", Place("for(;;);" + Inline(Json(Mappings(new[] { new[] { 0, 0, 0, 6, 0, -1 } }))), null, 50), "Truesrc/enemy.ts:7:1");
 
+		// ---- who holds an object: ../../../Heap.md ----
+
+		foreach (bool isMapped in new[] { true, false })
+		{
+			// The source has spawn at 10:5 and `new Enemy` in it at 11:12, and `boss = () => enemy` at 20:1.
+			const string made = "class Enemy{}function a(b){return{x:new Enemy}}var c=a().x;var boss=(e=>()=>e)(a().x);c=0";
+			using var counts = new Engine(isMapped ? new EngineOptions { Libraries = { JsSourceMaps.Library } } : new EngineOptions());
+			counts.RecordHeap();
+			counts.Run(made + Inline(Json(Mappings(new[] { new[] { 0, 0, 0, 0, 0, -1 }, new[] { 0, 13, 0, 9, 4, -1 }, new[] { 0, 23, 0, 9, 13, 0 }, new[] { 0, 36, 0, 10, 11, -1 }, new[] { 0, 46, 0, 19, 0, -1 } }))), "dist/game.js");
+			Is("who holds it", counts.WhoKeeps(counts.Run("boss()")), isMapped ? "globalThis.boss -> function (anonymous) (src/enemy.ts:20) -> e = Enemy, made at spawn (src/enemy.ts:11)"
+				: "globalThis.boss -> function (anonymous) (dist/game.js:1) -> e = Enemy, made at a (dist/game.js:1)");
+		}
+
 		// ---- the same script as compiled code ----
 
 		Is("a file with the text", FromBytecode(JsBytecode.Source), "TypeError: Cannot read properties of null (reading 'x')\n    at spawn (src/enemy.ts:11:3)\n    at src/enemy.ts:20:1");

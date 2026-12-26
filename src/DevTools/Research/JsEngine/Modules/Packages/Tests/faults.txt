@@ -126,3 +126,8 @@ file Modules/Packages/CommonJs.cs
 - m_Module = null;
 - }
 + finally { }
+
+== packages-heap: who holds an object of a file of CommonJS has no name
+file Engine/Heap.cs
+- if (IsOfBody(m.Value, o))
++ if (o == null)

@@ -14,6 +14,9 @@ namespace JsEngine
 		public readonly string Source, Name;
 		public readonly string Module; // the name for import(), null in a script
 		public readonly ParserOptions Options;
+#if JSENGINE_PACKAGE
+		public Action<FunctionCode> Compiled; // of the text of a package: what is done with each function (../Modules/Package/Originals.cs)
+#endif
 
 		public LateFile(string source, string name, string module, ParserOptions options)
 		{
@@ -256,6 +259,11 @@ namespace JsEngine
 
 			LetGoOfTree(code);
 			runtime.GiveBack(room);
+#if JSENGINE_PACKAGE
+
+			if (file.Compiled != null)
+				file.Compiled(code);
+#endif
 		}
 
 		// The variables that late functions take lead to the scopes around them, and those to the trees of other functions. Of all that only the kind of the scope is asked for later.

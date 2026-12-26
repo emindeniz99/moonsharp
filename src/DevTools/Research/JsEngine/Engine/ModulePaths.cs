@@ -32,7 +32,8 @@ namespace JsEngine
 			return all;
 		}
 
-		static string Join(string importer, string specifier)
+		// What a specifier with a point at its start means in the file importer.
+		public static string Join(string importer, string specifier)
 		{
 			var parts = new List<string>(importer.Split('/'));
 			parts.RemoveAt(parts.Count - 1);

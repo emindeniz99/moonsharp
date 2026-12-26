@@ -6,7 +6,8 @@ namespace JsEngine
 	[Flags]
 	enum Field
 	{
-		Day = 1, Hour = 2, Micro = 4, Milli = 8, Minute = 16, Month = 32, MonthCode = 64, Nano = 128, Offset = 256, Second = 512, Zone = 1024, Year = 2048,
+		Day = 1, Era = 2, EraYear = 4, Hour = 8, Micro = 16, Milli = 32, Minute = 64, Month = 128, MonthCode = 256, Nano = 512, Offset = 1024, Second = 2048, Zone = 4096, Year = 8192,
+		Years = Era | EraYear | Year, // only a calendar with eras looks at the first two
 		YearMonth = Year | Month | MonthCode,
 		Date = YearMonth | Day,
 		Time = Hour | Micro | Milli | Minute | Nano | Second
@@ -15,22 +16,29 @@ namespace JsEngine
 	// The Calendar Fields Record.
 	sealed class Fields
 	{
+		public readonly Calendar Calendar;
 		public Field Has;
-		public double Year, Month, Day;
+		public double Year, EraYear, Month, Day; // Year is that of the calendar until Resolve makes it one of ISO
+		public string Era;
 		public int MonthCode; // the number in it, and below 0 for one with an L at its end
 		public double[] Time = new double[6]; // from the hour on
 		public long Offset;
 		public Zone Zone;
+
+		public Fields(Calendar calendar) { Calendar = calendar; }
 	}
 
 	sealed partial class TemporalLibrary
 	{
-		static readonly string[] s_Fields = { "day", "hour", "microsecond", "millisecond", "minute", "month", "monthCode", "nanosecond", "offset", "second", "timeZone", "year" };
+		static readonly string[] s_Fields = { "day", "era", "eraYear", "hour", "microsecond", "millisecond", "minute", "month", "monthCode", "nanosecond", "offset", "second", "timeZone", "year" };
 
 		// PrepareCalendarFields. isPartial: one has to be there.
-		bool ReadFields(Value o, Field wanted, Field required, bool isPartial, out Fields fields)
+		bool ReadFields(Value o, Calendar calendar, Field wanted, Field required, bool isPartial, out Fields fields)
 		{
-			fields = new Fields();
+			fields = new Fields(calendar);
+
+			if ((wanted & Field.Year) != 0 && calendar.HasEras)
+				wanted |= Field.Years;
 
 			for (int k = 0; k < s_Fields.Length; k++)
 			{
@@ -69,6 +77,7 @@ namespace JsEngine
 				case Field.Zone: return ToZone(v, out f.Zone);
 				case Field.Offset: return ReadOffset(v, out f.Offset);
 				case Field.MonthCode: return ReadMonthCode(v, out f.MonthCode);
+				case Field.Era: return (f.Era = R.ToText(ref v)) != null;
 			}
 
 			if (!Whole(v, out d))
@@ -78,6 +87,9 @@ namespace JsEngine
 			{
 				case Field.Year:
 					f.Year = d;
+					return true;
+				case Field.EraYear:
+					f.EraYear = d;
 					return true;
 				case Field.Month:
 				case Field.Day:
@@ -164,7 +176,7 @@ namespace JsEngine
 		// ISODateToFields and the time.
 		static Fields FieldsOf(Moment m, Field has)
 		{
-			var f = new Fields { Has = has, Year = m.Date.Year, MonthCode = m.Date.Month, Day = m.Date.Day, Offset = m.Offset };
+			var f = new Fields(m.Calendar) { Has = has, Year = m.Calendar.YearOf(m.Date), MonthCode = m.Date.Month, Day = m.Date.Day, Offset = m.Offset };
 
 			if ((has & Field.Time) != 0)
 				f.Time = TimeParts(m.Time);
@@ -182,8 +194,15 @@ namespace JsEngine
 				to.MonthCode = changes.MonthCode;
 			}
 
+			if ((changes.Has & Field.Years) != 0)
+			{
+				to.Has &= ~Field.Years;
+				to.Year = changes.Year;
+				to.Era = changes.Era;
+				to.EraYear = changes.EraYear;
+			}
+
 			to.Has |= changes.Has;
-			if ((changes.Has & Field.Year) != 0) to.Year = changes.Year;
 			if ((changes.Has & Field.Day) != 0) to.Day = changes.Day;
 			if ((changes.Has & Field.Offset) != 0) to.Offset = changes.Offset;
 
@@ -192,9 +211,22 @@ namespace JsEngine
 					to.Time[UnitOf(field) - Unit.Hour] = changes.Time[UnitOf(field) - Unit.Hour];
 		}
 
-		// CalendarResolveFields: afterwards the month is a number.
+		// CalendarResolveFields: afterwards the month is a number, and the year one of ISO.
 		bool Resolve(Fields f, Field needed)
 		{
+			bool hasEra = (f.Has & Field.Era) != 0;
+			double year = 0;
+
+			if (hasEra != ((f.Has & Field.EraYear) != 0))
+				return R.FailType("era and eraYear are needed together");
+
+			// The number of a month can be that of another one each year in some calendars, so all but ISO's ask for the year then.
+			if (needed == Field.Day && !f.Calendar.IsIso && (f.Has & (Field.Month | Field.MonthCode)) != Field.MonthCode)
+				needed |= Field.Year;
+
+			if (hasEra)
+				needed &= ~Field.Year;
+
 			if ((needed & Field.Year & ~f.Has) != 0)
 				return R.FailType("The property year is missing");
 
@@ -203,6 +235,20 @@ namespace JsEngine
 
 			if ((f.Has & (Field.Month | Field.MonthCode)) == 0)
 				return R.FailType("The property month or monthCode is missing");
+
+			if (hasEra)
+			{
+				if (!f.Calendar.YearIn(f.Era, f.EraYear, out year))
+					return FailRange("The calendar " + f.Calendar.Id + " has no era '" + Runtime.Shortened(f.Era) + "'");
+
+				if ((f.Has & Field.Year) != 0 && f.Year != year)
+					return FailRange("year and eraYear are not the same year");
+
+				f.Year = year;
+				f.Has |= Field.Year;
+			}
+
+			f.Year = f.Calendar.IsoYear(f.Year);
 
 			if ((f.Has & Field.MonthCode) == 0)
 				return true;
@@ -275,6 +321,9 @@ namespace JsEngine
 			if (!Resolve(f, Field.Day) || !Regulate((f.Has & Field.Year) != 0 ? f.Year : LeapYear, f.Month, f.Day, rejects, out date))
 				return false;
 
+			if (!f.Calendar.IsIso && (f.Has & Field.Year) != 0 && (f.Year < -271821 || f.Year > 275760))
+				return FailLimits();
+
 			date = new IsoDate(LeapYear, date.Month, date.Day);
 			return true;
 		}
@@ -283,22 +332,35 @@ namespace JsEngine
 
 		// ---- the calendar ----
 
-		// CanonicalizeCalendar: there is one.
-		bool IsCalendar(string id) { return IsoReader.IsIso(id) || FailRange("The calendar '" + Runtime.Shortened(id) + "' is not there, only iso8601"); }
+		// CanonicalizeCalendar.
+		bool FindCalendar(string id, out Calendar calendar)
+		{
+			calendar = Calendar.Find(id);
+			return calendar != null || FailRange("The calendar '" + Runtime.Shortened(id) + "' is not there, only iso8601, gregory, buddhist, japanese and roc");
+		}
+
+		// The calendar behind a text, which without one is ISO's.
+		bool CalendarIn(IsoReader text, out Calendar calendar)
+		{
+			calendar = Calendar.Iso;
+			return text.Calendar == null || FindCalendar(text.Calendar, out calendar);
+		}
 
 		// The calendar as the last argument of a constructor.
-		bool CalendarArgument(int at, int n, int k)
+		bool CalendarArgument(int at, int n, int k, out Calendar calendar)
 		{
 			Value v = R.Argument(at, n, k);
-			return v.IsUndefined || (v.IsText ? IsCalendar(Rope.TextOf(v.Object)) : R.FailType("The calendar must be a text"));
+			calendar = Calendar.Iso;
+			return v.IsUndefined || (v.IsText ? FindCalendar(Rope.TextOf(v.Object), out calendar) : R.FailType("The calendar must be a text"));
 		}
 
 		// ToTemporalCalendarIdentifier.
-		bool ToCalendar(Value v)
+		bool ToCalendar(Value v, out Calendar calendar)
 		{
 			Moment m = MomentOf(v);
+			calendar = m != null && m.Kind <= Kind.Zoned ? m.Calendar : null;
 
-			if (m != null && m.Kind <= Kind.Zoned)
+			if (calendar != null)
 				return true;
 
 			if (!v.IsText)
@@ -311,28 +373,28 @@ namespace JsEngine
 				return false;
 
 			if (reader.Read(IsoReader.Goals.Any))
-				return reader.Calendar == null || IsCalendar(reader.Calendar);
+				return CalendarIn(reader, out calendar);
 
-			return reader.ReadValueAlone() ? IsCalendar(s) : FailRange("Cannot read a calendar from '" + Runtime.Shortened(s) + "'");
+			return reader.ReadValueAlone() ? FindCalendar(s, out calendar) : FailRange("Cannot read a calendar from '" + Runtime.Shortened(s) + "'");
 		}
 
 		// GetTemporalCalendarIdentifierWithISODefault.
-		bool CalendarOf(Value o)
+		bool CalendarOf(Value o, out Calendar calendar)
 		{
 			Moment m = MomentOf(o);
 			Value v;
-			return m != null && m.Kind <= Kind.Zoned || Get(o, "calendar", out v) && (v.IsUndefined || ToCalendar(v));
+			calendar = m != null && m.Kind <= Kind.Zoned ? m.Calendar : Calendar.Iso;
+			return m != null && m.Kind <= Kind.Zoned || Get(o, "calendar", out v) && (v.IsUndefined || ToCalendar(v, out calendar));
 		}
 
 		static readonly string[] s_CalendarName = { "auto", "always", "never", "critical" };
-		static readonly string[] s_CalendarText = { "", "[u-ca=iso8601]", "", "[!u-ca=iso8601]" };
 
-		// What comes behind a text by the option calendarName: "" unless somebody wants it.
-		bool CalendarNameOption(Value options, out string text)
+		// What comes behind a text by the option calendarName: "" for ISO's calendar unless somebody wants it.
+		bool CalendarNameOption(Value options, Calendar calendar, out string text)
 		{
 			int which;
 			bool ok = Option(options, "calendarName", s_CalendarName, 0, out which);
-			text = ok ? s_CalendarText[which] : null;
+			text = which == 2 || which == 0 && calendar.IsIso ? "" : (which == 3 ? "[!u-ca=" : "[u-ca=") + calendar.Id + "]";
 			return ok;
 		}
 

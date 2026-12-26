@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # il2cpp.sh UNITY_DATA OUT: the host as an IL2CPP program for Linux x64, OUT/app, for check.sh and limits.sh: faults that .NET hides show there. No engine and no
-# licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. PROGRAM: another folder in place of ../Host, such as ../Modules/Temporal, whose tests are a program. ANALYZER: the source generator, for a program with [JsExport]. RULE_SET: the stripping level, default Aggressive, which is High in the editor. DEVELOPMENT_BUILD is for the debugger, the profiler and Reload, which a finished game does not have.
+# licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. PROGRAM: other folders or files in place of ../Host, such as ../Modules/Temporal, whose tests are a program. ANALYZER: the source generator, for a program with [JsExport]. RULE_SET: the stripping level, default Aggressive, which is High in the editor. DEVELOPMENT_BUILD is for the debugger, the profiler and Reload, which a finished game does not have.
 # ARCH=arm64, with CROSS_ROOT and RUN as that page has them: the same for the processor of phones, whose C++ is not the same everywhere; OUT/app starts it with qemu.
 set -euo pipefail
 arch="${ARCH:-x64}"

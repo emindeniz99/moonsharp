@@ -6,6 +6,7 @@ The engine is under the MIT licence in `LICENSE`. These parts of it keep the lic
 |---|---|---|
 | [MoonSharp](https://www.moonsharp.org/) | The list of Unity's members that call others by their name, and what the binding code took over from its source generator | `Runtime/Analyzers/JsEngine.Generator.dll`, `Runtime/Interop` |
 | [Unicode](https://www.unicode.org/) 17.0.0 | Tables made from its data files: the properties and the cases of characters | `UnicodeTables.cs`, `CaseTables.cs` and `CaseMappings.cs` in `Runtime` |
+| [Unicode CLDR](https://cldr.unicode.org/) 48.2.0 | Numbers, currencies, dates and names in each language | `Modules/Intl/Languages`, and `EnglishData.cs` and `SharedData.cs` beside it |
 | [vscode-mono-debug](https://github.com/Microsoft/vscode-mono-debug) | The protocol of the debug server | `Protocol.cs` in `Runtime/Debugger`, with its MIT licence |
 | [fdlibm](https://www.netlib.org/fdlibm/) of Sun Microsystems, as in [V8](https://v8.dev/) | `Math.sin`, `Math.pow` and the like of the module DeterministicMath | `Modules/DeterministicMath` |
 

@@ -1,0 +1,106 @@
+< de PlainDate buddhist {}: 4.7.2569 BE # 4.7.2569 BE # 04.07.2569 – 04.12.2569 BE # day=4|literal=.|month=7|literal=.|year=2569|literal= |era=BE
+> de PlainDate buddhist {}: 4.7.2569 BE # 4.7.2569 BE # BE 2569-07-04 – 2569-12-04 # day=4|literal=.|month=7|literal=.|year=2569|literal= |era=BE
+< ja PlainDate gregory {"dateStyle":"long"}: 2026/7/4 # 2026/7/4 # 2026/07/04～2026/12/04 # year=2026|literal=/|month=7|literal=/|day=4
+> ja PlainDate gregory {"dateStyle":"long"}: 2026年7月4日 # 2026年7月4日 # 2026/07/04～2026/12/04 # year=2026|literal=年|month=7|literal=月|day=4|literal=日
+< ko PlainDate buddhist {"dateStyle":"long"}: 불기 2569/7/4 # 불기 2569/7/4 # 불기 2569년 7월 4일 ~ 2569년 12월 4일 # era=불기|literal= |year=2569|literal=/|month=7|literal=/|day=4
+> ko PlainDate buddhist {"dateStyle":"long"}: 불기 2569년 7월 4일 # 불기 2569년 7월 4일 # 불기 2569년 7월 4일 ~ 2569년 12월 4일 # era=불기|literal= |year=2569|literal=년 |month=7|literal=월 |day=4|literal=일
+< zh PlainDate iso8601 {"dateStyle":"medium"}: 2026/7/4 # 2026/7/4 # 2026/7/4 – 2026/12/4 # year=2026|literal=/|month=7|literal=/|day=4
+> zh PlainDate iso8601 {"dateStyle":"medium"}: 2026年7月4日 # 2026年7月4日 # 2026/7/4 – 2026/12/4 # year=2026|literal=年|month=7|literal=月|day=4|literal=日
+< pt-PT PlainDate iso8601 {"weekday":"short","month":"short","day":"numeric"}: sábado, 04/07 # sábado, 04/07 # sábado, 04/07 – sexta, 04/12 # weekday=sábado|literal=, |day=04|literal=/|month=07
+> pt-PT PlainDate iso8601 {"weekday":"short","month":"short","day":"numeric"}: sábado, 4/07 # sábado, 4/07 # sábado, 04/07 – sexta, 04/12 # weekday=sábado|literal=, |day=4|literal=/|month=07
+< zh PlainDate gregory {"weekday":"short","month":"short","day":"numeric"}: 7/4周六 # 7/4周六 # 7/4周六至12/4周五 # month=7|literal=/|day=4|weekday=周六
+> zh PlainDate gregory {"weekday":"short","month":"short","day":"numeric"}: 7月4日周六 # 7月4日周六 # 7/4周六至12/4周五 # month=7|literal=月|day=4|literal=日|weekday=周六
+< pt PlainDate iso8601 {"calendar":"buddhist"}: 04/07/2569 EB # 04/07/2569 EB # 04/07/2569 – 04/12/2569 BE # day=04|literal=/|month=07|literal=/|year=2569|literal= |era=EB
+< ar PlainDate iso8601 {"calendar":"buddhist"}: 4‏/7‏/2569 BE # 4‏/7‏/2569 BE # 4‏/7‏/2569 – 4‏/12‏/2569 BE # day=4|literal=‏/|month=7|literal=‏/|year=2569|literal= |era=BE
+> pt PlainDate iso8601 {"calendar":"buddhist"}: 04/07/2569 EB # 04/07/2569 EB # EB 2569-07-04 – 2569-12-04 # day=04|literal=/|month=07|literal=/|year=2569|literal= |era=EB
+> ar PlainDate iso8601 {"calendar":"buddhist"}: 4‏/7‏/2569 BE # 4‏/7‏/2569 BE # 04-07-2569 – 04-12-2569 التقويم البوذي # day=4|literal=‏/|month=7|literal=‏/|year=2569|literal= |era=BE
+< ar PlainDate buddhist {"calendar":"buddhist"}: 4‏/7‏/2569 BE # 4‏/7‏/2569 BE # 4‏/7‏/2569 – 4‏/12‏/2569 BE # day=4|literal=‏/|month=7|literal=‏/|year=2569|literal= |era=BE
+< zh-TW PlainDate buddhist {"calendar":"buddhist"}: 佛曆2569/7/4 # 佛曆2569/7/4 # 佛曆 2569/7/4至2569/12/4 # era=佛曆|year=2569|literal=/|month=7|literal=/|day=4
+> ar PlainDate buddhist {"calendar":"buddhist"}: 4‏/7‏/2569 BE # 4‏/7‏/2569 BE # 04-07-2569 – 04-12-2569 التقويم البوذي # day=4|literal=‏/|month=7|literal=‏/|year=2569|literal= |era=BE
+> zh-TW PlainDate buddhist {"calendar":"buddhist"}: 佛曆2569/7/4 # 佛曆2569/7/4 # 佛曆 2569-07-04 – 2569-12-04 # era=佛曆|year=2569|literal=/|month=7|literal=/|day=4
+< ko PlainDate buddhist {"timeZoneName":"short"}: 불기 2569. 7. 4. # 불기 2569. 7. 4. # 불기 2569. 7. 4. ~ 2569. 12. 4. # era=불기|literal= |year=2569|literal=. |month=7|literal=. |day=4|literal=.
+< pt-PT PlainDate buddhist {"timeZoneName":"short"}: 04/07/2569 BE # 04/07/2569 BE # 04/07/2569 – 04/12/2569 BE # day=04|literal=/|month=07|literal=/|year=2569|literal= |era=BE
+> ko PlainDate buddhist {"timeZoneName":"short"}: 불기 2569. 7. 4. # 불기 2569. 7. 4. # 불기 2569년 7월 4일 ~ 2569년 12월 4일 # era=불기|literal= |year=2569|literal=. |month=7|literal=. |day=4|literal=.
+> pt-PT PlainDate buddhist {"timeZoneName":"short"}: 04/07/2569 BE # 04/07/2569 BE # 4/07/2569 – 4/12/2569 BE # day=04|literal=/|month=07|literal=/|year=2569|literal= |era=BE
+< zh PlainDate iso8601 {"year":"2-digit","month":"narrow","weekday":"narrow"}: 26/7 六 # 26/7 六 # 26/7 六 – 26/12 五 # year=26|literal=/|month=7|literal= |weekday=六
+> zh PlainDate iso8601 {"year":"2-digit","month":"narrow","weekday":"narrow"}: 26年7月 六 # 26年7月 六 # 26/7 六 – 26/12 五 # year=26|literal=年|month=7|literal=月 |weekday=六
+< fr-CA PlainDateTime buddhist {}: 2569-07-04 E. B. 15 h 06 min 07 s # 2569-07-04 E. B. 15 h 06 min 07 s # 2569-07-04 E. B. 15 h 06 min 07 s – 2569-12-04 E. B. 15 h 06 min 07 s # year=2569|literal=-|month=07|literal=-|day=04|literal= |era=E. B.|literal= |hour=15|literal= h |minute=06|literal= min |second=07|literal= s
+> fr-CA PlainDateTime buddhist {}: 2569-07-04 E. B. 15 h 06 min 07 s # 2569-07-04 E. B. 15 h 06 min 07 s # 2569-07-04 EB 15 h 06 min 07 s – 2569-12-04 EB 15 h 06 min 07 s # year=2569|literal=-|month=07|literal=-|day=04|literal= |era=E. B.|literal= |hour=15|literal= h |minute=06|literal= min |second=07|literal= s
+< zh-TW PlainDateTime gregory {"dateStyle":"medium"}: 2026/7/4 # 2026/7/4 # 2026/7/4至2026/12/4 # year=2026|literal=/|month=7|literal=/|day=4
+> zh-TW PlainDateTime gregory {"dateStyle":"medium"}: 2026年7月4日 # 2026年7月4日 # 2026/7/4至2026/12/4 # year=2026|literal=年|month=7|literal=月|day=4|literal=日
+< hi PlainDateTime buddhist {"dateStyle":"medium"}: 4 जुल॰ 2569 बौद्ध संवत # 4 जुल॰ 2569 बौद्ध संवत # 4 जुल॰ – 4 दिस॰ 2569 बौद्ध संवत # day=4|literal= |month=जुल॰|literal= |year=2569|literal= |era=बौद्ध संवत
+> hi PlainDateTime buddhist {"dateStyle":"medium"}: बौद्ध संवत 4 जुल॰ 2569 # बौद्ध संवत 4 जुल॰ 2569 # 4 जुल॰ – 4 दिस॰ 2569 बौद्ध संवत # era=बौद्ध संवत|literal= |day=4|literal= |month=जुल॰|literal= |year=2569
+< zh PlainDateTime iso8601 {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: 7/4 15时 # 7/4 15时 # 7/4 15时 – 12/4 15时 # month=7|literal=/|day=4|literal= |hour=15|literal=时
+> zh PlainDateTime iso8601 {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: 7月4日 15时 # 7月4日 15时 # 7/4 15时 – 12/4 15时 # month=7|literal=月|day=4|literal=日 |hour=15|literal=时
+< zh-TW PlainDateTime gregory {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: 7/4 下午3時 # 7/4 下午3時 # 7/4 下午3時 – 12/4 下午3時 # month=7|literal=/|day=4|literal= |dayPeriod=下午|hour=3|literal=時
+> zh-TW PlainDateTime gregory {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: 7月4日 下午3時 # 7月4日 下午3時 # 7/4 下午3時 – 12/4 下午3時 # month=7|literal=月|day=4|literal=日 |dayPeriod=下午|hour=3|literal=時
+< zh-TW PlainDateTime buddhist {"weekday":"short","month":"short","day":"numeric"}: 7/4（週六） # 7/4（週六） # 7/4 週六至12/4 週五 # month=7|literal=/|day=4|literal=（|weekday=週六|literal=）
+> zh-TW PlainDateTime buddhist {"weekday":"short","month":"short","day":"numeric"}: 7月4日週六 # 7月4日週六 # 7/4 週六至12/4 週五 # month=7|literal=月|day=4|literal=日|weekday=週六
+< fr-CA PlainDateTime iso8601 {"calendar":"buddhist"}: 2569-07-04 E. B. 15 h 06 min 07 s # 2569-07-04 E. B. 15 h 06 min 07 s # 2569-07-04 E. B. 15 h 06 min 07 s – 2569-12-04 E. B. 15 h 06 min 07 s # year=2569|literal=-|month=07|literal=-|day=04|literal= |era=E. B.|literal= |hour=15|literal= h |minute=06|literal= min |second=07|literal= s
+> fr-CA PlainDateTime iso8601 {"calendar":"buddhist"}: 2569-07-04 E. B. 15 h 06 min 07 s # 2569-07-04 E. B. 15 h 06 min 07 s # 2569-07-04 EB 15 h 06 min 07 s – 2569-12-04 EB 15 h 06 min 07 s # year=2569|literal=-|month=07|literal=-|day=04|literal= |era=E. B.|literal= |hour=15|literal= h |minute=06|literal= min |second=07|literal= s
+< ja PlainDateTime buddhist {"calendar":"buddhist"}: BE2569/7/4 15:06:07 # BE2569/7/4 15:06:07 # BE2569/7/4 15:06:07～BE2569/12/4 15:06:07 # era=BE|year=2569|literal=/|month=7|literal=/|day=4|literal= |hour=15|literal=:|minute=06|literal=:|second=07
+> ja PlainDateTime buddhist {"calendar":"buddhist"}: BE2569/7/4 15:06:07 # BE2569/7/4 15:06:07 # 仏暦2569年7月4日 15:06:07～仏暦2569年12月4日 15:06:07 # era=BE|year=2569|literal=/|month=7|literal=/|day=4|literal= |hour=15|literal=:|minute=06|literal=:|second=07
+< zh-TW PlainDateTime gregory {"year":"2-digit","month":"narrow","weekday":"narrow"}: 26/7 六 # 26/7 六 # 26/7 六 – 26/12 五 # year=26|literal=/|month=7|literal= |weekday=六
+> zh-TW PlainDateTime gregory {"year":"2-digit","month":"narrow","weekday":"narrow"}: 26年7月 六 # 26年7月 六 # 26/7 六 – 26/12 五 # year=26|literal=年|month=7|literal=月 |weekday=六
+< hi PlainDateTime buddhist {"year":"2-digit","month":"narrow","weekday":"narrow"}: बौद्ध संवत जु 69 श # बौद्ध संवत जु 69 श # बौद्ध संवत जु 69 श – बौद्ध संवत दि 69 शु # era=बौद्ध संवत|literal= |month=जु|literal= |year=69|literal= |weekday=श
+> hi PlainDateTime buddhist {"year":"2-digit","month":"narrow","weekday":"narrow"}: बौद्ध संवत जु 69 श # बौद्ध संवत जु 69 श # जु 69 बौद्ध संवत श – दि 69 बौद्ध संवत शु # era=बौद्ध संवत|literal= |month=जु|literal= |year=69|literal= |weekday=श
+< es-MX PlainTime buddhist {"calendar":"buddhist"}: 03:06:07 p.m. # 03:06:07 p.m. # 03:06:07 p.m. – 05:06:07 p.m. # hour=03|literal=:|minute=06|literal=:|second=07|literal= |dayPeriod=p.m.
+> es-MX PlainTime buddhist {"calendar":"buddhist"}: 03:06:07 p.m. # 03:06:07 p.m. # 3:06:07 p.m. – 5:06:07 p.m. # hour=03|literal=:|minute=06|literal=:|second=07|literal= |dayPeriod=p.m.
+< zh Instant gregory {"dateStyle":"long"}: 2027/1/15 # 2027/1/15 # 2027/1/15 # year=2027|literal=/|month=1|literal=/|day=15
+> zh Instant gregory {"dateStyle":"long"}: 2027年1月15日 # 2027年1月15日 # 2027年1月15日 # year=2027|literal=年|month=1|literal=月|day=15|literal=日
+< ko Instant buddhist {"dateStyle":"medium","timeStyle":"short"}: 불기 2570/1/15 오전 3:00 # 불기 2570/1/15 오전 8:00 # 불기 2570/1/15 오전 3:00 # era=불기|literal= |year=2570|literal=/|month=1|literal=/|day=15|literal= |dayPeriod=오전|literal= |hour=3|literal=:|minute=00
+> ko Instant buddhist {"dateStyle":"medium","timeStyle":"short"}: 불기 2570. 1. 15. 오전 3:00 # 불기 2570. 1. 15. 오전 8:00 # 불기 2570. 1. 15. 오전 3:00 # era=불기|literal= |year=2570|literal=. |month=1|literal=. |day=15|literal=. |dayPeriod=오전|literal= |hour=3|literal=:|minute=00
+< zh-TW Instant gregory {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: 1/15 上午3 EST # 1/15 上午8 UTC # 1/15 上午3 EST # month=1|literal=/|day=15|literal= |dayPeriod=上午|hour=3|literal= |timeZoneName=EST
+> zh-TW Instant gregory {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: 1月15日 上午3 EST # 1月15日 上午8 UTC # 1月15日 上午3 EST # month=1|literal=月|day=15|literal=日 |dayPeriod=上午|hour=3|literal= |timeZoneName=EST
+< es Instant iso8601 {"hour":"2-digit","minute":"2-digit","hour12":false}: 3:00 # 8:00 # 3:00 # hour=3|literal=:|minute=00
+> es Instant iso8601 {"hour":"2-digit","minute":"2-digit","hour12":false}: 03:00 # 08:00 # 03:00 # hour=03|literal=:|minute=00
+< pt-PT Instant iso8601 {"timeZoneName":"short"}: 15/01/2027, 03:00:00 GMT-5 # 15/01/2027, 08:00:00 UTC # 15/01/2027, 03:00:00 GMT-5 # day=15|literal=/|month=01|literal=/|year=2027|literal=, |hour=03|literal=:|minute=00|literal=:|second=00|literal= |timeZoneName=GMT-5
+> pt-PT Instant iso8601 {"timeZoneName":"short"}: 15/01/2027, 3:00:00 GMT-5 # 15/01/2027, 8:00:00 UTC # 15/01/2027, 3:00:00 GMT-5 # day=15|literal=/|month=01|literal=/|year=2027|literal=, |hour=3|literal=:|minute=00|literal=:|second=00|literal= |timeZoneName=GMT-5
+< zh Instant gregory {"timeZoneName":"short"}: 2027/1/15 GMT-5 03:00:00 # 2027/1/15 UTC 08:00:00 # 2027/1/15 GMT-5 03:00:00 # year=2027|literal=/|month=1|literal=/|day=15|literal= |timeZoneName=GMT-5|literal= |hour=03|literal=:|minute=00|literal=:|second=00
+< fr Instant gregory {"timeZoneName":"short"}: 15/01/2027 03:00:00 UTC−5 # 15/01/2027 08:00:00 UTC # 15/01/2027 03:00:00 UTC−5 # day=15|literal=/|month=01|literal=/|year=2027|literal= |hour=03|literal=:|minute=00|literal=:|second=00|literal= |timeZoneName=UTC−5
+> zh Instant gregory {"timeZoneName":"short"}: 2027/1/15 GMT-5 3:00:00 # 2027/1/15 UTC 8:00:00 # 2027/1/15 GMT-5 3:00:00 # year=2027|literal=/|month=1|literal=/|day=15|literal= |timeZoneName=GMT-5|literal= |hour=3|literal=:|minute=00|literal=:|second=00
+> fr Instant gregory {"timeZoneName":"short"}: 15/01/2027 3:00:00 UTC−5 # 15/01/2027 8:00:00 UTC # 15/01/2027 3:00:00 UTC−5 # day=15|literal=/|month=01|literal=/|year=2027|literal= |hour=3|literal=:|minute=00|literal=:|second=00|literal= |timeZoneName=UTC−5
+< en-GB Instant buddhist {"timeZoneName":"short"}: 15/01/2570 BE, 03:00:00 GMT-5 # 15/01/2570 BE, 08:00:00 UTC # 15/01/2570 BE, 03:00:00 GMT-5 # day=15|literal=/|month=01|literal=/|year=2570|literal= |era=BE|literal=, |hour=03|literal=:|minute=00|literal=:|second=00|literal= |timeZoneName=GMT-5
+> en-GB Instant buddhist {"timeZoneName":"short"}: 15/01/2570 BE, 3:00:00 GMT-5 # 15/01/2570 BE, 8:00:00 UTC # 15/01/2570 BE, 3:00:00 GMT-5 # day=15|literal=/|month=01|literal=/|year=2570|literal= |era=BE|literal=, |hour=3|literal=:|minute=00|literal=:|second=00|literal= |timeZoneName=GMT-5
+< tr PlainYearMonth buddhist {}: BE 7/2569 # BE 7/2569 # BE 7/2569 – 12/2569 # era=BE|literal= |month=7|literal=/|year=2569
+> tr PlainYearMonth buddhist {}: BE 7/2569 # BE 7/2569 # BE 07.2569 – 12.2569 # era=BE|literal= |month=7|literal=/|year=2569
+< ru PlainYearMonth gregory {"dateStyle":"long"}: июль 2026 г. # июль 2026 г. # июль – декабрь 2026 г. # month=июль|literal= |year=2026|literal= г.
+> ru PlainYearMonth gregory {"dateStyle":"long"}: июль 2026 г. # июль 2026 г. # июль 2026 г. – декабрь 2026 г. # month=июль|literal= |year=2026|literal= г.
+< de PlainYearMonth gregory {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: Juli # Juli # Juli–Dezember # month=Juli
+> de PlainYearMonth gregory {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: Juli # Juli # Juli – Dezember # month=Juli
+< fr PlainYearMonth buddhist {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: juillet # juillet # juillet–décembre # month=juillet
+< es-MX PlainYearMonth buddhist {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: julio # julio # julio–diciembre # month=julio
+> fr PlainYearMonth buddhist {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: juillet # juillet # juillet – décembre # month=juillet
+> es-MX PlainYearMonth buddhist {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: julio # julio # julio – diciembre # month=julio
+< hi PlainYearMonth gregory {"weekday":"short","month":"short","day":"numeric"}: जुल॰ # जुल॰ # जुल॰–दिस॰ # month=जुल॰
+> hi PlainYearMonth gregory {"weekday":"short","month":"short","day":"numeric"}: जुल॰ # जुल॰ # जुल॰ – दिस॰ # month=जुल॰
+< de PlainYearMonth buddhist {"calendar":"buddhist"}: 7/2569 BE # 7/2569 BE # 7/2569 – 12/2569 BE # month=7|literal=/|year=2569|literal= |era=BE
+> de PlainYearMonth buddhist {"calendar":"buddhist"}: 7/2569 BE # 7/2569 BE # BE 2569-07 – 2569-12 # month=7|literal=/|year=2569|literal= |era=BE
+< ar PlainYearMonth buddhist {"timeZoneName":"short"}: 7‏/2569 BE # 7‏/2569 BE # 7‏/2569 – 12‏/2569 BE # month=7|literal=‏/|year=2569|literal= |era=BE
+< zh-TW PlainYearMonth buddhist {"timeZoneName":"short"}: 佛曆2569/7 # 佛曆2569/7 # 佛曆 2569/7至2569/12 # era=佛曆|year=2569|literal=/|month=7
+> ar PlainYearMonth buddhist {"timeZoneName":"short"}: 7‏/2569 BE # 7‏/2569 BE # 07-2569 – 12-2569 التقويم البوذي # month=7|literal=‏/|year=2569|literal= |era=BE
+> zh-TW PlainYearMonth buddhist {"timeZoneName":"short"}: 佛曆2569/7 # 佛曆2569/7 # 佛曆 2569-07 – 2569-12 # era=佛曆|year=2569|literal=/|month=7
+< ja PlainYearMonth gregory {"year":"2-digit","month":"narrow","weekday":"narrow"}: 26/7 # 26/7 # 26/07～26/12 # year=26|literal=/|month=7
+> ja PlainYearMonth gregory {"year":"2-digit","month":"narrow","weekday":"narrow"}: 26年7月 # 26年7月 # 26/07～26/12 # year=26|literal=年|month=7|literal=月
+< ko PlainYearMonth buddhist {"year":"2-digit","month":"narrow","weekday":"narrow"}: 불기 69년 7월 # 불기 69년 7월 # 불기 69년 07월 ~ 12월 # era=불기|literal= |year=69|literal=년 |month=7월
+> ko PlainYearMonth buddhist {"year":"2-digit","month":"narrow","weekday":"narrow"}: 불기 69년 7월 # 불기 69년 7월 # 불기 69년 7월 ~ 69년 12월 # era=불기|literal= |year=69|literal=년 |month=7월
+< ja ZonedDateTime iso8601 {"dateStyle":"full"}: TypeError # 2026/7/4土曜日 # TypeError # TypeError
+> ja ZonedDateTime iso8601 {"dateStyle":"full"}: TypeError # 2026年7月4日土曜日 # TypeError # TypeError
+< zh ZonedDateTime gregory {"dateStyle":"medium"}: TypeError # 2026/7/4 # TypeError # TypeError
+> zh ZonedDateTime gregory {"dateStyle":"medium"}: TypeError # 2026年7月4日 # TypeError # TypeError
+< zh-TW ZonedDateTime buddhist {"dateStyle":"medium"}: TypeError # 佛曆2569/7/4 # TypeError # TypeError
+> zh-TW ZonedDateTime buddhist {"dateStyle":"medium"}: TypeError # 佛曆2569年7月4日 # TypeError # TypeError
+< zh ZonedDateTime gregory {"dateStyle":"medium","timeStyle":"short"}: TypeError # 2026/7/4 15:06 # TypeError # TypeError
+> zh ZonedDateTime gregory {"dateStyle":"medium","timeStyle":"short"}: TypeError # 2026年7月4日 15:06 # TypeError # TypeError
+< hi ZonedDateTime buddhist {"dateStyle":"medium","timeStyle":"short"}: TypeError # 4 जुल॰ 2569 बौद्ध संवत, 3:06 pm # TypeError # TypeError
+> hi ZonedDateTime buddhist {"dateStyle":"medium","timeStyle":"short"}: TypeError # बौद्ध संवत 4 जुल॰ 2569, 3:06 pm # TypeError # TypeError
+< ja ZonedDateTime gregory {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: TypeError # 7/4 15時 GMT+3 # TypeError # TypeError
+> ja ZonedDateTime gregory {"month":"long","day":"numeric","hour":"numeric","timeZoneName":"short"}: TypeError # 7月4日 15時 GMT+3 # TypeError # TypeError
+< pt-PT ZonedDateTime gregory {"weekday":"short","month":"short","day":"numeric"}: TypeError # sábado, 04/07 # TypeError # TypeError
+> pt-PT ZonedDateTime gregory {"weekday":"short","month":"short","day":"numeric"}: TypeError # sábado, 4/07 # TypeError # TypeError
+< zh ZonedDateTime buddhist {"weekday":"short","month":"short","day":"numeric"}: TypeError # 7-4周六 # TypeError # TypeError
+> zh ZonedDateTime buddhist {"weekday":"short","month":"short","day":"numeric"}: TypeError # 7月4日周六 # TypeError # TypeError
+< zh ZonedDateTime gregory {"year":"2-digit","month":"narrow","weekday":"narrow"}: TypeError # 26/7 六 # TypeError # TypeError
+> zh ZonedDateTime gregory {"year":"2-digit","month":"narrow","weekday":"narrow"}: TypeError # 26年7月 六 # TypeError # TypeError
+< zh-TW ZonedDateTime buddhist {"year":"2-digit","month":"narrow","weekday":"narrow"}: TypeError # 佛曆69/7 六 # TypeError # TypeError
+> zh-TW ZonedDateTime buddhist {"year":"2-digit","month":"narrow","weekday":"narrow"}: TypeError # 佛曆69年7月 六 # TypeError # TypeError

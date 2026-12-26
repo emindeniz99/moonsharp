@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # il2cpp.sh UNITY_DATA OUT: the host as an IL2CPP program for Linux x64, OUT/app, for check.sh and limits.sh: faults that .NET hides show there. No engine and no
-# licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. PROGRAM: another folder in place of ../Host, such as ../Modules/Temporal, whose tests are a program. ANALYZER: the source generator, for a program with [JsExport]. RULE_SET: the stripping level, default Aggressive, which is High in the editor. DEVELOPMENT_BUILD is for the debugger, the profiler and Reload, which a finished game does not have.
+# licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. PROGRAM: other folders or files in place of ../Host, such as ../Modules/Temporal, whose tests are a program. ANALYZER: the source generator, for a program with [JsExport]. RULE_SET: the stripping level, default Aggressive, which is High in the editor. DEVELOPMENT_BUILD is for the debugger, the profiler and Reload, which a finished game does not have.
 # ARCH=arm64, with CROSS_ROOT and RUN as that page has them: the same for the processor of phones, whose C++ is not the same everywhere; OUT/app starts it with qemu.
 set -euo pipefail
 arch="${ARCH:-x64}"
@@ -12,7 +12,7 @@ if [ ! -f "$baselib" ]; then # the player has it, as LLVM bitcode
   (cd "$out/baselib" && ar x "$unity/PlaybackEngines/LinuxStandaloneSupport/Variations/linux64_player_nondevelopment_il2cpp/baselib.a" &&
     for f in *.o; do if [ "$(head -c 2 "$f")" = BC ]; then clang -Wno-override-module -x ir -c -O2 -fPIC "$f" -o "$f.bin"; else cp "$f" "$f.bin"; fi; done && ar rcs "$baselib" ./*.bin)
 fi
-find "$here/../Engine" "$here/../Debugger" ${PROGRAM:-"$here/../Host" "$here/../Modules/DeterministicMath"} "$here/../TypeCheck" "$here/../Modules/Jsx" "$here/../Modules/Packages" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/TypeCheck/Editor/*' -not -path '*/Modules/*/Tests/*' > "$out/files.rsp"
+find "$here/../Engine" "$here/../Debugger" ${PROGRAM:-"$here/../Host" "$here/../Modules/DeterministicMath"} "$here/../TypeCheck" "$here/../Modules/Jsx" "$here/../Modules/Packages" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/TypeCheck/Editor/*' -not -path '*/Modules/Jsx/Tests/*' -not -path '*/Modules/Packages/Tests/*' -not -path '*/Modules/DeterministicMath/Tests/*' > "$out/files.rsp"
 # shellcheck disable=SC2046 # one argument per reference
 dotnet "$unity/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 -optimize+ -warn:0 -target:exe -out:"$in/app.exe" \
   "-define:JSENGINE_PACKAGE;UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;ENABLE_IL2CPP;DEVELOPMENT_BUILD;JSENGINE_JSX;JSENGINE_PACKAGES;NETSTANDARD;NETSTANDARD2_1" \

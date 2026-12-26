@@ -1,12 +1,12 @@
 <Project>
-  <!-- For the runner of ../../../../JavaScriptConformance, without a change there: the sources of the module and of Package, and the adapter that test262.sh wrote. -->
+  <!-- For the runner of ../../../../JavaScriptConformance, without a change there: the sources of the module, of Zones and of Package, and the adapter that test262.sh wrote. -->
   <Target Name="WithTemporal" BeforeTargets="CoreCompile" Condition="'$(AssemblyName)' == 'bench'">
     <PropertyGroup>
       <DefineConstants>$(DefineConstants);JSENGINE_PACKAGE</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
       <Compile Remove="OwnEngine.cs" />
-      <Compile Include="$(TemporalAdapter);$(MSBuildThisFileDirectory)../*.cs;$(MSBuildThisFileDirectory)../../Package/*.cs" />
+      <Compile Include="$(TemporalAdapter);$(MSBuildThisFileDirectory)../*.cs;$(MSBuildThisFileDirectory)../../Package/*.cs;$(MSBuildThisFileDirectory)../../Zones/*.cs" />
     </ItemGroup>
   </Target>
 </Project>

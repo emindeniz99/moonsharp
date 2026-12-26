@@ -157,7 +157,7 @@ namespace JsEngine
 			}, Flags.Configurable);
 		}
 
-		static double Now() { return Math.Floor((DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds); }
+		internal static double Now() { return Math.Floor((DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds); }
 
 		internal bool ThisDate(int at, out DateData o)
 		{

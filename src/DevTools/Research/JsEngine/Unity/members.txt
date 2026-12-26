@@ -21,6 +21,7 @@ System.ArgumentNullException::Void .ctor()
 System.ArgumentNullException::Void .ctor(String)
 System.ArgumentOutOfRangeException
 System.ArgumentOutOfRangeException::Void .ctor(String)
+System.ArgumentOutOfRangeException::Void .ctor(String, String)
 System.Array
 System.Array::Object Clone()
 System.Array::Void CopyTo(System.Array, Int32)
@@ -28,6 +29,7 @@ System.Array::static !!0 Find`1(!!0[], System.Predicate`1<!!0>)
 System.Array::static !!0[] Empty`1()
 System.Array::static !!1[] ConvertAll`2(!!0[], System.Converter`2<!!0, !!1>)
 System.Array::static Boolean Exists`1(!!0[], System.Predicate`1<!!0>)
+System.Array::static Boolean TrueForAll`1(!!0[], System.Predicate`1<!!0>)
 System.Array::static Int32 BinarySearch`1(!!0[], !!0)
 System.Array::static Int32 FindIndex`1(!!0[], Int32, Int32, System.Predicate`1<!!0>)
 System.Array::static Int32 FindIndex`1(!!0[], System.Predicate`1<!!0>)
@@ -39,6 +41,7 @@ System.Array::static Void Resize`1(!!0[]&, Int32)
 System.Array::static Void Reverse`1(!!0[], Int32, Int32)
 System.Array::static Void Sort`1(!!0[])
 System.Array::static Void Sort`1(!!0[], Int32, Int32)
+System.Array::static Void Sort`1(!!0[], System.Comparison`1<!!0>)
 System.Array::static Void Sort`2(!!0[], !!1[], Int32, Int32)
 System.ArraySegment`1
 System.ArraySegment`1::!0[] ToArray()
@@ -97,6 +100,7 @@ System.Char::static Char ToUpperInvariant(Char)
 System.Char::static Int32 ConvertToUtf32(Char, Char)
 System.Char::static String ConvertFromUtf32(Int32)
 System.Char::static System.Globalization.UnicodeCategory GetUnicodeCategory(Char)
+System.Char::static System.Globalization.UnicodeCategory GetUnicodeCategory(String, Int32)
 System.Collections.Generic.Dictionary`2
 System.Collections.Generic.Dictionary`2+Enumerator
 System.Collections.Generic.Dictionary`2+Enumerator::Boolean MoveNext()
@@ -145,7 +149,6 @@ System.Collections.Generic.HashSet`1::Void UnionWith(System.Collections.Generic.
 System.Collections.Generic.ICollection`1
 System.Collections.Generic.ICollection`1::Boolean Contains(!0)
 System.Collections.Generic.ICollection`1::Void Add(!0)
-System.Collections.Generic.IComparer`1
 System.Collections.Generic.IDictionary`2
 System.Collections.Generic.IEnumerable`1
 System.Collections.Generic.IEnumerable`1::System.Collections.Generic.IEnumerator`1<!0> GetEnumerator()
@@ -155,8 +158,14 @@ System.Collections.Generic.IEqualityComparer`1
 System.Collections.Generic.IEqualityComparer`1::Boolean Equals(!0, !0)
 System.Collections.Generic.IEqualityComparer`1::Int32 GetHashCode(!0)
 System.Collections.Generic.IList`1
+System.Collections.Generic.IReadOnlyCollection`1
+System.Collections.Generic.IReadOnlyCollection`1::Int32 get_Count()
 System.Collections.Generic.IReadOnlyDictionary`2
+System.Collections.Generic.IReadOnlyDictionary`2::!1 get_Item(!0)
+System.Collections.Generic.IReadOnlyDictionary`2::Boolean ContainsKey(!0)
 System.Collections.Generic.IReadOnlyDictionary`2::Boolean TryGetValue(!0, !1&)
+System.Collections.Generic.IReadOnlyDictionary`2::System.Collections.Generic.IEnumerable`1<!0> get_Keys()
+System.Collections.Generic.IReadOnlyList`1
 System.Collections.Generic.KeyValuePair`2
 System.Collections.Generic.KeyValuePair`2::!0 get_Key()
 System.Collections.Generic.KeyValuePair`2::!1 get_Value()
@@ -172,6 +181,7 @@ System.Collections.Generic.List`1::!0[] ToArray()
 System.Collections.Generic.List`1::Boolean Contains(!0)
 System.Collections.Generic.List`1::Boolean Exists(System.Predicate`1<!0>)
 System.Collections.Generic.List`1::Boolean Remove(!0)
+System.Collections.Generic.List`1::Boolean TrueForAll(System.Predicate`1<!0>)
 System.Collections.Generic.List`1::Int32 FindIndex(System.Predicate`1<!0>)
 System.Collections.Generic.List`1::Int32 IndexOf(!0)
 System.Collections.Generic.List`1::Int32 RemoveAll(System.Predicate`1<!0>)
@@ -199,24 +209,6 @@ System.Collections.Generic.Queue`1::Int32 get_Count()
 System.Collections.Generic.Queue`1::Void .ctor()
 System.Collections.Generic.Queue`1::Void Clear()
 System.Collections.Generic.Queue`1::Void Enqueue(!0)
-System.Collections.Generic.SortedDictionary`2
-System.Collections.Generic.SortedDictionary`2+Enumerator
-System.Collections.Generic.SortedDictionary`2+Enumerator::Boolean MoveNext()
-System.Collections.Generic.SortedDictionary`2+Enumerator::System.Collections.Generic.KeyValuePair`2<!0, !1> get_Current()
-System.Collections.Generic.SortedDictionary`2+KeyCollection
-System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator
-System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator::!0 get_Current()
-System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator::Boolean MoveNext()
-System.Collections.Generic.SortedDictionary`2+KeyCollection::System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator<!0, !1> GetEnumerator()
-System.Collections.Generic.SortedDictionary`2::!1 get_Item(!0)
-System.Collections.Generic.SortedDictionary`2::Boolean ContainsKey(!0)
-System.Collections.Generic.SortedDictionary`2::Boolean TryGetValue(!0, !1&)
-System.Collections.Generic.SortedDictionary`2::Int32 get_Count()
-System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+Enumerator<!0, !1> GetEnumerator()
-System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+KeyCollection<!0, !1> get_Keys()
-System.Collections.Generic.SortedDictionary`2::Void .ctor(System.Collections.Generic.IComparer`1<!0>)
-System.Collections.Generic.SortedDictionary`2::Void Add(!0, !1)
-System.Collections.Generic.SortedDictionary`2::Void set_Item(!0, !1)
 System.Collections.Generic.Stack`1
 System.Collections.Generic.Stack`1::!0 Pop()
 System.Collections.Generic.Stack`1::Int32 get_Count()
@@ -225,11 +217,11 @@ System.Collections.Generic.Stack`1::Void Push(!0)
 System.Collections.IEnumerable
 System.Collections.IEnumerator
 System.Collections.IEnumerator::Boolean MoveNext()
-System.Collections.IEnumerator::Object get_Current()
 System.Comparison`1
 System.Comparison`1::Void .ctor(Object, IntPtr)
 System.Convert
 System.Convert::static Byte[] FromBase64String(String)
+System.Convert::static String ToBase64String(Byte[])
 System.Convert::static String ToBase64String(Byte[], Int32, Int32)
 System.Converter`2
 System.Converter`2::Void .ctor(Object, IntPtr)
@@ -331,6 +323,8 @@ System.IO.FileMode
 System.IO.FileStream
 System.IO.FileStream::Void .ctor(String, System.IO.FileMode)
 System.IO.IOException
+System.IO.IOException::Void .ctor(String)
+System.IO.IOException::Void .ctor(String, System.Exception)
 System.IO.InvalidDataException
 System.IO.InvalidDataException::Void .ctor(String)
 System.IO.MemoryStream
@@ -356,13 +350,16 @@ System.Int32::String ToString()
 System.Int32::String ToString(String)
 System.Int32::String ToString(String, System.IFormatProvider)
 System.Int32::String ToString(System.IFormatProvider)
+System.Int32::static Boolean TryParse(String, Int32&)
 System.Int32::static Boolean TryParse(String, System.Globalization.NumberStyles, System.IFormatProvider, Int32&)
 System.Int32::static Int32 Parse(String)
 System.Int32::static Int32 Parse(String, System.Globalization.NumberStyles, System.IFormatProvider)
+System.Int32::static Int32 Parse(String, System.IFormatProvider)
 System.Int64
 System.Int64::Int32 CompareTo(Int64)
 System.Int64::String ToString()
 System.Int64::String ToString(System.IFormatProvider)
+System.Int64::static Int64 Parse(String, System.IFormatProvider)
 System.InvalidCastException
 System.InvalidCastException::Void .ctor(String)
 System.InvalidOperationException
@@ -413,6 +410,7 @@ System.Math::static UInt32 Min(UInt32, UInt32)
 System.Math::static UInt64 Min(UInt64, UInt64)
 System.MemoryExtensions
 System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String)
+System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String, Int32)
 System.MemoryExtensions::static System.ReadOnlySpan`1<Char> AsSpan(String, Int32, Int32)
 System.MemoryExtensions::static System.Span`1<!!0> AsSpan`1(!!0[], Int32, Int32)
 System.MulticastDelegate
@@ -442,10 +440,8 @@ System.Net.Sockets.TcpListener::Void Stop()
 System.NotSupportedException
 System.NotSupportedException::Void .ctor(String)
 System.Nullable`1
-System.Nullable`1::!0 GetValueOrDefault()
 System.Nullable`1::!0 get_Value()
 System.Nullable`1::Boolean get_HasValue()
-System.Nullable`1::Void .ctor(!0)
 System.Object
 System.Object::Int32 GetHashCode()
 System.Object::Object MemberwiseClone()
@@ -578,8 +574,10 @@ System.String::Int32 IndexOf(String, Int32, Int32, System.StringComparison)
 System.String::Int32 IndexOf(String, Int32, System.StringComparison)
 System.String::Int32 IndexOf(String, System.StringComparison)
 System.String::Int32 IndexOfAny(Char[])
+System.String::Int32 IndexOfAny(Char[], Int32)
 System.String::Int32 LastIndexOf(Char)
 System.String::Int32 LastIndexOf(Char, Int32)
+System.String::Int32 LastIndexOf(Char, Int32, Int32)
 System.String::Int32 LastIndexOf(String, Int32, System.StringComparison)
 System.String::Int32 LastIndexOf(String, System.StringComparison)
 System.String::Int32 LastIndexOfAny(Char[])
@@ -592,11 +590,13 @@ System.String::String Replace(String, String)
 System.String::String Substring(Int32)
 System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
+System.String::String ToUpperInvariant()
 System.String::String Trim()
 System.String::String TrimEnd(Char)
 System.String::String TrimStart(Char)
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
+System.String::String[] Split(Char[], System.StringSplitOptions)
 System.String::Void .ctor(Char, Int32)
 System.String::Void .ctor(Char[])
 System.String::Void .ctor(Char[], Int32, Int32)
@@ -608,6 +608,7 @@ System.String::static Boolean IsNullOrEmpty(String)
 System.String::static Boolean IsNullOrWhiteSpace(String)
 System.String::static Boolean op_Equality(String, String)
 System.String::static Boolean op_Inequality(String, String)
+System.String::static Int32 Compare(String, Int32, String, Int32, Int32, System.StringComparison)
 System.String::static Int32 CompareOrdinal(String, Int32, String, Int32, Int32)
 System.String::static Int32 CompareOrdinal(String, String)
 System.String::static String Concat(String, String)
@@ -616,6 +617,7 @@ System.String::static String Concat(String, String, String, String)
 System.String::static String Concat(String[])
 System.String::static String Format(String, Object[])
 System.String::static String Join(String, String[])
+System.String::static String Join(String, String[], Int32, Int32)
 System.String::static String Join(String, System.Collections.Generic.IEnumerable`1<String>)
 System.String::static System.ReadOnlySpan`1<Char> op_Implicit(String)
 System.StringComparer
@@ -630,21 +632,6 @@ System.Text.Encoding::String GetString(Byte[], Int32, Int32)
 System.Text.Encoding::static System.Text.Encoding get_ASCII()
 System.Text.Encoding::static System.Text.Encoding get_UTF8()
 System.Text.NormalizationForm
-System.Text.RegularExpressions.Capture
-System.Text.RegularExpressions.Capture::String get_Value()
-System.Text.RegularExpressions.Group
-System.Text.RegularExpressions.Group::Boolean get_Success()
-System.Text.RegularExpressions.GroupCollection
-System.Text.RegularExpressions.GroupCollection::System.Text.RegularExpressions.Group get_Item(Int32)
-System.Text.RegularExpressions.Match
-System.Text.RegularExpressions.Match::System.Text.RegularExpressions.GroupCollection get_Groups()
-System.Text.RegularExpressions.MatchCollection
-System.Text.RegularExpressions.MatchCollection::System.Collections.IEnumerator GetEnumerator()
-System.Text.RegularExpressions.Regex
-System.Text.RegularExpressions.Regex::System.Text.RegularExpressions.Match Match(String, Int32)
-System.Text.RegularExpressions.Regex::System.Text.RegularExpressions.MatchCollection Matches(String)
-System.Text.RegularExpressions.Regex::Void .ctor(String, System.Text.RegularExpressions.RegexOptions)
-System.Text.RegularExpressions.RegexOptions
 System.Text.StringBuilder
 System.Text.StringBuilder::Char get_Chars(Int32)
 System.Text.StringBuilder::Int32 get_Capacity()
@@ -653,6 +640,7 @@ System.Text.StringBuilder::System.Text.StringBuilder Append(Char)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Char, Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Char[], Int32, Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Append(Object)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String, Int32, Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(System.Text.StringBuilder)
@@ -665,6 +653,7 @@ System.Text.StringBuilder::Void .ctor()
 System.Text.StringBuilder::Void .ctor(Int32)
 System.Text.StringBuilder::Void .ctor(String)
 System.Text.StringBuilder::Void .ctor(String, Int32, Int32, Int32)
+System.Text.StringBuilder::Void set_Chars(Int32, Char)
 System.Text.StringBuilder::Void set_Length(Int32)
 System.ThreadStaticAttribute
 System.ThreadStaticAttribute::Void .ctor()
@@ -703,7 +692,7 @@ System.Threading.Volatile::static Void Write(Int64&, Int64)
 System.Threading.Volatile::static Void Write(UInt64&, UInt64)
 System.TimeSpan
 System.TimeSpan::Double get_TotalMilliseconds()
-System.TimeSpan::Int64 get_Ticks()
+System.TimeSpan::Double get_TotalSeconds()
 System.TimeSpan::static Boolean op_GreaterThan(System.TimeSpan, System.TimeSpan)
 System.TimeSpan::static System.TimeSpan FromDays(Double)
 System.TimeZoneInfo
@@ -726,12 +715,19 @@ System.Type::static Boolean op_Equality(System.Type, System.Type)
 System.Type::static Boolean op_Inequality(System.Type, System.Type)
 System.Type::static System.Type GetTypeFromHandle(System.RuntimeTypeHandle)
 System.UInt32
+System.UInt32::String ToString(String)
 System.UInt64
 System.UInt64::Int32 CompareTo(UInt64)
 System.UInt64::String ToString()
 System.UInt64::String ToString(String)
 System.UInt64::String ToString(System.IFormatProvider)
 System.ValueType
+System.Version
+System.Version::Void .ctor(Int32, Int32, Int32)
+System.Version::static Boolean TryParse(String, System.Version&)
+System.Version::static Boolean op_Equality(System.Version, System.Version)
+System.Version::static Boolean op_GreaterThan(System.Version, System.Version)
+System.Version::static Boolean op_LessThanOrEqual(System.Version, System.Version)
 System.WeakReference
 System.WeakReference::Boolean get_IsAlive()
 System.WeakReference::Object get_Target()

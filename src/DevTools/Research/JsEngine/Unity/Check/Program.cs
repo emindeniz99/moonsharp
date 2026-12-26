@@ -138,6 +138,34 @@ static class SampleCheck
 		UpdateSample.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
 		Scene.Stop();
 
+#if JSENGINE_PACKAGE
+		// Parts that a game installs: the first start asks the server, the second does not. Then a newer list, and back.
+		Func<string> parts = () => System.Text.RegularExpressions.Regex.Replace(Lines(), "[0-9a-f]{64}", "a part");
+		FieldInfo kept = typeof(PartsSample).GetField("s_Parts", BindingFlags.Static | BindingFlags.NonPublic);
+		int libraries = JsGame.Options.Libraries.Count;
+		Scene.Play();
+		var sample = new GameObject("Parts").AddComponent<PartsSample>(); Frames(2);
+		Is("a part is installed", parts(), "parts: asks for parts.list; parts: asks for a part; parts: asks for a part; level 2, version 1: Gorm is waiting");
+		Scene.Send(sample, "GetNewer"); Scene.Send(sample, "Play"); Frames(1);
+		Is("a newer one", parts(), "parts: asks for parts.list; parts: asks for a part; list 2 is there, for the next start of the game; level 2, version 1: Gorm is waiting");
+		Scene.Send(sample, "GoBack"); Is("back", parts(), "back at list 1, at the next start of the game");
+		Scene.Stop(); kept.SetValue(null, null); JsGame.Options.Libraries.RemoveAt(libraries); // the game was closed
+
+		// The same with an address: UnityWebRequest, and no network
+		Scene.Play();
+		var there = new GameObject("Parts"); there.SetActive(false); sample = there.AddComponent<PartsSample>();
+		typeof(PartsSample).GetField("url", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(sample, "https://example.com/");
+		there.SetActive(true); Frames(2);
+		Is("the next start", parts(), "level 2, version 1: Gorm is waiting");
+		Scene.Send(sample, "GetNewer");
+		Is("without a network", parts(), "parts: asks for parts.list; no update: The file parts.list did not come");
+		var server = (System.Collections.Generic.Dictionary<string, byte[]>)typeof(PartsSample).GetField("s_Server", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+		UnityEngine.Networking.UnityWebRequest.Server = address => server[address.Substring("https://example.com/".Length)];
+		Scene.Send(sample, "GetNewer");
+		Is("and with one", parts(), "parts: asks for parts.list; parts: asks for a part; list 5 is there, for the next start of the game");
+		Scene.Stop(); JsGame.Options.Libraries.RemoveAt(libraries);
+#endif
+
 #if !UNITY_EDITOR && !DEVELOPMENT_BUILD
 		// The switch of a component in a finished game, which has no debugger
 		Scene.Play();
@@ -180,7 +208,8 @@ static class SampleCheck
 
 		SettingsPage();
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
-			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => module.EndsWith("JsEngine." + m.Symbol.Substring(9) + ".asmdef", StringComparison.OrdinalIgnoreCase) && File.ReadAllText(module).Contains("\"" + m.Symbol + "\"") && m.Needs.All(n => n.Contains("_NO_") || File.ReadAllText(module).Contains("\"" + n + "\""))), 1);
+			// Zones is compiled with any of the modules that use it, and has no line.
+			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => module.EndsWith("JsEngine." + m.Symbol.Substring(9) + ".asmdef", StringComparison.OrdinalIgnoreCase) && File.ReadAllText(module).Contains("\"" + m.Symbol + "\"") && m.Needs.All(n => n.Contains("_NO_") || File.ReadAllText(module).Contains("\"" + n + "\""))), File.ReadAllText(module).Contains("||") ? 0 : 1);
 
 		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All)
 			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).IndexOf("\"" + m.Symbol.Replace('_', '.') + "\"", StringComparison.OrdinalIgnoreCase) > 0, true);
@@ -214,17 +243,17 @@ static class SampleCheck
 		System.Threading.SynchronizationContext.SetSynchronizationContext(main);
 		var web = new GameObject("Web");
 		web.SetActive(false);
-		var sample = web.AddComponent<WebSample>();
+		var webSample = web.AddComponent<WebSample>();
 #if UNITY_EDITOR
-		Scene.Send(sample, "Reset");
-		Is("Unity fills the fields", sample.Url.Path + " " + sample.WebSocket.Path, "Packages/org.moonsharp.jsengine/Modules/Web/url.js Packages/org.moonsharp.jsengine/Modules/Web/websocket.js");
+		Scene.Send(webSample, "Reset");
+		Is("Unity fills the fields", webSample.Url.Path + " " + webSample.WebSocket.Path, "Packages/org.moonsharp.jsengine/Modules/Web/url.js Packages/org.moonsharp.jsengine/Modules/Web/websocket.js");
 #if !JSENGINE_WEB
 		web.SetActive(true);
 		Is("the sample without the tick", Lines(), "Warning: Project Settings > JavaScript Engine has a tick for Web, which this sample needs");
 #endif
 #else
 		foreach (FieldInfo field in typeof(WebSample).GetFields())
-			field.SetValue(sample, Scene.Import("Packages/org.moonsharp.jsengine/Modules/Web/" + (field.Name == "DomException" ? "dom-exception" : field.Name == "StructuredClone" ? "structured-clone" : field.Name.ToLowerInvariant()) + ".js"));
+			field.SetValue(webSample, Scene.Import("Packages/org.moonsharp.jsengine/Modules/Web/" + (field.Name == "DomException" ? "dom-exception" : field.Name == "StructuredClone" ? "structured-clone" : field.Name.ToLowerInvariant()) + ".js"));
 
 		web.SetActive(true);
 		JsGame.Engine.Global.Set("server", Server.Start());

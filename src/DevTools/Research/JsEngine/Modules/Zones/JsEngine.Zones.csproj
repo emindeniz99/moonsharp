@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Time zones for the modules Temporal and Intl (README.md). It knows nothing of the engine. Unity compiles it with JsEngine.Zones.asmdef when one of the two is on. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>JsEngine.Zones</AssemblyName>
+    <RootNamespace>JsEngine</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

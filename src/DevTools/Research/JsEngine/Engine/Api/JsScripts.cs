@@ -6,14 +6,15 @@ using System.Security.Cryptography;
 namespace JsEngine
 {
 	/// <summary>
-	/// Script files with a version, to put in place of those in the game after it is in the store: <c>JsGame.Start(JsScripts.Read(bytes))</c>. How the bytes come to the
+	/// Script files with a version that come after the game is in the store: a part of <c>JsParts</c>, or in Unity <c>JsGame.Start(JsScripts.Read(bytes))</c>. How the bytes come to the
 	/// player is up to the game. They have a hash, so a damaged download is found, and a signature if the game wants one, so nobody else can write them.
 	/// </summary>
 	public sealed class JsScripts
 	{
 		const int Magic = 0x3153534a, MagicWithBytecode = 0x3253534a; // JSS1, JSS2
-		readonly SortedDictionary<string, string> m_Files = new SortedDictionary<string, string>(StringComparer.Ordinal);
-		readonly SortedDictionary<string, JsSource> m_Bytecode = new SortedDictionary<string, JsSource>(StringComparer.Ordinal);
+		// Both in the order of their paths. A SortedDictionary would be 25 KB of machine code with IL2CPP.
+		readonly Dictionary<string, string> m_Files = new Dictionary<string, string>();
+		readonly Dictionary<string, JsSource> m_Bytecode = new Dictionary<string, JsSource>();
 
 		/// <summary>The files by their path in the project, such as Assets/Scripts/enemy.ts, with their text. It need not be all files of the game.</summary>
 		public JsScripts(string version, IEnumerable<KeyValuePair<string, string>> files)
@@ -22,6 +23,8 @@ namespace JsEngine
 
 			foreach (KeyValuePair<string, string> file in files ?? throw new ArgumentNullException(nameof(files)))
 				m_Files[file.Key] = file.Value ?? throw new ArgumentException("no text for " + file.Key, nameof(files));
+
+			Sort(m_Files);
 		}
 
 		/// <summary>
@@ -37,6 +40,21 @@ namespace JsEngine
 					m_Files[file.Name] = file.Code;
 				else
 					m_Bytecode[file.Name] = file;
+
+			Sort(m_Files);
+			Sort(m_Bytecode);
+		}
+
+		static void Sort<T>(Dictionary<string, T> files)
+		{
+			var all = new Dictionary<string, T>(files);
+			var paths = new string[all.Count];
+			all.Keys.CopyTo(paths, 0);
+			Array.Sort(paths, string.CompareOrdinal);
+			files.Clear();
+
+			foreach (string path in paths)
+				files.Add(path, all[path]);
 		}
 
 		/// <summary>What the game calls it. The package only keeps it.</summary>
@@ -179,13 +197,13 @@ namespace JsEngine
 			return stream.ToArray();
 		}
 
-		static byte[] Hash(byte[] content)
+		internal static byte[] Hash(byte[] content)
 		{
 			using (SHA256 sha = SHA256.Create())
 				return sha.ComputeHash(content);
 		}
 
-		static bool Same(byte[] a, byte[] b)
+		internal static bool Same(byte[] a, byte[] b)
 		{
 			if (a.Length != b.Length)
 				return false;
@@ -199,23 +217,9 @@ namespace JsEngine
 
 		internal static bool IsOfPackage(string path) { return path.StartsWith("node_modules/", StringComparison.Ordinal); }
 
-		// For who only reads files.
-		internal static Runtime NewReader()
-		{
-			var r = new Runtime();
-#if JSENGINE_JSX
-			JsJsx.Library.Install(r);
-#endif
-			return r;
-		}
-
 		/// <summary>Reads all files without running them. The first mistake in the syntax is a <see cref="JsException"/>.</summary>
-		internal void Check()
+		internal void Check(Runtime r)
 		{
-			Runtime r = NewReader();
-			r.Cache = JsGame.Options.HotReload ? null : JsGame.Options.Cache?.Code; // what it has was read before
-			Library.BigInts.Install(r); // a file that needs it and a game without it is found when it is imported
-
 			foreach (string path in m_Bytecode.Keys)
 			{
 				JsSource source = Find(path);

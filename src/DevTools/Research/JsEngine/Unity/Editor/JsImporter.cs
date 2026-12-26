@@ -86,7 +86,7 @@ namespace JsEngine.Editor
 
 			try
 			{
-				Compiler.CompileModule(JsScripts.NewReader(), module, file.Code, Engine.IsTypeScript(file.Path));
+				Compiler.CompileModule(JsGame.NewReader(), module, file.Code, Engine.IsTypeScript(file.Path));
 				return module;
 			}
 			catch (JsError e)

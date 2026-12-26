@@ -25,6 +25,11 @@
       "path": "Samples~/Update"
     },
     {
+      "displayName": "Parts",
+      "description": "A game that gets a level from a server after it was opened, and newer versions of it. Needs the tick Package in Project Settings > JavaScript Engine: then add PartsSample to an empty object.",
+      "path": "Samples~/Parts"
+    },
+    {
       "displayName": "Web",
       "description": "fetch with UnityWebRequest, WebSocket, URL and the other parts that packages of npm ask for: tick Web in Project Settings > JavaScript Engine, then add WebSample to an empty object.",
       "path": "Samples~/Web"

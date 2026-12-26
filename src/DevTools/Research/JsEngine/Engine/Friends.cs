@@ -8,6 +8,9 @@ using System.Runtime.CompilerServices;
 #if JSENGINE_TEMPORAL
 [assembly: InternalsVisibleTo("JsEngine.Temporal")]
 #endif
+#if JSENGINE_INTL
+[assembly: InternalsVisibleTo("JsEngine.Intl")]
+#endif
 #if JSENGINE_SOURCEMAPS
 [assembly: InternalsVisibleTo("JsEngine.SourceMaps")]
 #endif

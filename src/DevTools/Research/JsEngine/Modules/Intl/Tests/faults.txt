@@ -1,0 +1,543 @@
+# Planted faults for faults.py, in the format of ../../../Tests/faults/faults.txt: each breaks one place in a way that a programmer could. test: the file that should notice it.
+
+== round-half: a half goes down for a negative number with halfCeil's rule
+file Digits.cs
+test rounding
+- case RoundingMode.HalfCeil: return !isNegative;
++ case RoundingMode.HalfCeil: return isNegative;
+
+== round-even: halfEven looks at the wrong neighbour
+file Digits.cs
+test rounding
+- default: return isOdd;
++ default: return !isOdd;
+
+== round-rest: 0.125000001 counts as a half
+file Digits.cs
+test rounding
+- for (int k = Math.Max(keep, 0) + 1; k < Count; k++)
++ for (int k = Math.Max(keep, 0) + 2; k < Count; k++)
+
+== round-carry: 9.99 becomes 0.0
+file Digits.cs
+test numbers
+- Point++;
+- k = 0;
++ k = 0;
+
+== group-next: 12,34,567 as 1,234,567
+file NumberFormatter.cs
+test numbers
+- next = before < 0 ? first : last - before - 1;
++ next = first;
+
+== group-least: Spanish writes 1.234 instead of 1234
+file NumberFormatter.cs
+test numbers
+- m_Least = Grouping == Grouping.Always ? 1 : Grouping == Grouping.Min2 ? Math.Max(2, least) : least;
++ m_Least = Grouping == Grouping.Always ? 1 : Grouping == Grouping.Min2 ? 2 : 1;
+
+== compact-carry: 999,999 stays 1000K
+file NumberFormatter.cs
+test numbers
+- if (other != r.Exponent)
++ if (false)
+
+== compact-largest: numbers beyond the last pattern
+file NumberFormatter.cs
+test numbers
+- string pattern = CompactPattern("other", Math.Min(magnitude, m_Largest));
++ string pattern = CompactPattern("other", Math.Min(magnitude, 14));
+
+== currency-gap: CHF 5 without the space
+file NumberFormatter.cs
+test numbers
+- if (hasGap && isBefore)
++ if (hasGap && !isBefore && isAbout)
+
+== accounting: brackets without accounting
+file NumberFormatter.cs
+test numbers
+- pattern = pattern.Split('|')[IsAccounting ? 1 : 0];
++ pattern = pattern.Split('|')[1];
+
+== sign-zero: exceptZero writes a sign for zero
+file NumberFormatter.cs
+test numbers
+- case SignDisplay.ExceptZero: r.Sign = d.IsZero || d.IsNaN ? 0 : isNegative ? -1 : 1; break;
++ case SignDisplay.ExceptZero: r.Sign = d.IsNaN ? 0 : isNegative ? -1 : 1; break;
+
+== range-shared: 3 € – 5 € with one sign too few
+file NumberFormatter.cs
+test rounding
+- isShared &= left.Length + right.Length > 1;
++ isShared &= left.Length + right.Length > 0;
+
+== unit-per: kilometers per hour takes the wrong plural
+file NumberFormatter.cs
+test units
+- return Data.Find("u.", UnitWidth, "per").Replace("{0}", upper).Replace("{1}", single);
++ return Data.Find("u.", UnitWidth, "per").Replace("{0}", single).Replace("{1}", upper);
+
+== plural-range: 3..4 ends before its last number
+file PluralRule.cs
+test plurals
+- found |= value >= from && value <= to && Math.Floor(value) == value;
++ found |= value >= from && (value < to || from == to && value == to) && Math.Floor(value) == value;
+
+== plural-or: a rule with "or" is over after its first part
+file PluralRule.cs
+test plurals
+- if (!Word(rule, ref at, "or"))
++ if (true)
+
+== plural-decimals: 1.0 counts as 1
+file Digits.cs
+test plurals
+- var o = new Operands { V = Math.Max(0, decimals - exponent), E = Math.Max(0, exponent) };
++ var o = new Operands { V = 0, E = Math.Max(0, exponent) };
+
+== list-two: two elements with the pattern for more
+file ListFormat.cs
+test lists
+- AddBetween(f, items.Count == 2 ? f.Two : k == 1 ? f.Start : k == items.Count - 1 ? f.End : f.Middle, items[k], to);
++ AddBetween(f, k == 1 ? f.Start : k == items.Count - 1 ? f.End : f.Middle, items[k], to);
+
+== list-spanish: e before hielo
+file ListFormat.cs
+test lists
+- return (s[0] | 32) == 'h' && s.Length > 1 && (s[1] | 32) == 'i' && (s.Length == 2 || (s[2] | 32) != 'a' && (s[2] | 32) != 'e');
++ return (s[0] | 32) == 'h' && s.Length > 1 && (s[1] | 32) == 'i';
+
+== relative-zero: in 0 days for -0
+file RelativeTimeFormat.cs
+test lists
+- bool isPast = value < 0 || value == 0 && 1 / value < 0;
++ bool isPast = value < 0;
+
+== date-era: the year 0 is no year before Christ
+file LanguageData.cs
+test dates-random
+- era = year > 0 ? 1 : 0;
++ era = year >= 0 ? 1 : 0;
+
+== date-century: the 29th of February 1900
+file DateTimeFormatter.cs
+test dates-random
+- int inPeriod = (int)(z - period * 146097), year = (inPeriod - inPeriod / 1460 + inPeriod / 36524 - inPeriod / 146096) / 365;
++ int inPeriod = (int)(z - period * 146097), year = (inPeriod - inPeriod / 1460) / 365;
+
+== date-noon: 12 at night is 0 at noon
+file DateTimeFormatter.cs
+test dates
+- Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : (c.Hour + 11) % 12 + 1, length, PartName.Hour, to);
++ Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : c.Hour % 12, length, PartName.Hour, to);
+
+== date-period: the evening begins an hour late
+file DateTimeFormatter.cs
+test dates
+- if (from < end ? c.Hour >= from && c.Hour < end : c.Hour >= from || c.Hour < end)
++ if (from < end ? c.Hour > from && c.Hour < end : c.Hour >= from || c.Hour < end)
+
+== date-best: a pattern with a part too much is as good as one with a part too little
+file DatePatterns.cs
+test dates-random
+- distance += 0x10000;
++ distance += 0x1000;
+
+== zone-minutes: GMT+5 for +05:30
+file DateTimeFormatter.cs
+test dates-random
+- if (isLong || minutes > 0 || seconds > 0)
++ if (isLong || seconds > 0)
+
+== range-half-day: 10 to 13 o'clock differ in their hour alone
+file DateTimeFormatter.cs
+test date-ranges
+- DateField largest = a.Era != b.Era ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : a.Hour / 12 != b.Hour / 12 ? DateField.DayPeriod
++ DateField largest = a.Era != b.Era ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : false ? DateField.DayPeriod
+
+== duration-carry: 1,500 milliseconds are no second and a half
+file DurationFormat.cs
+test durations
+- whole += nanos / 1000000000;
++ whole += 0;
+
+== duration-sign: each unit of a negative duration has a sign
+file DurationFormat.cs
+test durations
+- showsSign = false;
+- }
++ }
+
+== name-brackets: brackets within brackets
+file DisplayNames.cs
+test names
+- more = patterns[0].IndexOf('（') >= 0 ? more.Replace('（', '［').Replace('）', '］') : more.Replace('(', '[').Replace(')', ']');
++
+
+== tag-likely: minimize forgets to try the region
+file LanguageTag.cs
+test locales
+- var less = new LanguageTag { Language = Language, Region = k == 1 ? Region : "", Script = k == 2 ? Script : "" };
++ var less = new LanguageTag { Language = Language, Region = "", Script = k == 2 ? Script : "" };
+
+== tag-once: an old name leads to no second one
+file LanguageTag.cs
+test locales
+- for (int k = 0; k < 8 && RenameOnce(tags); k++) { }
++ RenameOnce(tags);
+
+== tag-attributes: an attribute that comes twice stays twice
+file LanguageTag.cs
+test locales
+- if (k == 0 || Attributes[k] != Attributes[k - 1])
++ if (true)
+
+== case-dot: I with a dot in Turkish
+file Texts.cs
+test texts
+- else if ((dot = MarkAfter(s, k, true)) < 0)
++ else if ((dot = -1) < 0)
+
+== limit-variants: a tag can have any number of variants
+file LanguageTag.cs
+test limits
+- public const int MostVariants = 32;
++ public const int MostVariants = int.MaxValue;
+
+== limit-held: the meter does not see the objects of Intl
+file IntlLibrary.cs
+test limits
+- meter.Count(Bytes);
++ meter.Count(0);
+
+== limit-list: the texts of a list that only C# holds
+file IntlLibrary.cs
+test limits
+- m_Held += bytes;
++ m_Held += 0;
+
+== calendar-first-year: Japanese years without 元
+file LanguageData.cs
+test calendars
+- public bool HasFirstYear(string pattern) { return Name == "japanese" && pattern.IndexOf('年') >= 0 && (Data.Name == "ja" || Data.Name.StartsWith("ja-", StringComparison.Ordinal)); }
++ public bool HasFirstYear(string pattern) { return false && pattern.IndexOf('年') >= 0 && (Data.Name == "ja" || Data.Name.StartsWith("ja-", StringComparison.Ordinal)); }
+
+== calendar-era-day: Reiwa begins a day early
+file LanguageData.cs
+test calendars
+- static readonly int[] s_Eras = { -36959, -20974, -15713, 6947, 18017 }, s_FirstYears = { 1868, 1912, 1926, 1989, 2019 };
++ static readonly int[] s_Eras = { -36959, -20974, -15713, 6947, 18016 }, s_FirstYears = { 1868, 1912, 1926, 1989, 2019 };
+
+== calendar-own: what a calendar has of its own does not count
+file LanguageData.cs
+test calendars
+- public string FindPattern(string key) { return m_Iso != null ? m_Iso.Find("i." + key) : m_Letter != null ? Data.FindCalendar(m_Letter + key) ?? Data.FindCalendar("n." + key) : Data.Find("g." + key); }
++ public string FindPattern(string key) { return m_Iso != null ? m_Iso.Find("i." + key) : m_Letter != null ? Data.FindCalendar("n." + key) ?? Data.FindCalendar(m_Letter + key) : Data.Find("g." + key); }
+
+== range-era: two dates in two eras without them
+file DatePatterns.cs
+test date-ranges
+- SetWhole(r, f, f == DateField.Era ? Best("GyMd" + shortTime) : full);
++ SetWhole(r, f, f == DateField.Era ? Best("yMd" + shortTime) : full);
+
+== range-beside: a date and its times keep the widths that were asked for
+file DatePatterns.cs
+test date-ranges
+- r.Date = Best(usualDate);
++ r.Date = Best(date);
+
+== range-part-of-day: morning to afternoon counts more than at night to in the evening
+file DatePatterns.cs
+test date-ranges
+- string found = all == null ? null : field == DateField.DayPeriod ? LocaleData.Labelled(all, "B") : field == DateField.Hour ? LocaleData.Labelled(all, "H") : null;
++ string found = all == null ? null : false ? LocaleData.Labelled(all, "B") : field == DateField.Hour ? LocaleData.Labelled(all, "H") : null;
+
+== date-era-asked: an era that nobody asked for is among the options
+file DateTimeFormat.cs
+test calendars
+- if (length == 0 || k == 1 && length < 3)
++ if (length == 0 || false)
+
+== script-roc: the year 1911 is a year after itself
+file Script/date-time-format.ts
+test calendars
+- case "roc": era = full > 1911 ? 1 : 0, yearOfEra = era ? full - 1911 : 1912 - full; break;
++ case "roc": era = full >= 1911 ? 1 : 0, yearOfEra = era ? full - 1911 : 1912 - full; break;
+
+== script-first-year: Japanese years without 元
+file Script/date-time-format.ts
+test calendars
+- add(to, t.field < 0 ? "literal" : types[t.field], t.field < 0 ? t.text : hasFirstYear && t.field === Year ? c.yearOfEra === 1 ? "元" : String(c.yearOfEra) : this.text(t, c, tokens));
++ add(to, t.field < 0 ? "literal" : types[t.field], t.field < 0 ? t.text : hasFirstYear && t.field === Year ? c.yearOfEra === 0 ? "元" : String(c.yearOfEra) : this.text(t, c, tokens));
+
+== script-range-longer: a skeleton that the month needed does not count for the year
+file Script/date-time-format.ts
+test date-ranges
+- if (other && (isLonger ||= field === Month))
++ if (other && false)
+
+== script-append: the first missing part is the last one
+file Script/date-time-format.ts
+test dates-random
+- const top = 31 - Math.clz32(missing & ~this.missing), more = this.adjust(e.pattern, e, wanted, withHours), name = labelled(this.line("names"), appended[top]) ?? "F14";
++ const top = 31 - Math.clz32(missing & ~this.missing & -(missing & ~this.missing)), more = this.adjust(e.pattern, e, wanted, withHours), name = labelled(this.line("names"), appended[top]) ?? "F14";
+
+== script-noon: noon also at 12:30
+file Script/date-time-format.ts
+test dates-random
+- if (rules && isSharp && c.hour === 12 && rules.some(rule => rule.startsWith("noon:"))) {
++ if (rules && c.hour === 12 && rules.some(rule => rule.startsWith("noon:"))) {
+
+== script-source: what is there twice belongs to the first date
+file Script/date-time-format.ts
+test date-ranges
+- to.forEach((p, k) => p.source = k >= from1 && k <= to1 ? "startRange" : k >= from2 && k <= to2 ? "endRange" : "shared");
++ to.forEach((p, k) => p.source = k >= from1 && k <= to1 ? "startRange" : k >= from2 && k <= to2 ? "startRange" : "shared");
+
+== script-weekday: the week begins with the wrong day
+file Script/date-time-format.ts
+test dates
+- time, era, year: full, yearOfEra, month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 7) % 7,
++ time, era, year: full, yearOfEra, month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 6) % 7,
+
+== zone-group: the group of a zone is always the newest one
+file DateZone.cs
+test zone-names
+- if (second >= 60 * long.Parse(group.Substring(space + 1), System.Globalization.CultureInfo.InvariantCulture))
++ if (true)
+
+== zone-summer: summer that stays has the name of winter
+file DateZone.cs
+test zone-names
+- return golden != null && golden.m_Rules.OffsetAt(second) == m_Rules.OffsetAt(second) && golden.IsSummer(second);
++ return false;
+
+== zone-place: the name of a group without the city, where the time is another
+file DateZone.cs
+test zone-names
+- if (theirs == offset)
++ if (true)
+
+== zone-near: no generic name in the winter before summer
+file DateZone.cs
+test zone-names
+- if (group.Length > 0 && !IsSummer(second, group, find) && !HasSummerNear(second))
++ if (group.Length > 0 && !IsSummer(second, group, find))
+
+== script-zone-zero: a zone with a name writes GMT for GMT+0
+file Script/date-time-format.ts
+test zone-names
+- if (size === 0 && letter === "z" && (isUtc || this.zoneMinutes !== undefined))
++ if (size === 0 && letter === "z")
+
+== temporal-calendar: a month of another calendar is written
+file TemporalDates.cs
+test temporal
+- if (kind != TemporalKind.Time && kind != TemporalKind.Instant && (isPart || value.Calendar != "iso8601") && value.Calendar != f.Dates.Name)
++ if (false)
+
+== temporal-zone: a date without a zone is moved into that of the formatter
+file TemporalDates.cs
+test temporal
+- DateTimeFormatter other = f.For(kind == TemporalKind.Instant ? f.Zone : s_Plain);
++ DateTimeFormatter other = f.For(f.Zone);
+
+== script-temporal: a time is written for a script that wants a date
+file Script/date-time-format.ts
+test temporal
+- if (kind === 5 ? !f.timeStyle : !f.dateStyle && kind !== 1 && kind !== 6)
++ if (kind !== 5 && !f.dateStyle && kind !== 1 && kind !== 6)
+
+== script-spanish: "y" stays before iglesia
+file Script/list-format.ts
+test lists
+- if (!this.#locale.startsWith("es"))
++ if (!this.#locale.startsWith("ES"))
+
+== script-brackets: brackets within brackets are round
+file Script/display-names.ts
+test names
+- text = pattern.includes("（") ? text.replace(/（/g, "［").replace(/）/g, "］") : text.replace(/\(/g, "[").replace(/\)/g, "]");
++ text = `${text}`;
+
+== script-duration: 1,500 milliseconds are no second and a half
+file Script/duration-format.ts
+test durations
+- return [whole + Math.floor(nanos / 1e9), nanos % 1e9];
++ return [whole, nanos % 1e9];
+
+== script-case: I with a dot in Turkish
+file Script/texts.ts
+test texts
+- s = isUpper ? s.replace(/i/g, "İ") : s.replace(dotted, "i$1").replace(/İ/g, "i").replace(/I/g, "ı");
++ s = isUpper ? s.replace(/i/g, "İ") : s.replace(/İ/g, "i").replace(/I/g, "ı");
+
+== script-wide: a narrow form that is as the short one is not there
+file Script/shared.ts
+test durations
+- for (let k = "lsn".indexOf(width[0]); k >= 0; k--) {
++ for (let k = "lsn".indexOf(width[0]); k >= 0; k -= 2) {
+
+== script-half-even: halfEven looks at no neighbour
+file Script/numbers.ts
+test rounding
+- const isUp = mode === "ceil" || half === 0 && mode === "halfCeil" ? !this.isNegative : mode === "floor" || half === 0 && mode === "halfFloor" ? this.isNegative : mode === "expand" || mode !== "trunc" && (half > 0 || half === 0 && (mode === "halfExpand" || mode === "halfEven" && ((last - over) / increment & 1) === 1));
++ const isUp = mode === "ceil" || half === 0 && mode === "halfCeil" ? !this.isNegative : mode === "floor" || half === 0 && mode === "halfFloor" ? this.isNegative : mode === "expand" || mode !== "trunc" && (half > 0 || half === 0 && (mode === "halfExpand" || mode === "halfEven"));
+
+== script-round-side: a rest of 0.5 with more behind it is a half
+file Script/numbers.ts
+test rounding
+- const rest = isBelow || !tail ? -1 : tail === "5" ? 0 : tail > "5" ? 1 : -1, half = increment === 1 ? rest : increment === 2 ? (over === 1 ? (isBelow || tail ? 1 : 0) : -1) : Math.sign(over - (increment >> 1)) || rest;
++ const rest = isBelow || !tail ? -1 : tail[0] === "5" ? 0 : tail > "5" ? 1 : -1, half = increment === 1 ? rest : increment === 2 ? (over === 1 ? (isBelow || tail ? 1 : 0) : -1) : Math.sign(over - (increment >> 1)) || rest;
+
+== script-around: what stands around the digits is kept without the sign
+file Script/numbers.ts
+test numbers
+- const key = r.category === undefined ? r.sign : r.sign + r.category, [before, after] = this.around[key] ??= this.textAround(d, r);
++ const key = r.category === undefined ? "" : r.category, [before, after] = this.around[key] ??= this.textAround(d, r);
+
+== script-plural-range: 1.5 is between 1 and 2
+file Script/numbers.ts
+test lists
+- return r.ranges.some(([from, to]) => value >= from && value <= to && Math.floor(value) === value) === r.wanted; // 1.5 is in no range
++ return r.ranges.some(([from, to]) => value >= from && value <= to) === r.wanted; // 1.5 is in no range
+
+== script-region: a line of a region is not looked for in its language
+file Script/languages.ts
+test numbers
+- for (let l = languageOf(locale); l && line === undefined; l = l.parent)
++ for (let l = languageOf(locale); l && line === undefined; l = undefined)
+
+== script-section: a line is found in the region behind the language too
+file Script/languages.ts
+test dates
+- return at < 0 || at >= s!.end - 1 ? undefined : s!.text.slice(from, s!.text.indexOf("\n", from));
++ return at < 0 ? undefined : s!.text.slice(from, s!.text.indexOf("\n", from));
+
+== script-zone-rule: in the south summer is in the middle of the year
+file Script/zones.ts
+test zone-names
+- return (start < end ? second >= start && second < end : second >= start || second < end) ? summer : usual;
++ return (start < end ? second >= start && second < end : second >= end && second < start) ? summer : usual;
+
+== script-zone-primary: an old name of a zone gives nothing
+file Script/zones.ts
+test zone-names
+- const place = line.search(/[=>]/), id = line.slice(0, place), primary = line[place] === ">" ? line.slice(place + 1) : id, dataOf = (name: string) => { const line = lines.get(name.toUpperCase())!; return line.slice(line.indexOf("=") + 1); };
++ const place = line.search(/[=>]/), id = line.slice(0, place), primary = id, dataOf = (name: string) => { const line = lines.get(name.toUpperCase())!; return line.slice(line.indexOf("=") + 1); };
+
+== script-golden: the place is never named beside the group
+file Script/zones.ts
+test zone-names
+- if (!golden || golden.offsetAt(second + offset - golden.offsetAt(second)) === offset) // at the same time of the clock there
++ if (true) // at the same time of the clock there
+
+== script-temporal-fraction: the milliseconds of a time of Temporal are lost
+file Script/temporal.ts
+test temporal
+- return [kind, date.getTime() + ((+hour * 60 + +minute) * 60 + +second) * 1000 + Math.floor(+(fraction + "000").slice(0, 3)), calendar];
++ return [kind, date.getTime() + ((+hour * 60 + +minute) * 60 + +second) * 1000, calendar];
+
+== script-tag-order: the keys of a tag stay in their order
+file Script/tags.ts
+test locales
+- this.keys = new Map([...this.keys].sort((a, b) => byCode(a[0], b[0])));
++ this.keys = new Map(this.keys);
+
+== sort-between: marks of one class between do not hold up a longer letter
+file LetterOrder.cs
+test sort
+- if (l.Rest.Length == end - k && l.Rest[end - k - 1] == text[at] && IsAt(text, length, k + 1, l.Rest, end - k - 1) && (at == end || m_Forms.ClassOf(text[at - 1]) != m_Forms.ClassOf(text[at])))
++ if (l.Rest.Length == end - k && l.Rest[end - k - 1] == text[at] && IsAt(text, length, k + 1, l.Rest, end - k - 1) )
+
+== sort-number-length: numbers go by their digits and not by how long they are
+file LetterOrder.cs
+test sort
+- all.Items[place] = WeightOf(m_Numbers + Math.Min(count, 3000), Common, Small, 0);
++ all.Items[place] = WeightOf(m_Numbers, Common, Small, 0);
+
+== sort-superscript: ² is a digit of a number
+file LetterOrder.cs
+test sort
+- return w > 0 && n >= 0 && n < 640 && TertiaryOf(w) < 256 ? (int)n / 64 : -1;
++ return w > 0 && n >= 0 && n < 640 ? (int)n / 64 : -1;
+
+== sort-marks-on-marks: a mark on punctuation counts when punctuation does not
+file Collator.cs
+test sort
+- isOut = w < c.Order.AfterMarks && (w >= LetterOrder.Primary || isOut);
++ isOut = w < c.Order.AfterMarks && w >= LetterOrder.Primary;
+
+== sort-backwards: in Canada the first mark counts most
+file Collator.cs
+test sort
+- order = ByLevel(c, x, y, Level.Mark, c.Order.IsBackwards);
++ order = ByLevel(c, x, y, Level.Mark);
+
+== sort-class-order: marks of one class change places
+file LetterForms.cs
+test sort
+- for (int place = 1; place < 256 && from < end; place++)
++ for (int place = 255; place > 0 && from < end; place--)
+
+== script-sort-before: what goes before a letter goes behind it
+file Script/collator.ts
+test sort
+- const w = now[last], step = isFirst && before ? -31 : 1, primary = Math.floor(w / Primary);
++ const w = now[last], step = 1, primary = Math.floor(w / Primary);
+
+== script-sort-case: capitals first counts for the forms alone
+file Script/collator.ts
+test sort
+- return byLevel(x, y, w => w < Primary ? 0 : 1 + byCase(w));
++ return byLevel(x, y, w => w < Primary ? 0 : 1 + w % 4);
+
+== segment-flags: three flags are one
+file Segmenter.cs
+test segments
+- if (IsControl(before) || IsControl(now) ? before != 'R' || now != 'N' : !(IsMark(now) || now == 'S' || before == 'P' || now == 'K' && joined == 2 || now == 'X' && picture == 2 || now == 'F' && flags % 2 == 1 || IsSyllable(before, now)))
++ if (IsControl(before) || IsControl(now) ? before != 'R' || now != 'N' : !(IsMark(now) || now == 'S' || before == 'P' || now == 'K' && joined == 2 || now == 'X' && picture == 2 || now == 'F' && flags > 0 || IsSyllable(before, now)))
+
+== segment-joiners: two joiners keep two pictures together
+file Segmenter.cs
+test segments
+- picture = now == 'X' ? 1 : picture != 1 || !IsMark(now) ? 0 : now == 'J' ? 2 : 1;
++ picture = now == 'X' ? 1 : picture < 1 || !IsMark(now) ? 0 : now == 'J' ? 2 : 1;
+
+== segment-marks-between: a mark behind the point ends a number
+file Segmenter.cs
+test segments
+- while (then == 'E' && after < s.Length)
++ if (after < s.Length)
+
+== segment-last: containing goes on from the last segment also backward
+file Segmenter.cs
+test segments
+- start = self.Last <= index ? Math.Max(start, self.Last) : start;
++ start = Math.Max(start, self.Last);
+
+== segment-range: the last character of a range has no class
+file Segmenter.cs
+test segments
+- while (c <= last)
++ while (c < last)
+
+== script-segment-india: a sign that joins letters of India joins none
+file Script/segmenter.ts
+test segments
+- joined = now === "K" ? 1 : now === "I" ? joined && 2 : now === "E" || now === "J" ? joined : 0;
++ joined = now === "K" ? 1 : now === "E" || now === "J" ? joined : 0;
+
+== script-segment-safe: containing begins behind each space
+file Script/segmenter.ts
+test segments
+- if (before === 10 || before === 32 && (c >= 48 && c < 58 || (c | 32) >= 97 && (c | 32) <= 122))
++ if (before === 10 || before === 32)
+
+== script-segment-hebrew: a quotation mark ends a word of Hebrew
+file Script/segmenter.ts
+test segments
+- const isBetween = (a: string, sign: string, b: string) => isLetter(a) && isLetter(b) && (sign === "L" || sign === "B" || sign === "Q" || sign === "D" && a === "H" && b === "H") || a === "0" && b === "0" && (sign === "M" || sign === "B" || sign === "Q");
++ const isBetween = (a: string, sign: string, b: string) => isLetter(a) && isLetter(b) && (sign === "L" || sign === "B" || sign === "Q") || a === "0" && b === "0" && (sign === "M" || sign === "B" || sign === "Q");

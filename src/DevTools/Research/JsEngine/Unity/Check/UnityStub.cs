@@ -265,7 +265,7 @@ namespace UnityEngine
 
 	public enum HideFlags { None, HideInHierarchy, HideInInspector }
 
-	public class TextAsset : Object { public string text { get { return ""; } } }
+	public class TextAsset : Object { public string text { get; set; } }
 
 	public class Mesh : Object
 	{
@@ -319,19 +319,22 @@ namespace UnityEngine
 		public static Vector3 mousePosition { get { return new Vector3(10, 20, 0); } }
 	}
 
-	public static class Mathf { public static int Max(int a, int b) { return Math.Max(a, b); } }
+	public static class Mathf { public static int Max(int a, int b) { return Math.Max(a, b); } public static float Max(float a, float b) { return Math.Max(a, b); } public static int Clamp(int value, int min, int max) { return Math.Max(min, Math.Min(max, value)); } }
 	public static class Time
 	{
 		public static float deltaTime { get; set; } = 0.25f;
 		public static float unscaledDeltaTime { get { return deltaTime; } }
 		public static float fixedDeltaTime { get; set; } = 0.02f;
 		public static float time { get; set; }
+		public static double timeAsDouble { get; internal set; }
+		public static double unscaledTimeAsDouble { get; internal set; }
 		public static float realtimeSinceStartup { get; set; }
 		public static float timeScale { get; set; } = 1;
 		public static int frameCount { get; set; }
 	}
 
-	public static class Application { public static string version = "1.0", persistentDataPath = ".", buildGUID = "0123456789abcdef"; public static bool isPlaying = true; }
+	public static class Application { public static string version = "1.0", persistentDataPath = ".", buildGUID = "0123456789abcdef"; public static bool isPlaying = true; public delegate void LogCallback(string condition, string stackTrace, LogType type); public static event LogCallback logMessageReceived; internal static void Say(string text, string stack, LogType type) { if (logMessageReceived != null) logMessageReceived(text, stack, type); } }
+	public static class Screen { public static int width = 1170, height = 2532; public static float dpi = 460; }
 
 	public enum LogType { Error, Assert, Warning, Log, Exception }
 	public enum LogOption { None, NoStacktrace }
@@ -340,15 +343,30 @@ namespace UnityEngine
 	{
 		public static readonly List<string> Lines = new List<string>();
 		public static void DrawLine(Vector3 start, Vector3 end, Color color, float duration) { Lines.Add("line " + end.x + " " + color.r); }
+		// What only Unity's own packages see: an entry of the Console that stays until it is taken out.
+		public static readonly List<KeyValuePair<int, string>> Sticky = new List<KeyValuePair<int, string>>();
+		internal static void LogSticky(int identifier, LogType logType, LogOption logOptions, string message, Object context) { Sticky.Add(new KeyValuePair<int, string>(identifier, message)); }
+		internal static void RemoveLogEntriesByIdentifier(int identifier) { Sticky.RemoveAll(e => e.Key == identifier); }
 		public static void LogWarning(object message, Object context) { LogWarning(message); }
 		public static void LogWarning(object message) { Lines.Add("Warning: " + message); }
 		public static void LogError(object message, Object context) { LogError(message); }
 		public static void LogError(object message) { Lines.Add("Error: " + message); }
 		public static void Log(object message) { Lines.Add(message.ToString()); }
-		public static void LogFormat(LogType type, LogOption options, Object context, string format, params object[] args) { Lines.Add((type == LogType.Log ? "" : type + ": ") + string.Format(format, args)); }
+		public static void LogFormat(LogType type, LogOption options, Object context, string format, params object[] args) { Lines.Add((type == LogType.Log ? "" : type + ": ") + string.Format(format, args)); Application.Say(string.Format(format, args), "", type); }
 		// As the Console shows it: the message, and the first line of the stack.
-		public static void LogException(Exception e) { Lines.Add(e.GetType().Name + ": " + e.Message + " |" + e.StackTrace.Split('\n')[0]); }
+		public static void LogException(Exception e) { Lines.Add(e.GetType().Name + ": " + e.Message + " |" + e.StackTrace.Split('\n')[0]); Application.Say(e.GetType().Name + ": " + e.Message, e.StackTrace, LogType.Exception); }
 		public static void LogException(Exception e, Object context) { LogException(e); }
+	}
+
+	public struct Hash128
+	{
+		string m_Hash;
+		public static Hash128 Compute(string data) { using (var md5 = System.Security.Cryptography.MD5.Create()) return new Hash128 { m_Hash = BitConverter.ToString(md5.ComputeHash(System.Text.Encoding.Unicode.GetBytes(data))).Replace("-", "").ToLowerInvariant() }; }
+		public override string ToString() { return m_Hash ?? new string('0', 32); }
+		public static bool operator ==(Hash128 a, Hash128 b) { return a.ToString() == b.ToString(); }
+		public static bool operator !=(Hash128 a, Hash128 b) { return !(a == b); }
+		public override bool Equals(object o) { return o is Hash128 h && h == this; }
+		public override int GetHashCode() { return ToString().GetHashCode(); }
 	}
 
 	public class SerializeField : Attribute { }
@@ -423,6 +441,9 @@ namespace UnityEngine
 		public static void Frame()
 		{
 			Time.realtimeSinceStartup += Time.deltaTime;
+			Time.timeAsDouble += Time.deltaTime * Time.timeScale;
+			Time.unscaledTimeAsDouble += Time.deltaTime;
+			Time.frameCount++;
 			Start();
 			Each(0);
 			Start();
@@ -577,13 +598,43 @@ namespace UnityEditor
 		}
 	}
 
-	public static class EditorStyles { public static UnityEngine.GUIStyle wordWrappedMiniLabel { get { return null; } } public static UnityEngine.GUIStyle boldLabel { get { return null; } } }
+	public static class EditorStyles { public static UnityEngine.GUIStyle wordWrappedLabel { get { return null; } } public static UnityEngine.GUIStyle wordWrappedMiniLabel { get { return null; } } public static UnityEngine.GUIStyle boldLabel { get { return null; } } }
 	public enum ManagedStrippingLevel { Disabled, Low, Medium, High, Minimal }
+
+	public enum PlayModeStateChange { EnteredEditMode, ExitingEditMode, EnteredPlayMode, ExitingPlayMode }
+
+	public static class EditorApplication
+	{
+		public delegate void CallbackFunction();
+		public static CallbackFunction update, delayCall;
+		public static event Action quitting;
+		public static event Action<PlayModeStateChange> playModeStateChanged;
+		public static bool isPlayingOrWillChangePlaymode, isCompiling, isUpdating;
+		public static void Change(PlayModeStateChange state) { isPlayingOrWillChangePlaymode = state == PlayModeStateChange.ExitingEditMode || state == PlayModeStateChange.EnteredPlayMode; playModeStateChanged(state); }
+		public static void Forget() { update = delayCall = null; quitting = null; playModeStateChanged = null; }
+	}
+
+	public static class AssemblyReloadEvents { public delegate void AssemblyReloadCallback(); public static event AssemblyReloadCallback beforeAssemblyReload; public static void Reload() { beforeAssemblyReload(); beforeAssemblyReload = null; } }
+
+	public static class SessionState
+	{
+		static readonly HashSet<string> s_True = new HashSet<string>();
+		public static bool GetBool(string key, bool defaultValue) { return s_True.Contains(key) || defaultValue; }
+		public static void SetBool(string key, bool value) { if (value) s_True.Add(key); else s_True.Remove(key); }
+		public static void EraseBool(string key) { s_True.Remove(key); }
+		public static void Forget() { s_True.Clear(); }
+	}
+
+	public class FilePathAttribute : Attribute { public enum Location { PreferencesFolder, ProjectFolder } public FilePathAttribute(string relativePath, Location location) { } }
+	public class ScriptableSingleton<T> : UnityEngine.ScriptableObject where T : UnityEngine.ScriptableObject { public static T instance { get; } = CreateInstance<T>(); protected virtual void Save(bool saveAsText) { } }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
 	public static class EditorUtility { public static void SetDirty(UnityEngine.Object target) { } public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
 	public static class AssetDatabase { public static readonly Dictionary<string, UnityEngine.Object> Made = new Dictionary<string, UnityEngine.Object>(); public static void CreateAsset(UnityEngine.Object asset, string path) { Made[path] = asset; } public static void SaveAssets() { } public static bool IsValidFolder(string path) { return false; } public static string CreateFolder(string parentFolder, string newFolderName) { return ""; }
 		public static string[] FindAssets(string filter, string[] folders) { var all = new List<string>(Made.Keys); all.AddRange(Directory.GetFiles("Assets", "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js") || f.EndsWith(".tsx") || f.EndsWith(".jsx"))); return all.ToArray(); }
-		 public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return File.Exists(path) || Made.ContainsKey(path) ? (T)UnityEngine.Scene.Import(path) : null; } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
+		public static Action<string[], string[]> Postprocess;
+		public static UnityEngine.Object LoadMainAssetAtPath(string path) { return null; }
+		public static void ImportAsset(string path) { Postprocess(new[] { path }, new string[0]); }
+		public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return !File.Exists(path) && !Made.ContainsKey(path) ? null : typeof(T) == typeof(UnityEngine.TextAsset) ? (T)(UnityEngine.Object)new UnityEngine.TextAsset { text = File.ReadAllText(path) } : (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
 namespace Unity.Profiling
@@ -619,14 +670,38 @@ namespace UnityEditor.Build
 namespace UnityEngine
 {
 	public class GUILayoutOption { }
+	public class GUIStyle { public GUIStyle() { } public GUIStyle(GUIStyle other) { } public bool wordWrap { get; set; } public bool richText { get; set; } }
+	public class GUISkin { public GUIStyle label = new GUIStyle(), textField = new GUIStyle(); }
+	public class GUIContent { public static GUIContent none = new GUIContent(); }
+	public struct Rect { public Rect(float x, float y, float width, float height) { } }
+	public struct Matrix4x4 { public static Matrix4x4 Scale(Vector3 vector) { return default; } }
+	public enum EventType { KeyDown = 4, Repaint = 7, Layout = 8 }
+	public enum KeyCode { None, Tab = 9, Return = 13, Escape = 27, BackQuote = 96, UpArrow = 273, DownArrow = 274, KeypadEnter = 271 }
+	public class Event { public static Event current = new Event(); public EventType type = EventType.Repaint; public KeyCode keyCode; public char character; public void Use() { type = EventType.Layout; IsUsed = true; } public bool IsUsed; }
 
-	public static class GUILayout
+	// Click: the button of the next pass; Typed: what the field then has. Shown: the labels and buttons of the last pass.
+	public static class GUI
 	{
-		public static string Press; // the button that the next look at the page presses
-		public static GUILayoutOption ExpandWidth(bool expand) { return null; }
-		public static bool Button(string text, params GUILayoutOption[] options) { return !UnityEditor.EditorGUI.IsDisabled && text == Press; }
+		public static Matrix4x4 matrix { get; set; }
+		public static int depth { get; set; }
+		public static Color contentColor { get; set; }
+		public static GUISkin skin { get; } = new GUISkin();
+		static string s_Next, s_Focused = "";
+		public static bool Button(Rect position, string text) { return GUILayout.Button(text); }
+		public static void Box(Rect position, GUIContent content) { }
+		public static void SetNextControlName(string name) { s_Next = name; }
+		public static string GetNameOfFocusedControl() { return s_Focused; }
+		public static void FocusControl(string name) { if (name == s_Next) s_Focused = name; }
 	}
-	public class GUIStyle { }
+	public static class GUILayout { public static bool Button(string text, params GUILayoutOption[] options) { UnityEditor.EditorGUILayout.Shown.Add("[" + text + "]"); return !UnityEditor.EditorGUI.IsDisabled && (text == Press || text == UnityEditor.EditorGUILayout.Click); }
+		public static string Press; // the button that the next look at the page of the settings presses
+		public static string Typed;
+		public static void BeginArea(Rect screenRect) { } public static void EndArea() { } public static void EndScrollView() { } public static void BeginHorizontal(params GUILayoutOption[] options) { } public static void EndHorizontal() { }
+		public static Vector2 BeginScrollView(Vector2 scrollPosition, params GUILayoutOption[] options) { return scrollPosition; }
+		public static void Label(string text, GUIStyle style, params GUILayoutOption[] options) { UnityEditor.EditorGUILayout.Shown.Add(text); }
+		public static string TextField(string text, GUIStyle style, params GUILayoutOption[] options) { text = Typed ?? text; Typed = null; UnityEditor.EditorGUILayout.Shown.Add("{" + text + "}"); return text; }
+		public static GUILayoutOption ExpandWidth(bool expand) { return null; }
+	}
 }
 
 namespace UnityEditor.AssetImporters

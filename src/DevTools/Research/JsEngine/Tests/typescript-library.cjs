@@ -9,7 +9,7 @@ const samples = { Error: 'new Error("", { cause: 1 })', AggregateError: 'new Agg
   ArrayIterator: '[][Symbol.iterator]()', AsyncGenerator: '(async function*() {})()', RegExpExecArray: '/(?<a>x)/d.exec("x")' };
 const empty = path.join(tmp, 'empty.ts'); fs.writeFileSync(empty, '');
 const options = ts.convertCompilerOptionsFromJson(config.compilerOptions, tmp).options;
-const program = ts.createProgram([path.join(engine, 'types/engine.d.ts'), empty], options), checker = program.getTypeChecker(), file = program.getSourceFile(empty);
+const program = ts.createProgram([path.join(engine, 'types/engine.d.ts'), path.join(engine, 'types/abort.d.ts'), empty], options), checker = program.getTypeChecker(), file = program.getSourceFile(empty);
 const name = s => s.escapedName.toString().replace(/^__@([a-zA-Z]+)@\d+$/, '@@$1').replace(/^___/, '__');
 const members = type => checker.getPropertiesOfType(type).map(name).filter(x => !/^\d+$|^__(call|new|index)$/.test(x));
 const declared = new Set();

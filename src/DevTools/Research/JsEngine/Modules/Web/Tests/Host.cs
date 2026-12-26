@@ -93,6 +93,10 @@ static class Host
 		Check("from somewhere else", "200  http://c/ true  ", () => Run(Get, r => r.Answer(200, null, null, null, "http://c/")));
 		Check("no answer", "TypeError: no network", () => Run(Get, r => r.Fail("no network")));
 		Check("an exception", "TypeError: not implemented", () => Run(Get, r => throw new NotImplementedException("not implemented")));
+		const string Which = "(() => { const c = new AbortController(); let n = 0; c.signal.addEventListener('abort', { handleEvent() { n++; } }); c.abort(); return [c.signal.aborted, c.signal.reason.name, n, c.signal instanceof AbortSignal].join(' '); })()";
+		Check("the engine's own AbortController, whose listeners are functions", "true AbortError 0 true", () => Alone(Which));
+		Check("that of the web in its place", "true AbortError 1 true", () => Alone(Which, JsWeb.Events(WebTests.Text("events.js"))));
+		Check("a library that uses the engine's own", "true", () => Alone("aborts", JsPackage.Global("aborts", () => "export const aborts = AbortSignal.abort() instanceof AbortSignal && new AbortController().signal.aborted === false;")));
 		Check("the first end counts", "200 first http://a/b false  ", () => Run(Get, r => { r.Answer(200, "first"); r.Fail("second"); r.Answer(300, "third"); }));
 		Check("what the game gets", "POST http://a/ follow content-type=text/plain;charset=UTF-8 x=1 | 104 105", () =>
 		{

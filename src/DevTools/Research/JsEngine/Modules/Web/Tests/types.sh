@@ -5,7 +5,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
 ts="${TS_DIR:-${TMPDIR:-/tmp}/typescript-judge}/typescript"
 [ -f "$ts/bin/tsc" ] || { echo "no $ts/bin/tsc: run Tests/typescript.sh first" >&2; exit 1; }
-cp "$here/types.ts" "$here"/../web.d.ts "$here"/../../../types/* "$out/"
+cp "$here/types.ts" "$here"/../web.d.ts "$here"/../../../types/* "$out/"; rm "$out/abort.d.ts" # web.d.ts has them
 node "$ts/bin/tsc" -p "$out" && echo "types.ts: as tsc says"
 cat > "$out/names.cjs" <<'JS'
 // NAME: member member ..  of each interface that has a variable of the same name

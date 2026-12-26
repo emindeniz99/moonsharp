@@ -15,9 +15,11 @@ if [ $# = 0 ]; then
   set -- dotnet "$work/out/web-tests.dll"
   timeout 600 "$@" host || bad=1
   timeout 600 "$@" network || bad=1
-  timeout 600 "$@" hostile "${FROM:-1}" "${SCRIPTS:-500}" || bad=1
+else
+  export JOBS="${JOBS:-1}" # in IL2CPP one engine waits for the collector of all, longer than the limits of the hostile scripts
 fi
-export WEB_PARTS="$work/parts"; mkdir "$work/parts"; cp "$here"/../*.js "$here/harness.js" "$work/parts/"
+export WEB_PARTS="$work/parts"; mkdir "$work/parts"; cp "$here"/../*.js "$here/harness.js" "$here/hostile.js" "$work/parts/"
+timeout 600 "$@" hostile "${FROM:-1}" "${SCRIPTS:-500}" || bad=1 # SCRIPTS=0 in an emulator, which is too slow for the limits
 against_node() { # SCRIPT
   timeout 600 "${program[@]}" run "$here/$1.js" > "$work/here.txt" || true
   node -e "Promise.resolve(require('vm').runInThisContext(require('fs').readFileSync('$here/$1.js', 'utf8'))).then(v => { require('fs').writeFileSync('$work/node.txt', v + '\n'); process.exit(); })"

@@ -6,12 +6,12 @@
     "JsEngine.Temporal",
     "JsEngine.Intl",
     "JsEngine.SourceMaps",
-    "JsEngine.Jsx",
-    "JsEngine.Packages",
     "JsEngine.Package",
     "JsEngine.Web",
     "JsEngine.Atomics",
-    "JsEngine.DeterministicMath"
+    "JsEngine.DeterministicMath",
+    "JsEngine.Jsx",
+    "JsEngine.Packages"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

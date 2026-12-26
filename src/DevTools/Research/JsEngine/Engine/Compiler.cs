@@ -311,7 +311,7 @@ namespace JsEngine
 		// Its functions can wait until somebody calls them. Not those in a file with JSX, whose reader is there only once.
 		static void MayBeLate(ParserOptions options, Runtime runtime, string source)
 		{
-			options.Late = runtime.Debugger == null && runtime.HasMuchText(source) && !HasJsx(options);
+			options.Late = runtime.Debugger == null && runtime.HeapRecorder == null && runtime.HasMuchText(source) && !HasJsx(options);
 			options.Room = options.Late ? runtime.TakeParserRoom() : null;
 		}
 
@@ -868,6 +868,9 @@ namespace JsEngine
 
 			DebugInfo debug = null;
 
+			if (m_Runtime.HeapRecorder != null)
+				m_Runtime.HeapRecorder.Compiled(m_Code, m_Positions, m_Handlers);
+
 			if (m_Notes != null)
 			{
 				m_Notes.EndOfVariables(0, Here);
@@ -885,11 +888,18 @@ namespace JsEngine
 				IsConstructor = m_Kind == Parsing.FunctionKind.Function && m_Generator < 0 || m_Kind >= Parsing.FunctionKind.Constructor,
 			};
 
+			if (m_Runtime.HeapRecorder != null)
+				m_Runtime.HeapRecorder.Compiled(code);
+
 			if (m_Reload != null)
 			{
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 				code.Living = new Living();
 #endif
+			}
+
+			if (m_Reload != null || m_Runtime.HeapRecorder != null)
+			{
 				code.Captured = m_Captured.ToArray();
 				code.Taken = m_TakenVariables.ToArray();
 			}

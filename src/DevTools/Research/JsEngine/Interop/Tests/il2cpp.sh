@@ -8,6 +8,6 @@ dotnet build "$HERE/../Generator" -c Release -o "$OUT/generator" -v q -nologo
 {
   echo "-analyzer:$OUT/generator/JsEngine.Generator.dll"
   find "$RESEARCH/JsEngine/Engine" "$RESEARCH/JsEngine/Debugger" "$RESEARCH/JsEngine/Interop/Runtime" "$RESEARCH/JavaScriptOnRegisters/Parsing" "$RESEARCH/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' | LC_ALL=C sort
-  echo "$HERE/Game.cs"; echo "$HERE/Program.cs"
+  for one in Game Program Review Heaps; do echo "$HERE/$one.cs"; done
 } > "$OUT/tests.rsp"
 "$RESEARCH/UnityLocal/unity-il2cpp.sh" "$1" "$OUT" "@$OUT/tests.rsp"

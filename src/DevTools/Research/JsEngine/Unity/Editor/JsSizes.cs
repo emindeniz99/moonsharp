@@ -23,6 +23,7 @@ namespace JsEngine.Editor
 				case "JSENGINE_INTL": return isHigh ? 201 : 223;
 				case "JSENGINE_SOURCEMAPS": return isHigh ? 18 : 14;
 				case "JSENGINE_DEBUGGER": return isHigh ? 158 : 156;
+				case "JSENGINE_HEAP": return isHigh ? 0 : 30;
 				case "JSENGINE_JSX": return isHigh ? 16 : 17;
 				case "JSENGINE_PACKAGES": return isHigh ? 29 : 28;
 				case "JSENGINE_PACKAGE": return isHigh ? 15 : 61;

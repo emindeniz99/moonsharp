@@ -18,13 +18,14 @@ component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,88
 | TypeScript | 21 | 26 |
 | **Small**: the first seven off | **135** | **130** |
 | Temporal, which a new project does not have, like the rest | 97 | 94 |
-| Package | 14 | 11 |
-| Web, with Package in it, and without the texts of its parts, which are assets: 31 KB for all, with gzip | 29 | 33 |
-| Atomics | 12 | 11 |
+| Bundled libraries (the module Package) | 13 | 11 |
+| Web, with these in it, and without the texts of its parts, which are assets: 31 KB for all, with gzip | 29 | 29 |
+| Atomics | 9 | 11 |
 | DeterministicMath | 17 | 14 |
-| JSX, the same | 17 | 16 |
-| Packages of npm, the same | 28 | 29 |
+| JSX | 17 | 16 |
+| Packages of npm | 28 | 29 |
 | Debugger and profiler in release builds | 156 | 158 |
+| CountHeap and WhoKeeps in release builds; High drops them if the game does not call them | 30 | 0 |
 
 Package, Web, Atomics and DeterministicMath are measured with Unity 6000.0.85f1, where Temporal gives 96 and 95.
 
@@ -35,7 +36,7 @@ were there it said 80 KB for five of these parts, 21 for the text of objects and
 
 ## What a finished game does not have
 
-The debugger, the profiler and `Engine.Reload` are for the editor and for development builds. The same game at 1593637c2, before and after they left (the profiler was not there yet):
+The debugger, the profiler, `Engine.Reload` and the console are for the editor and for development builds. The same game at 1593637c2, before and after they left (the profiler was not there yet):
 
 | | code, Minimal | download | code, High | download |
 |---|---:|---:|---:|---:|
@@ -45,3 +46,7 @@ The debugger, the profiler and `Engine.Reload` are for the editor and for develo
 
 So a release build is 165 KB smaller to download at Minimal and 150 at High. The debugger takes .NET's sockets along, and at Minimal they stay as long as its methods are there, though empty. Of the DLL's members
 5,505 have the same instructions as before; what changed or went belongs to the two.
+
+## What waiting costs
+
+`this.wait` and its like and `AbortController`, before (06eb18f70) and after (8987c3127), with Unity 6000.0.85f1 for x64 and not for ARM64: 30 KB of code and 16 KB to download at Minimal, 27 and 19 at High.

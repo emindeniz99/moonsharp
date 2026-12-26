@@ -13,7 +13,6 @@ for one in "$@"; do
   elif [ "$kind" = Parts ]; then cp "$out/dll/player/Package"/*.dll "$lib/"; line='JsLibrary.TypedArrays, JsLibrary.BigIntegers, new JsParts("a", (d, s) => true, (f, done) => done(null), f => null, (f, b) => { }).Library'
   elif [ "$kind" = none ]; then cp "$out/dll/player/JsEngine.dll" "$lib/"; line='JsLibrary.TypedArrays'
   else cp "$out/dll/player/$kind"/*.dll "$lib/"; line="JsLibrary.TypedArrays, Js$kind.Library"; fi
-  [ "$kind" != Packages ] || line='JsLibrary.TypedArrays, new JsPackages(System.IO.File.Exists, System.IO.File.ReadAllText).Library'
   # Its text is not in the number.
   if [ "$kind" = Package ]; then line='JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsPackage.Global("Temporal", () => null)'; fi
   if [ "$kind" = Web ]; then
@@ -27,6 +26,7 @@ for one in "$@"; do
       line="$line, JsWeb.$part(() => null$more)"
     done
   fi
+  [ "$kind" != Packages ] || line='JsLibrary.TypedArrays, new JsPackages(System.IO.File.Exists, System.IO.File.ReadAllText).Library'
   sed "s/LIBRARIES/$line/" "$here/Size.cs" > "$out/$one.cs"
   LIBRARY="$lib" "$here/../../UnityLocal/size.sh" "$data" "$out" "$one" arm64 "${one#*-}" "$out/$one.cs"
 done

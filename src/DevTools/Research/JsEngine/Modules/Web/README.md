@@ -32,6 +32,7 @@ Libraries =
 | `JsWeb.DOMException` | `DOMException` | the title of its stack | 3.1, 1.4 | |
 
 All together 88.5 KB, 30.7 with gzip; made smaller by a minifier 51.5 and 21.0. The errors are of the class `DOMException` when that part is there, else an `Error` with the same `name`. `setTimeout` is in the engine.
+`AbortController` and `AbortSignal` are in the engine too, in a few lines without events. With `JsWeb.Events` those of the web stand in their place, and `this.wait(2, signal)` of a Unity component takes both.
 In a Unity game that leaves parts of JavaScript out (*Small* on the settings' page) the tick *Web* keeps the typed arrays and `WeakRef`. `Url`, `Encoding`, `Crypto`, `Fetch` and `WebSocket` have
 regular expressions in their texts, which *Small* keeps too: a game without them gets an error that names their tick.
 
@@ -64,29 +65,30 @@ What the script gets arrives in the next `Engine.Tick`.
 - **`fetch` leaves the rules of a page away**: no CORS, no cookies, no cache. What a browser forbids, such as the header `Cookie`, reaches your code. `credentials`, `mode` and `cache` can be read again and do nothing.
 - **`WebSocket.binaryType` starts as `"arraybuffer"`**, not `"blob"`, which works when `Fetch` is there. `bufferedAmount` counts only what was sent after the end.
 
-**For TypeScript** put [web.d.ts](web.d.ts) beside `engine.d.ts`, not `"DOM"` into `lib`, which says that all of this exists. In Unity *Assets > Create > JavaScript Types for Code Editors* adds it with the tick.
+**For TypeScript** put [web.d.ts](web.d.ts) beside `engine.d.ts` in place of `abort.d.ts`, not `"DOM"` into `lib`, which says that all of this exists. In Unity *Assets > Create > JavaScript Types for Code Editors* adds it with the tick.
 
 ## Which one: C# or JavaScript?
 
-Each part was JavaScript first. µs for a call, NativeAOT and IL2CPP (Unity 6000.0.85f1, `-O3`), both x64; a phone takes longer, not measured. **Bold** is what the module does.
+Each part was JavaScript first. µs for a call, NativeAOT and IL2CPP (Unity 6000.0.85f1, `-O3`), both x64, at 7aea241a on a cloud machine with 4 cores: the best of six runs in one start, and the middle one of three starts. They differ
+by up to 10%, `encode` and the events by up to a half. A phone takes longer, not measured. **Bold** is what the module does.
 
 | | in C# | in JavaScript |
 |---|---:|---:|
-| `encode`, 3,000 letters | **7.5, 16** | 273, 305 |
-| `encode`, 9 letters | **0.25, 0.53** | 1.4, 2.1 |
-| `decode`, 3,000 bytes of ASCII | **6, 13** | 250, 281 |
-| `decode`, 9,000 bytes of Japanese | **28, 39** | 1,156, 1,156 |
-| `btoa`, 3,000 letters | by the engine's `toBase64` **211, 203** | 594, 641 |
-| `atob`, 4,000 letters | by the engine's `fromBase64` **72, 164** | 719, 906 |
-| `structuredClone`, 150 objects with 1,000 numbers | `JSON` there and back 148, 227 | **305, 422** |
-| `new URL(address)` | | **16, 21** |
-| `searchParams.get(name)` | | **0.8, 0.9** |
-| `new Event`, `dispatchEvent` | | **1.3, 1.7** and **1.0, 1.2** |
-| `new AbortController` with `abort` | | **10** |
-| `crypto.randomUUID()` | | **3.4, 7.6** |
-| `performance.now()` | | **0.17, 0.15** |
+| `encode`, 3,000 letters | **28, 50** | 312, 297 |
+| `encode`, 9 letters | **0.28, 0.57** | 1.5, 2.3 |
+| `decode`, 3,000 bytes of ASCII | **7, 14** | 266, 242 |
+| `decode`, 9,000 bytes of Japanese | **24, 38** | 1,250, 1,250 |
+| `btoa`, 3,000 letters | by the engine's `toBase64` **230, 230** | 430, 617 |
+| `atob`, 4,000 letters | by the engine's `fromBase64` **77, 180** | 336, 516 |
+| `structuredClone`, 150 objects with 1,000 numbers | `JSON` there and back 148, 258 | **297, 391** |
+| `new URL(address)` | | **17, 22** |
+| `searchParams.get(name)` | | **0.7, 1.0** |
+| `new Event`, `dispatchEvent` | | **2.4, 2.4** and **1.2, 1.3** |
+| `new AbortController` with `abort` | | **5, 11** |
+| `crypto.randomUUID()` | | **3.3, 5.4** |
+| `performance.now()` | | **0.15, 0.20** |
 
-So UTF-8 is C#, 20 to 40 times as fast. `DOMException` and the encoding can do without their C#, which `WEB_IN_JAVASCRIPT=1` tests. `structuredClone` asks C# only what an object is, which no script can find out: whether
+So UTF-8 is C#, 4 to 50 times as fast. `DOMException` and the encoding can do without their C#, which `WEB_IN_JAVASCRIPT=1` tests. `structuredClone` asks C# only what an object is, which no script can find out: whether
 `{}` is a `Proxy`, or a thing with a prototype of its own is a `Map`. URL and events stay JavaScript: nobody makes 1,000 addresses in a frame.
 
 ## What it costs
@@ -114,5 +116,5 @@ A game without the tick has nothing of it: at High the same bytes as before.
 - **Node 24**, line by line: 40,000 random addresses, 3,000 random values for `structuredClone`, 666 lines of encodings, and `parts.js`, which also compares which members each class has.
 - **Packages of npm** (`Tests/npm.sh`): `ky`, `axios`, `uuid`, `nanoid`, `jwt-decode`, `openapi-fetch`, `wretch`, `reconnecting-websocket`, `partysocket` and `js-base64` against a server, 21 of 21.
 - **Scripts that do harm** (`web-tests hostile SEED COUNT`): random calls with values that throw, are huge or lie, after the script has replaced parts of the library, and a network that answers twice, late, with nonsense or never.
-  The host gets a `JsException` and nothing else, and the limits for time and memory hold.
+  The host gets a `JsException` and nothing else, and the limits for time and memory hold: 600 scripts in IL2CPP, the longest call 156 ms with a limit of 150.
 - What only C# can ask (`Host.cs`), `HttpClient` and `ClientWebSocket` against a server (`network.js`), and the types (`Tests/types.sh`, with `tsc`).

@@ -44,7 +44,7 @@ file, under one hash and one signature, and does that by itself. A test compares
 - **Written off the way:** the first `Tick` after a script was compiled starts a thread of low priority. It compiles the text again in a runtime of its own and saves that, since the code of the running engine belongs to its thread. In a browser `Tick` does it itself, one script each time.
 - **A crash leaves no half file:** the bytes go to a file with another name first, which then gets its own. Should the disk lose some all the same, the hash shows it.
 - **By size:** beyond 32 MB, or what the game says, the files that were not used for the longest time go, down to three quarters.
-- **Without a cache as before:** texts under 1,000 characters, scripts with `eval` by its name (an empty file says so, not to try again), and engines with a debugger or `HotReload`.
+- **Without a cache as before:** texts under 1,000 characters, scripts with `eval` by its name (an empty file says so, not to try again), and engines with a debugger, `HotReload` or [`RecordHeap`](Heap.md).
 
 **Who can write into that folder can change the scripts.** A signed set of `JsScripts` protects the way from the server to the phone: the game takes no text that others wrote. It does not cover what the cache has made of it. On a phone the folder belongs to the app, and others get there on a rooted one or
 through a backup; on a PC every program of the player can. What such code can do is what a script can do, and nothing more. Three answers:

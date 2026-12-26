@@ -71,6 +71,21 @@ static class Api
 		Check.Same(2.0, main.Invoke("more").AsNumber());
 	}
 
+	static void WhoKeeps()
+	{
+		var files = With("a.mjs", "import { list } from 'keeps'; export { list }; export { default as all } from 'keeps';", "node_modules/keeps/index.js", "class Thing { }\nexports.list = [new Thing()]; exports.other = { thing: new Thing() };");
+		using var engine = new Engine(new EngineOptions { Libraries = { PackagesOf(files).Library } });
+		engine.RecordHeap();
+		JsValue main = engine.Import("./a.mjs");
+		JsValue thing = main.Get("all").Get("other").Get("thing");
+		const string made = " = Thing, made at node_modules/keeps/index.js:2";
+		Check.Same("node_modules/keeps/index.js: list[0]" + made, engine.WhoKeeps(main.Get("list").Get(0)));
+		Check.Same("node_modules/keeps/index.js.exports.other.thing" + made, engine.WhoKeeps(thing));
+		files["node_modules/keeps/more.js"] = "module.kept = require('.').other.thing; delete require('.').other;";
+		engine.Import("keeps/more.js");
+		Check.Same("node_modules/keeps/more.js.kept" + made, engine.WhoKeeps(thing));
+	}
+
 	// The host's own files come from its ModuleLoader, a .json file too, and packages after it.
 	static void LoaderFirst()
 	{
@@ -129,7 +144,7 @@ static class Api
 
 	public static int RunAll()
 	{
-		foreach (Action test in new Action[] { Classic, WithoutTheLibrary, ScriptAndModule, NewCode, LoaderFirst, Limits, LoaderThatThrows })
+		foreach (Action test in new Action[] { Classic, WithoutTheLibrary, ScriptAndModule, NewCode, WhoKeeps, LoaderFirst, Limits, LoaderThatThrows })
 			Check.Run(test.Method.Name, test);
 
 #if !UNITY_5_3_OR_NEWER

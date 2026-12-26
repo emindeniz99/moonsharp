@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER</DefineConstants>
+    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;JSENGINE_CONSOLE</DefineConstants>
     <!-- The finished game has the tick of each module, and the editor only with Ticks=true. -->
     <Ticks Condition="'$(Ticks)' == ''">$(Player)</Ticks>
     <DefineConstants Condition="'$(Ticks)' == 'true'">$(DefineConstants);$(Symbols)</DefineConstants>

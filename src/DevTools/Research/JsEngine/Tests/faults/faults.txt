@@ -642,6 +642,8 @@ test pairs.js
 - if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
 + if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
 
+# ---- big integers ----
+
 == bigint-sum-carry: the carry from the lower 64 bits into the higher ones is lost
 file Engine/Library/BigIntSmall.cs
 test bigint.js
@@ -964,9 +966,9 @@ test debugger
 == debug-disconnect: the script still stops when the editor has gone
 file Debugger/DebugServer.cs
 test debugger
-- m_Waiting.Clear();
+- m_Lines.Clear();
 - GoOn(StepKind.None);
-+ m_Waiting.Clear();
++ m_Lines.Clear();
 
 == debug-generator: a step out of a generator ends in it
 file Engine/Debugger.cs
@@ -1001,6 +1003,12 @@ test unity
 - Scripts = before;
 - s_Failed.Clear();
 + s_Failed.Clear();
+
+== update-back-failed: what had failed with the scripts that go on is forgotten
+file Unity/Components/JsGame.Start.cs
+test unity
+- s_Failed.UnionWith(s_FailedBefore);
++
 
 == update-trial: the trial ends with the first update, before fixedUpdate
 file Unity/Components/JsBehaviour.cs
@@ -1591,8 +1599,8 @@ test api
 == cache-reload: HotReload takes code without what it needs
 file Engine/Api/Engine.Bytecode.cs
 test api
-- if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload)
-+ if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null)
+- if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload && HeapRecorder == null)
++ if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && HeapRecorder == null)
 
 == cache-old: the files that were used last go first
 file Engine/Api/JsCache.cs
@@ -1906,6 +1914,154 @@ file Engine/Library/Array.cs
 test parts.js
 - ok = JoinHole(self, k, out item) && Work(1);
 + ok = Work(1);
+
+== heap-late: a function that is compiled at its first call has places without a text
+file Engine/Compiler.cs
+test api
+- options.Late = runtime.Debugger == null && runtime.HeapRecorder == null && runtime.HasMuchText(source) && !HasJsx(options);
++ options.Late = runtime.Debugger == null && runtime.HasMuchText(source) && !HasJsx(options);
+
+== heap-cache: with RecordHeap a script comes from the cache, without its places
+file Engine/Api/Engine.Bytecode.cs
+test api
+- if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload && HeapRecorder == null)
++ if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload)
+
+== heap-file: with RecordHeap a file of compiled code that has its text does not give it
+file Engine/Api/Engine.Bytecode.cs
+test api
+- else if (file.IsText || (m_Debugger != null || HotReload || HeapRecorder != null) && file.Source != null)
++ else if (file.IsText || (m_Debugger != null || HotReload) && file.Source != null)
+
+== heap-forgets-prototype: what only a prototype holds is nobody's
+file Engine/Objects.cs
+test api
+- meter.Add(Proto);
+- meter.Add(m_Parent);
++ meter.Add(m_Parent);
+
+== heap-registers-of-generators: a waiting function holds nothing
+file Engine/Generators.cs
+test api
+- if (Registers != null)
+- meter.Add(Registers, Registers.Length);
++ if (Registers != null)
++ meter.Count(24 + 16L * Registers.Length);
+
+== heap-weak-kept: a WeakRef holds what it gave
+file Engine/Heap.cs
+test api
+- if (runtime.m_Kept != null && !runtime.IsRunning)
++ if (runtime.m_Kept != null && runtime.IsRunning)
+
+== heap-weak-map: a WeakMap is no holder, its key is: the way says a private name
+file Engine/Heap.cs
+test api
+- if (name.IsPrivate && name.Description != null && !name.Description.StartsWith("#", StringComparison.Ordinal))
++ if (name.IsPrivate && name.Description == null)
+
+== heap-long-way: the walk goes into the depth, and the way is not the shortest
+file Engine/Heap.cs
+test api
+- readonly Queue<int> m_Open = new Queue<int>(), m_Later = new Queue<int>();
++ sealed class Queue<T> : Stack<T> { public void Enqueue(T x) { Push(x); } public T Dequeue() { return Pop(); } }
++ readonly Queue<int> m_Open = new Queue<int>(), m_Later = new Queue<int>();
+
+== heap-prototype-first: a way through a prototype counts as any other
+file Engine/Heap.cs
+test api
+- (o is Shape || o is Name || o is FunctionCode ? m_Later : m_Open).Enqueue(m_Nodes.Count);
++ m_Open.Enqueue(m_Nodes.Count);
+
+== heap-host-inner: C# holds each object of a ring by itself
+file Engine/Heap.cs
+test api
+- for (int k = order.Count - 1; k >= 0; k--)
++ for (int k = 0; k < order.Count; k++)
+
+== heap-host-none: what only C# holds is not found
+file Engine/Heap.cs
+test api
+- if (!m_Ids.ContainsKey(one.Key) && !m_ByHost.ContainsKey(one.Key))
++ if (m_Ids.ContainsKey(one.Key) && !m_ByHost.ContainsKey(one.Key))
+
+== heap-event: a listener of an event is not seen
+file Interop/Runtime/JsRegistry.cs
+test border
+- else if (held is JsFunctionHandle f && f.Function != null)
++ else if (held is JsFunctionHandle f && f.Function != null && !f.IsListener)
+
+== heap-attached: an object of C# with the class of a script holds nothing
+file Interop/Runtime/JsRegistry.cs
+test border
+- if (held is Link link && link.Object != null)
++ if (held is Link link && link.Object == null)
+
+== heap-exported: an object of C# is an object of a script
+file Engine/Heap.cs
+test border
+- return m_Runtime.TypeName(p) + " (C#)";
++ return m_Runtime.TypeName(p);
+
+== heap-parts: the entries of a Map belong to nobody
+file Engine/Heap.cs
+test api
+- owners[id] = kind == null && m_Parents[id] >= 0 ? owners[m_Parents[id]] : Add(lines, kind ?? "(engine)", PlaceOf(m_Nodes[id]), kind == null ? 0 : 1, 0);
++ owners[id] = Add(lines, kind ?? "(engine)", PlaceOf(m_Nodes[id]), kind == null ? 0 : 1, 0);
+
+== heap-older: what a call gives was made there, although it is older
+file Engine/Heap.cs
+test api
+- if (v.HasProperties && !m_Places.TryGetValue(v.Object, out known))
+- m_Places.Add(v.Object, m_Sites[site]);
++ if (v.HasProperties && m_Places.TryGetValue(v.Object, out known))
++ m_Places.Remove(v.Object);
++
++ if (v.HasProperties)
++ m_Places.Add(v.Object, m_Sites[site]);
+
+== heap-island-errors: an error in an instruction that makes an object finds no catch
+file Engine/Heap.cs
+test api
+- if (moved[k] >= h.From && moved[k] < h.To)
++ if (moved[k] > h.From && moved[k] < h.From)
+
+== heap-super: an object of a derived class was made at its super()
+file Engine/Heap.cs
+test api
+- return i.C == -1 ? -1 : i.B; // super(): the object belongs to the `new` outside
++ return i.B;
+
+== heap-difference: what went is not in a difference
+file Engine/Api/JsHeap.cs
+test api
+- for (int sign = 1; sign >= -1; sign -= 2)
++ for (int sign = 1; sign >= 1; sign -= 2)
+
+== heap-large-index: the place in a large array or map
+file Engine/Heap.cs
+test api
+- m_Index.Add(at(k), k);
++ m_Index.Add(at(k), m_Index.Count);
+
+== heap-snapshot-edges: the file for Chrome has each edge one node too early
+file Engine/Heap.cs
+test api
+- Action<int, int, int> edge = (type, name, id) => edges.Append(edgeCount++ == 0 ? "" : ",").Append(type).Append(',').Append(name).Append(',').Append(5 * (id + 2)).Append('\n');
++ Action<int, int, int> edge = (type, name, id) => edges.Append(edgeCount++ == 0 ? "" : ",").Append(type).Append(',').Append(name).Append(',').Append(5 * (id + 1)).Append('\n');
+
+== heap-table-grows: the bytes of an object go into the table that was there before it grew
+file Engine/Heap.cs
+test api
+- long bytes = m_Meter.Weigh(m_Nodes[m_From]); // first: Found makes the table larger
+- m_Bytes.Items[m_From] = bytes;
++ m_Bytes.Items[m_From] = m_Meter.Weigh(m_Nodes[m_From]);
+
+== heap-larger: an array that only grew is not in a difference
+file Engine/Api/JsHeap.cs
+test api
+- if (line.Count != 0 || line.Bytes != 0) // one array can be the leak
++ if (line.Count != 0)
 
 == ways-cut-module: a module that a limit has cut while it ran never runs again
 file Engine/Modules.cs

@@ -57,6 +57,13 @@ static class Program
 					Case one = cases[n];
 					s_Cases++;
 
+					if (!one.HasEnd())
+					{
+						Console.WriteLine("no end: case " + n);
+						continue;
+					}
+
+
 					if (args[0] == "write")
 					{
 						one.Write(Path.Combine(s_Show, seed + "-" + n));

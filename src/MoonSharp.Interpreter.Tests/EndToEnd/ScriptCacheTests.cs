@@ -183,6 +183,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(used, memory.Entries.Count);
 		}
 
+		// As one byte for each character, like that of a text which was compiled.
+		[Test]
+		public void ScriptCache_TheTextTakesNoMoreMemory()
+		{
+			string text = s_Text + "--" + new string('x', 100000);
+			var memory = new Memory();
+			var held = new long[2];
+
+			for (int start = 0; start < 2; start++)
+			{
+				ScriptCache cache = memory.Open();
+				Script script = New(cache);
+				long before = script.MeasureMemory();
+				DynValue function = script.LoadString(text);
+				script.Globals["held"] = function; // a measurement counts what the script can reach
+				held[start] = script.MeasureMemory() - before;
+				Assert.AreEqual(169.25, script.Call(function).Number);
+				AssertHits(cache, start, 1 - start);
+				cache.Save();
+			}
+
+			foreach (long bytes in held)
+				Assert.IsTrue(bytes > 100000 && bytes < 150000, held[0] + " and " + held[1]);
+		}
+
 		[Test]
 		public void ScriptCache_AnEntryThatTheCheckRefusesIsNotWrittenAgain()
 		{

@@ -836,6 +836,10 @@ namespace MoonSharp.Interpreter
 					m_SourceBytes -= saved; // the source still holds the text
 					MemoryLeft += saved;
 				}
+				else
+				{
+					text.DropBytes();
+				}
 
 				HoldText(source, debugger != null);
 

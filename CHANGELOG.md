@@ -214,7 +214,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   debuggers, who ask the code now.
 - A script loads in 0.87 of the time in an IL2CPP game and in 0.82 on .NET 10, with a fifth less garbage
   ([measured](docs/research/2026-12-25-load-time.md)). Then another tenth went in an IL2CPP game, because nothing is made between the text and
-  the code any more but one tree ([measured](docs/research/2026-12-25-after-one-engine.md)).
+  the code any more but one tree ([measured](docs/research/2026-12-25-after-one-engine.md)). And another 4 to 10%: the text is read as
+  bytes, and a word that was seen before is known by two numbers. `json.parse` gains by the same
+  ([measured](docs/research/2026-12-25-late-compiling.md)).
 - An error that a script catches with `pcall` takes 0.33 to 0.55 of the time in an IL2CPP game, and a third of the garbage, however deep the script is.
   Errors out of library functions for wrong arguments still throw an exception of .NET and take 0.85
   ([measured](docs/research/2026-12-25-caught-errors.md), [MIGRATING](docs/MIGRATING.md#an-error-that-a-script-catches-has-no-list-of-its-calls)).

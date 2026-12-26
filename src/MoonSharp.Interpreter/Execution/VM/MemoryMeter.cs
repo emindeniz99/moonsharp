@@ -16,7 +16,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// An object with its header and fields, and one element of an array of structs.
 		internal const int TableBytes = 104, ClosureBytes = 72, CallbackBytes = 136, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
 			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 64, EntryBytes = 56,
-			FieldCacheBytes = 96, SymbolBytes = 56, SourceRefBytes = 56, SourceBytes = 88, ChunkBytes = 500, NameBytes = 40,
+			FieldCacheBytes = 96, SymbolBytes = 56, SourceRefBytes = 56, SourceBytes = 88, ChunkBytes = 500, NameBytes = 56,
 			WeakTableBytes = 64, // in the list of a Script: a WeakReference with its handle, and its place
 			TokenBytes = 128; // of the syntax tree while a chunk is compiled, measured: 100 to 170
 

@@ -73,6 +73,78 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return table.concat(out, ' ')", expected, expected);
 		}
 
+		// Tree.NameTable knows a name of up to sixteen ASCII characters by two numbers, and any other by its characters.
+		[EveryLuaVersion]
+		[Test]
+		public void Load_NamesThatDifferInOneCharacter()
+		{
+			var names = new System.Collections.Generic.List<string>();
+
+			// Each length up to 20, each place in it, with a letter of ASCII, another letter and a digit there.
+			for (int length = 1; length <= 20; length++)
+			{
+				string name = "and_whileandlocalend".Substring(0, length);
+				names.Add(name == "and" ? "an" + "D" : name);
+
+				for (int place = 0; place < length; place++)
+				{
+					names.Add(name.Substring(0, place) + "Q" + name.Substring(place + 1));
+					names.Add(name.Substring(0, place) + "\u00fc" + name.Substring(place + 1));
+
+					if (place > 0)
+						names.Add(name.Substring(0, place) + "7" + name.Substring(place + 1));
+				}
+			}
+
+			var code = new System.Text.StringBuilder("local t = {} ");
+
+			for (int k = 0; k < names.Count; k++)
+				code.Append("t.").Append(names[k]).Append(k % 2 == 0 ? " = " : "\n= ").Append(k).Append(' ');
+
+			Script script = new Script(CoreModules.Preset_Complete);
+			Table t = script.DoString(code + "return t").Table;
+
+			for (int k = 0; k < names.Count; k++)
+				Assert.AreEqual(k, t.Get(names[k]).Number, names[k]);
+
+			// The words of the language, beside names that begin or end with them.
+			Assert.AreEqual("1 2 3 4 5", script.DoString(@"local andy, localend, functional, whiled, xnil = 1, 2, 3, 4, 5
+				while true do if not nil and andy then break end end
+				return table.concat({ andy, localend, functional, whiled, xnil }, ' ')").String);
+		}
+
+		// The lexer has a byte for each character, which says of one that is not ASCII only that it is none.
+		[EveryLuaVersion]
+		[Test]
+		public void Load_TextsWithCharactersThatAreNotAscii()
+		{
+			// Longer than the parts in which a text is looked at (SourceText.ToBytes), with one in the first, the last or no part.
+			foreach (int before in new[] { 0, 30, 5000, 20000 })
+			{
+				string code = new string(' ', before) + "\n" + "local g\u00fcn, s = 5, '\u011f\ud83d\ude00\u20ac' --\u00a0\u2028 end\n\u00a0return g\u00fcn .. s .. [[\u00e4\r\n]]" + new string(' ', 9000);
+				Script script = new Script(CoreModules.Preset_Complete);
+				DynValue f = script.LoadString(code);
+				Assert.AreEqual("5\u011f\ud83d\ude00\u20ac\u00e4\n", script.Call(f).String);
+				Assert.AreEqual(code, script.GetSourceCode(script.SourceCodeCount - 1).Code);
+				Assert.AreEqual("5\u011f", script.DoString("\ufeff" + "local g\u00fcn = 5 return g\u00fcn .. '\u011f'").String); // with a mark of the byte order
+
+				SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => script.LoadString("local \u00fc = 1\n\u20ac = 2", null, "c"));
+				Assert.AreEqual("c:(2,0): unexpected symbol near '\u20ac'", e.DecoratedMessage);
+			}
+		}
+
+		[EveryLuaVersion]
+		[Test]
+		public void Load_NumeralsWithAFraction()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			Assert.AreEqual(0.5 + 12.75 + 7 + 0.25 + 1500 + 3 + 0.125, script.DoString("return 0.5 + 12.75 + 7. + .25 + 1.5e3 + 3 + 0x.2").Number);
+			Assert.AreEqual("3x", script.DoString("local x = 'x' return 3 ..x").String);
+
+			foreach (string wrong in new[] { "return 1..2", "return 1.5.2", "return 1.2.", "return 0.5e" })
+				Assert.Throws<SyntaxErrorException>(() => script.LoadString(wrong), wrong);
+		}
+
 		[EveryLuaVersion]
 		[Test]
 		public void Load_OperatorChainsKeepTheirOrder()

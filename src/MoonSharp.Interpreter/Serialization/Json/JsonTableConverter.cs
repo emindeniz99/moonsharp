@@ -282,6 +282,9 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		public static DynValue ParseString(string json, Script script = null, bool emptyArrays = false,
 			JsonBigIntegerMode bigIntegers = JsonBigIntegerMode.Number)
 		{
+			if (script != null)
+				script.CheckBuffer(json.Length / 2); // the lexer has a byte for each character
+
 			Lexer L = Lexer.ForJson(json, script != null ? script.MainProcessor : null);
 
 			if (script != null && script.MemoryLimit != 0)

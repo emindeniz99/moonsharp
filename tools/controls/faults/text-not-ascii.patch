@@ -1,0 +1,16 @@
+Fault: a character that is not ASCII ends a name
+Test: unit LoadBuffersTests.Load_TextsWithCharactersThatAreNotAscii
+
+diff --git a/src/MoonSharp.Interpreter/Tree/Lexer/Lexer.cs b/src/MoonSharp.Interpreter/Tree/Lexer/Lexer.cs
+index d3cb906..44bc27f 100755
+--- a/src/MoonSharp.Interpreter/Tree/Lexer/Lexer.cs
++++ b/src/MoonSharp.Interpreter/Tree/Lexer/Lexer.cs
+@@ -1079,7 +1079,7 @@ namespace MoonSharp.Interpreter.Tree
+ 				cursor = ReadKey(cursor, out key2);
+ 
+ 			// Longer, or with letters that are not ASCII.
+-			if (cursor < bytes.Length && (bytes[cursor] >= 128 || cursor - start == NameTable.KeyLength) && IsOfName(At(cursor)))
++			if (cursor < bytes.Length && cursor - start == NameTable.KeyLength && IsOfName(At(cursor)))
+ 			{
+ 				key = key2 = 0;
+ 

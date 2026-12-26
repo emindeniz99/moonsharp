@@ -38,7 +38,7 @@ What a game without a tick pays for the places in the core that the web, the wai
 | with `Package`, `Web`, `Atomics`, `DeterministicMath` | +1,072 | +314 | +1,460 | +1,715 |
 | and the waits and the console | +1,668 | +2,172 | +2,160 | +2,723 |
 | and the count of objects | +476 | +566 | +568 | +788 |
-| all of it, against the core at 0086580e with JSX, packages and compiled files | +2,040 | +2,234 | +2,380 | +4,778 |
+| all of it, against the core at b2b17b3c with JSX, packages, compiled files and Intl | +2,048 | +2,343 | +2,688 | +4,032 |
 
 **With it**, against the same game without it:
 

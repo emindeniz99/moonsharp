@@ -55,7 +55,7 @@ static class Exposed
 		}
 
 		threads.ForEach(t => t.Join());
-		Console.WriteLine($"{count} engines with damaged files: {damaged} calls ended in damage, the longest {most} ms, {bad} failures, the most memory {Process.GetCurrentProcess().PeakWorkingSet64 >> 20} MB");
+		Console.WriteLine($"{count} engines with damaged files: {damaged} calls ended in damage, the longest {most} ms, {bad} failures, the most memory {ThroughBytecode.Peak() >> 20} MB");
 		return bad == 0 ? 0 : 1;
 	}
 

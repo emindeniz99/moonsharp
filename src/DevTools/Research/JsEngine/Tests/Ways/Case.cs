@@ -144,7 +144,7 @@ sealed class Case
 		public Func<string, JsValue> Get;
 		public JsValue Tests;
 		public string Top;
-		public List<string> Unhandled = new List<string>();
+		public bool IsCut; // a limit ended something that nobody waits for
 		public JsProfile Profile;
 		public bool CountsHeap;
 
@@ -181,6 +181,26 @@ sealed class Case
 	public Action<Runtime, Func<JsValue>> CutLoad; // a limit in the loading, before it is done as always
 
 	List<string> m_Sloppy, m_Strict;
+
+	// Some random programs have no end, in Node too.
+	public bool HasEnd()
+	{
+		if (m_IsTop)
+			return true;
+
+		bool isLimit = false;
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 5000, UnhandledError = e => { isLimit |= e.IsLimit; }, Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers } });
+		Prepare(engine.Used);
+
+		try
+		{
+			JsValue main = engine.Run(Script(Functions(Ways[0])));
+			main.Get("drive").Call(main.Get("tests"));
+			engine.Tick();
+			return !isLimit;
+		}
+		catch (JsException e) { return !e.IsLimit; }
+	}
 
 	List<string> Functions(Way way) { return way.IsStrict ? m_Strict ??= Fitting(true, m_Functions) : m_Sloppy ??= Fitting(false, m_Functions); }
 
@@ -245,7 +265,7 @@ sealed class Case
 		Live Open()
 		{
 			var live = new Live();
-			options.UnhandledError = e => { if (e.InnerException != null) throw new Exception("unhandled", e); live.Unhandled.Add(e.ErrorText.Split(':', '\n')[0]); };
+			options.UnhandledError = e => { if (e.InnerException != null) throw new Exception("unhandled", e); live.IsCut |= e.IsLimit; };
 			live.Engine = new Engine(options);
 			Prepare(live.Engine.Used);
 			live.Engine.Used.WantsAll = IsWhole;
@@ -282,6 +302,7 @@ sealed class Case
 			}
 			catch (JsException e) when (m_IsTop && e.InnerException == null)
 			{
+				Settle(live, () => default(JsValue), out _); // what waits in promises runs all the same
 				live.Top = "ends with " + e.ErrorText.Split(':', '\n')[0];
 				return live;
 			}
@@ -466,7 +487,7 @@ sealed class Case
 			string name = Path.Combine(folder, way.IsStrict ? "module" : "script");
 			File.WriteAllText(name + (way.IsStrict ? ".mjs" : ".js"), way.IsStrict ? Module(Functions(way)) : Script(Functions(way)));
 			using Live live = Start(way);
-			File.WriteAllText(name + ".said", Drive(live));
+			File.WriteAllBytes(name + ".said", System.Runtime.InteropServices.MemoryMarshal.AsBytes(Drive(live).AsSpan()).ToArray()); // it can have halves of a character
 		}
 	}
 }

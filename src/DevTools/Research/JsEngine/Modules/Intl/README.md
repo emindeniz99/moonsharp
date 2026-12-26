@@ -148,8 +148,8 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game wi
 
 | | machine code | download |
 |---|---:|---:|
-| High | 262,968 | 194,823 |
-| Minimal | 268,320 | 217,951 |
+| High | 262,904 | 194,148 |
+| Minimal | 268,160 | 219,923 |
 
 ## Tests
 

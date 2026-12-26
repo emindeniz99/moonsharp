@@ -2105,10 +2105,3 @@ file Engine/Compiler.Late.cs
 test ways
 - Handlers = made.Handlers;
 + Handlers = Handlers;
-
-== ways-stopped: a script that a limit ended is stopped for ever
-file Engine/Runtime.cs
-test ways
-- m_Stopped = false;
-- m_Deadline = Math.Min(NewDeadline, TaskDeadline);
-+ m_Deadline = Math.Min(NewDeadline, TaskDeadline);

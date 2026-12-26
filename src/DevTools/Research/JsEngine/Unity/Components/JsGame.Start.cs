@@ -27,6 +27,15 @@ namespace JsEngine
 			return r;
 		}
 
+		// The same for all files of a new version of the scripts.
+		internal static void Check(JsScripts scripts)
+		{
+			Runtime r = NewReader();
+			r.Cache = Options.HotReload ? null : Options.Cache?.Code; // what it has was read before
+			Library.BigInts.Install(r); // a file that needs it and a game without it is found when it is imported
+			scripts.Check(r);
+		}
+
 		/// <summary>The scripts of <see cref="Start"/> that run in place of the game's own, or null.</summary>
 		public static JsScripts Scripts { get; private set; }
 
@@ -40,7 +49,7 @@ namespace JsEngine
 		public static void Start(JsScripts scripts, Action<Exception> done = null)
 		{
 			if (scripts != null)
-				scripts.Check(NewReader());
+				Check(scripts);
 
 			Action<Exception> before = s_Done;
 			s_Next = scripts;
@@ -98,7 +107,10 @@ namespace JsEngine
 			if (error == null)
 				return;
 
-			Scripts = before; // it did not begin: the scripts that ran go on
+			// It did not begin: the scripts that ran go on, and what failed now is not theirs.
+			Scripts = before;
+			s_Failed.Clear();
+			s_Failed.UnionWith(s_FailedBefore);
 			Tell(error);
 		}
 

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text;
 using JsEngine;
@@ -99,6 +100,21 @@ static class Host
 		throw new Exception("no error");
 	}
 
+	static string FromBytecode(JsBytecode parts)
+	{
+		var stream = new MemoryStream();
+
+		using (var build = new Engine())
+			build.Compile(Code + Inline(s_Map), "dist/game.js").Save(stream, parts);
+
+		using var engine = new Engine(new EngineOptions { Libraries = { JsSourceMaps.Library } });
+
+		try { engine.Load(stream.ToArray()).Run(); }
+		catch (JsException e) { return e.ScriptStack; }
+
+		throw new Exception("no error");
+	}
+
 	static string Place(string code, Func<string, string, JsSource> loader = null)
 	{
 		JsException e = Error(code, "dist/game.js", loader);
@@ -117,6 +133,20 @@ static class Host
 		Is("a name that a bundler gave back", Error("class t{static{Object.defineProperty(this,'name',{value:'Enemy'})}static b(){null.x}}t.b()").ScriptStack.Split('\n')[1], "    at Enemy.b (dist/game.js:1:83)");
 		Is("a function without a name", Error("var q={};q.b=()=>{null.x};q.b()" + Inline(Json(Mappings(new[] { new[] { 0, 0, 0, 0, 0, -1 }, new[] { 0, 26, 0, 5, 0, 0 } })))).ScriptStack.Split('\n')[1], "    at spawn (src/enemy.ts:1:1)");
 		Is("a limit", Place("for(;;);" + Inline(Json(Mappings(new[] { new[] { 0, 0, 0, 6, 0, -1 } }))), null, 50), "Truesrc/enemy.ts:7:1");
+
+		// ---- the same script as compiled code ----
+
+		Is("a file with the text", FromBytecode(JsBytecode.Source), "TypeError: Cannot read properties of null (reading 'x')\n    at spawn (src/enemy.ts:11:3)\n    at src/enemy.ts:20:1");
+		Is("a file without it has no map", FromBytecode(JsBytecode.Places).Split('\n')[1], "    at a (dist/game.js:1:20)");
+		var files = new Dictionary<string, byte[]>();
+		var cache = new JsCache("1", name => files.TryGetValue(name, out byte[] bytes) ? bytes : null, (name, bytes) => files[name] = bytes);
+
+		for (int k = 0; k < 2; k++)
+		{
+			Is("a kept text, start " + k, Error(Code + new string(' ', 1000) + Inline(s_Map), change: o => o.Cache = cache).ScriptStack.Split('\n')[1], "    at spawn (src/enemy.ts:11:3)");
+			cache.Write();
+			Is("start " + k, cache.Loaded + " " + files.Count, k + " 1");
+		}
 
 		// ---- where the map is from, and when ----
 

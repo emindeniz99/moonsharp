@@ -309,6 +309,44 @@ static class UnityTests
 		Equal("the end", Lines() + JsGame.Behaviours.Count, "0");
 	}
 
+	// JsGame.Options.Cache: three starts of the game, the third one with scripts that came later. The editor always compiles.
+	static void OnlyOnce()
+	{
+		string filler = "// " + new string('x', 1000) + "\n", said = "";
+		File.WriteAllText("Assets/c.ts", filler + "export default class C extends JsBehaviour { start() { console.log('compiled ' + this.start); } }");
+		var file = (JsFile)Scene.Import("Assets/c.ts");
+		var scripts = new JsScripts("2", new Dictionary<string, string> { { "Assets/c.ts", filler + "export default class C extends JsBehaviour { start() { console.log('later'); } }" } });
+
+		for (int k = 0; k < 4; k++)
+		{
+			JsCache cache = JsGame.Options.Cache = JsCache.InFolder("compiled", Application.buildGUID);
+			Scene.Play();
+
+			if (k > 1)
+				JsGame.Start(scripts);
+
+			new GameObject("c").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Scene.Frame();
+			cache.Write();
+			said += Lines() + " " + cache.Loaded + "+" + cache.Compiled + "; ";
+			Equal("no error of the cache", cache.LastError, null);
+
+			for (int j = 0; j < 500 && Directory.Exists("compiled") && Directory.GetFiles("compiled", "*.jsbc").Length < (k < 2 ? 1 : 2); j++)
+				System.Threading.Thread.Sleep(10); // Tick writes on another thread
+
+			JsGame.Start(null);
+			Scene.Stop(); Lines();
+		}
+
+		JsGame.Options.Cache = null;
+		const string own = "compiled start() { console.log('compiled ' + this.start); }";
+#if UNITY_EDITOR
+		Equal("compiled in the editor", said, own + " 0+0; " + own + " 0+0; later 0+0; later 0+0; ");
+#else
+		// New scripts are read once to find mistakes in them before anything changes, and once to run.
+		Equal("compiled only once", said, own + " 0+1; " + own + " 1+0; later 0+2; later 2+0; ");
+#endif
+	}
+
 	static void Later()
 	{
 		File.WriteAllText("Assets/a.ts", "import { by } from './b'; export default class A extends JsBehaviour { start() { console.log('own ' + by); } onDestroy() { console.log('end'); } }");
@@ -332,6 +370,8 @@ static class UnityTests
 		Scene.Frame(); Equal("a mistake", wrong + told() + JsGame.Scripts.Version, "Assets/b.ts:1| 2");
 		JsGame.Start(make("4", "throw new Error('top'); export const by = 4;"), done); Scene.Frame();
 		Equal("an error at the top: the scripts before go on", told().Replace("\n", "") + JsGame.Scripts.Version, "(JsException: Error: top) | JsException: Error: top (Assets/b.ts:1:7) |  at script () (at Assets/b.ts:1)2");
+		JsGame.Start(make("4", "export const on = 1;"), done); Scene.Frame();
+		Equal("a file without what another one imports", told().Replace("\n", "").Split('|')[0] + JsGame.Scripts.Version, "(JsException: SyntaxError: The requested module './b' does not provide an export named 'by') 2");
 		foreach (string late in new[] { "constructor() { super(); null.x; }", "start() { null.x; }", "update() { null.x; }", "fixedUpdate() { null.x; }", "lateUpdate() { null.x; }", "start() { Promise.reject(new TypeError('Cannot read properties of null')); }", "onEnable() { for (;;) { } }" })
 		{
 			JsGame.Options.TimeLimitMs = 50;
@@ -420,6 +460,17 @@ static class UnityTests
 		}
 
 		Equal("each byte changed, and each end", passed, 0);
+
+		// with bytecode: alone, beside a text, and of another version
+		Func<string, string, byte[]> compiled = (path, code) => { using (var engine = new Engine()) { var stream = new MemoryStream(); engine.CompileModule(code, path).Save(stream); return stream.ToArray(); } };
+		byte[] ours = compiled("Assets/b.ts", "export const by: number = 21;"), other = (byte[])ours.Clone(); other[4]++;
+		read = JsScripts.Read(new JsScripts("21", new[] { new JsSource("Assets/b.ts", ours) }).ToBytes(data => key.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)), isSigned);
+		Equal("bytecode in a set", read.Files.Count + " " + read.Bytecode.Count + " " + Convert.ToBase64String(read.Bytecode["Assets/b.ts"].Bytecode), "0 1 " + Convert.ToBase64String(ours));
+		bytes = read.ToBytes(); bytes[3] = (byte)'1'; Equal("a set that says that it has none", Thrown(() => JsScripts.Read(bytes)), "InvalidDataException: the scripts are damaged: there is something behind them");
+		Scene.Play(); JsGame.Start(read, done); new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Equal("a script as bytecode", told(), "good | own 21"); Scene.Stop(); Lines();
+		Scene.Play(); JsGame.Start(new JsScripts("22", new[] { new JsSource("Assets/b.ts", other), new JsSource("Assets/b.ts", "export const by = 22;") }), done);
+		new GameObject("a").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Equal("the text when the version is another one", told(), "good | own 22"); Scene.Stop(); Lines();
+		Equal("another version without the text", Thrown(() => JsGame.Start(new JsScripts("23", new[] { new JsSource("Assets/b.ts", other) }), done)).StartsWith("JsException: Error: Assets/b.ts is bytecode of version"), true); Lines(); told();
 	}
 
 	// Made for this test, and used nowhere else.
@@ -680,6 +731,7 @@ static class UnityTests
 #endif
 		Behaviours();
 		Later();
+		OnlyOnce();
 		Hint();
 		Messages();
 		Hits();

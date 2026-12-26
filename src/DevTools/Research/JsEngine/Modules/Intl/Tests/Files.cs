@@ -41,13 +41,32 @@ static class Files
 	// The other kind: text is that of ../Script/build.mjs. Its data are in it as JSON.
 	static void InTypeScript(string text)
 	{
+		// Each case from the text, and from a cache that the first of them fills: then a function is read from bytecode at its first call.
+		var files = new System.Collections.Concurrent.ConcurrentDictionary<string, byte[]>();
+		var cache = new JsCache("1", key => files.TryGetValue(key, out byte[] bytes) ? bytes : null, (key, bytes) => files[key] = bytes);
+
+		using (var first = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsPackage.Global("Intl", () => text) }, Cache = cache }))
+		{
+			first.Run("Intl");
+			first.Tick();
+		}
+
+		for (int wait = 0; files.Count == 0 && wait < 1000; wait++)
+			System.Threading.Thread.Sleep(20);
+
 		void Is(string script, string expected, string intl)
+		{
+			With(null, script, expected, intl);
+			With(cache, script, expected, intl);
+		}
+
+		void With(JsCache kept, string script, string expected, string intl)
 		{
 			string got;
 
 			try
 			{
-				using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsPackage.Global("Intl", () => intl) }, TimeZoneMinutes = 60 });
+				using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsPackage.Global("Intl", () => intl) }, TimeZoneMinutes = 60, Cache = kept });
 				got = engine.Run(script).ToString().Replace('\u202f', ' ').Replace('\u00a0', ' ');
 			}
 			catch (JsException e)
@@ -85,6 +104,12 @@ static class Files
 		Is("Intl; " + Break + "; " + Use, Good, text);
 		Is("Intl; " + Use + "; " + Break + "; " + Use, Good, text);
 		Is(Break + "; Intl; " + Use, Good, text);
+
+		if (cache.Loaded < 5)
+		{
+			s_Bad++;
+			Console.WriteLine("FILES: Intl came from the cache " + cache.Loaded + " times");
+		}
 	}
 
 	static string Zone(JsZones zones, string here, string script, params string[] names)

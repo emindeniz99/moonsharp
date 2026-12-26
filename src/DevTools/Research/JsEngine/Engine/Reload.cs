@@ -502,6 +502,17 @@ namespace JsEngine
 			JsObject promise = null;
 			WhyNot = null;
 
+			if (source.Text == null)
+			{
+				string text, name;
+				bool isTypeScript;
+				source.Loader(this, source.Bytes, source.Name, new Module(), out text, out isTypeScript, out name);
+				source = new ModuleSource { Name = source.Name, Text = text, IsTypeScript = isTypeScript };
+			}
+
+			if (source.Text == null || m_Modules.TryGetValue(source.Name, out m) && m.Code != null && m.Code.Source == null)
+				return Fail("Error", source.Name + " was compiled without its text, and Reload needs that: JsBytecode.Source");
+
 			foreach (string type in new[] { "json", "text" })
 				if (m_Modules.TryGetValue(source.Name + " as " + type, out m))
 				{
@@ -1090,6 +1101,11 @@ namespace JsEngine
 			var pair = (Accessor)target.Slot(slot).Object;
 			return kind == MemberKind.Getter ? pair.Getter : kind == MemberKind.Setter ? pair.Setter : null;
 		}
+	}
+#else
+	sealed partial class Runtime
+	{
+		public bool HotReload { get { return false; } }
 	}
 #endif
 }

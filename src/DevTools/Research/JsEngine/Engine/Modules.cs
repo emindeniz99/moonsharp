@@ -90,6 +90,8 @@ namespace JsEngine
 	{
 		public string Name; // one name for one module: a path. import.meta.url, and what is given back as the referrer
 		public string Text;
+		public byte[] Bytes; // compiled code in place of the text, and what reads it
+		public BytecodeLoader Loader;
 		public bool IsTypeScript;
 #if JSENGINE_PACKAGE
 		public Action<FunctionCode> Compiled; // sees the code of a package before it runs
@@ -319,16 +321,16 @@ namespace JsEngine
 			if (m_Modules.TryGetValue(key, out m))
 				return true;
 
-			if (!MayCompile(source.Text))
-				return false;
-
 			m = new Module { Name = source.Name };
 
 			if (type != null)
 			{
 				int own, before;
 
-				if (!Hold(6, out own, out before))
+				if (source.Text == null)
+					return FailType(source.Name + " is bytecode and no text");
+
+				if (!MayCompile(source.Text) || !Hold(6, out own, out before))
 					return false;
 
 				bool ok = true;
@@ -353,17 +355,29 @@ namespace JsEngine
 				return ok;
 			}
 
+			string text = source.Text, name;
+			bool isTypeScript = source.IsTypeScript;
+			System.Action<FunctionCode> compiled = null;
+
+			if (text == null && source.Loader(this, source.Bytes, source.Name, m, out text, out isTypeScript, out name) == null && (text == null || !MayCompile(text)))
+				return false;
+
 			try
 			{
 #if JSENGINE_PACKAGE
-				IsPackage = source.Compiled != null;
+				compiled = source.Compiled;
+				IsPackage = compiled != null;
 #endif
-				Compiler.CompileModule(this, m, source.Text, source.IsTypeScript);
-#if JSENGINE_PACKAGE
+				if (source.Text != null)
+				{
+					if (CodeOf(text, isTypeScript, m.Name, m, null, compiled) == null)
+						return false;
+				}
+				else if (text != null)
+					Compiler.CompileModule(this, m, text, isTypeScript);
 
-				if (source.Compiled != null)
-					source.Compiled(m.Code);
-#endif
+				if (compiled != null)
+					compiled(m.Code);
 			}
 			catch (JsError e)
 			{
@@ -551,7 +565,13 @@ namespace JsEngine
 
 			bool twice = false;
 			cell = Resolve(from, c.Name, new HashSet<string>(), ref twice, m.Name);
-			return cell != null || FailRefused(Compiler.RefusedAt("The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"), c.At, m.Code.Source, m.Name));
+
+			if (cell != null)
+				return true;
+
+			var error = new Parsing.ParseError { Message = "The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"), Offset = c.At };
+			Places.LineOf(m.Code, c.At, out error.Line, out error.Column);
+			return FailRefused(Compiler.Refused(error, m.Name));
 		}
 
 		// The variable that a module exports as this, wherever it is from. importer: the name of the module that asks.

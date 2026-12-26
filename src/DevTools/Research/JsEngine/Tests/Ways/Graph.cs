@@ -39,15 +39,17 @@ static class Graph
 
 			for (int k = 0; k < 8; k++)
 			{
+				int cut = k == 6 ? random.Next(1, 40) : 0;
 				var from = texts.Keys.ToDictionary(m => m, m => k < 4 ? s_From[k + 1] : s_From[random.Next(5)]);
-				string said = k == 7 ? Run(head, texts, null) : Run(head, texts, m => from[m]);
+				string said = k == 7 ? Run(head, texts, null) : Run(head, texts, m => from[m], cut);
+				string should = cut > 0 ? Run(head, texts, m => "text", cut) : wanted;
 				runs++;
 
-				if (said == wanted)
+				if (said == should && !said.StartsWith("exception"))
 					continue;
 
 				bad++;
-				Console.WriteLine("WRONG modules " + seed + " line " + n + ", " + (k == 7 ? "as a package" : string.Join(" ", from.Select(f => f.Key + ":" + f.Value))) + ": " + Case.Difference(wanted, said));
+				Console.WriteLine("WRONG modules " + seed + " line " + n + ", " + (k == 7 ? "as a package" : string.Join(" ", from.Select(f => f.Key + ":" + f.Value))) + ": " + (cut > 0 ? "cut at " + cut + ", " : "") + Case.Difference(should, said));
 			}
 		}
 
@@ -55,7 +57,8 @@ static class Graph
 		return bad == 0 ? 0 : 1;
 	}
 
-	static string Run(string head, Dictionary<string, string> texts, Func<string, string> from)
+	// cut: a limit ends the import when something is said for that time, or never; then it is asked for again.
+	static string Run(string head, Dictionary<string, string> texts, Func<string, string> from, int cut = 0)
 	{
 		var made = new Dictionary<string, byte[]>();
 		var kept = new Dictionary<string, byte[]>();
@@ -95,6 +98,22 @@ static class Graph
 			using var engine = new Engine(options);
 			engine.Run(head);
 			string end = "";
+			int hits = 0;
+
+			if (cut > 0 && !isFirst)
+			{
+				engine.Used.Define("HIT", (r, at, n, to) =>
+				{
+					if (++hits == cut)
+						return r.Rethrow(r.NewError("cut"), true);
+
+					r.Stack[to].SetEmpty(Tag.Undefined);
+					return true;
+				});
+
+				try { engine.Import(from == null ? "m/m0.mjs" : "./m0.mjs"); }
+				catch (JsException e) when (e.InnerException == null) { end = "! " + e.ErrorText.Split(':')[0] + " "; }
+			}
 
 			try
 			{
@@ -103,9 +122,9 @@ static class Graph
 				for (int k = 0; k < 5; k++)
 					engine.Tick();
 
-				end = main.Type != JsType.Object || main.TryGetResult(out _) ? "ended" : "waits";
+				end += main.Type != JsType.Object || main.TryGetResult(out _) ? "ended" : "waits";
 			}
-			catch (JsException e) when (e.InnerException == null) { end = "! " + e.ErrorText.Split(':')[0]; }
+			catch (JsException e) when (e.InnerException == null) { end += "! " + e.ErrorText.Split(':')[0]; }
 
 			for (int k = 0; k < 5; k++)
 				engine.Tick();

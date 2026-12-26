@@ -7,4 +7,5 @@ node -e 'if (+process.versions.node.split(".")[0] < 24) { console.error("this ne
 node "$here/packages.cjs" "$@" || bad=1
 node "$here/resolve.cjs" "${FROM:-1}" "${SEEDS:-400}" -- "$@" || bad=1
 "$here/Screen/screen.sh" || bad=1
+for what in cases "packages 1 2000" "jsx 1 2000"; do dotnet run -c Release --project "$here/Hostile" -- $what | tail -40; [ "${PIPESTATUS[0]}" = 0 ] || bad=1; done # what is hard to bear
 exit $bad

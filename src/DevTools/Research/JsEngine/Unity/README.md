@@ -76,7 +76,7 @@ own classes in every script, and underline what is wrong. The file is written an
   switched off. Code without a component says `JsBehaviour.wait(2)`, which nothing ends. Hundreds that wait make no garbage; an `async update()` makes some in each frame, so begin in `start()`.
 - **To stop waiting,** each takes an `AbortSignal` as its last argument: `const c = new AbortController(); this.wait(5, c.signal)`, and `c.abort()` ends it with an error, `AbortError`, that you can catch. `this.destroyed` is the signal
   of the component, for functions of yours.
-- **`await`, `setTimeout`, `setInterval`, `AbortController`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl` is not. `fetch`, `URL` and the like come with a [tick](#parts-that-are-off).
+- **`await`, `setTimeout`, `setInterval`, `AbortController`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `Temporal`, `fetch`, `URL` and the like come with a [tick](#parts-that-are-off).
 - **JSX and packages of npm** have a tick each: [below](#jsx-and-packages-of-npm).
 - **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` too.
 - **Types are left out, not checked,** when a script runs. Your code editor checks them (step 6), and Unity itself if you [switch that on](#type-errors-in-the-console). `enum` and `constructor(private x)` work.
@@ -246,8 +246,9 @@ tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error co
 Below that is what a new project does not have: in release builds the debugger and [the count of objects](#which-script-holds-on-to-memory), and
 
 - **Temporal**: dates and times that know time zones;
+- **Intl**: numbers, prices, dates, plurals and names in the player's language;
 - [**JSX** and **packages of npm**](#jsx-and-packages-of-npm);
-- **Bundled libraries** and **Web**: a library of npm that is one file, in the game or downloaded, and what packages of npm ask for: `URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more. The sample *Web* has a field for each part, so a game contains those that it needs;
+- **Bundled libraries** and **Web**: a library of npm that is one file, in the game or downloaded, parts of the game that come after it was opened, and what packages of npm ask for: `URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more. The sample *Web* has a field for each part, so a game contains those that it needs;
 - **Atomics** and **DeterministicMath**: `SharedArrayBuffer` for libraries that name it, and `Math` with the same last digit on every device.
 
 **Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A
@@ -277,6 +278,16 @@ import { render } from "preact";
 Neither React nor Preact knows how to draw in Unity: they need a renderer, which makes your UI from the elements. Two small ones are in the repository, `Modules/Packages/Tests/Screen/app`, of 33 and 50 lines.
 
 `Modules/Jsx` and `Modules/Packages` in the repository have a page each with the details. For your own files beside a script, `import levels from "./levels.json"` works with the tick *Packages of npm*.
+
+```csharp
+JsGame.Options.Libraries.Add(JsIntl.For("tr-TR", turkish.text)); // 1.234.567,89, prices and plurals in the player's language
+```
+
+`Intl` knows English by itself, and that is all the tick gives. The other languages are files in `Modules/Intl/Languages`: `turkish` above is `tr.txt` in a field of the type `TextAsset`. Unity puts only files into the game that
+something refers to.
+
+`Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown, and time zones with names. `Documentation~/parts.md` is about a small game that downloads levels, libraries and new scripts
+after it was opened, with the sample *Parts*.
 
 ## On a phone
 

@@ -48,13 +48,15 @@ namespace JsEngine.Editor
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date. It keeps the big integers",
 				Error = "ReferenceError: Temporal is not defined", Needs = new[] { "JSENGINE_NO_BIG_INTEGERS" } },
+			new Module { Name = "Intl", Symbol = "JSENGINE_INTL", Globals = new[] { "Intl" }, Text = "numbers, prices, dates and plurals in the player's language; English alone until the game adds files",
+				Error = "ReferenceError: Intl is not defined" },
 			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from",
 				Error = "no error, but the places are those in the bundle" },
 			new Module { Name = "JSX", Symbol = "JSENGINE_JSX", Text = "elements such as <Button color=\"red\" /> in .tsx and .jsx files, for React, Preact and the like",
 				Error = "SyntaxError: Unexpected token '<'. JSX is not in this game" },
 			new Module { Name = "Packages of npm", Symbol = "JSENGINE_PACKAGES", Globals = new[] { "require", "process" }, Text = "import from the folder node_modules beside Assets, and require",
 				Error = "there is no file for import \"immer\"" },
-			new Module { Name = "Bundled libraries", Symbol = "JSENGINE_PACKAGE", Text = "a library of npm that is one file, in the game or downloaded, as a part of the engine. A line for each in C#: JsGame.Options.Libraries.Add(JsPackage.Global(name, () => file.Code))" },
+			new Module { Name = "Bundled libraries", Symbol = "JSENGINE_PACKAGE", Text = "a library of npm that is one file, in the game or downloaded, as a part of the engine, and parts of the game that come after it was opened. A line for each in C#: JsGame.Options.Libraries.Add(JsPackage.Global(name, () => file.Code))" },
 			new Module { Name = "Web", Symbol = "JSENGINE_WEB", Needs = new[] { "JSENGINE_PACKAGE", "JSENGINE_NO_TYPED_ARRAYS", "JSENGINE_NO_WEAKREF" }, Error = "ReferenceError: fetch is not defined",
 				Text = "URL, fetch, WebSocket, TextEncoder and more that libraries of npm ask for. They are files in Modules/Web of this package: the sample Web gives the engine those that the game needs. "
 					+ "It ticks Bundled libraries, which is in its KB, and keeps the typed arrays and WeakRef",

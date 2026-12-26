@@ -37,6 +37,9 @@ namespace JsEngine
 #if JSENGINE_TEMPORAL // a tick in Project Settings > JavaScript Engine; a module that is added here is in all games with its tick
 				JsTemporal.Library,
 #endif
+#if JSENGINE_INTL
+				JsIntl.Library, // English; what a game adds later, JsIntl.For(locale, files), takes its place
+#endif
 #if JSENGINE_SOURCEMAPS
 				JsSourceMaps.Library,
 #endif

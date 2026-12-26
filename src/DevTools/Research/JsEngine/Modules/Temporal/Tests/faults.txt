@@ -71,56 +71,79 @@ file Relative.cs
 + end = start + (Wide)sign * NsPerDay;
 
 == zone-second: a change begins one second late
-file NamedZones.cs
-- if (TimeOf(middle) <= second)
-+ if (TimeOf(middle) < second)
-
-== zone-name-only: a time that changes only the name of the offset counts as a change
-file NamedZones.cs
-- if (OffsetOf(k) != OffsetOf(k - 1))
-+ if (true)
+file ../Zones/FileZone.cs
+- if (m_Times[middle] <= second)
++ if (m_Times[middle] < second)
 
 == zone-rule-end: the end of the summer is read in winter time
-file NamedZones.cs
+file ../Zones/FileZone.cs
 - long EndIn(int year) { return m_End.In(year) - m_Summer; }
 + long EndIn(int year) { return m_End.In(year) - m_Usual; }
 
 == zone-last-week: the fifth Sunday of a month that has four is in the next month
-file NamedZones.cs
-- return (first.Days + (inMonth >= IsoDate.DaysInMonth(year, Month) ? inMonth - 7 : inMonth)) * 86400 + Time;
-+ return (first.Days + inMonth) * 86400 + Time;
+file ../Zones/FileZone.cs
+- return (at >= next ? at - 7 : at) * 86400 + Time;
++ return at * 86400 + Time;
+
+== zone-short-digits: times of more than 32 bits
+file ../Zones/FileZone.cs
+- long n = 0;
++ int n = 0;
+
+== zone-old-name: an old name is a zone of its own
+file ../Zones/JsZones.cs
+- return new FileZone(id, primary, m_Text, at + 1);
++ return new FileZone(id, id, m_Text, at + 1);
+
+== zone-sum: nobody looks at the sum of zones.txt
+file ../Zones/JsZones.cs
+- if (string.CompareOrdinal(text, first.Length, sum.ToString("x8"), 0, 8) != 0)
++ if (sum == 0)
 
 == zone-step: the search in TimeZoneInfo steps over a short summer
-file NamedZones.cs
+file ../Zones/SystemZone.cs
 - const long Day = 86400, Step = 5 * Day; // the shortest summer of a zone had six days and 23 hours, in Brazil in 2000
 + const long Day = 86400, Step = 10 * Day;
 
-== zone-file-bounds: the end of a zone file is not checked
-file NamedZones.cs
-- if (m_At > m_Data.Length)
-- return false;
+== calendar-shift: the years of roc begin a year late
+file Calendar.cs
+- new Calendar("roc", -1911, new Era { Name = "roc", From = Number(1912, 1, 1), Zero = 1911 }, new Era { Name = "broc", From = int.MinValue, Zero = 1912, IsBack = true })
++ new Calendar("roc", -1912, new Era { Name = "roc", From = Number(1912, 1, 1), Zero = 1911 }, new Era { Name = "broc", From = int.MinValue, Zero = 1912, IsBack = true })
+
+== calendar-era-start: heisei begins on the first of January
+file Calendar.cs
+- new Calendar("japanese", 0, Japan("reiwa", 2019, 5, 1), Japan("heisei", 1989, 1, 8), Japan("showa", 1926, 12, 25), Japan("taisho", 1912, 7, 30),
++ new Calendar("japanese", 0, Japan("reiwa", 2019, 5, 1), Japan("heisei", 1989, 1, 1), Japan("showa", 1926, 12, 25), Japan("taisho", 1912, 7, 30),
+
+== calendar-lost: a date that is added to is one of ISO
+file Dates.cs
+- return Add(self.Date, ref s, rejects, out date) && GiveDate(to, date, self.Calendar);
++ return Add(self.Date, ref s, rejects, out date) && GiveDate(to, date, Calendar.Iso);
+
+== calendar-two-years: the year is not compared with that of the era
+file Fields.cs
+- if ((f.Has & Field.Year) != 0 && f.Year != year)
++ if (f.Has == 0)
+
+== calendar-old-era: a new year leaves the old era
+file Fields.cs
+- to.Has &= ~Field.Years;
 +
 
-== zone-host-array: the array of the host stays in use
-file NamedZones.cs
-- var zone = new DataZone(name, (byte[])data.Clone());
-+ var zone = new DataZone(name, data);
+== calendar-text: the text of a date does not say its calendar
+file Fields.cs
+- text = which == 2 || which == 0 && calendar.IsIso ? "" : (which == 3 ? "[!u-ca=" : "[u-ca=") + calendar.Id + "]";
++ text = which == 2 || which == 0 ? "" : (which == 3 ? "[!u-ca=" : "[u-ca=") + calendar.Id + "]";
 
-== zone-dots: a name with dots goes to the host
-file NamedZones.cs
-- if (name.Length <= 64 && name.IndexOf('.') < 0)
-+ if (name.Length <= 64)
+== calendar-difference: two calendars have a difference
+file Dates.cs
+- return a.Calendar == b.Calendar || FailRange("The calendars " + a.Calendar.Id + " and " + b.Calendar.Id + " have no difference in common: use withCalendar");
++ return a != b || FailRange("The calendars " + a.Calendar.Id + " and " + b.Calendar.Id + " have no difference in common: use withCalendar");
 
-== zone-exception: an exception of the host goes through the script
-file NamedZones.cs
-- catch (Exception e)
-- {
-- return R.FailFor(e);
-- }
-+ catch (FormatException e)
-+ {
-+ return R.FailFor(e);
-+ }
+== calendar-month: the number of a month needs no year
+file Fields.cs
+- if (needed == Field.Day && !f.Calendar.IsIso && (f.Has & (Field.Month | Field.MonthCode)) != Field.MonthCode)
++ if (needed == Field.Day && !f.Calendar.IsIso && (f.Has & (Field.Month | Field.MonthCode)) == 0)
 
 == memory: Temporal objects cost nothing
 file TemporalLibrary.cs

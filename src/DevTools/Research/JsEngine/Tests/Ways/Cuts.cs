@@ -14,7 +14,7 @@ sealed class Cuts
 	readonly Case m_Case;
 	readonly Random m_Random;
 	[ThreadStatic] static int s_Hits, s_CutAt, s_Steps;
-	[ThreadStatic] static bool s_Ran;
+	[ThreadStatic] static bool s_Ran, s_IsLate; // s_IsLate: the time is over, and the countdown says when somebody looks
 
 	public Cuts(Case one, int seed) { m_Case = one; m_Random = new Random(seed); }
 
@@ -25,6 +25,9 @@ sealed class Cuts
 			s_Ran = true;
 
 		s_Hits++;
+
+		if (s_IsLate)
+			s_Deadline.SetValue(r, 0L);
 
 		if (s_Hits == s_CutAt)
 		{
@@ -39,6 +42,70 @@ sealed class Cuts
 
 		r.Stack[to].SetEmpty(Tag.Undefined);
 		return true;
+	}
+
+	const int MostSteps = 1500;
+
+	// Each function alone, ended after 1 step, after 2, and so on to its end. A step is what the engine counts: a jump back, a call, work of the library.
+	public IEnumerable<string> RunEach(Func<string, bool> begin)
+	{
+		var wrong = new List<string>();
+
+		if (m_Case.IsTop)
+			return wrong;
+
+		m_Case.Prepare = r => r.Define("HIT", Hit);
+
+		foreach (Case.Way way in Case.Ways.Where(w => w.With == "" && (w.Name == "script from text" || w.Name == "module from code" || w.Name == "script from cache")))
+		{
+			try
+			{
+				s_CutAt = -1;
+				using Case.Live live = m_Case.Start(way);
+				JsValue all = live.Tests;
+
+				for (int f = 0; f < (int)all.Get("length").AsNumber(); f++)
+				{
+					if (!begin(way.Name + " function " + f))
+						continue;
+
+					live.Tests = live.Engine.NewArray();
+					live.Tests.Set(0, all.Get(f));
+					string whole = m_Case.Drive(live);
+					int step = 1, ends = 0;
+
+					// Over long ones it goes with larger steps.
+					for (; ends < 60 && wrong.Count < 4; step += step < MostSteps ? 1 : m_Random.Next(1, step / 20))
+					{
+						s_Ran = false;
+						s_IsLate = true;
+						live.Engine.Used.TaskDeadline = 0; // for the call; HIT does it in what promises have waiting
+						s_Countdown.SetValue(live.Engine.Used, step);
+						string first = m_Case.Drive(live);
+						s_IsLate = false;
+						live.Engine.Used.TaskDeadline = long.MaxValue;
+						bool isCut = first.StartsWith("!") || first == "waits";
+						Cut += isCut ? 1 : 0;
+						ends = isCut ? 0 : ends + 1;
+						m_Case.After(live);
+						string next = m_Case.Drive(live), what = way.Name + " function " + f + " after " + step + " steps: ";
+
+						if (s_Ran)
+							wrong.Add(what + "the script ran after it");
+
+						if (next != whole)
+							wrong.Add(what + "the next run is another, " + Case.Difference(whole, next));
+
+						if (!isCut && first != whole)
+							wrong.Add(what + "not cut and another, " + Case.Difference(whole, first));
+					}
+				}
+			}
+			catch (Exception e) { wrong.Add(way.Name + ": exception " + e.ToString().Substring(0, Math.Min(1500, e.ToString().Length))); }
+			finally { s_IsLate = false; }
+		}
+
+		return wrong;
 	}
 
 	static void CutAll(Runtime r, Func<JsValue> f, int steps)

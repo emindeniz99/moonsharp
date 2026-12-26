@@ -107,6 +107,7 @@ def runs():
         ("Unity package of the JavaScript engine", ["bash", R / "JsEngine/Unity/check.sh"], 0, r"SAMPLES_PASS[\s\S]*\nPACKAGE_PASS"),
         ("public types of the JavaScript engine", program("Research/JsEngine/Tests/Api"), 0, r"API_PASS: \d+ good, 0 bad"),
         ("Temporal of the JavaScript engine", ["bash", R / "JsEngine/Modules/Temporal/Tests/check.sh"], 0, r"TEMPORAL_PASS"),
+        ("Intl of the JavaScript engine", [*program("Research/JsEngine/Modules/Intl/Tests"), "run", R / "JsEngine/Modules/Intl/Tests/lists.js"], 0, r"^en conjunction long: ; ; A; A and B; A, B, and C"),
         ("packages of the JavaScript engine", ["bash", R / "JsEngine/Modules/Package/Tests/check.sh"], 0, r"PACKAGE_TESTS_PASS"),
         ("JSX and packages of the JavaScript engine", [*program("Research/JsEngine/Modules/Packages/Tests/Screen"), "api"], 0, r"JSX and packages from C#: \d+ good, 0 bad"),
         ("border between C# and JavaScript", ["bash", R / "JsEngine/Interop/Tests/check.sh"], 0, r"the generator refuses what it should"),

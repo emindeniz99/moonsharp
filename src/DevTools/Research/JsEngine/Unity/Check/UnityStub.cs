@@ -238,7 +238,11 @@ namespace UnityEngine
 		}
 	}
 
-	public class MonoBehaviour : Behaviour { }
+	public class MonoBehaviour : Behaviour
+	{
+		// To its end at once.
+		public void StartCoroutine(System.Collections.IEnumerator steps) { while (steps.MoveNext()) { } }
+	}
 
 	public class Collider : Component { public bool enabled { get; set; } public bool isTrigger { get; set; } }
 	public class Collider2D : Behaviour { public bool isTrigger { get; set; } }
@@ -330,7 +334,6 @@ namespace UnityEngine
 	}
 
 	public static class Application { public static string version = "1.0", persistentDataPath = ".", buildGUID = "0123456789abcdef"; public static bool isPlaying = true; public delegate void LogCallback(string condition, string stackTrace, LogType type); public static event LogCallback logMessageReceived; internal static void Say(string text, string stack, LogType type) { if (logMessageReceived != null) logMessageReceived(text, stack, type); } }
-	public static class PlayerPrefs { static readonly Dictionary<string, string> s_All = new Dictionary<string, string>(); public static string GetString(string key, string defaultValue) { return s_All.TryGetValue(key, out string v) ? v : defaultValue; } public static void SetString(string key, string value) { s_All[key] = value; } }
 	public static class Screen { public static int width = 1170, height = 2532; public static float dpi = 460; }
 
 	public enum LogType { Error, Assert, Warning, Log, Exception }
@@ -367,6 +370,15 @@ namespace UnityEngine
 	}
 
 	public class SerializeField : Attribute { }
+
+	public static class PlayerPrefs
+	{
+		static readonly Dictionary<string, object> s_All = new Dictionary<string, object>();
+		public static string GetString(string key, string missing) { return s_All.TryGetValue(key, out object v) ? (string)v : missing; }
+		public static int GetInt(string key, int missing) { return s_All.TryGetValue(key, out object v) ? (int)v : missing; }
+		public static void SetString(string key, string value) { s_All[key] = value; }
+		public static void SetInt(string key, int value) { s_All[key] = value; }
+	}
 	public class ContextMenu : Attribute { public ContextMenu(string itemName) { } }
 	public class TooltipAttribute : Attribute { public TooltipAttribute(string text) { } }
 	public class AddComponentMenu : Attribute { public AddComponentMenu(string name) { } }

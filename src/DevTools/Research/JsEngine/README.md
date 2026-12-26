@@ -119,7 +119,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   into pieces. Everything else in a function is limited to 65,535 instructions and 32,767 constants, registers, names and functions, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, the languages of `Intl` and `Temporal`. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time of `Date`, and `Intl`. `Temporal` and `Intl` are [modules](Modules/README.md). `NotSupportedException` says so while it compiles where it is syntax.
 
 `Tests/engine-tests` runs the tests that V8, JavaScriptCore and SpiderMonkey have for themselves; its [README](Tests/engine-tests/README.md) says how they are judged and what fails.
 

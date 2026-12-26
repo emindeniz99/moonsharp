@@ -8,11 +8,12 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 
 | Module | Line | Symbol in Unity | |
 |---|---|---|---|
-| [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
+| [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times: [how a game uses it](Temporal/guide.md) |
+| [Intl](Intl/README.md) | `JsIntl.For("tr-TR", files)` | `JSENGINE_INTL` | numbers, prices, dates and plurals in each language |
 | [SourceMaps](SourceMaps/README.md) | `JsSourceMaps.Library` | `JSENGINE_SOURCEMAPS` | errors, profiles, the debugger and the count of objects name the files before the bundler |
 | [Atomics](Atomics/README.md) | `JsAtomics.Library` | `JSENGINE_ATOMICS` | `SharedArrayBuffer` and `Atomics`, for libraries that name them; an engine is one thread |
 | [DeterministicMath](DeterministicMath/README.md) | `JsDeterministicMath.Library` | `JSENGINE_DETERMINISTICMATH` | `Math.sin`, `**` and the like with the same last digit on every device |
-| [Package](Package/README.md) | `JsPackage.Global(name, () => text)` | `JSENGINE_PACKAGE` | a library that is one file, in the game or downloaded, as a part of the engine: it loads when a script needs it, and no script breaks it. The tick is *Bundled libraries* |
+| [Package](Package/README.md) | `JsPackage.Global(name, () => text)` | `JSENGINE_PACKAGE` | a library that is one file, in the game or downloaded, as a part of the engine: it loads when a script needs it, and no script breaks it. Also [parts](Package/parts.md) that a game installs after it was opened. The tick is *Bundled libraries* |
 | [Web](Web/README.md) | `JsWeb.Url(() => text)` and nine more | `JSENGINE_WEB` with `JSENGINE_PACKAGE` | `URL`, `fetch`, `WebSocket`, `TextEncoder` and more that packages of npm ask for, themselves in JavaScript |
 | [Jsx](Jsx/README.md) | `JsJsx.Library` | `JSENGINE_JSX` | elements such as `<Button />` in `.jsx` and `.tsx` files |
 | [Packages](Packages/README.md) | `new JsPackages(exists, read).Library` | `JSENGINE_PACKAGES` | packages of npm as `npm install` leaves them in `node_modules`, with `require` |
@@ -24,10 +25,10 @@ that a game needs: `JsGame` gives the module to its engine. Only Package (*Bundl
 
 ## What it costs
 
-ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there.
+ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there. `Temporal` is of the core at 0ba9b52c, `Package` of that at af2250a8, and `Intl` of that at ac3de26b9.
 
-**Without a module** a finished game is the same as before the modules came, against the core at 61ba9ca6 and in a game with `UnityEngine`: 9,605,360 bytes of machine code, 18,164,512 of the stripped file and
-2,997,112 of metadata at Minimal, 8,449,168, 16,177,264 and 2,481,036 at High. The download is 27 and 22 bytes larger, since the metadata says of some methods that they are internal and not private.
+**Without a module** a finished game is the same as before the modules came, against the core at ac3de26b9: at High 3,888,752 bytes of machine code and 7,490,936 of the stripped file, to the byte. The metadata has 24 bytes more, since it says of
+some methods that they are internal and not private. At Minimal it has 14,744 bytes of code more, 9 KB of download: `JsScripts`, which was in the Unity package before and is in the engine now.
 
 What a game without a tick pays for the places in the core that the web, the waits and the console in Unity, and the count of objects have, in a game without `UnityEngine`:
 
@@ -43,11 +44,14 @@ What a game without a tick pays for the places in the core that the web, the wai
 
 | | machine code, High | download | machine code, Minimal | download |
 |---|---:|---:|---:|---:|
-| `Temporal`, all of it, with the big integers and zones from `TimeZoneInfo` | 155,668 | 109,248 | 136,640 | 95,487 |
+| `Temporal`, all of it, with the big integers and five calendars | 160,284 | 116,054 | 148,176 | 105,317 |
+| its reader of `zones.txt` ([Zones](Zones/README.md)) more; the file from 2000 on is 9 KB with deflate | 6,816 | 3,588 | in it | in it |
+| `Intl` in C# with English; each other language is a file of 6 to 13 KB | 262,968 | 194,823 | 268,320 | 217,951 |
 | `SourceMaps` | 29,476 | 18,020 | 21,440 | 14,380 |
 | `Atomics` | 13,752 | 7,265 | 13,752 | 10,075 |
 | `DeterministicMath` | 15,700 | 14,119 | 15,636 | 14,042 |
-| `Package`, without a text | 13,272 | 8,735 | 17,540 | 11,548 |
+| `Package`, without the text of a library, with the big integers | 59,196 | 33,624 | 95,624 | 59,196 |
+| the installer in it, `JsParts` ([parts](Package/parts.md)), more | 87,368 | 57,856 | in it | in it |
 | `Web`, all ten parts, on top of `Package`; their texts are 30.7 KB with gzip | 24,136 | 17,340 | 21,464 | 18,069 |
 | `Jsx` (measured with Unity 2022.3.62f3) | 20,008 | 14,389 | 20,728 | 19,229 |
 | `Packages` (the same) | 41,512 | 27,181 | 39,868 | 27,226 |

@@ -13,26 +13,32 @@ namespace JsEngine
 
 		void DateGetters(JsObject proto, Kind kind)
 		{
-			Getter(proto, kind, "calendarId", (self, at, n, to) => R.Return(to, "iso8601"));
+			Getter(proto, kind, "calendarId", (self, at, n, to) => R.Return(to, self.Calendar.Id));
 
 			for (int k = 0; k < (kind == Kind.YearMonth ? 9 : s_DateParts.Length); k++)
 			{
 				int part = k;
 
 				if (kind != Kind.MonthDay || k == 4 || k == 9)
-					Getter(proto, kind, s_DateParts[k], (self, at, n, to) => Part(self.Date, part, to));
+					Getter(proto, kind, s_DateParts[k], (self, at, n, to) => Part(self.Date, self.Calendar, part, to));
 			}
 		}
 
-		bool Part(IsoDate date, int part, int to)
+		bool Part(IsoDate date, Calendar calendar, int part, int to)
 		{
 			int year, week;
+			string era;
 
 			switch (part)
 			{
 				case 0:
-				case 1: return R.Return(to, Value.Undefined);
-				case 2: return R.Return(to, (double)date.Year);
+				case 1:
+					if (!calendar.HasEras)
+						return R.Return(to, Value.Undefined);
+
+					era = calendar.EraOf(date, out year);
+					return part == 0 ? R.Return(to, era) : R.Return(to, (double)year);
+				case 2: return R.Return(to, (double)calendar.YearOf(date));
 				case 3: return R.Return(to, (double)date.Month);
 				case 4: return R.Return(to, date.Month < 10 ? "M0" + (char)('0' + date.Month) : "M1" + (char)('0' + date.Month - 10));
 				case 5: return R.Return(to, IsoDate.IsLeap(date.Year) ? 366.0 : 365.0);
@@ -44,6 +50,9 @@ namespace JsEngine
 				case 11: return R.Return(to, (double)date.DayOfYear);
 				case 14: return R.Return(to, 7.0);
 				default:
+					if (!calendar.IsIso)
+						return R.Return(to, Value.Undefined);
+
 					week = date.WeekOfYear(out year);
 					return R.Return(to, (double)(part == 12 ? week : year));
 			}
@@ -51,11 +60,11 @@ namespace JsEngine
 
 		// ---- making ----
 
-		bool GiveDate(int to, IsoDate date) { return (IsoDate.AreInRange(date.Days) || FailLimits()) && Give(to, new Moment(Kind.Date) { Date = date }); }
+		bool GiveDate(int to, IsoDate date, Calendar calendar) { return (IsoDate.AreInRange(date.Days) || FailLimits()) && Give(to, new Moment(Kind.Date, calendar) { Date = date }); }
 
-		bool GiveDateTime(int to, IsoDate date, long time) { return (date.IsInRange(time) || FailLimits()) && Give(to, new Moment(Kind.DateTime) { Date = date, Time = time }); }
+		bool GiveDateTime(int to, IsoDate date, long time, Calendar calendar) { return (date.IsInRange(time) || FailLimits()) && Give(to, new Moment(Kind.DateTime, calendar) { Date = date, Time = time }); }
 
-		bool GiveTime(int to, long time) { return Give(to, new Moment(Kind.Time) { Time = time }); }
+		bool GiveTime(int to, long time) { return Give(to, new Moment(Kind.Time, null) { Time = time }); }
 
 		// The first count arguments as whole numbers; one that is missing is as in parts already, or else no number, which is an error.
 		bool WholeArguments(int at, int n, double[] parts, int needed)
@@ -82,7 +91,8 @@ namespace JsEngine
 			{
 				var parts = new double[3];
 				IsoDate date;
-				return WholeArguments(at, n, parts, 3) && CalendarArgument(at, n, 3) && Regulate(parts[0], parts[1], parts[2], true, out date) && GiveDate(to, date);
+				Calendar calendar;
+				return WholeArguments(at, n, parts, 3) && CalendarArgument(at, n, 3, out calendar) && Regulate(parts[0], parts[1], parts[2], true, out date) && GiveDate(to, date, calendar);
 			}, out proto);
 
 			Shared(all, proto, Kind.Date, DateFrom, true);
@@ -91,12 +101,12 @@ namespace JsEngine
 			Method(proto, Kind.Date, "add", 1, (self, at, n, to) => AddToDate(self, at, n, to, false));
 			Method(proto, Kind.Date, "subtract", 1, (self, at, n, to) => AddToDate(self, at, n, to, true));
 			Differences(proto, Kind.Date, Unit.Year, Unit.Day, Unit.Day, Unit.Day);
-			Method(proto, Kind.Date, "toPlainYearMonth", 0, (self, at, n, to) => Give(to, new Moment(Kind.YearMonth) { Date = new IsoDate(self.Date.Year, self.Date.Month, 1) }));
-			Method(proto, Kind.Date, "toPlainMonthDay", 0, (self, at, n, to) => Give(to, new Moment(Kind.MonthDay) { Date = new IsoDate(LeapYear, self.Date.Month, self.Date.Day) }));
+			Method(proto, Kind.Date, "toPlainYearMonth", 0, (self, at, n, to) => Give(to, new Moment(Kind.YearMonth, self.Calendar) { Date = new IsoDate(self.Date.Year, self.Date.Month, 1) }));
+			Method(proto, Kind.Date, "toPlainMonthDay", 0, (self, at, n, to) => Give(to, new Moment(Kind.MonthDay, self.Calendar) { Date = new IsoDate(LeapYear, self.Date.Month, self.Date.Day) }));
 			Method(proto, Kind.Date, "toPlainDateTime", 0, (self, at, n, to) =>
 			{
 				long time = 0;
-				return (R.Argument(at, n, 0).IsUndefined || ToTime(R.Argument(at, n, 0), Value.Undefined, out time)) && GiveDateTime(to, self.Date, time);
+				return (R.Argument(at, n, 0).IsUndefined || ToTime(R.Argument(at, n, 0), Value.Undefined, out time)) && GiveDateTime(to, self.Date, time, self.Calendar);
 			});
 			Method(proto, Kind.Date, "toZonedDateTime", 1, (self, at, n, to) =>
 			{
@@ -112,12 +122,12 @@ namespace JsEngine
 					return false;
 
 				if (timeLike.IsUndefined)
-					return FirstOf(zone, self.Date, out epoch) && Give(to, InZone(epoch, zone));
+					return FirstOf(zone, self.Date, out epoch) && Give(to, InZone(epoch, zone, self.Calendar));
 
 				if (!ToTime(timeLike, Value.Undefined, out time))
 					return false;
 
-				return (self.Date.IsInRange(time) || FailLimits()) && EpochOf(zone, self.Date, time, Disambiguation.Compatible, out epoch) && Give(to, InZone(epoch, zone));
+				return (self.Date.IsInRange(time) || FailLimits()) && EpochOf(zone, self.Date, time, Disambiguation.Compatible, out epoch) && Give(to, InZone(epoch, zone, self.Calendar));
 			});
 		}
 
@@ -126,11 +136,12 @@ namespace JsEngine
 			Moment m = MomentOf(v);
 			IsoDate date;
 			bool rejects;
+			Calendar calendar;
 			made = null;
 
 			if (m != null && m.Kind <= Kind.Zoned && m.Kind != Kind.YearMonth && m.Kind != Kind.MonthDay)
 			{
-				made = m.Kind == Kind.Date ? m : new Moment(Kind.Date) { Date = m.Date };
+				made = m.Kind == Kind.Date ? m : new Moment(Kind.Date, m.Calendar) { Date = m.Date };
 				return OverflowOption(options, out rejects);
 			}
 
@@ -138,20 +149,20 @@ namespace JsEngine
 			{
 				Fields f;
 
-				if (!CalendarOf(v) || !ReadFields(v, Field.Date, 0, false, out f) || !OverflowOption(options, out rejects) || !DateFrom(f, rejects, out date))
+				if (!CalendarOf(v, out calendar) || !ReadFields(v, calendar, Field.Date, 0, false, out f) || !OverflowOption(options, out rejects) || !DateFrom(f, rejects, out date))
 					return false;
 			}
 			else
 			{
 				IsoReader text;
 
-				if (!Read(v, IsoReader.Goals.DateTime, "date", out text) || text.Calendar != null && !IsCalendar(text.Calendar) || !OverflowOption(options, out rejects))
+				if (!Read(v, IsoReader.Goals.DateTime, "date", out text) || !CalendarIn(text, out calendar) || !OverflowOption(options, out rejects))
 					return false;
 
 				date = new IsoDate(text.Year, text.Month, text.Day);
 			}
 
-			made = new Moment(Kind.Date) { Date = date };
+			made = new Moment(Kind.Date, calendar) { Date = date };
 			return IsoDate.AreInRange(date.Days) || FailLimits();
 		}
 
@@ -166,7 +177,7 @@ namespace JsEngine
 
 			Span s = SpanOf(subtracts ? d.Negated() : d, true);
 			s.Days = (long)s.Time.Divide(NsPerDay, out _).Low;
-			return Add(self.Date, ref s, rejects, out date) && GiveDate(to, date);
+			return Add(self.Date, ref s, rejects, out date) && GiveDate(to, date, self.Calendar);
 		}
 
 		// ---- PlainDateTime ----
@@ -177,8 +188,9 @@ namespace JsEngine
 			{
 				var parts = new double[9];
 				IsoDate date;
+				Calendar calendar;
 				long time;
-				return WholeArguments(at, n, parts, 3) && CalendarArgument(at, n, 9) && Regulate(parts[0], parts[1], parts[2], true, out date) && Regulate(TimeOf(parts, 3), true, out time) && GiveDateTime(to, date, time);
+				return WholeArguments(at, n, parts, 3) && CalendarArgument(at, n, 9, out calendar) && Regulate(parts[0], parts[1], parts[2], true, out date) && Regulate(TimeOf(parts, 3), true, out time) && GiveDateTime(to, date, time, calendar);
 			}, out proto);
 
 			Shared(all, proto, Kind.DateTime, DateTimeFrom, true);
@@ -191,12 +203,12 @@ namespace JsEngine
 			Method(proto, Kind.DateTime, "round", 1, (self, at, n, to) =>
 			{
 				Settings how;
-				return RoundOptions(at, n, true, out how) && RoundLocal(self, ref how, out IsoDate date, out long time) && GiveDateTime(to, date, time);
+				return RoundOptions(at, n, true, out how) && RoundLocal(self, ref how, out IsoDate date, out long time) && GiveDateTime(to, date, time, self.Calendar);
 			});
 			Method(proto, Kind.DateTime, "withPlainTime", 0, (self, at, n, to) =>
 			{
 				long time = 0;
-				return (R.Argument(at, n, 0).IsUndefined || ToTime(R.Argument(at, n, 0), Value.Undefined, out time)) && GiveDateTime(to, self.Date, time);
+				return (R.Argument(at, n, 0).IsUndefined || ToTime(R.Argument(at, n, 0), Value.Undefined, out time)) && GiveDateTime(to, self.Date, time, self.Calendar);
 			});
 			Method(proto, Kind.DateTime, "toZonedDateTime", 1, (self, at, n, to) =>
 			{
@@ -205,9 +217,9 @@ namespace JsEngine
 				Wide epoch;
 				Value options = R.Argument(at, n, 1);
 				return ToZone(R.Argument(at, n, 0), out zone) && Options(options) && Option(options, "disambiguation", s_Disambiguation, 0, out how)
-					&& EpochOf(zone, self.Date, self.Time, (Disambiguation)how, out epoch) && Give(to, InZone(epoch, zone));
+					&& EpochOf(zone, self.Date, self.Time, (Disambiguation)how, out epoch) && Give(to, InZone(epoch, zone, self.Calendar));
 			});
-			Method(proto, Kind.DateTime, "toPlainDate", 0, (self, at, n, to) => GiveDate(to, self.Date));
+			Method(proto, Kind.DateTime, "toPlainDate", 0, (self, at, n, to) => GiveDate(to, self.Date, self.Calendar));
 			Method(proto, Kind.DateTime, "toPlainTime", 0, (self, at, n, to) => GiveTime(to, self.Time));
 		}
 
@@ -217,6 +229,7 @@ namespace JsEngine
 			IsoDate date;
 			long time;
 			bool rejects;
+			Calendar calendar;
 			made = null;
 
 			if (m != null && m.Kind <= Kind.Zoned && m.Kind != Kind.YearMonth && m.Kind != Kind.MonthDay)
@@ -226,26 +239,27 @@ namespace JsEngine
 
 				date = m.Date;
 				time = m.Time;
+				calendar = m.Calendar;
 			}
 			else if (v.HasProperties)
 			{
 				Fields f;
 
-				if (!CalendarOf(v) || !ReadFields(v, Field.Date | Field.Time, 0, false, out f) || !OverflowOption(options, out rejects) || !DateFrom(f, rejects, out date) || !Regulate(f.Time, rejects, out time))
+				if (!CalendarOf(v, out calendar) || !ReadFields(v, calendar, Field.Date | Field.Time, 0, false, out f) || !OverflowOption(options, out rejects) || !DateFrom(f, rejects, out date) || !Regulate(f.Time, rejects, out time))
 					return false;
 			}
 			else
 			{
 				IsoReader text;
 
-				if (!Read(v, IsoReader.Goals.DateTime, "date and time", out text) || text.Calendar != null && !IsCalendar(text.Calendar) || !OverflowOption(options, out rejects))
+				if (!Read(v, IsoReader.Goals.DateTime, "date and time", out text) || !CalendarIn(text, out calendar) || !OverflowOption(options, out rejects))
 					return false;
 
 				date = new IsoDate(text.Year, text.Month, text.Day);
 				time = text.Time;
 			}
 
-			made = new Moment(Kind.DateTime) { Date = date, Time = time };
+			made = new Moment(Kind.DateTime, calendar) { Date = date, Time = time };
 			return date.IsInRange(time) || FailLimits();
 		}
 
@@ -261,7 +275,7 @@ namespace JsEngine
 
 			Span s = SpanOf(subtracts ? d.Negated() : d, true);
 			s.Days = (long)(s.Time + self.Time).DivideDown(NsPerDay, out rest).Low;
-			return Add(self.Date, ref s, rejects, out date) && GiveDateTime(to, date, (long)rest.Low);
+			return Add(self.Date, ref s, rejects, out date) && GiveDateTime(to, date, (long)rest.Low, self.Calendar);
 		}
 
 		// RoundISODateTime.
@@ -297,8 +311,9 @@ namespace JsEngine
 			{
 				double year, month, day;
 				IsoDate date;
-				return Whole(R.Argument(at, n, 0), out year) && Whole(R.Argument(at, n, 1), out month) && CalendarArgument(at, n, 2) && WholeArgument(at, n, 3, 1, out day)
-					&& Regulate(year, month, day, true, out date) && (IsMonthInRange(date) || FailLimits()) && Give(to, new Moment(Kind.YearMonth) { Date = date });
+				Calendar calendar;
+				return Whole(R.Argument(at, n, 0), out year) && Whole(R.Argument(at, n, 1), out month) && CalendarArgument(at, n, 2, out calendar) && WholeArgument(at, n, 3, 1, out day)
+					&& Regulate(year, month, day, true, out date) && (IsMonthInRange(date) || FailLimits()) && Give(to, new Moment(Kind.YearMonth, calendar) { Date = date });
 			}, out proto);
 
 			Shared(all, proto, Kind.YearMonth, YearMonthFrom, true);
@@ -320,11 +335,11 @@ namespace JsEngine
 			if (!v.HasProperties)
 				return R.FailType("An object with the " + (wanted == Field.Day ? "day" : "year") + " is needed");
 
-			if (!ReadFields(v, wanted, 0, false, out more))
+			if (!ReadFields(v, self.Calendar, wanted, 0, false, out more))
 				return false;
 
 			Merge(all, more);
-			return DateFrom(all, false, out date) && GiveDate(to, date);
+			return DateFrom(all, false, out date) && GiveDate(to, date, self.Calendar);
 		}
 
 		bool YearMonthFrom(Value v, Value options, out Moment made)
@@ -332,6 +347,7 @@ namespace JsEngine
 			Moment m = MomentOf(v, Kind.YearMonth);
 			IsoDate date;
 			bool rejects;
+			Calendar calendar;
 			made = m;
 
 			if (m != null)
@@ -341,20 +357,20 @@ namespace JsEngine
 			{
 				Fields f;
 
-				if (!CalendarOf(v) || !ReadFields(v, Field.YearMonth, 0, false, out f) || !OverflowOption(options, out rejects) || !YearMonthFrom(f, rejects, out date))
+				if (!CalendarOf(v, out calendar) || !ReadFields(v, calendar, Field.YearMonth, 0, false, out f) || !OverflowOption(options, out rejects) || !YearMonthFrom(f, rejects, out date))
 					return false;
 			}
 			else
 			{
 				IsoReader text;
 
-				if (!Read(v, IsoReader.Goals.YearMonth, "year and month", out text) || text.Calendar != null && !IsCalendar(text.Calendar) || !OverflowOption(options, out rejects))
+				if (!Read(v, IsoReader.Goals.YearMonth, "year and month", out text) || !CalendarIn(text, out calendar) || !OverflowOption(options, out rejects))
 					return false;
 
 				date = new IsoDate(text.Year, text.Month, 1);
 			}
 
-			made = new Moment(Kind.YearMonth) { Date = date };
+			made = new Moment(Kind.YearMonth, calendar) { Date = date };
 			return IsMonthInRange(date) || FailLimits();
 		}
 
@@ -375,7 +391,7 @@ namespace JsEngine
 			if (s.Weeks != 0 || s.Days != 0 || s.Time.Sign != 0)
 				return FailRange("Only years and months can be added to a PlainYearMonth");
 
-			return (IsoDate.AreInRange(date.Days) || FailLimits()) && Add(date, ref s, rejects, out date) && Give(to, new Moment(Kind.YearMonth) { Date = date });
+			return (IsoDate.AreInRange(date.Days) || FailLimits()) && Add(date, ref s, rejects, out date) && Give(to, new Moment(Kind.YearMonth, self.Calendar) { Date = date });
 		}
 
 		// ---- PlainMonthDay ----
@@ -386,8 +402,9 @@ namespace JsEngine
 			{
 				double month, day, year;
 				IsoDate date;
-				return Whole(R.Argument(at, n, 0), out month) && Whole(R.Argument(at, n, 1), out day) && CalendarArgument(at, n, 2) && WholeArgument(at, n, 3, LeapYear, out year)
-					&& Regulate(year, month, day, true, out date) && (IsoDate.AreInRange(date.Days) || FailLimits()) && Give(to, new Moment(Kind.MonthDay) { Date = date });
+				Calendar calendar;
+				return Whole(R.Argument(at, n, 0), out month) && Whole(R.Argument(at, n, 1), out day) && CalendarArgument(at, n, 2, out calendar) && WholeArgument(at, n, 3, LeapYear, out year)
+					&& Regulate(year, month, day, true, out date) && (IsoDate.AreInRange(date.Days) || FailLimits()) && Give(to, new Moment(Kind.MonthDay, calendar) { Date = date });
 			}, out proto);
 
 			Shared(all, proto, Kind.MonthDay, MonthDayFrom, false);
@@ -401,6 +418,7 @@ namespace JsEngine
 			Moment m = MomentOf(v, Kind.MonthDay);
 			IsoDate date;
 			bool rejects;
+			Calendar calendar;
 			made = m;
 
 			if (m != null)
@@ -410,20 +428,23 @@ namespace JsEngine
 			{
 				Fields f;
 
-				if (!CalendarOf(v) || !ReadFields(v, Field.Date, 0, false, out f) || !OverflowOption(options, out rejects) || !MonthDayFrom(f, rejects, out date))
+				if (!CalendarOf(v, out calendar) || !ReadFields(v, calendar, Field.Date, 0, false, out f) || !OverflowOption(options, out rejects) || !MonthDayFrom(f, rejects, out date))
 					return false;
 			}
 			else
 			{
 				IsoReader text;
 
-				if (!Read(v, IsoReader.Goals.MonthDay, "month and day", out text) || text.Calendar != null && !IsCalendar(text.Calendar) || !OverflowOption(options, out rejects))
+				if (!Read(v, IsoReader.Goals.MonthDay, "month and day", out text) || !CalendarIn(text, out calendar) || !OverflowOption(options, out rejects))
 					return false;
+
+				if (!calendar.IsIso && !IsoDate.AreInRange(new IsoDate(text.Year, text.Month, text.Day).Days))
+					return FailLimits();
 
 				date = new IsoDate(LeapYear, text.Month, text.Day);
 			}
 
-			made = new Moment(Kind.MonthDay) { Date = date };
+			made = new Moment(Kind.MonthDay, calendar) { Date = date };
 			return true;
 		}
 
@@ -446,11 +467,15 @@ namespace JsEngine
 			Method(proto, kind, "equals", 1, (self, at, n, to) =>
 			{
 				Moment other;
-				return from(R.Argument(at, n, 0), Value.Undefined, out other) && R.Return(to, Order(self, other) == 0 && (self.Zone == null || self.Zone.Primary == other.Zone.Primary));
+				return from(R.Argument(at, n, 0), Value.Undefined, out other) && R.Return(to, Order(self, other) == 0 && self.Calendar == other.Calendar && (self.Zone == null || self.Zone.Primary == other.Zone.Primary));
 			});
 
 			if (kind != Kind.YearMonth && kind != Kind.MonthDay && kind <= Kind.Zoned)
-				Method(proto, kind, "withCalendar", 1, (self, at, n, to) => ToCalendar(R.Argument(at, n, 0)) && Give(to, self));
+				Method(proto, kind, "withCalendar", 1, (self, at, n, to) =>
+				{
+					Calendar calendar;
+					return ToCalendar(R.Argument(at, n, 0), out calendar) && Give(to, new Moment(kind, calendar) { Date = self.Date, Time = self.Time, Epoch = self.Epoch, Zone = self.Zone, Offset = self.Offset });
+				});
 
 			Method(proto, kind, "toString", 0, (self, at, n, to) => ToText(self, R.Argument(at, n, 0), to));
 			Method(proto, kind, "toJSON", 0, (self, at, n, to) => ToText(self, Value.Undefined, to));
@@ -476,7 +501,7 @@ namespace JsEngine
 				IsoDate date;
 				long time;
 
-				if (!IsPartial(v) || !ReadFields(v, fields, 0, true, out changes))
+				if (!IsPartial(v) || !ReadFields(v, self.Calendar, fields, 0, true, out changes))
 					return false;
 
 				Merge(all, changes);
@@ -486,12 +511,17 @@ namespace JsEngine
 
 				switch (kind)
 				{
-					case Kind.Date: return DateFrom(all, rejects, out date) && GiveDate(to, date);
-					case Kind.DateTime: return DateFrom(all, rejects, out date) && Regulate(all.Time, rejects, out time) && GiveDateTime(to, date, time);
-					case Kind.YearMonth: return YearMonthFrom(all, rejects, out date) && Give(to, new Moment(kind) { Date = date });
-					default: return MonthDayFrom(all, rejects, out date) && Give(to, new Moment(kind) { Date = date });
+					case Kind.Date: return DateFrom(all, rejects, out date) && GiveDate(to, date, self.Calendar);
+					case Kind.DateTime: return DateFrom(all, rejects, out date) && Regulate(all.Time, rejects, out time) && GiveDateTime(to, date, time, self.Calendar);
+					case Kind.YearMonth: return YearMonthFrom(all, rejects, out date) && Give(to, new Moment(kind, self.Calendar) { Date = date });
+					default: return MonthDayFrom(all, rejects, out date) && Give(to, new Moment(kind, self.Calendar) { Date = date });
 				}
 			});
+		}
+
+		bool IsSameCalendar(Moment a, Moment b)
+		{
+			return a.Calendar == b.Calendar || FailRange("The calendars " + a.Calendar.Id + " and " + b.Calendar.Id + " have no difference in common: use withCalendar");
 		}
 
 		// until and since, with units from first to last, where smallest is the one without an option, and least the largest one then at least.
@@ -507,7 +537,7 @@ namespace JsEngine
 					Span s;
 					Value v = R.Argument(at, n, 0);
 
-					if (!(kind == Kind.Date ? DateFrom(v, Value.Undefined, out other) : kind == Kind.DateTime ? DateTimeFrom(v, Value.Undefined, out other) : YearMonthFrom(v, Value.Undefined, out other))
+					if (!(kind == Kind.Date ? DateFrom(v, Value.Undefined, out other) : kind == Kind.DateTime ? DateTimeFrom(v, Value.Undefined, out other) : YearMonthFrom(v, Value.Undefined, out other)) || !IsSameCalendar(self, other)
 						|| !DifferenceOptions(R.Argument(at, n, 1), first, last, smallest, least, isSince, out how))
 						return false;
 
@@ -603,7 +633,7 @@ namespace JsEngine
 			if (m.Kind == Kind.Instant)
 				return InstantText(m, options, to);
 
-			if (!CalendarNameOption(options, out calendar))
+			if (!CalendarNameOption(options, m.Calendar, out calendar))
 				return false;
 
 			if (m.Kind == Kind.DateTime)
@@ -619,7 +649,8 @@ namespace JsEngine
 
 			Span<char> text = stackalloc char[16];
 			int at = 0;
-			PutDate(text, ref at, m.Date, m.Kind != Kind.MonthDay || calendar.Length > 0, m.Kind != Kind.YearMonth || calendar.Length > 0);
+			bool isWhole = calendar.Length > 0 || !m.Calendar.IsIso;
+			PutDate(text, ref at, m.Date, m.Kind != Kind.MonthDay || isWhole, m.Kind != Kind.YearMonth || isWhole);
 			return R.Return(to, Text(text.Slice(0, at)) + calendar);
 		}
 	}

@@ -581,7 +581,7 @@ namespace JsEngine
 
 		// ---- the object as a whole ----
 
-		bool PrototypeOf(JsObject o, out JsObject proto)
+		internal bool PrototypeOf(JsObject o, out JsObject proto)
 		{
 			ProxyTarget p = m_HasProxy ? ProxyOf(o) : null;
 			JsFunction trap;
@@ -887,7 +887,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool PrototypeOf(JsObject o, out JsObject proto)
+		internal bool PrototypeOf(JsObject o, out JsObject proto)
 		{
 			proto = o.Shape.Proto;
 			return true;

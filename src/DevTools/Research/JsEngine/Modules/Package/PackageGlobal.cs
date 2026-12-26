@@ -110,9 +110,9 @@ namespace JsEngine
 				if (HasExport(text))
 					return RunModule(text, c, wanted);
 
-				R.Package = m_Originals.PutInto;
+				R.IsPackage = true;
 				JsFunction script = R.CodeOf(text, false, m_Name, null, null, m_Originals.PutInto);
-				R.Package = null;
+				R.IsPackage = false;
 
 				if (script == null)
 					return false;
@@ -131,7 +131,7 @@ namespace JsEngine
 			}
 			finally
 			{
-				R.Package = null;
+				R.IsPackage = false;
 			}
 		}
 

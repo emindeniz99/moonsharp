@@ -216,7 +216,7 @@ namespace JsEngine
 		}
 
 		// done is false when the property or the object does not allow it; with mustDo that is an error.
-		bool DefineOwn(JsObject o, int at, Name name, ref Descriptor d, bool mustDo, out bool done)
+		internal bool DefineOwn(JsObject o, int at, Name name, ref Descriptor d, bool mustDo, out bool done)
 		{
 			done = false;
 

@@ -220,10 +220,6 @@ namespace JsEngine
 
 			RefuseForms(program, source, file);
 			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, file, null, options) : null };
-#if JSENGINE_PACKAGE
-			if (c.m_LateFile != null)
-				c.m_LateFile.Package = runtime.Package;
-#endif
 			var added = new Many<ScriptVariable>();
 
 			if (parameters != null)
@@ -312,7 +308,7 @@ namespace JsEngine
 			return options;
 		}
 
-		// Its functions can wait until somebody calls them. Not those in a file with JSX: its reader is there only once.
+		// Its functions can wait until somebody calls them. Not those in a file with JSX, whose reader is there only once.
 		static void MayBeLate(ParserOptions options, Runtime runtime, string source)
 		{
 			options.Late = runtime.Debugger == null && runtime.HeapRecorder == null && runtime.HasMuchText(source) && !HasJsx(options);

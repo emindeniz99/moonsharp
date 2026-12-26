@@ -15,6 +15,9 @@ namespace JsEngine
 		Runtime m_Runtime; // null after Dispose
 		int m_Thread; // that is in a call, 0: none
 
+		/// <summary>Of the package and all its assemblies. A part that comes later says which one it needs: <c>JsPartList</c>.</summary>
+		public static Version Version { get { return new Version(0, 1, 0); } }
+
 		/// <summary>An engine with the whole standard library but what <see cref="EngineOptions.Libraries"/> adds, and without limits.</summary>
 		public Engine() : this(new EngineOptions()) { }
 

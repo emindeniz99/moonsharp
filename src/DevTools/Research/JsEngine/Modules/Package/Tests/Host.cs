@@ -195,6 +195,11 @@ static class Host
 		Check("nothing changed", expected, () => Run("Used()", package));
 		Check("changed before it loads", expected, () => Run(all + " Used()", package));
 		Check("changed after it loaded", expected + " " + expected, () => Run("const first = Used(); " + all + " first + ' ' + Used()", package));
+		// Of a long text a function is compiled at its first call, when the script has changed all.
+		JsLibrary wide = JsPackage.Global("Used", () => used.Replace("[a.map", "[(() => [3, 1, 2].map(x => x - 0))().map") + "/*" + new string(' ', 20000) + "*/");
+		Check("compiled after the change", expected, () => Run("const keep = Used; " + all + " keep()", wide));
+		Check("compiled after the change of the globals", expected, () => Run("const keep = Used; globalThis.Map = globalThis.Array = globalThis.JSON = globalThis.Object = null; let Math = 1, Date = 2; keep()", wide));
+		Check("a late function of the game sees its own", "changed map 7", () => Run("const keep = Used, own = () => { try { return [1].map(x => x).length + 'This function is long enough to be compiled at its first call, and not before it.'; } catch (e) { return e.message + ' ' + Reflect; } };" + all + " let Reflect = 7; keep(); own()" + "/*" + new string(' ', 20000) + "*/", wide));
 		Check("the script sees its own", "changed map", () => Run(all + " Used(); try { [1].map(x => x) } catch (e) { e.message }", package));
 		Check("the globals too", expected, () => Run("globalThis.Map = globalThis.Array = globalThis.JSON = globalThis.Object = null; let Math = 1, Date = 2; Used()", package));
 		// Each of these is a call that the engine makes itself, by the standard. The page has the list: README.md, "What a package gets".

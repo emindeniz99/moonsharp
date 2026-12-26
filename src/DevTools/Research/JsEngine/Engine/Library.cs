@@ -194,21 +194,12 @@ namespace JsEngine
 			if (!Room(40L * (late.Function.End - late.Function.At)))
 				return false;
 
-#if JSENGINE_PACKAGE
-			Action<FunctionCode> package = Package;
-#endif
-
 			try
 			{
 #if JSENGINE_PACKAGE
-				Package = late.File.Package;
+				IsPackage = late.File.Compiled != null;
 #endif
 				Compiler.CompileLate(this, code);
-#if JSENGINE_PACKAGE
-
-				if (Package != null)
-					Package(code);
-#endif
 				return true;
 			}
 			catch (JsError e)
@@ -226,7 +217,7 @@ namespace JsEngine
 #if JSENGINE_PACKAGE
 			finally
 			{
-				Package = package;
+				IsPackage = false;
 			}
 #endif
 		}

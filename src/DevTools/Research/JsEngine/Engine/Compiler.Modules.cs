@@ -27,10 +27,6 @@ namespace JsEngine
 
 			RefuseForms(program, source, module.Name);
 			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, module.Name, module.Name, options) : null };
-#if JSENGINE_PACKAGE
-			if (c.m_LateFile != null)
-				c.m_LateFile.Package = runtime.Package;
-#endif
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			c.m_Reload = reload ?? (runtime.HotReload ? new Reloading() : null);
 #endif

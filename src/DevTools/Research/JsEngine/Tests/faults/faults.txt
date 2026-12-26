@@ -979,13 +979,13 @@ test debugger
 # ---- new scripts after a release ----
 
 == update-hash: a damaged download is taken
-file Unity/Components/JsScripts.cs
+file Engine/Api/JsScripts.cs
 test unity
 - if (a[k] != b[k])
 + if (a[k] != b[k] && k > 31)
 
 == update-unsigned: scripts without a signature pass when the game asks for one
-file Unity/Components/JsScripts.cs
+file Engine/Api/JsScripts.cs
 test unity
 - return signature.Length > 0 && check(content, signature);
 + return signature.Length == 0 || check(content, signature);
@@ -994,7 +994,7 @@ test unity
 file Unity/Components/JsGame.Start.cs
 test unity
 - if (scripts != null)
-- scripts.Check();
+- Check(scripts);
 +
 
 == update-back: new scripts that do not begin stay
@@ -1708,13 +1708,13 @@ test api
 + Variable = new Variable { Name = record.Names[k], Kind = VariableKind.Let, Captured = true, IsExternal = true, NeedsCheck = true },
 
 == bytecode-scripts-end: a set of scripts that hides its bytecode is taken
-file Unity/Components/JsScripts.cs
+file Engine/Api/JsScripts.cs
 test unity
 - if (r.BaseStream.Position != content.Length)
 + if (r.BaseStream.Position < 0)
 
 == bytecode-scripts-version: bytecode of another version is taken although the text is there
-file Unity/Components/JsScripts.cs
+file Engine/Api/JsScripts.cs
 test unity
 - return m_Bytecode.TryGetValue(path, out source) && (text == null || Engine.CanLoad(source.Bytecode)) ? source : text != null ? new JsSource(path, text) : null;
 + return m_Bytecode.TryGetValue(path, out source) ? source : text != null ? new JsSource(path, text) : null;

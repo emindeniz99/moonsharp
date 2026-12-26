@@ -2,7 +2,8 @@
   "name": "JsEngine.Temporal",
   "rootNamespace": "JsEngine",
   "references": [
-    "JsEngine"
+    "JsEngine",
+    "JsEngine.Zones"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

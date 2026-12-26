@@ -4,6 +4,7 @@
   "references": [
     "JsEngine",
     "JsEngine.Temporal",
+    "JsEngine.Intl",
     "JsEngine.SourceMaps",
     "JsEngine.Package",
     "JsEngine.Web",

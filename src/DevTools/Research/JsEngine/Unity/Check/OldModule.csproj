@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="$(Package)/Modules/$(Module)/**/*.cs" LinkBase="Module" />
     <Reference Include="$(Work)/old-$(UnityCompiler)/JsEngine.dll" />
+    <Reference Include="$(Work)/old-$(UnityCompiler)/JsEngine.Zones.dll" Condition="'$(Module)' != 'Zones'" />
     <Reference Include="$(Work)/old-$(UnityCompiler)/JsEngine.Package.dll" Condition="'$(Module)' == 'Web'" />
   </ItemGroup>
 </Project>

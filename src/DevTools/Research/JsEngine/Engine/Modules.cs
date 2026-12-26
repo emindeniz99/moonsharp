@@ -95,6 +95,7 @@ namespace JsEngine
 		public bool IsTypeScript;
 #if JSENGINE_PACKAGE
 		public Action<FunctionCode> Compiled; // sees the code of a package before it runs
+		public string Wrong; // or why the module cannot come, for the script
 #endif
 	}
 
@@ -110,6 +111,7 @@ namespace JsEngine
 
 		// Of packages that the game downloads: Stack[to] = the promise of an import that waits, or false if this is none.
 		public Func<string, int, bool> ImportLater;
+		public object GameParts; // PartsOfEngine, if it has some
 #endif
 
 		// Loads a module with all that it imports and runs it. The promise of its namespace; call RunJobs after it. A module that is wrong is a rejection too.
@@ -304,6 +306,11 @@ namespace JsEngine
 			if (m_Stopped)
 				return false; // a limit that came while the loader looked
 
+#if JSENGINE_PACKAGE
+			if (source != null && source.Wrong != null)
+				return Fail("Error", source.Wrong);
+
+#endif
 			if (source == null)
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));
 
@@ -364,7 +371,8 @@ namespace JsEngine
 			try
 			{
 #if JSENGINE_PACKAGE
-				Package = compiled = source.Compiled;
+				compiled = source.Compiled;
+				IsPackage = compiled != null;
 #endif
 				if (source.Text != null)
 				{
@@ -388,7 +396,7 @@ namespace JsEngine
 #if JSENGINE_PACKAGE
 			finally
 			{
-				Package = null;
+				IsPackage = false;
 			}
 #endif
 

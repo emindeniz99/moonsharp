@@ -55,6 +55,7 @@ The third round, the same programs through all ways (`Ways/`), found what random
 What the maker leaves out, because the engines differ there on purpose or Node is wrong: `localeCompare` and `normalize` beyond ASCII, the names `stack` of errors, `Math.floor(await x)` while somebody replaces `Math.floor`, and `{ a, ...rest }` of an object with a getter `a`, which Node
 22 reads twice. "With one that has no end" are files whose lists or texts grow until Node or this engine gives up, or where one of them ends with a `RangeError` for what the
 other still takes: a call with 90,000 arguments, a text of 500 MB, getters that call themselves.
+- `reads-fuzz.py COUNT SEED`: random functions with chains such as `o.a.l[i].b`, `arguments`, `f.call`, `f.apply` and callbacks, which the engine reads or passes on in one step, and what every variable has at the end. `check.sh` runs it too.
 - `declarations-fuzz.py COUNT SEED`: random functions of declarations with several parts, calls, patterns and assignments that use each other's values, which read every variable at the end. `check.sh` runs 2,000 for each seed.
   It was written after `let i = f(), { x } = i` had left nothing in `i`: test262 has patterns by the thousand, but reads what they declare and not again what they were given, and `fuzz.py mixed` made its values new for
   each pattern. On that engine 5% of these functions are wrong; on the repaired one 3,772,000 were the same as in Node.

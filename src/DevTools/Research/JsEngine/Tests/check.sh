@@ -56,6 +56,9 @@ echo "random calls of arrays and maps: $lines lines the same"
 lines=0
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/shortways-fuzz.py" 500 "$seed" > "$tmp/f.js"; compare "short ways $seed" "$tmp/f.js"; done
 echo "random programs with a changed library: $lines lines the same"
+lines=0
+for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/reads-fuzz.py" 1000 "$seed" > "$tmp/f.js"; compare "reads $seed" "$tmp/f.js"; app+=(late); compare "reads $seed, late" "$tmp/f.js"; app=("$@"); done
+echo "random reads and calls in one step: $lines lines the same"
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do # an old object after a reload against a new one
   python3 "$here/reload-fuzz.py" 200 "$seed" > "$tmp/f.txt"; "${app[@]}" reload "$tmp/f.txt" > "$tmp/ours" 2>&1 || { head -20 "$tmp/ours" | cut -c1-600; bad=1; }; echo "reload $seed: $(tail -1 "$tmp/ours" | cut -c1-200)"
 done

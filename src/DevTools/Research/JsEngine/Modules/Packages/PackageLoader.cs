@@ -252,7 +252,9 @@ namespace JsEngine
 			// It can be linked and wait for its turn. In a circle it runs already, and there is what it has exported so far.
 			if (!body.Run(r))
 			{
-				m.Fail(r.Error);
+				if (!r.IsStopped) // after a limit it can be asked for again
+					m.Fail(r.Error);
+
 				return false;
 			}
 

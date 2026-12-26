@@ -17,7 +17,7 @@ file Originals.cs
 
 == original-inner: only the outermost function of a package gets the originals
 file Originals.cs
-- foreach (FunctionCode inner in code.Functions)
+- else
 - PutInto(inner);
 +
 

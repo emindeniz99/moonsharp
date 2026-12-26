@@ -36,8 +36,13 @@ sealed class Cuts
 			if (s_Steps == 0)
 				return r.Rethrow(r.NewError("cut"), true);
 
-			s_Countdown.SetValue(r, s_Steps);
-			s_Deadline.SetValue(r, 0L);
+			if (s_Steps < 0)
+				r.MemoryLimit = 1000; // less than there is
+			else
+			{
+				s_Countdown.SetValue(r, s_Steps);
+				s_Deadline.SetValue(r, 0L);
+			}
 		}
 
 		r.Stack[to].SetEmpty(Tag.Undefined);
@@ -174,16 +179,18 @@ sealed class Cuts
 					for (int k = 0; k < cuts.Length; k++)
 						cuts[k] = m_Random.Next(1, Math.Max(2, hits));
 
+				long memory = live.Engine.Used.MemoryLimit;
 				var said = new string[cuts.Length];
 
 				for (int k = 0; k < cuts.Length; k++)
 				{
 					s_Hits = 0;
 					s_CutAt = cuts[k];
-					s_Steps = k % 2 == 0 ? 0 : m_Random.Next(1, 60);
+					s_Steps = k % 2 == 0 ? 0 : m_Random.Next(-15, 60);
 					s_Ran = false;
 					string first = m_Case.Drive(live);
 					s_CutAt = -1;
+					live.Engine.Used.MemoryLimit = memory;
 					said[k] = k % 2 == 0 ? first + "\n" + m_Case.After(live) : "";
 
 					if (k % 2 != 0)

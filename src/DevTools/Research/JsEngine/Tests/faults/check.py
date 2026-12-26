@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 TESTS, ROOT = HERE.parent, HERE.parents[2]
 REPOSITORY = ROOT.parents[2]
 SOURCES = [f"src/DevTools/Research/{part}" for part in ("JsEngine", "JavaScriptOnRegisters/Parsing", "JavaScriptRegExp/Engine")] + ["src/TestRunners/ApiCheck/Surface.cs", "src/MoonSharp.Interpreter/Interop/EngineMemberNames.cs"]
-SUITES = ("api", "border", "bytecode", "debugger", "unity")
+SUITES = ("api", "border", "bytecode", "debugger", "unity", "ways")
 UTF8 = {**os.environ, "DOTNET_TieredPGO": "0", "DOTNET_gcConcurrent": "0", "DOTNET_GCHeapHardLimit": "0x80000000", "TZ": "UTC", "JS_ZONE": "0 Coordinated Universal Time"}
 REPEATS = 5  # as check.sh: seeds of each kind
 
@@ -98,6 +98,13 @@ def run_suite(tree, name, fault=None):
         finally:
             if at:
                 copy.write_bytes(before)
+    if name == "ways":
+        wrong, folder = build(tree, "Tests/Ways", name), tree / "ways-texts"
+        folder.mkdir(exist_ok=True)
+        for file, words in {"mixed": ["fuzz.py", "mixed", 48, 1], "parts": ["fuzz.py", "parts", 48, 1], "modules": ["fuzz_modules.py", 60, 1]}.items():
+            (folder / file).write_bytes(run([sys.executable, "-B", TESTS / words[0], *words[1:]], 60)[0])
+        both = [folder / "mixed", folder / "parts"]
+        return wrong, not wrong and all(run(["dotnet", tree / name / "app.dll", *how], 200, cwd=engine)[1] == 0 for how in (["late", "modules", 1, folder / "modules"], ["late", "same", 1, *both], ["cut", 1, *both]))
     project, dll = {"api": ("Tests/Api", "ApiTests.dll"), "border": ("Interop/Tests/Tests.csproj", "interop-tests.dll")}[name]
     wrong = build(tree, project, name)
     return wrong, not wrong and run(["dotnet", tree / name / dll], 60, cwd=engine)[1] == 0

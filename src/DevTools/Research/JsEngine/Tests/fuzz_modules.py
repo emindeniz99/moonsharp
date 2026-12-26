@@ -43,7 +43,7 @@ class Graph:
                 if self.chance(.02): one = 'missing'
                 i = self.name('i')
                 if k < 4 and one: head.append('import { %s as %s } from %s;' % (one, i, spec)); local.append(i)
-                elif k == 4: head.append('import * as %s from %s;' % (i, spec)); local += ['NS(%s)' % i, i + '.' + (one if one and one[0] != '"' else 'b'), '%s["a text"]' % i]
+                elif k == 4: head.append('import * as %s from %s;' % (i, spec)); local += ['NS(%s)' % i, i + '.' + self.pick([e for x in self.mods for e in self.exports[x] if e[0] == 'v'] or ['b'])]  # not b or "a text": Node has one that is there twice
                 elif k == 5 and 'default' in names: head.append('import %s from %s;' % (i, spec)); local.append(i)
                 elif k == 6: head.append('import %s;' % spec)
                 elif k == 7 and one:
@@ -81,9 +81,9 @@ class Graph:
         if isMain:
             body.append('runLater();'); body += [say() for _ in range(4)]
             for l in dict.fromkeys(local): body.append('T("end", () => %s);' % l)
+            if self.chance(.3): body.append('await null; ' + say())
             # Not awaited: a module that waits for one of its own circle waits for ever.
             if self.chance(.5): body.append('import(%s).then(n => T("then", () => NS(n)), e => T("then", () => { throw e; }));' % json.dumps('./' + self.pick(self.mods + ['missing.mjs', 'm5.mjs'])))
-            if self.chance(.3): body.append('await null; ' + say())
         return '\n'.join(body) + '\n'
 
     def make(self):
@@ -94,13 +94,13 @@ class Graph:
 
 # What the programs use, before the first module.
 HEAD = r"""globalThis.LOG = [];
-globalThis.shown = 0; globalThis.show = (v, d = 0) => { if (d > 3 || ++shown > 300) return '..'; if (typeof v === 'function') { if (/^class/.test(kinds.call(v))) return 'class ' + v.name; if (d > 1) return 'f ' + v.name; let r; try { r = v(); } catch (e) { return 'f ' + v.name + '!' + e.name; }
+globalThis.shown = 0; globalThis.show = (v, d = 0) => { if (d > 3 || ++shown > 100) return '..'; if (typeof v === 'function') { if (/^class/.test(kinds.call(v))) return 'class ' + v.name; if (d > 1) return 'f ' + v.name; let r; try { r = v(); } catch (e) { return 'f ' + v.name + '!' + e.name; }
   if (r && typeof r.next === 'function') r = r.next().value; if (r instanceof Promise) { r.catch(() => 0); return 'f ' + v.name + '=P'; } return 'f ' + v.name + '=' + show(r, d + 1); }
   if (Array.isArray(v)) return '[' + v.map(x => show(x, d + 1)).join() + ']'; if (v && typeof v === 'object') return v[Symbol.toStringTag] === 'Module' ? NS(v, d + 1) : '{' + Object.keys(v).map(k => { try { return k + ':' + show(v[k], d + 1); } catch (e) { return k + '!' + e.name; } }).join() + '}'; return typeof v + ' ' + String(v); };
 globalThis.kinds = { call(f) { return Object.getOwnPropertyDescriptor(f, 'prototype')?.writable === false ? 'class' : ''; } };
-globalThis.NS = (n, d = 0) => { if (d > 3 || ++shown > 300) return '..'; return 'N{' + Reflect.ownKeys(n).map(k => { if (typeof k === 'symbol') return 'S'; try { return k + ':' + show(n[k], d + 1); } catch (e) { return k + '!' + e.name; } }).join() + '}'; };
+globalThis.NS = (n, d = 0) => { if (d > 3 || ++shown > 100) return '..'; return 'N{' + Reflect.ownKeys(n).map(k => { if (typeof k === 'symbol') return 'S'; try { return k + ':' + show(n[k], d + 1); } catch (e) { return k + '!' + e.name; } }).join() + '}'; };
 globalThis.R = f => { try { return f(); } catch (e) { return '! ' + e.name; } };
-globalThis.T = (w, f) => { shown = 0; const s = w + ': ' + R(() => show(f())); if (w === 'then') LOG.last = s; else if (LOG.length < 300) LOG.push(s); }; // LOG.last: when an import() ends is another matter
+globalThis.T = (w, f) => { globalThis.HIT?.(); shown = 0; const s = w + ': ' + R(() => show(f())); if (w === 'then') LOG.last = s; else if (LOG.length < 300) LOG.push(s); }; // LOG.last: when an import() ends is another matter. shown: the engines end what calls itself through C# at other depths
 { const all = []; globalThis.later = f => { all.push(f); }; globalThis.runLater = () => { for (const f of all.splice(0)) T('late', f); }; }
 """
 

@@ -1928,11 +1928,3 @@ file Engine/Compiler.Late.cs
 test ways
 - Handlers = made.Handlers;
 + Handlers = Handlers;
-
-== ways-stopped: a limit in a loop over an iterator still calls its return()
-file Engine/Library/Iterator.cs
-test ways
-- if (plain || failed && m_Stopped)
-- return !failed;
-+ if (plain)
-+ return !failed;

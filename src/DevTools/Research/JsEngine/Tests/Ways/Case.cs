@@ -178,7 +178,8 @@ sealed class Case
 		if (m_IsTop)
 			return true;
 
-		using var engine = new Engine(new EngineOptions { TimeLimitMs = 5000, UnhandledError = e => { }, Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers } });
+		bool isLimit = false;
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 5000, UnhandledError = e => { isLimit |= e.IsLimit; }, Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers } });
 		Prepare(engine.Used);
 
 		try
@@ -186,7 +187,7 @@ sealed class Case
 			JsValue main = engine.Run(Script(Functions(Ways[0])));
 			main.Get("drive").Call(main.Get("tests"));
 			engine.Tick();
-			return true;
+			return !isLimit;
 		}
 		catch (JsException e) { return !e.IsLimit; }
 	}
@@ -471,7 +472,7 @@ sealed class Case
 			string name = Path.Combine(folder, way.IsStrict ? "module" : "script");
 			File.WriteAllText(name + (way.IsStrict ? ".mjs" : ".js"), way.IsStrict ? Module(Functions(way)) : Script(Functions(way)));
 			using Live live = Start(way);
-			File.WriteAllText(name + ".said", Drive(live), Encoding.Unicode); // it can have halves of a character
+			File.WriteAllBytes(name + ".said", System.Runtime.InteropServices.MemoryMarshal.AsBytes(Drive(live).AsSpan()).ToArray()); // it can have halves of a character
 		}
 	}
 }

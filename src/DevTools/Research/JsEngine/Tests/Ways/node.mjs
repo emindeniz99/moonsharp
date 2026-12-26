@@ -7,7 +7,7 @@ globalThis.HIT = () => {};
 const folder = resolve(process.argv[2]), wait = () => new Promise(f => setTimeout(f, 30));
 let same = 0, wrong = 0;
 for (const one of readdirSync(folder)) for (const kind of ['script', 'module']) {
-  const file = `${folder}/${one}/${kind}`, said = readFileSync(file + '.said', 'utf16le').replace('\ufeff', '');
+  const file = `${folder}/${one}/${kind}`, said = readFileSync(file + '.said', 'utf16le');
   let is;
   globalThis.LINE = null;
   const world = kind === 'script' ? createContext({ HIT: () => {} }) : globalThis; // const at the top of a script stays

@@ -1929,9 +1929,10 @@ test ways
 - Handlers = made.Handlers;
 + Handlers = Handlers;
 
-== ways-stopped: a script that a limit ended is stopped for ever
-file Engine/Runtime.cs
+== ways-stopped: a limit in a loop over an iterator still calls its return()
+file Engine/Library/Iterator.cs
 test ways
-- m_Stopped = false;
-- m_Deadline = Math.Min(NewDeadline, TaskDeadline);
-+ m_Deadline = Math.Min(NewDeadline, TaskDeadline);
+- if (plain || failed && m_Stopped)
+- return !failed;
++ if (plain)
++ return !failed;

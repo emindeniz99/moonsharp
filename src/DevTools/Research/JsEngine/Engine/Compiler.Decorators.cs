@@ -178,6 +178,20 @@ using JsEngine.Parsing;
 namespace JsEngine
 {
 	enum DecorateStep { Begin, Member, Apply, Methods, StaticMethods, Class, Field, FieldDone }
+	enum DecoratedKind { Method }
+
+	// In a file with compiled code that has them.
+	sealed class DecoratedMember
+	{
+		public DecoratedKind Kind;
+		public bool IsStatic;
+		public Name Private;
+	}
+
+	sealed partial class Runtime
+	{
+		public JsFunction Decorator { get { throw LeftOut.InFile("a class with decorators", LeftOut.Decorators); } }
+	}
 
 	sealed partial class Compiler
 	{

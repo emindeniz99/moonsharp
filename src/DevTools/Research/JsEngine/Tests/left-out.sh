@@ -28,5 +28,10 @@ for part in "${parts[@]}"; do
   echo "$part: $same files as before, $other use it"
 done
 for part in FULL "${parts[@]}"; do for f in "$here"/left-out/*.*s; do dotnet "$part/app.dll" run "$f" 2>&1 | sed -E "s/^/$part $(basename "$f") /" | grep -E "^FULL|\| .*not in this game|: .*not in this game| all \|"; done; done > "$work/errors"
+# What the whole engine compiled into a file: what it gives there, and where that is something else.
+for f in "$here"/left-out/*.js "$here"/left-out/types.ts; do n="$(basename "$f")"; [ "$n" = errors.js ] || JS_BYTECODE=places dotnet FULL/app.dll save "$f" "saved-$n"; done
+for part in FULL "${parts[@]}"; do for f in saved-*; do
+  dotnet "$part/app.dll" run-file "$f" > "$part/out/$f" 2>&1; [ "$part" != FULL ] && cmp -s "FULL/out/$f" "$part/out/$f" || sed "s/^/$part $f /" "$part/out/$f"
+done; done >> "$work/errors"
 if [ -n "${UPDATE:-}" ]; then cp "$work/errors" "$here/left-out/expected.txt"; elif [ $# -eq 0 ]; then diff "$here/left-out/expected.txt" "$work/errors" && echo "errors: as expected" || bad=1; fi
 [ $bad = 0 ] && echo LEFT_OUT_PASS || { echo LEFT_OUT_FAIL; exit 1; }

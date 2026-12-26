@@ -32,4 +32,5 @@ log("delete of what stays", () => { let l = 1; var v = 1; function f() { } eval(
 log("gone before it is written", () => { const o = { x: 1 }; with (o) (function () { "use strict"; x = (delete o.x, 2); })(); });
 log("a let there twice", () => { eval("let own1 = 1"); return typeof own1; }); try { eval("var topL"); out.push("no error"); } catch (e) { out.push(e.name); }
 log("strict too late", () => ["'use strict'; '\\1'", "'\\1'; 'use strict'", "'use strict'; '\\", "'use strict"].map(s => { try { return eval(s); } catch (e) { return e.name; } }));
+log("reject by eval", () => { let seen; new Promise(function (a) { seen = typeof eval("arguments[1]"); }); return seen; }); // new Promise asks whether its function can see it
 out.join("\n");

@@ -647,6 +647,14 @@ namespace JsEngine
 		bool Prepare(JsFunction f, ref int at, int count)
 		{
 			FunctionCode code = f.Code;
+
+			// Of a file with compiled code (BytecodeFile.cs): the first call.
+			if (code.IsUnread && !code.From.Read(code, true))
+				return false;
+
+			if (code.IsPlain)
+				return true;
+
 			int rest = Math.Max(0, count - code.Parameters);
 
 			if (code.RestOnStack)

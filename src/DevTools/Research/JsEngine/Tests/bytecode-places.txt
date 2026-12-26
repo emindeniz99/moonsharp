@@ -1,0 +1,197 @@
+== array.js
+< toString: ['1,2,3','','1','1,2','1,2,3','[object Object],() => 1']
+> toString: ['1,2,3','','1','1,2','1,2,3','[object Object],function () { [native code] }']
+< a conversion takes the items away: ['slice',['a',hole,hole],['a'],'fill',['a',hole,hole,{valueOf:valueOf() { a.length = 1; return 0; }},{valueOf:valueOf() { a.length = 1; return 0; }}],['a',hole,hole,{valueOf:valueOf() { a.length = 1; return 0; }},{valueOf:valueOf() { a.length = 1; return 0; }}],'indexOf',-1,['a'],'includes',false,['a'],'lastIndexOf',-1,['a'],'copyWithin',[hole],[hole],'splice',['a',hole,hole],[hole,hole]]
+> a conversion takes the items away: ['slice',['a',hole,hole],['a'],'fill',['a',hole,hole,{valueOf:function valueOf() { [native code] }},{valueOf:function valueOf() { [native code] }}],['a',hole,hole,{valueOf:function valueOf() { [native code] }},{valueOf:function valueOf() { [native code] }}],'indexOf',-1,['a'],'includes',false,['a'],'lastIndexOf',-1,['a'],'copyWithin',[hole],[hole],'splice',['a',hole,hole],[hole,hole]]
+== async-stack.js
+< () => new A().m():
+> function () { [native code] }:
+< () => A.s():
+> function () { [native code] }:
+< () => deep(3):
+> function () { [native code] }:
+< () => deep(20):
+> function () { [native code] }:
+< () => o.f():
+> function () { [native code] }:
+< () => middle():
+> function () { [native code] }:
+== bigint.js
+< BigInt SyntaxError: Cannot convert () => 1 to a BigInt
+> BigInt SyntaxError: Cannot convert function () { [native code] } to a BigInt
+< mistakes TypeError: a is not a function
+< mistakes TypeError: a.b is not a function
+> mistakes TypeError: (intermediate value) is not a function
+> mistakes TypeError: (intermediate value).b is not a function
+< mistakes TypeError: a is not iterable
+> mistakes TypeError: bigint 1 is not iterable (cannot read property Symbol(Symbol.iterator))
+== calls.js
+< 1- 3 3 14 6 2 12 TypeError: num is not a function TypeError: nothing is not a function TypeError: Class constructor K cannot be invoked without 'new' TypeError: later is not a function
+< 2,4,19,-4,5-,9 TypeError: fn is not a function
+> 1- 3 3 14 6 2 12 TypeError: (intermediate value) is not a function TypeError: (intermediate value) is not a function TypeError: Class constructor K cannot be invoked without 'new' TypeError: (intermediate value) is not a function
+> 2,4,19,-4,5-,9 TypeError: (intermediate value) is not a function
+< TypeError: arrow is not a function
+> TypeError: (intermediate value) is not a function
+== console.js
+< ()=>1 -0
+> function () { [native code] } -0
+== elements-beside.js
+< function frozen TypeError: Cannot assign to read only property '3' of function '() => 1'
+> function frozen TypeError: Cannot assign to read only property '3' of function 'function () { [native code] }'
+== known-calls.js
+< no push: "TypeError: a.push is not a function"
+> no push: "TypeError: (intermediate value).push is not a function"
+== language.js
+< object literals: {0:'h',1:'i',5:4,a:7,key1:2,s t:3,m:m() { },b:6}
+> object literals: {0:'h',1:'i',5:4,a:7,key1:2,s t:3,m:function m() { [native code] },b:6}
+< fields: [{5:2,a:1,b:2,c:undefined,f:() => this.a,x y:1},2,2,5,6]
+> fields: [{5:2,a:1,b:2,c:undefined,f:function f() { [native code] },x y:1},2,2,5,6]
+== late.js
+< shape: 1 shape true 152 get late g 0 false object called
+< text: set late(x)  ["c" + 1](x =  async *g(n) function () { 
+> shape: 1 shape true 34 get late g 0 false object called
+> text: function set function c1()  function g( function () { 
+== library-array.js
+< join inherited: ["0x => xprotox => x2x => xobjx => x4",[0,hole,2,hole,4],"0,2,4"]
+> join inherited: ["0function () { [native code] }protofunction () { [native code] }2function () { [native code] }objfunction () { [native code] }4",[0,hole,2,hole,4],"0,2,4"]
+== library-function.js
+< toString: ["m ( ) { }","get  x ( ) { return 1; }","async  * g ( ) { }","[\"a\" + \"b\"] ( ) { }","function  ( )  { }","( )  => 1","#p ( ) { }","class  { /* a */ }","async  /* b */ x /* c */ ( ) { /* d */ }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]
+> toString: ["function m() { [native code] }","function get x() { [native code] }","function g() { [native code] }","function ab() { [native code] }","function f() { [native code] }","function h() { [native code] }","function () { [native code] }","function () { [native code] }","function x() { [native code] }","function Map() { [native code] }","function call() { [native code] }","function get flags() { [native code] }","function [Symbol.match]() { [native code] }","function () { [native code] }","function () { [native code] }","function () { [native code] }"]
+== mistakes.js
+< 1 TypeError: u is not a function 11:24
+< 2 TypeError: n is not a function 11:35
+< 3 TypeError: o.b is not a function 11:48
+< 4 TypeError: o.a is not a function 11:61
+< 5 TypeError: o.nested.b is not a function 11:81
+< 6 TypeError: o.f(...).b is not a function 11:98
+< 7 TypeError: o.nested.list[0] is not a function 11:125
+< 8 TypeError: o[o.k] is not a function 11:141
+< 9 TypeError: o.b is not a function 11:157
+< 10 TypeError: o.b c is not a function 11:175
+< 11 TypeError: list.b is not a function 11:190
+< 12 TypeError: "abc".b is not a function 11:207
+< 13 TypeError: 5.b is not a function 11:222
+< 14 TypeError: this.b is not a function 11:238
+< 15 TypeError: o.f(...).nested.list.b is not a function 12:33
+< 16 TypeError: o?.b is not a function 12:47
+> 1 TypeError: (intermediate value) is not a function 11:24
+> 2 TypeError: (intermediate value) is not a function 11:35
+> 3 TypeError: (intermediate value).b is not a function 11:48
+> 4 TypeError: (intermediate value).a is not a function 11:61
+> 5 TypeError: (intermediate value).nested.b is not a function 11:81
+> 6 TypeError: (intermediate value).b is not a function 11:98
+> 7 TypeError: (intermediate value) is not a function 11:125
+> 8 TypeError: (intermediate value) is not a function 11:141
+> 9 TypeError: (intermediate value).b is not a function 11:157
+> 10 TypeError: (intermediate value).b c is not a function 11:175
+> 11 TypeError: (intermediate value).b is not a function 11:190
+> 12 TypeError: (intermediate value).b is not a function 11:207
+> 13 TypeError: (intermediate value).b is not a function 11:222
+> 14 TypeError: (intermediate value).b is not a function 11:238
+> 15 TypeError: (intermediate value).nested.list.b is not a function 12:33
+> 16 TypeError: (intermediate value).b is not a function 12:47
+< 18 TypeError: list[5] is not a function 12:83
+< 19 TypeError: (intermediate value)(...) is not a function 12:104
+> 18 TypeError: (intermediate value) is not a function 12:83
+> 19 TypeError: (intermediate value) is not a function 12:104
+< 22 TypeError: o.f.b is not a function 12:146
+< 23 TypeError: (intermediate value) is not a function 12:165
+< 24 TypeError: o.nested.list.b is not a function 14:8
+< 25 TypeError: t is not a function 14:34
+< 26 TypeError: true.b is not a function 14:53
+< 27 TypeError: "x".b is not a function 14:68
+< 28 TypeError: [].b is not a function 14:82
+< 29 TypeError: {}.b is not a function 14:98
+< 30 TypeError: o.b is not a function 14:114
+> 22 TypeError: (intermediate value).f.b is not a function 12:146
+> 23 TypeError: (intermediate value).b is not a function 12:165
+> 24 TypeError: (intermediate value).nested.list.b is not a function 14:8
+> 25 TypeError: (intermediate value) is not a function 14:34
+> 26 TypeError: (intermediate value).b is not a function 14:53
+> 27 TypeError: (intermediate value).b is not a function 14:68
+> 28 TypeError: (intermediate value).b is not a function 14:82
+> 29 TypeError: (intermediate value).b is not a function 14:98
+> 30 TypeError: (intermediate value).b is not a function 14:114
+< 32 TypeError: u is not a constructor 16:28
+< 33 TypeError: o.a is not a constructor 16:43
+< 34 TypeError: o.f is not a constructor 16:60
+> 32 TypeError: (intermediate value) is not a constructor 16:28
+> 33 TypeError: (intermediate value).a is not a constructor 16:43
+> 34 TypeError: (intermediate value).f is not a constructor 16:60
+< 36 TypeError: n is not a constructor 16:100
+< 37 TypeError: o.nested.b is not a constructor 16:115
+> 36 TypeError: (intermediate value) is not a constructor 16:100
+> 37 TypeError: (intermediate value).nested.b is not a constructor 16:115
+< 75 TypeError: Cannot destructure property 'a' of 'u' as it is undefined. 22:21
+> 75 TypeError: Cannot destructure property 'a' of 'undefined' as it is undefined. 22:21
+< 77 TypeError: Cannot destructure 'u' as it is undefined. 22:84
+< 78 TypeError: u is not iterable 22:110
+< 79 TypeError: {} is not iterable 22:136
+< 80 TypeError: 5 is not iterable 22:163
+> 77 TypeError: Cannot destructure 'undefined' as it is undefined. 22:84
+> 78 TypeError: undefined is not iterable (cannot read property Symbol(Symbol.iterator)) 22:110
+> 79 TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator)) 22:136
+> 80 TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator)) 22:163
+< 84 TypeError: Cannot destructure property 'a' of 'u' as it is undefined. 22:280
+< 85 TypeError: Cannot destructure 'u' as it is undefined. 22:326
+< 86 TypeError: Cannot destructure property 'a' of 'n' as it is null. 22:348
+< 87 TypeError: 5 is not iterable 24:29
+< 88 TypeError: u is not iterable 24:60
+< 89 TypeError: o is not iterable 24:91
+< 90 TypeError: o.nested is not iterable 24:122
+< 91 TypeError: u is not iterable 24:146
+< 92 TypeError: 5 is not iterable 24:160
+< 93 TypeError: o is not iterable 24:174
+< 94 TypeError: u is not iterable 24:191
+< 95 TypeError: 5 is not iterable 24:208
+< 96 TypeError: o.b is not iterable 24:236
+> 84 TypeError: Cannot destructure property 'a' of 'undefined' as it is undefined. 22:280
+> 85 TypeError: Cannot destructure 'undefined' as it is undefined. 22:326
+> 86 TypeError: Cannot destructure property 'a' of 'null' as it is null. 22:348
+> 87 TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator)) 24:29
+> 88 TypeError: undefined is not iterable (cannot read property Symbol(Symbol.iterator)) 24:60
+> 89 TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator)) 24:91
+> 90 TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator)) 24:122
+> 91 TypeError: undefined is not iterable (cannot read property Symbol(Symbol.iterator)) 24:146
+> 92 TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator)) 24:160
+> 93 TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator)) 24:174
+> 94 TypeError: undefined is not iterable (cannot read property Symbol(Symbol.iterator)) 24:191
+> 95 TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator)) 24:208
+> 96 TypeError: undefined is not iterable (cannot read property Symbol(Symbol.iterator)) 24:236
+< 109 TypeError: Class extends value f() { return this; } is not a constructor or null 28:79
+> 109 TypeError: Class extends value function f() { [native code] } is not a constructor or null 28:79
+< 139 TypeError: o.f.call.call is not a function 30:470
+> 139 TypeError: (intermediate value).f.call is not a function 30:470
+== old.js
+< texts of functions: ["async /* a */ m() { }","get x() { return 1; }","#p() { }","class A { static  async /* a */ m() { } static get x() { return 1; } static #p() { } static p() { return this.#p; } constructor() { } }"]
+> texts of functions: ["function m() { [native code] }","function get x() { [native code] }","function () { [native code] }","function A() { [native code] }"]
+== pairs.js
+< TypeError undefined is not iterable
+> TypeError undefined is not iterable (cannot read property Symbol(Symbol.iterator))
+== passed-arguments.js
+< wrong: "TypeError: Cannot read properties of undefined (reading 'apply')" [1,2] "TypeError: 5.apply is not a function" "TypeError: Class constructor C cannot be invoked without 'new'"
+> wrong: "TypeError: Cannot read properties of undefined (reading 'apply')" [1,2] "TypeError: (intermediate value).apply is not a function" "TypeError: Class constructor C cannot be invoked without 'new'"
+< call of none: "TypeError: target.call.call is not a function" "TypeError: {}.call is not a function" "TypeError: Cannot read properties of null (reading 'call')" "TypeError: Class constructor C cannot be invoked without 'new'" [1,2,null,1] "TypeError: Object.create(...).call is not a function"
+> call of none: "TypeError: (intermediate value).call is not a function" "TypeError: (intermediate value).call is not a function" "TypeError: Cannot read properties of null (reading 'call')" "TypeError: Class constructor C cannot be invoked without 'new'" [1,2,null,1] "TypeError: (intermediate value).call is not a function"
+== readonly.js
+< Cannot assign to read only property 'a' of function 'function foo() { }'
+< Cannot delete property 'a' of function foo() { }
+> Cannot assign to read only property 'a' of function 'function foo() { [native code] }'
+> Cannot delete property 'a' of function foo() { [native code] }
+< Cannot assign to read only property 'a' of function 'class A { }'
+< Cannot delete property 'a' of class A { }
+> Cannot assign to read only property 'a' of function 'function A() { [native code] }'
+> Cannot delete property 'a' of function A() { [native code] }
+< class A { }
+< class A2 { constructor() { } x() { } }
+< class extends B { y = 1 }
+< class C extends B { #x() { } }
+< class { static z = 1 }
+> function A() { [native code] }
+> function A2() { [native code] }
+> function () { [native code] }
+> function C() { [native code] }
+> function () { [native code] }
+== stack.js
+< TypeError: x.foo is not a function
+> TypeError: (intermediate value).foo is not a function

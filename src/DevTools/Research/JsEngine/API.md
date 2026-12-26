@@ -210,6 +210,53 @@ double runs = script.Run().AsNumber();
 parts are [modules](Modules/README.md), assemblies of their own: `Libraries = { JsTemporal.Library }`. One of them reads [source maps](Modules/SourceMaps/README.md): errors, profiles and the debugger name the files that a bundler made
 the script from.
 
+## Scripts as bytecode
+
+A script can be compiled before the game runs: the phone reads the result without a parser and a compiler, and only the functions that are called.
+
+```csharp
+// In the build, or on your server
+using (var build = new Engine())
+using (var file = File.Create(path))
+	build.CompileModule(code, "enemy.ts").Save(file);
+
+// In the game: the text only if the file is from another version of the engine
+byte[] bytes = File.ReadAllBytes(path);
+using var engine = new Engine(new EngineOptions
+{
+	ModuleLoader = (specifier, importer) => Engine.CanLoad(bytes) ? new JsSource(specifier, bytes) : new JsSource(specifier, code),
+});
+JsValue enemy = engine.Import("enemy.ts");
+```
+
+`Compile(..).Save(stream)` and `engine.Load(bytes)` are the same for a script. [Bytecode.md](Bytecode.md) has the format, what it costs, and what is checked.
+
+- **What to keep:** `JsBytecode.Places`, the default, has the line and column of errors. `Source` keeps the text too, for messages that name everything, a debugger, `Reload` and `eval`. `Code` has neither.
+- **A file belongs to one version of the engine.** `CanLoad` says whether it fits. Ship the text beside it, or compile for each version that players have. `JsScripts` in Unity takes both and chooses.
+- **It is as little to be trusted as a text.** A damaged or hostile file gives a `JsException` and never more, but what it runs is what somebody wrote. Sign what comes from a server.
+- Keep the array as it is while the engine lives: functions are read from it when they are first called.
+
+### Compile a text only once
+
+A game that ships texts, or gets them from a server, need not compile them at each start. A cache keeps what the first start has compiled:
+
+```csharp
+// Once in the game
+JsCache cache = JsCache.InFolder(folder, build);
+
+// For each engine
+using var engine = new Engine(new EngineOptions { Cache = cache });
+engine.Run(code, "enemy.js"); // compiled at the first start, read at each later one
+engine.Tick();                // once per frame, as always: it writes on another thread
+```
+
+- **Nothing else changes.** Scripts and modules do the same as from their texts, errors and `f.toString()` too. A file that is missing, damaged or of another text is no error: the text is compiled and the file written anew. `Loaded` and `Compiled` say how often which.
+- **`build`** has to be another text for each build of the game, since a new engine may compile the same text to something else.
+- **The first start waits for nothing:** `Tick` begins to write when the scripts have run, on a thread of low priority that compiles each of them once more. In a browser, where there are no threads, it is one script for each `Tick`.
+- **Not kept** are texts of less than 1,000 characters, which take less time than a file, and scripts that call `eval` by its name.
+- **The folder** belongs to the cache alone. At 32 MB, or what you say, the files go that nobody has used for the longest time. Another place than a folder: `new JsCache(build, read, write)`.
+- **Who can write into the folder can change what the scripts do.** `WithKey` puts a hash with a key on each file. [Bytecode.md](Bytecode.md#a-text-that-is-compiled-once) says what that helps against.
+
 ## Which function takes the time?
 
 ```csharp
@@ -267,7 +314,7 @@ Each can come later without a change to what is here; none can go once it is in.
 | `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that; `Attach` if the object is there |
 | `Task` and `Awaitable` for promises | `TryGetResult` in a coroutine |
 | `Delete`, `Has`, symbols as keys | `engine.Global.Get("Reflect").Invoke("deleteProperty", o, "name")` |
-| Sharing compiled scripts between engines | the code has names of its engine in it |
+| Sharing compiled scripts between engines | the code has names of its engine in it; the bytes of a saved one serve all |
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
 
@@ -334,6 +381,7 @@ with `UNITY_DATA` also with Unity's own compilers and assemblies, which are neve
 
 ```text
 CompiledScript.Run(): public JsValue
+CompiledScript.Save(Stream stream, JsBytecode parts = 1): public void
 CompiledScript: sealed class
 ConsoleLevel.Debug:  = 0
 ConsoleLevel.Error:  = 4
@@ -344,11 +392,14 @@ ConsoleLevel: enum : int
 Engine..ctor(): public constructor
 Engine..ctor(EngineOptions options): public constructor
 Engine.Attach(object o, JsValue type): public JsValue
+Engine.CanLoad(byte[] bytes): public static bool
 Engine.Compile(string code, string fileName = "script.js"): public CompiledScript
+Engine.CompileModule(string code, string name): public CompiledScript
 Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
+Engine.Load(byte[] bytes): public CompiledScript
 Engine.NewArray(): public JsValue
 Engine.NewBytes(ArraySegment<byte> bytes): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
@@ -363,6 +414,7 @@ Engine.Version: public static Version { get; }
 Engine.WaitForDebugger(int milliseconds): public bool
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
+EngineOptions.Cache: public JsCache { get; set; }
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }
 EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.Libraries: public IList<JsLibrary> { get; }
@@ -379,6 +431,18 @@ JsArguments.Engine: public Engine { get; }
 JsArguments.Item[int index]: public JsValue { get; }
 JsArguments.This: public JsValue { get; }
 JsArguments: ref struct
+JsBytecode.Code:  = 0
+JsBytecode.Places:  = 1
+JsBytecode.Source:  = 2
+JsBytecode: enum : int
+JsCache..ctor(string build, Func<string, byte[]> read, Action<string, byte[]> write): public constructor
+JsCache.Compiled: public int { get; }
+JsCache.InFolder(string folder, string build, long mostBytes = 33554432): public static JsCache
+JsCache.LastError: public Exception { get; }
+JsCache.Loaded: public int { get; }
+JsCache.WithKey(byte[] key): public JsCache
+JsCache.Write(): public void
+JsCache: sealed class
 JsCallback: delegate JsValue (JsArguments arguments)
 JsException.Column: public int { get; }
 JsException.ErrorText: public string { get; }
@@ -414,13 +478,17 @@ JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }
 JsPromise: sealed class
+JsScripts..ctor(string version, IEnumerable<JsSource> files): public constructor
 JsScripts..ctor(string version, IEnumerable<KeyValuePair<string, string>> files): public constructor
+JsScripts.Bytecode: public IReadOnlyDictionary<string, JsSource> { get; }
 JsScripts.Files: public IReadOnlyDictionary<string, string> { get; }
 JsScripts.Read(byte[] data, Func<byte[], byte[], bool> isSigned = null): public static JsScripts
 JsScripts.ToBytes(Func<byte[], byte[]> sign = null): public byte[]
 JsScripts.Version: public string { get; }
 JsScripts: sealed class
+JsSource..ctor(string name, byte[] bytecode): public constructor
 JsSource..ctor(string name, string code): public constructor
+JsSource.Bytecode: public byte[] { get; }
 JsSource.Code: public string { get; }
 JsSource.Name: public string { get; }
 JsSource: sealed class

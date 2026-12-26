@@ -2,7 +2,7 @@
 
 `python3 check.py` plants the faults of [faults.txt](faults.txt) one at a time in a copy of the sources (four copies at the same time), builds the engine and
 runs the test that the fault names (`test`). If that one does not notice, the others follow until one does: what `check.sh` runs, `chains.sh` and `limits.sh`; or, for
-code that no script reaches, the suites `api` (`Tests/Api`), `border` (`Interop/Tests`), `debugger` (`debugger.py`) and `unity` (the package on stubs of Unity).
+code that no script reaches, the suites `api` (`Tests/Api`), `border` (`Interop/Tests`), `bytecode` (`bytecode.sh`), `debugger` (`debugger.py`) and `unity` (the package on stubs of Unity).
 It names the test that noticed, and every fault that none does. It ends with 1 for one of these, and for a fault whose lines are no longer in the sources: write it anew then.
 
 - `python3 check.py limit parser`: those with one of these words in the name. `--all`: every test that notices, not only the first.

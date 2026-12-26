@@ -31,6 +31,8 @@ Package, Web, Atomics and DeterministicMath are measured with Unity 6000.0.85f1,
 [PartSize](../../../PartSize/README.md) (`WITHOUT="proxy eval"` with [parts.txt](parts.txt)) empties the methods of a part instead. It needs no change in the engine and is good for a first look: before the ticks
 were there it said 80 KB for five of these parts, 21 for the text of objects and 29 for `\p{..}`. It is too low where a class keeps its tables and types, and too high where others take the part's place.
 
+**The parser and the compiler** together are 169 KB of download at Minimal and 220 at High, for a game that has nothing but [compiled files](../../Bytecode.md#measured), and what reads those files is 21 and 11 (Unity 6000.0.85f1). Neither is a tick: they are the parts `compiler` and `bytecode` of parts.txt.
+
 ## What a finished game does not have
 
 The debugger, the profiler and `Engine.Reload` are for the editor and for development builds. The same game at 1593637c2, before and after they left (the profiler was not there yet):

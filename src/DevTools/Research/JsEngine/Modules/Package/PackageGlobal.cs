@@ -111,8 +111,12 @@ namespace JsEngine
 					return RunModule(text, c, wanted);
 
 				R.IsPackage = true;
-				JsFunction script = Compiler.CompileScript(R, text, false, false, m_Name);
+				JsFunction script = R.CodeOf(text, false, m_Name, null, null, m_Originals.PutInto);
 				R.IsPackage = false;
+
+				if (script == null)
+					return false;
+
 				m_Originals.PutInto(script.Code);
 				R.Stack[c] = Value.Of(R.Global);
 				return R.Call(script, c, 0, c);

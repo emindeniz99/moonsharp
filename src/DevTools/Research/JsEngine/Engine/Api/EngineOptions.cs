@@ -33,6 +33,12 @@ namespace JsEngine
 		/// </summary>
 		public bool HotReload { get; set; }
 
+		/// <summary>
+		/// Keeps the compiled code of scripts and modules between two starts of the game, so that a text is compiled only once: <see cref="JsCache.InFolder"/>. Without effect while a debugger or
+		/// <see cref="HotReload"/> is on.
+		/// </summary>
+		public JsCache Cache { get; set; }
+
 		/// <summary>The local time of Date: minutes east of Greenwich. 0 is UTC.</summary>
 		public int TimeZoneMinutes { get; set; }
 
@@ -60,7 +66,7 @@ namespace JsEngine
 		public static JsLibrary BigIntegers { get { return new JsLibrary(Library.BigInts.Install); } }
 	}
 
-	/// <summary>The text of a module, from <see cref="EngineOptions.ModuleLoader"/>.</summary>
+	/// <summary>The text of a module or its bytecode, from <see cref="EngineOptions.ModuleLoader"/>.</summary>
 	public sealed class JsSource
 	{
 		/// <param name="name">One name for one module, such as its path. It comes back as the second argument of the loader; .ts at its end means TypeScript.</param>
@@ -71,10 +77,24 @@ namespace JsEngine
 			Code = code ?? throw new ArgumentNullException(nameof(code));
 		}
 
+		/// <param name="name">One name for one module, as above. It need not be the one that it was compiled with.</param>
+		/// <param name="bytecode">What <see cref="CompiledScript.Save"/> wrote. It must not change any more.</param>
+		public JsSource(string name, byte[] bytecode)
+		{
+			Name = name ?? throw new ArgumentNullException(nameof(name));
+			Bytecode = bytecode ?? throw new ArgumentNullException(nameof(bytecode));
+			Loader = Engine.BytecodeLoader;
+		}
+
 		/// <summary>The name of the module.</summary>
 		public string Name { get; }
 
-		/// <summary>The text of the module.</summary>
+		/// <summary>The text of the module, or null.</summary>
 		public string Code { get; }
+
+		/// <summary>The module as bytecode, or null.</summary>
+		public byte[] Bytecode { get; }
+
+		internal readonly BytecodeLoader Loader;
 	}
 }

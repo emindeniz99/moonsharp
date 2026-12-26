@@ -1,0 +1,20 @@
+Fault: the text of a script that came from the cache stays two bytes for each character
+Test: unit ScriptCacheTests.ScriptCache_TheTextTakesNoMoreMemory
+
+diff --git a/src/MoonSharp.Interpreter/Debugging/SourceCode.cs b/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
+index 069ac03..55ee329 100644
+--- a/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
++++ b/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
+@@ -276,7 +276,11 @@ namespace MoonSharp.Interpreter.Debugging
+ 		/// </summary>
+ 		internal long Pack()
+ 		{
+-			byte[] bytes = m_Bytes ?? Bytes(); // no lexer has read the text of bytecode (ScriptCache)
++			byte[] bytes = m_Bytes;
++
++			if (bytes == null)
++				return 0;
++
+ 			DropBytes();
+ 
+ 			if (!m_IsAscii || bytes.Length < 64)

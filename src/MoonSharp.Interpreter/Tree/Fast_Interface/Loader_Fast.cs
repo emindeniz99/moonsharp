@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			return new ScriptLoadingContext(script)
 			{
 				Scope = new BuildTimeScope(),
-				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55, File = source.IsFile }
+				Lexer = new Lexer(source.SourceID, source.Code, source.TextOrNull.Bytes(), true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55, File = source.IsFile }
 			};
 		}
 

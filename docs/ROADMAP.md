@@ -141,8 +141,10 @@ gives a clear error, and the same for `REGISTER_VM=0` in the test runners go wit
 2. **One unit for limits**: counted for each block and weighted, so that a budget means the same in later versions.
    In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
    and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
-3. **A load that allocates less**: about a third of it is the collector and a third the lexer
-   ([where it goes](research/2026-12-25-after-one-engine.md#what-a-load-costs-now)). What a script holds of its source can shrink by another
+3. **Loads, measured on a phone first** ([what to run](research/2026-12-25-late-compiling.md#for-a-phone)). On the desktop no other step is worth 5%.
+   Compiling a function at its first call does not pay for source, because a check for syntax errors is half of a load and 52% of the code of 30 libraries is
+   called ([worked out](research/2026-12-25-late-compiling.md#compiling-a-function-at-its-first-call)). For bytecode it could take the load from 0.51 to 0.30 of that from
+   source, for a new format and a check at the first call. What a script holds of its source can shrink by another
    fifth ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
    text of a source after its load would save 1 KB for each KB of ASCII; it is not built, because then a debugger that attaches later, or a host
    that shows the line of an error, has no text.

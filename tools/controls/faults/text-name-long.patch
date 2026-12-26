@@ -1,0 +1,16 @@
+Fault: a name of more than 16 characters is any other of its length in the same chain
+Test: unit LoadBuffersTests.Load_NamesThatDifferInOneCharacter
+
+diff --git a/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs b/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
+index f415c4e..6f159a5 100644
+--- a/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
++++ b/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
+@@ -121,7 +121,7 @@ namespace MoonSharp.Interpreter.Tree
+ 				ref Entry e = ref entries[i];
+ 
+ 				if (e.Key == key && e.Key2 == key2
+-					&& (key != 0 || (e.Hash == hash && e.Name.Length == length && string.CompareOrdinal(e.Name, 0, code, start, length) == 0)))
++					&& (key != 0 || e.Name.Length == length))
+ 				{
+ 					type = e.Type;
+ 

@@ -50,6 +50,8 @@ namespace JsEngine
 	// standard: split and matchAll of a class that extends RegExp do not call its constructor.
 	sealed partial class Compiler
 	{
+		JsError m_Refused; // the first wrong pattern, in the compiler of the whole text
+
 		Pattern PatternOf(Parsing.RegExpLiteral e)
 		{
 			string error;
@@ -1456,6 +1458,8 @@ namespace JsEngine
 
 	sealed partial class Compiler
 	{
+		JsError m_Refused { get { return null; } }
+
 		Pattern PatternOf(Parsing.RegExpLiteral e) { throw Refused(LeftOut.Why("a regular expression", LeftOut.RegExp)); }
 
 		void CheckPatterns(Parsing.LateFunction late)

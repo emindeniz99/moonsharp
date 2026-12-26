@@ -21,8 +21,8 @@
     <InternalsVisibleTo Include="JsEngine.DeterministicMath" />
     <InternalsVisibleTo Include="JsEngine.Package" />
     <InternalsVisibleTo Include="JsEngine.Web" />
-    <InternalsVisibleTo Include="package-tests" />
     <InternalsVisibleTo Include="JsEngine.Jsx" />
     <InternalsVisibleTo Include="JsEngine.Packages" />
+    <InternalsVisibleTo Include="package-tests" />
   </ItemGroup>
 </Project>

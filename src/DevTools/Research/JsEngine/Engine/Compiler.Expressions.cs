@@ -7,8 +7,6 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
-		JsError m_Refused; // the first wrong pattern, in the compiler of the whole text
-
 		// ---- conditions ----
 
 		// Jumps when the truth of e is `when`.

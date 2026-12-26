@@ -29,6 +29,16 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 **Without a module** a finished game is the same as before the modules came, against the core at 61ba9ca6 and in a game with `UnityEngine`: 9,605,360 bytes of machine code, 18,164,512 of the stripped file and
 2,997,112 of metadata at Minimal, 8,449,168, 16,177,264 and 2,481,036 at High. The download is 27 and 22 bytes larger, since the metadata says of some methods that they are internal and not private.
 
+What a game without a tick pays for the places in the core that the web, the waits and the console in Unity, and the count of objects have, in a game without `UnityEngine`:
+
+| | machine code, High | download | machine code, Minimal | download |
+|---|---:|---:|---:|---:|
+| the core at a459da5a | 3,889,500 | 2,913,900 | 5,069,832 | 3,720,597 |
+| with `Package`, `Web`, `Atomics`, `DeterministicMath` | +1,072 | +314 | +1,460 | +1,715 |
+| and the waits and the console | +1,668 | +2,172 | +2,160 | +2,723 |
+| and the count of objects | +476 | +566 | +568 | +788 |
+| all of it, against the core at 0086580e with JSX, packages and compiled files | +2,040 | +2,234 | +2,380 | +4,778 |
+
 **With it**, against the same game without it:
 
 | | machine code, High | download | machine code, Minimal | download |

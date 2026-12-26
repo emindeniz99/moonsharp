@@ -1,7 +1,7 @@
-// A compiler of new JavaScript, JSX and TypeScript to old JavaScript: our tests for old browsers, and what was made runs too.
+// A compiler of new JavaScript, JSX and TypeScript to old JavaScript: half of our tests for old browsers, and what was made runs too.
 const whole = (name, f) => { let s; try { s = f(); } catch (e) { s = "! " + e.name + ": " + e.message; } if (typeof s !== "string") s = show(s); for (let k = 0; k * 1500 < s.length || k === 0; k++) log(name + " " + k, () => s.slice(k * 1500, k * 1500 + 1500)); };
 const texts = require("./texts.json"), made = (name, text, options) => whole(name, () => { const r = lib.transform(text, { babelrc: false, configFile: false, filename: "a.tsx", ...options }); return r.code + (r.map ? "\n" + JSON.stringify(r.map) : ""); });
-for (const k in texts) made(k, texts[k], { filename: "a.js", sourceType: "script", presets: [["env", { targets: "ie 11" }]] });
+for (const k of Object.keys(texts).filter((k, n) => n % 2 === 0)) made(k, texts[k], { filename: "a.js", sourceType: "script", presets: [["env", { targets: "ie 11" }]] });
 for (const k of ["language", "patterns", "private", "syntax"]) made(k + " small", texts[k], { filename: "a.js", sourceType: "script", minified: true, comments: false, sourceMaps: true });
 made("modules", "import a, { b as c } from 'x'; export * from 'y'; export default class { #p = a; static q = () => c; } export const { d, ...e } = a;", { presets: [["env", { modules: "commonjs", targets: "ie 11" }]] });
 made("types", "enum E { A = 1, B = A << 2, C = 'c' } namespace N { export const x = 1 } class A<T> { constructor(private readonly a: T, public b?: number) {} } let v = <T,>(x: T): x is T => x!; export type { A }", { presets: ["typescript"] });

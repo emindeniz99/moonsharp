@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace JsEngine
 {
@@ -7,15 +8,30 @@ namespace JsEngine
 	{
 		readonly Engine m_Engine;
 		readonly JsFunction m_Function;
+		readonly Module m_Module; // from CompileModule, else null
 
-		internal CompiledScript(Engine engine, JsFunction function)
+		internal CompiledScript(Engine engine, JsFunction function, Module module)
 		{
 			m_Engine = engine;
 			m_Function = function;
+			m_Module = module;
 		}
 
 		/// <summary>Runs it, and gives the value of its last expression. It can run many times.</summary>
-		public JsValue Run() { return m_Engine.RunScript(m_Function); }
+		public JsValue Run() { return m_Module == null ? m_Engine.RunScript(m_Function) : throw new InvalidOperationException("a module is run by Engine.Import"); }
+
+		/// <summary>
+		/// Writes the compiled code, for <see cref="Engine.Load"/> or <see cref="JsSource"/> in an engine of the same version: that one needs no parser, no compiler and less time. The same script gives the
+		/// same bytes.
+		/// </summary>
+		public void Save(Stream stream, JsBytecode parts = JsBytecode.Places)
+		{
+			if (stream == null)
+				throw new ArgumentNullException(nameof(stream));
+
+			byte[] bytes = m_Engine.Write(m_Function, m_Module, parts);
+			stream.Write(bytes, 0, bytes.Length);
+		}
 	}
 
 	/// <summary>A function of C# that scripts call: <see cref="Engine.NewFunction"/>.</summary>

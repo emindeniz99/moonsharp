@@ -329,7 +329,7 @@ namespace UnityEngine
 		public static int frameCount { get; set; }
 	}
 
-	public static class Application { public static string version = "1.0", persistentDataPath = "."; public static bool isPlaying = true; public delegate void LogCallback(string condition, string stackTrace, LogType type); public static event LogCallback logMessageReceived; internal static void Say(string text, string stack, LogType type) { if (logMessageReceived != null) logMessageReceived(text, stack, type); } }
+	public static class Application { public static string version = "1.0", persistentDataPath = ".", buildGUID = "0123456789abcdef"; public static bool isPlaying = true; public delegate void LogCallback(string condition, string stackTrace, LogType type); public static event LogCallback logMessageReceived; internal static void Say(string text, string stack, LogType type) { if (logMessageReceived != null) logMessageReceived(text, stack, type); } }
 	public static class PlayerPrefs { static readonly Dictionary<string, string> s_All = new Dictionary<string, string>(); public static string GetString(string key, string defaultValue) { return s_All.TryGetValue(key, out string v) ? v : defaultValue; } public static void SetString(string key, string value) { s_All[key] = value; } }
 	public static class Screen { public static int width = 1170, height = 2532; public static float dpi = 460; }
 

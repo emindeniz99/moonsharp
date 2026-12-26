@@ -244,7 +244,7 @@ namespace JsEngine
 				case Op.RestProperties:
 					{
 						var but = new HashSet<object>();
-						int at, first = bp + i.C, count = i.N >= 0 ? i.N : (int)Stack[first++].Number;
+						int at, first = bp + i.C, count = i.N >= 0 ? i.N : Math.Min(function.FrameSize, (int)Stack[first++].Number);
 						Name name;
 
 						for (int k = 0; k < count; k++)
@@ -376,7 +376,8 @@ namespace JsEngine
 							return Return(a, failed);
 						}
 
-						return Import(specifier, type, (string)c.Object, a, true);
+						// A file can be loaded under another name than the one that it was compiled with.
+						return Import(specifier, type, function.From == null ? (string)c.Object : function.From.Importer, a, true);
 					}
 				case Op.Using:
 					{

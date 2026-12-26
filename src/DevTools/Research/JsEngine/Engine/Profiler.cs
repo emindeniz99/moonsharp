@@ -523,14 +523,14 @@ namespace JsEngine
 				public long[] ByLine = new long[0];
 			}
 
-			string NameOf(Node n) { return n.Code == null ? n.Name : n.Code.IsTop ? "(top of the file)" : m_Runtime.WrittenName(n.Code, null, 0) ?? (string.IsNullOrEmpty(n.Code.Name) ? "(anonymous)" : n.Code.Name); }
+			string NameOf(Node n) { return n.Code == null ? n.Name.Length > 0 ? n.Name : "(anonymous)" : n.Code.IsTop ? "(top of the file)" : m_Runtime.WrittenName(n.Code, null, 0) ?? (string.IsNullOrEmpty(n.Code.Name) ? "(anonymous)" : n.Code.Name); }
 
 			string FileAndLine(FunctionCode code)
 			{
 				string file;
 				int line, column;
 				m_Runtime.PlaceOf(code, code.Start, out file, out line, out column);
-				return file + ":" + line;
+				return line > 0 ? file + ":" + line : file;
 			}
 
 
@@ -552,7 +552,7 @@ namespace JsEngine
 							line = first; // a bundler put a function of another file into this one
 
 						if (line >= lines.Length)
-							Array.Resize(ref lines, 2 * line);
+							Array.Resize(ref lines, 2 * line + 1); // 0: a file with compiled code that has no lines
 
 						lines[line] += n.ByPc[pc];
 					}
@@ -568,7 +568,7 @@ namespace JsEngine
 					object key = (object)n.Code ?? n.Name;
 
 					if (!all.TryGetValue(key, out line))
-						all[key] = line = new Line { Name = NameOf(n), Place = n.Code == null ? n.Name[0] == '(' ? "" : "C#" : FileAndLine(n.Code) };
+						all[key] = line = new Line { Name = NameOf(n), Place = n.Code == null ? n.Name.StartsWith("(", StringComparison.Ordinal) ? "" : "C#" : FileAndLine(n.Code) };
 
 					line.Self += n.Ticks;
 					line.Bytes += n.Bytes;

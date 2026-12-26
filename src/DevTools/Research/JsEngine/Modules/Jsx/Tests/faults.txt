@@ -90,5 +90,5 @@ file Modules/Jsx/JsxFile.cs
 
 == jsx-in-ts: a .ts file takes JSX
 file Engine/Jsx.cs
-- if (runtime.Jsx != null && (file.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase)))
+- if (runtime.Jsx != null && Runtime.IsJsx(file))
 + if (runtime.Jsx != null)

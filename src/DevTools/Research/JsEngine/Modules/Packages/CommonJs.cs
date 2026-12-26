@@ -30,7 +30,10 @@ namespace JsEngine
 		{
 			try
 			{
-				m_Script = Compiler.CompileScript(r, text, false, false, m_Path, null, Parameters);
+				m_Script = r.CodeOf(text, false, m_Path, null, Parameters);
+
+				if (m_Script == null)
+					m_Refused = r.ErrorFor(r.Error); // a limit
 			}
 			catch (JsError e)
 			{

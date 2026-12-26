@@ -72,6 +72,37 @@ static partial class Tests
 				Way("const listeners = [];\nfunction watch(enemy) {\n\tlisteners.push(function onHit() {" + wide + "return enemy; });\n}\nwatch(spawn('a'));" + far, "listeners[0]()", records));
 	}
 
+	// What an earlier start has kept has no notes of the places, and neither has a file. The text has them.
+	static void HeapWaysAndCompiledCode()
+	{
+		var kept = new Kept();
+		string code = s_Filler + Leaky + "globalThis.boss = spawn('a');", made = " = Enemy, made at spawn (enemy.ts:6)";
+
+		foreach (string starts in new[] { "0+1", "1+0", "records 0+0", "1+0" })
+		{
+			JsCache cache = kept.Cache();
+			using var engine = new Engine(new EngineOptions { Cache = cache });
+
+			if (starts.StartsWith("records"))
+				engine.RecordHeap();
+
+			engine.Run(code, "enemy.ts");
+			Check.Same("globalThis.boss" + (starts.StartsWith("records") ? made : " = Enemy"), engine.WhoKeeps(engine.Run("boss")));
+			cache.Write();
+			Check.Same(starts.Split(' ').Last(), cache.Loaded + "+" + cache.Compiled);
+		}
+
+		foreach (JsBytecode parts in new[] { JsBytecode.Source, JsBytecode.Places })
+		{
+			using var engine = new Engine();
+			byte[] bytes = Saved(code, "enemy.ts", parts);
+			engine.RecordHeap();
+			engine.Load(bytes).Run();
+			Check.Same("globalThis.boss" + (parts == JsBytecode.Source ? made : " = Enemy"), engine.WhoKeeps(engine.Run("boss")));
+			Check.Throws<InvalidOperationException>(() => Saved(engine.Compile("1", "one.js"), parts));
+		}
+	}
+
 	static void HeapWaysThroughCollections()
 	{
 		Check.Same("byName.get(\"a\")" + Made, Way("const byName = new Map([['a', spawn('a')]]);", "byName.get('a')"));
@@ -101,7 +132,7 @@ static partial class Tests
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	static JsValue Kept(Engine engine) { return engine.Run("spawn('kept')"); }
+	static JsValue SpawnKept(Engine engine) { return engine.Run("spawn('kept')"); }
 
 	// What only a JsValue holds.
 	static void HeapOfHost()
@@ -109,7 +140,7 @@ static partial class Tests
 		using var engine = new Engine();
 		engine.RecordHeap();
 		engine.Run(Leaky, "enemy.ts");
-		JsValue kept = Kept(engine);
+		JsValue kept = SpawnKept(engine);
 		Check.Same("C#" + Made, engine.WhoKeeps(kept));
 		Check.Same(1, CountOf(engine.CountHeap(), "Enemy"));
 		// One that holds others, also in a ring: C# holds the first.
@@ -241,7 +272,7 @@ static partial class Tests
 		using var engine = new Engine();
 		engine.RecordHeap();
 		engine.Run(Leaky + "const all = [spawn('\"\\\\\\n\u00fc')], byName = new Map([['a', all[0]]]);", "enemy.ts");
-		JsValue kept = Kept(engine);
+		JsValue kept = SpawnKept(engine);
 		var text = new System.IO.StringWriter();
 		engine.WriteHeapSnapshot(text);
 		using System.Text.Json.JsonDocument file = System.Text.Json.JsonDocument.Parse(text.ToString());

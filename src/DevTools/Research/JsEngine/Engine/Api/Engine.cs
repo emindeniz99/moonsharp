@@ -18,6 +18,9 @@ namespace JsEngine
 		/// <summary>An engine with the whole standard library but what <see cref="EngineOptions.Libraries"/> adds, and without limits.</summary>
 		public Engine() : this(new EngineOptions()) { }
 
+		// For the tests, around a runtime that they made.
+		internal Engine(Runtime runtime) { m_Runtime = runtime; }
+
 		/// <summary>An engine with these options. What is changed in them later has no effect.</summary>
 		public Engine(EngineOptions options)
 		{
@@ -27,7 +30,7 @@ namespace JsEngine
 			m_UnhandledError = options.UnhandledError;
 			var r = new Runtime
 			{
-				TimeLimitMs = options.TimeLimitMs, Console = options.Console, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? ""
+				TimeLimitMs = options.TimeLimitMs, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? ""
 			};
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			r.HotReload = options.HotReload;
@@ -41,8 +44,21 @@ namespace JsEngine
 				Func<string, string, JsSource> loader = options.ModuleLoader;
 				r.ModuleLoader = (specifier, referrer) =>
 				{
+					r.InHost = true;
 					JsSource source = loader(specifier, referrer);
-					return source == null ? null : new ModuleSource { Name = source.Name, Text = source.Code, IsTypeScript = IsTypeScript(source.Name) };
+					r.InHost = false;
+					return source == null ? null : new ModuleSource { Name = source.Name, Text = source.Code, Bytes = source.Bytecode, Loader = source.Loader, IsTypeScript = IsTypeScript(source.Name) };
+				};
+			}
+
+			if (options.Console != null)
+			{
+				Action<ConsoleLevel, string> console = options.Console;
+				r.Console = (level, text) =>
+				{
+					r.InHost = true;
+					console(level, text);
+					r.InHost = false;
 				};
 			}
 
@@ -60,6 +76,7 @@ namespace JsEngine
 				r.MemoryLimit = options.MemoryLimit + held;
 			}
 
+			r.Cache = options.Cache?.Code;
 			m_Runtime = r;
 		}
 
@@ -80,6 +97,12 @@ namespace JsEngine
 			if (code == null || fileName == null)
 				throw new ArgumentNullException(code == null ? nameof(code) : nameof(fileName));
 
+			return Compile(code, null, fileName, null);
+		}
+
+		// Of the text or of bytes; module: into this one, which is only to be saved.
+		CompiledScript Compile(string code, byte[] bytes, string fileName, Module module, BytecodeLoader loader = null)
+		{
 			Hold();
 			Runtime r = Used;
 			Entry entry = r.Open();
@@ -90,8 +113,35 @@ namespace JsEngine
 
 			try
 			{
-				if (r.MayCompile(code))
-					return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
+				if (module != null)
+				{
+					if (r.MayCompile(code))
+					{
+						Compiler.CompileModule(r, module, code, IsTypeScript(fileName));
+						return new CompiledScript(this, null, module);
+					}
+				}
+				else if (bytes == null)
+				{
+					JsFunction f = r.CodeOf(code, IsTypeScript(fileName), fileName, null);
+
+					if (f != null)
+						return new CompiledScript(this, f, null);
+				}
+				else
+				{
+					bool isTypeScript;
+					JsFunction loaded = loader(r, bytes, null, null, out code, out isTypeScript, out fileName);
+
+					if (code != null && r.MayCompile(code))
+						loaded = Compiler.CompileScript(r, code, isTypeScript, false, fileName);
+
+					if (loaded != null)
+						return new CompiledScript(this, loaded, null);
+
+					if (!r.IsStopped)
+						limit = r.ExceptionFor(this, r.Error, false);
+				}
 			}
 			catch (JsError e)
 			{
@@ -234,6 +284,9 @@ namespace JsEngine
 			{
 				r.TaskDeadline = long.MaxValue; // also after an exception of the host's own code
 				LetGo();
+
+				if (r.Cache != null)
+					r.Cache.Begin();
 			}
 
 			if (first != null)
@@ -465,12 +518,37 @@ namespace JsEngine
 		// arguments they are in `more`.
 		Value Outside(Doing doing, Value o, Value key, int count, object more, JsValue a = default(JsValue), JsValue b = default(JsValue), JsValue c = default(JsValue))
 		{
+			JsException error;
+			Exception damage = null;
+			Value result;
+
+			// Bytecode.md: a file can have registers whose types are wrong, and nobody looks at those before. The first file can come while this runs, by a loader or a function of the host.
+			try
+			{
+				result = Inside(doing, o, key, count, more, a, b, c, out error);
+			}
+			catch (Exception e)
+			{
+				damage = e;
+				error = null;
+				result = default(Value);
+			}
+
+			if (damage != null)
+				error = DamageIn(damage);
+
+			return error == null ? result : throw error;
+		}
+
+		Value Inside(Doing doing, Value o, Value key, int count, object more, JsValue a, JsValue b, JsValue c, out JsException error)
+		{
 			Hold();
 			Runtime r = Used;
 			Entry entry = r.Open();
 			int thread = m_Thread, at = entry.At;
 			bool ok = false, returned = false;
 			m_Thread = Environment.CurrentManagedThreadId;
+			r.InHost = true; // a wrong argument is the host's mistake
 
 			try
 			{
@@ -481,6 +559,8 @@ namespace JsEngine
 					// Behind this; a function of C# that is called reads them there.
 					for (int k = 0; k < count && doing != Doing.Timer; k++)
 						r.Stack[at + 1 + k] = (many != null ? many[k] : k == 0 ? a : k == 1 ? b : c).For(this);
+
+					r.InHost = false;
 
 					switch (doing)
 					{
@@ -550,11 +630,11 @@ namespace JsEngine
 				}
 			}
 
-			JsException e = ok ? null : r.ExceptionFor(this, r.Error, r.IsStopped);
+			error = ok ? null : r.ExceptionFor(this, r.Error, r.IsStopped);
 			Value result = ok ? r.Stack[at] : Value.Undefined;
 			r.Close(ref entry);
 			LetGo();
-			return e == null ? result : throw e;
+			return result;
 		}
 
 		// An exception of C# in a call from a script becomes an error; what another script threw goes on as it was.

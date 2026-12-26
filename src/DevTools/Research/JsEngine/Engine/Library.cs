@@ -159,7 +159,8 @@ namespace JsEngine
 
 		public object CompilerLists; // the compiler's, from one function to the next
 		// Of a small game most functions are called in its first step, and to read them twice is slower. All files together count.
-		public bool HasMuchText(string source) { return (m_TextLength += source.Length) >= Parsing.ParserOptions.ShortestLateText; }
+		public bool HasMuchText(string source) { return (m_TextLength += source.Length) >= Parsing.ParserOptions.ShortestLateText && !WantsAll; }
+		public bool WantsAll; // the code is for a file, so all of it is compiled at once
 		long m_TextLength;
 		WeakReference m_ParserRoom; // as long as the collector lets it be
 

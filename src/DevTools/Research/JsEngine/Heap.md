@@ -110,4 +110,4 @@ into the developer tools of Chromium 159.
 ## Tests
 
 `Tests/Api/Heaps.cs` and `Interop/Tests/Heaps.cs` plant a leak of each kind and compare the whole way. `JS_HEAP=1 Tests/check.sh dotnet out/app.dll` runs all tests of the engine with `Op.Made` in every function.
-`Tests/faults/check.py heap-` breaks the walk and the recording in 20 places.
+`Tests/faults/check.py heap-` breaks the walk and the recording in 23 places.

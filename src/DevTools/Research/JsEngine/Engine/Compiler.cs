@@ -272,7 +272,10 @@ namespace JsEngine
 				cells[k] = c.m_Bindings[c.m_Captured[k]].Cell;
 
 			if (!isEval)
+			{
+				code.Record = RecordOf(program.Scope, c.m_Captured);
 				runtime.Declare(added);
+			}
 
 			if (code.Debug != null)
 				runtime.Debugger.Loaded(code);
@@ -284,6 +287,22 @@ namespace JsEngine
 
 			options.Room = null;
 			return new JsFunction { Code = code, Cells = cells, Name = "" };
+		}
+
+		static ScriptRecord RecordOf(Scope scope, Many<Variable> captured)
+		{
+			var record = new ScriptRecord { Names = new string[scope.Count], Kinds = new VariableKind[scope.Count], Cells = new string[captured.Count] };
+
+			for (int k = 0; k < scope.Count; k++)
+			{
+				record.Names[k] = scope.Variables[k].Name;
+				record.Kinds[k] = scope.Variables[k].Kind;
+			}
+
+			for (int k = 0; k < captured.Count; k++)
+				record.Cells[k] = captured[k].Name;
+
+			return record;
 		}
 
 		public static ParserOptions OptionsFor(Runtime runtime, string file, bool typeScript)
@@ -339,9 +358,9 @@ namespace JsEngine
 			return Refused(new ParseError { Message = message, Offset = m_Position, Line = line, Column = column }, m_SourceName);
 		}
 
-		static JsError Refused(ParseError error, string file)
+		internal static JsError Refused(ParseError error, string file)
 		{
-			string text = "SyntaxError: " + error.Message, place = file + ":" + error.Line + ":" + error.Column;
+			string text = "SyntaxError: " + error.Message, place = Places.Text(file, error.Line, error.Column);
 			return new JsError(text + " (" + place + ")") { Text = text, Name = "SyntaxError", File = file, Line = error.Line, Column = error.Column, ScriptStack = text + "\n    at " + place };
 		}
 
@@ -1366,7 +1385,12 @@ namespace JsEngine
 				m_RestIsRead = true;
 
 			if (v != null && m_Waiting != null && m_Waiting.Contains(v))
+			{
 				Emit(Op.Fail, Constant(Value.Of("Cannot access '" + v.Name + "' before initialization")), 0, 0, 1);
+
+				if (v.Slot < 0)
+					return to < 0 ? Temporary() : to; // nothing goes on after it
+			}
 
 			if (v != null && !InCell(v) && IsOwn(v))
 				return to < 0 ? v.Slot : Move(to, v.Slot);

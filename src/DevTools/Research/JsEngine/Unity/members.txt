@@ -57,6 +57,8 @@ System.AttributeTargets
 System.AttributeUsageAttribute
 System.AttributeUsageAttribute::Void .ctor(System.AttributeTargets)
 System.BitConverter
+System.BitConverter::static Byte[] GetBytes(Int32)
+System.BitConverter::static Byte[] GetBytes(UInt64)
 System.BitConverter::static Double Int64BitsToDouble(Int64)
 System.BitConverter::static Double ToDouble(Byte[], Int32)
 System.BitConverter::static Int32 SingleToInt32Bits(Single)
@@ -65,6 +67,7 @@ System.BitConverter::static Int64 DoubleToInt64Bits(Double)
 System.BitConverter::static Single Int32BitsToSingle(Int32)
 System.BitConverter::static Single ToSingle(Byte[], Int32)
 System.BitConverter::static String ToString(Byte[])
+System.BitConverter::static UInt64 ToUInt64(Byte[], Int32)
 System.Boolean
 System.Buffer
 System.Buffer::static Void BlockCopy(System.Array, Int32, System.Array, Int32, Int32)
@@ -75,6 +78,8 @@ System.Buffers.Binary.BinaryPrimitives::static Int64 ReadInt64BigEndian(System.R
 System.Buffers.Binary.BinaryPrimitives::static Int64 ReadInt64LittleEndian(System.ReadOnlySpan`1<Byte>)
 System.Buffers.Binary.BinaryPrimitives::static UInt16 ReadUInt16BigEndian(System.ReadOnlySpan`1<Byte>)
 System.Buffers.Binary.BinaryPrimitives::static UInt16 ReadUInt16LittleEndian(System.ReadOnlySpan`1<Byte>)
+System.Buffers.Binary.BinaryPrimitives::static UInt32 ReadUInt32LittleEndian(System.ReadOnlySpan`1<Byte>)
+System.Buffers.Binary.BinaryPrimitives::static UInt64 ReadUInt64LittleEndian(System.ReadOnlySpan`1<Byte>)
 System.Buffers.Binary.BinaryPrimitives::static Void WriteInt32BigEndian(System.Span`1<Byte>, Int32)
 System.Buffers.Binary.BinaryPrimitives::static Void WriteInt32LittleEndian(System.Span`1<Byte>, Int32)
 System.Buffers.Binary.BinaryPrimitives::static Void WriteInt64BigEndian(System.Span`1<Byte>, Int64)
@@ -207,10 +212,17 @@ System.Collections.Generic.SortedDictionary`2
 System.Collections.Generic.SortedDictionary`2+Enumerator
 System.Collections.Generic.SortedDictionary`2+Enumerator::Boolean MoveNext()
 System.Collections.Generic.SortedDictionary`2+Enumerator::System.Collections.Generic.KeyValuePair`2<!0, !1> get_Current()
+System.Collections.Generic.SortedDictionary`2+KeyCollection
+System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator
+System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator::!0 get_Current()
+System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator::Boolean MoveNext()
+System.Collections.Generic.SortedDictionary`2+KeyCollection::System.Collections.Generic.SortedDictionary`2+KeyCollection+Enumerator<!0, !1> GetEnumerator()
 System.Collections.Generic.SortedDictionary`2::!1 get_Item(!0)
 System.Collections.Generic.SortedDictionary`2::Boolean ContainsKey(!0)
+System.Collections.Generic.SortedDictionary`2::Boolean TryGetValue(!0, !1&)
 System.Collections.Generic.SortedDictionary`2::Int32 get_Count()
 System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+KeyCollection<!0, !1> get_Keys()
 System.Collections.Generic.SortedDictionary`2::Void .ctor(System.Collections.Generic.IComparer`1<!0>)
 System.Collections.Generic.SortedDictionary`2::Void Add(!0, !1)
 System.Collections.Generic.SortedDictionary`2::Void set_Item(!0, !1)
@@ -233,6 +245,7 @@ System.Convert::static String ToBase64String(Byte[], Int32, Int32)
 System.Converter`2
 System.Converter`2::Void .ctor(Object, IntPtr)
 System.DateTime
+System.DateTime::Int32 CompareTo(System.DateTime)
 System.DateTime::Int64 get_Ticks()
 System.DateTime::System.DateTime AddMilliseconds(Double)
 System.DateTime::Void .ctor(Int32, Int32, Int32, Int32, Int32, Int32, System.DateTimeKind)
@@ -307,6 +320,7 @@ System.IO.BinaryReader
 System.IO.BinaryReader::Byte[] ReadBytes(Int32)
 System.IO.BinaryReader::Int32 ReadInt32()
 System.IO.BinaryReader::String ReadString()
+System.IO.BinaryReader::System.IO.Stream get_BaseStream()
 System.IO.BinaryReader::Void .ctor(System.IO.Stream)
 System.IO.BinaryWriter
 System.IO.BinaryWriter::Void .ctor(System.IO.Stream)
@@ -315,10 +329,20 @@ System.IO.BinaryWriter::Void Write(Int32)
 System.IO.BinaryWriter::Void Write(String)
 System.IO.Directory
 System.IO.Directory::static String[] GetFiles(String, String, System.IO.SearchOption)
+System.IO.Directory::static System.IO.DirectoryInfo CreateDirectory(String)
+System.IO.DirectoryInfo
 System.IO.File
 System.IO.File::static Boolean Exists(String)
+System.IO.File::static Byte[] ReadAllBytes(String)
 System.IO.File::static String ReadAllText(String)
 System.IO.File::static System.DateTime GetLastWriteTimeUtc(String)
+System.IO.File::static Void Delete(String)
+System.IO.File::static Void Move(String, String)
+System.IO.File::static Void SetLastWriteTimeUtc(String, System.DateTime)
+System.IO.File::static Void WriteAllBytes(String, Byte[])
+System.IO.FileMode
+System.IO.FileStream
+System.IO.FileStream::Void .ctor(String, System.IO.FileMode)
 System.IO.IOException
 System.IO.InvalidDataException
 System.IO.InvalidDataException::Void .ctor(String)
@@ -334,9 +358,11 @@ System.IO.Path::static String GetFullPath(String)
 System.IO.SearchOption
 System.IO.Stream
 System.IO.Stream::Int32 Read(Byte[], Int32, Int32)
+System.IO.Stream::Int64 get_Position()
 System.IO.Stream::Void Dispose()
 System.IO.Stream::Void Flush()
 System.IO.Stream::Void Write(Byte[], Int32, Int32)
+System.IO.Stream::Void WriteByte(Byte)
 System.IO.TextWriter
 System.IO.TextWriter::Void Write(Char)
 System.IO.TextWriter::Void Write(Object)
@@ -452,6 +478,7 @@ System.ObsoleteAttribute
 System.ObsoleteAttribute::Void .ctor(String, Boolean)
 System.OperationCanceledException
 System.OperationCanceledException::Void .ctor(String)
+System.OutOfMemoryException
 System.OverflowException
 System.OverflowException::Void .ctor(String)
 System.ParamArrayAttribute
@@ -461,8 +488,10 @@ System.Predicate`1::Void .ctor(Object, IntPtr)
 System.ReadOnlySpan`1
 System.ReadOnlySpan`1::!0& modreq(System.Runtime.InteropServices.InAttribute) get_Item(Int32)
 System.ReadOnlySpan`1::Int32 get_Length()
+System.ReadOnlySpan`1::System.ReadOnlySpan`1<!0> Slice(Int32)
 System.ReadOnlySpan`1::Void .ctor(!0[], Int32, Int32)
 System.ReadOnlySpan`1::Void CopyTo(System.Span`1<!0>)
+System.ReadOnlySpan`1::static System.ReadOnlySpan`1<!0> op_Implicit(!0[])
 System.Reflection.Assembly
 System.Reflection.Assembly::Boolean get_IsDynamic()
 System.Reflection.Assembly::System.Reflection.AssemblyName GetName()
@@ -522,13 +551,23 @@ System.Runtime.CompilerServices.RuntimeHelpers
 System.Runtime.CompilerServices.RuntimeHelpers::static Boolean TryEnsureSufficientExecutionStack()
 System.Runtime.CompilerServices.RuntimeHelpers::static Int32 GetHashCode(Object)
 System.Runtime.CompilerServices.RuntimeHelpers::static Void InitializeArray(System.Array, System.RuntimeFieldHandle)
+System.Runtime.ExceptionServices.ExceptionDispatchInfo
+System.Runtime.ExceptionServices.ExceptionDispatchInfo::Void Throw()
+System.Runtime.ExceptionServices.ExceptionDispatchInfo::static System.Runtime.ExceptionServices.ExceptionDispatchInfo Capture(System.Exception)
 System.Runtime.InteropServices.InAttribute
+System.Runtime.InteropServices.MemoryMarshal
+System.Runtime.InteropServices.MemoryMarshal::static System.ReadOnlySpan`1<Byte> AsBytes`1(System.ReadOnlySpan`1<!!0>)
 System.Runtime.Versioning.TargetFrameworkAttribute
 System.Runtime.Versioning.TargetFrameworkAttribute::Void .ctor(String)
 System.RuntimeFieldHandle
 System.RuntimeTypeHandle
+System.Security.Cryptography.HMACSHA256
+System.Security.Cryptography.HMACSHA256::Void .ctor(Byte[])
 System.Security.Cryptography.HashAlgorithm
 System.Security.Cryptography.HashAlgorithm::Byte[] ComputeHash(Byte[])
+System.Security.Cryptography.HashAlgorithm::Byte[] TransformFinalBlock(Byte[], Int32, Int32)
+System.Security.Cryptography.HashAlgorithm::Byte[] get_Hash()
+System.Security.Cryptography.HashAlgorithm::Int32 TransformBlock(Byte[], Int32, Int32, Byte[], Int32)
 System.Security.Cryptography.MD5
 System.Security.Cryptography.MD5::static System.Security.Cryptography.MD5 Create()
 System.Security.Cryptography.RandomNumberGenerator
@@ -671,6 +710,7 @@ System.Threading.Interlocked
 System.Threading.Interlocked::static !!0 CompareExchange`1(!!0&, !!0, !!0)
 System.Threading.Interlocked::static Int32 CompareExchange(Int32&, Int32, Int32)
 System.Threading.Interlocked::static Int32 Exchange(Int32&, Int32)
+System.Threading.Interlocked::static Int32 Increment(Int32&)
 System.Threading.Monitor
 System.Threading.Monitor::static Boolean Wait(Object)
 System.Threading.Monitor::static Boolean Wait(Object, Int32)
@@ -683,6 +723,7 @@ System.Threading.Thread
 System.Threading.Thread::Boolean Join(Int32)
 System.Threading.Thread::Void .ctor(System.Threading.ParameterizedThreadStart)
 System.Threading.Thread::Void .ctor(System.Threading.ThreadStart)
+System.Threading.Thread::Void .ctor(System.Threading.ThreadStart, Int32)
 System.Threading.Thread::Void Start()
 System.Threading.Thread::Void Start(Object)
 System.Threading.Thread::Void set_IsBackground(Boolean)
@@ -702,6 +743,8 @@ System.Threading.Volatile::static Void Write(UInt64&, UInt64)
 System.TimeSpan
 System.TimeSpan::Double get_TotalMilliseconds()
 System.TimeSpan::Int64 get_Ticks()
+System.TimeSpan::static Boolean op_GreaterThan(System.TimeSpan, System.TimeSpan)
+System.TimeSpan::static System.TimeSpan FromDays(Double)
 System.TimeZoneInfo
 System.TimeZoneInfo::System.TimeSpan GetUtcOffset(System.DateTime)
 System.TimeZoneInfo::static System.TimeZoneInfo FindSystemTimeZoneById(String)
@@ -725,6 +768,7 @@ System.UInt32
 System.UInt64
 System.UInt64::Int32 CompareTo(UInt64)
 System.UInt64::String ToString()
+System.UInt64::String ToString(String)
 System.UInt64::String ToString(System.IFormatProvider)
 System.ValueType
 System.WeakReference

@@ -25,6 +25,8 @@ without:  RangeError: wolf had 0 (dist/game.js:1:131)          with:  RangeError
 - **The names of files** are those of the map, beside the map: `../src/enemy.ts` of `dist/game.js.map` is `src/enemy.ts`. `webpack://game/./src/enemy.ts` is `src/enemy.ts` too.
 - **A map that is missing or broken** changes nothing: the place is that of the script, and nobody is told. The same goes for code that the bundler added. Such code is not a stop for a step.
 
+**As [bytecode](../../Bytecode.md)** a script needs `JsBytecode.Source` for its map, since the place in the text is what a map knows. `EngineOptions.Cache` keeps the text, so there all is the same.
+
 **Not there:** the variables in the debugger have their short names; an error in the syntax of a bundle has the place in the bundle; what `new Function` makes has no map; the message of an error keeps the short names (`e.x is not a
 function`), as in Node.
 

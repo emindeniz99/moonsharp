@@ -108,6 +108,9 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 - **A module can get another text while its objects live** (`Reload.cs`, for the host `Engine.Reload`): [what it keeps](API.md#new-code-while-the-game-runs). The new text is compiled twice, once to see what
   it has. A function that lives gets the code of its successor and the cells it wants, by the names of the variables; so each function is on a weak list and each variable at the top in a cell, which is only so
   with `Runtime.HotReload`. Which function is which: those with the same text first, between them by place and name.
+- **Compiled scripts as files** (`Bytecode*.cs`, [Bytecode.md](Bytecode.md)): `CompiledScript.Save` and `Engine.Load`. A script starts in 10 to 32% of the time that its text takes; the parser and the compiler are 220 KB of a download, which a game with
+  nothing else could leave out. `JsCache` compiles a text once on the
+  phone and keeps that for later starts, which take 20 to 45% of the time then. A change of the instructions needs a line in `Bytecode.Table` and a new `Bytecode.Version`: `Tests/bytecode.sh` says so.
 - **Threads:** [who may call what](API.md#threads).
 - **Numbers and dates.** No runtime reads or writes a number for the engine: Mono misreads some and throws for `1e999`. `Numerals.cs`, beside the parser, finds the shortest digits, exact ones for
   `toFixed` and its like, and the nearest number of a text ([Numbers](#numbers)). Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes
@@ -435,7 +438,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 253 faults, one at a time, and says which test notices each.
+`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 307 faults, one at a time, and says which test notices each.
 `robust.sh` runs a minute of random programs against Node, broken texts and hosts that call at the wrong time; its first run, over some hundred thousand of each, is in [Tests](Tests/README.md#what-the-random-programs-found).
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:

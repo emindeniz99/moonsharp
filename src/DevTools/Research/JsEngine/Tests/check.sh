@@ -39,6 +39,7 @@ if cmp -s "$tmp/ours" "$here/failing/expected.txt"; then echo "failing: $(ls "$h
 "${app[@]}" run "$here/types.ts" 2>&1 | diff "$here/types.txt" - > "$tmp/ours" && echo "types.ts: as expected" || { echo "types.ts: differs"; head -4 "$tmp/ours"; bad=1; }
 "${app[@]}" run "$here/using.js" 2>&1 | diff "$here/using.txt" - > "$tmp/ours" && echo "using.js: as expected" || { echo "using.js: differs"; head -4 "$tmp/ours"; bad=1; }
 "${app[@]}" run "$here/library-2027.js" 2>&1 | diff "$here/library-2027.txt" - > "$tmp/ours" && echo "library-2027.js: as expected" || { echo "library-2027.js: differs"; head -4 "$tmp/ours"; bad=1; }
+"${app[@]}" late run "$here/types.ts" 2>&1 | diff "$here/types.txt" - > "$tmp/ours" && echo "types.ts late: as expected" || { echo "types.ts late: differs"; head -4 "$tmp/ours"; bad=1; }
 for f in main hoisted1 turns; do
   node "$here/modules/$f.mjs" > "$tmp/node" 2>&1; "${app[@]}" run "$here/modules/$f.mjs" > "$tmp/ours" 2>&1
   if cmp -s "$tmp/node" "$tmp/ours"; then echo "modules/$f: $(wc -l < "$tmp/node") lines the same"; else echo "modules/$f: differ"; diff "$tmp/node" "$tmp/ours" | head -40 | cut -c1-300; bad=1; fi

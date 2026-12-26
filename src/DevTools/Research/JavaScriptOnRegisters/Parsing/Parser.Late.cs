@@ -91,19 +91,11 @@ namespace JsEngine.Parsing
 				return;
 
 			Scope scope = f.Scope;
-			int k = m_BlockFunctionCount;
 
-			while (k > 0 && m_BlockFunctions[k - 1].Start >= f.Start)
-				k--;
-
-			for (int i = k; i < m_BlockFunctionCount; i++)
+			for (int i = BlockFunctionsBefore(f.Start); i < m_BlockFunctionCount; i++)
 				ShowOutside(m_BlockFunctions[i]);
 
-			m_BlockFunctionCount = k;
-
-			while (m_BodyVarCount > 0 && m_BodyVars[m_BodyVarCount - 1].Start >= f.Start)
-				m_BodyVarCount--;
-
+			ForgetDeclarations(f.Start);
 			var late = new LateFunction
 			{
 				At = from, Start = f.Start, End = f.End, Kind = f.Kind, Async = f.Async, Generator = f.Generator, Strict = scope.Strict, UsesThis = scope.UsesThis, UsesSuper = scope.UsesSuper,
@@ -127,6 +119,32 @@ namespace JsEngine.Parsing
 			f.Body = null;
 			scope.Forget();
 			BackTo(mark);
+		}
+
+		int BlockFunctionsBefore(int start)
+		{
+			int k = m_BlockFunctionCount;
+
+			while (k > 0 && m_BlockFunctions[k - 1].Start >= start)
+				k--;
+
+			return k;
+		}
+
+		void ForgetDeclarations(int start)
+		{
+			m_BlockFunctionCount = BlockFunctionsBefore(start);
+
+			while (m_BodyVarCount > 0 && m_BodyVars[m_BodyVarCount - 1].Start >= start)
+				m_BodyVarCount--;
+		}
+
+		// What was read from there on is read again: TypeScript's (a) after <T> or a ? can be the parameters of a function.
+		void ForgetFrom(int start)
+		{
+			ForgetDeclarations(start);
+			m_PatternCount = PatternsBefore(start);
+			m_LateCount = LatesBefore(start);
 		}
 
 		RegExpLiteral[] m_Patterns = new RegExpLiteral[4]; // that are in no late function yet
@@ -163,12 +181,19 @@ namespace JsEngine.Parsing
 			return patterns;
 		}
 
-		LateFunction[] TakeInner(int start)
+		int LatesBefore(int start)
 		{
 			int k = m_LateCount;
 
 			while (k > 0 && m_Lates[k - 1].At >= start)
 				k--;
+
+			return k;
+		}
+
+		LateFunction[] TakeInner(int start)
+		{
+			int k = LatesBefore(start);
 
 			if (k == m_LateCount)
 				return s_NoFunctions;

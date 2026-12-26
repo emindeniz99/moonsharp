@@ -68,7 +68,7 @@ own classes in every script, and underline what is wrong. The file is written an
   `UnityEngine.Object`: `UnityObject.destroy(this.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), Only = new[] { "mass", "AddForce" })]` in a file of yours, also
   `Transform` for the rest of its members.
 - **A `Vector3` is a copy**, as in C#: change it and give it back, `const p = t.position; p.x += 1; t.position = p;`. `{x: 1, y: 2, z: 3}` does as well.
-  Such a `p` is a new object of 112 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
+  Such a `p` is a new object of 104 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
   when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts`, `.tsx`, `.js` and `.jsx` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **Waiting:** `await this.wait(2)` for two seconds of the game, `this.waitUnscaled(2)` for real ones, `this.waitFrame()` until the next frame, `this.waitUntil(() => door.open)` until it is true. In a loop:

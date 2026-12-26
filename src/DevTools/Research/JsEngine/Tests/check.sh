@@ -39,6 +39,7 @@ if cmp -s "$tmp/ours" "$here/failing/expected.txt"; then echo "failing: $(ls "$h
 "${app[@]}" run "$here/types.ts" 2>&1 | diff "$here/types.txt" - > "$tmp/ours" && echo "types.ts: as expected" || { echo "types.ts: differs"; head -4 "$tmp/ours"; bad=1; }
 "${app[@]}" run "$here/using.js" 2>&1 | diff "$here/using.txt" - > "$tmp/ours" && echo "using.js: as expected" || { echo "using.js: differs"; head -4 "$tmp/ours"; bad=1; }
 "${app[@]}" run "$here/library-2027.js" 2>&1 | diff "$here/library-2027.txt" - > "$tmp/ours" && echo "library-2027.js: as expected" || { echo "library-2027.js: differs"; head -4 "$tmp/ours"; bad=1; }
+"${app[@]}" late run "$here/types.ts" 2>&1 | diff "$here/types.txt" - > "$tmp/ours" && echo "types.ts late: as expected" || { echo "types.ts late: differs"; head -4 "$tmp/ours"; bad=1; }
 for f in main hoisted1 turns; do
   node "$here/modules/$f.mjs" > "$tmp/node" 2>&1; "${app[@]}" run "$here/modules/$f.mjs" > "$tmp/ours" 2>&1
   if cmp -s "$tmp/node" "$tmp/ours"; then echo "modules/$f: $(wc -l < "$tmp/node") lines the same"; else echo "modules/$f: differ"; diff "$tmp/node" "$tmp/ours" | head -40 | cut -c1-300; bad=1; fi
@@ -57,6 +58,9 @@ echo "random calls of arrays and maps: $lines lines the same"
 lines=0
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/shortways-fuzz.py" 500 "$seed" > "$tmp/f.js"; compare "short ways $seed" "$tmp/f.js"; done
 echo "random programs with a changed library: $lines lines the same"
+lines=0
+for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/reads-fuzz.py" 1000 "$seed" > "$tmp/f.js"; compare "reads $seed" "$tmp/f.js"; app+=(late); compare "reads $seed, late" "$tmp/f.js"; app=("$@"); done
+echo "random reads and calls in one step: $lines lines the same"
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do # an old object after a reload against a new one
   python3 "$here/reload-fuzz.py" 200 "$seed" > "$tmp/f.txt"; "${app[@]}" reload "$tmp/f.txt" > "$tmp/ours" 2>&1 || { head -20 "$tmp/ours" | cut -c1-600; bad=1; }; echo "reload $seed: $(tail -1 "$tmp/ours" | cut -c1-200)"
 done

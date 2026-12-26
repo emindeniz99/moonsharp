@@ -2104,3 +2104,9 @@ file Engine/Compiler.Late.cs
 test ways
 - Handlers = made.Handlers;
 + Handlers = Handlers;
+
+== speed-late-twice: a late function in text that TypeScript reads twice is there twice, once in itself
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late types.ts
+-m_LateCount = LatesBefore(start);
++

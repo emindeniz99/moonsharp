@@ -69,14 +69,39 @@ namespace JsEngine
 		}
 
 		static string MistakeOf(ModuleSource source) { return source.Mistake; }
-		bool RunBody(Module m) { return m.Body.Run(this); }
-		Cell ExportOfBody(Module m, string name, string importer) { return m.State == ModuleState.Done ? m.Body.Export(this, name, importer) : s_Later; }
+
+		// A body reserves registers as a library function does, and import() is an instruction: they come after those of the script.
+		bool RunBody(Module m)
+		{
+			int before = m_NativeTop;
+			m_NativeTop = Top();
+
+			try { return m.Body.Run(this); }
+			finally { m_NativeTop = before; }
+		}
+
+		Cell ExportOfBody(Module m, string name, string importer)
+		{
+			if (m.State != ModuleState.Done)
+				return s_Later;
+
+			int before = m_NativeTop;
+			m_NativeTop = Top();
+
+			try { return m.Body.Export(this, name, importer); }
+			finally { m_NativeTop = before; }
+		}
+
 		static bool IsOfNode(Module m, string importer) { return m.Body != null && m.Body.IsOfNode(importer); }
 		static string NameInBody(Module m, object cell) { return m.Body != null ? m.Body.NameOf(cell) : null; }
 
 		void AddNamesOfBody(Module m, HashSet<string> names, bool withDefault)
 		{
-			m.Body.AddNames(this, names);
+			int before = m_NativeTop;
+			m_NativeTop = Top();
+
+			try { m.Body.AddNames(this, names); }
+			finally { m_NativeTop = before; }
 
 			if (!withDefault)
 				names.Remove("default");

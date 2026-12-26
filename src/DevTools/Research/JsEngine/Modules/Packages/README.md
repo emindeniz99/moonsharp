@@ -63,7 +63,7 @@ From a new engine to the first screen of the app in [Tests/Screen](Tests/Screen)
 
 ```sh
 Tests/packages.sh dotnet out/app.dll     # with Node.js 24: 33 lines of modules that import each other, wrong packages, what Collect finds, 400 random packages, and the two apps below
-../../Tests/packages/run.py -- dotnet out/app.dll   # 23 packages of npm by require, by import, without the condition "node", and with the files of Collect alone, against Node
+../../Tests/packages/run.py -- dotnet out/app.dll   # 28 packages of npm by require, by import, without the condition "node", and with the files of Collect alone, against Node
 ../faults.py Packages                    # 21 planted faults, which the tests have to notice: a minute
 ```
 

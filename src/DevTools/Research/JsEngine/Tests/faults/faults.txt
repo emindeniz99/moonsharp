@@ -2062,3 +2062,11 @@ file Engine/Api/JsHeap.cs
 test api
 - if (line.Count != 0 || line.Bytes != 0) // one array can be the leak
 + if (line.Count != 0)
+
+== ways-cut-module: a module that a limit has cut while it ran never runs again
+file Engine/Modules.cs
+test api
+- if (m_Stopped)
+- one.State = ModuleState.Linked; // the same after a limit, which may not come the next time
++ if (false)
++ one.State = ModuleState.Linked;

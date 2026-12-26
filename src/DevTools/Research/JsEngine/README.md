@@ -214,7 +214,7 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
    (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
 13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
     A `double` becomes 8 or 16 bits only by way of `int`: `(short)d` of a larger number is another one on ARM64. Numbers become texts through `r.NumberText` and `Numerals`, never `ToString`.
-14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 24 packages of npm as they come, with the module [Packages](Modules/Packages/README.md), against Node 24: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
+14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 28 packages of npm, Prettier, Terser and Babel among them, as they come, with the module [Packages](Modules/Packages/README.md), against Node 24: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
     mathjs, decimal.js and others. `packages.txt` has version, hash and what each needs; they are downloaded into a cache, never committed, and install nothing. Run it after a change of properties, shapes or the compiler: it found what test262 does not.
 
 ## Measured
@@ -438,7 +438,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 307 faults, one at a time, and says which test notices each.
+`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 308 faults, one at a time, and says which test notices each.
 `robust.sh` runs a minute of random programs against Node, broken texts and hosts that call at the wrong time; its first run, over some hundred thousand of each, is in [Tests](Tests/README.md#what-the-random-programs-found).
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:

@@ -140,7 +140,7 @@ namespace JsEngine
 				double depth = 1;
 				int made;
 				double length;
-				JsArray result = r.MakeArray(new Value[0], 0);
+				JsArray result = r.MakeArray(JsObject.None, 0);
 
 				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || n > 0 && !r.Stack[at + 1].IsUndefined && !r.WholeArgument(at, n, 0, out depth) || !r.Hold(result) || !r.Reserve(1, out made) || !r.OpenSpecies(at, 0, made))
 					return false;
@@ -549,7 +549,7 @@ namespace JsEngine
 			if (length <= MostEmpty)
 				return Holes(length, out o) && Return(to, o);
 
-			o = MakeArray(new Value[0], 0);
+			o = MakeArray(JsObject.None, 0);
 			Value size = Value.Of(length);
 			return Room(JsArray.Bytes) && SetLength(o, ref size) && Return(to, o);
 		}
@@ -558,7 +558,7 @@ namespace JsEngine
 		static bool ArrayFrom(Runtime r, int at, int count, int to)
 		{
 			JsFunction f = null;
-			JsArray items = r.MakeArray(new Value[0], 0);
+			JsArray items = r.MakeArray(JsObject.None, 0);
 			double length = double.PositiveInfinity, k = 0;
 			int c, made;
 			Value source = r.Argument(at, count, 0), self = r.Argument(at, count, 2);
@@ -632,7 +632,7 @@ namespace JsEngine
 				return false;
 
 			if (walk == Walk.FlatMap || walk == Walk.Filter || walk == Walk.Map && isLong && Stack[made].IsUndefined)
-				result = MakeArray(new Value[0], 0);
+				result = MakeArray(JsObject.None, 0);
 
 			// The result, the item, and the registers of the call.
 			if (!Reserve(6, out c))
@@ -916,7 +916,7 @@ namespace JsEngine
 
 		static bool Concat(Runtime r, int at, int n, int to)
 		{
-			JsArray result = r.MakeArray(new Value[0], 0);
+			JsArray result = r.MakeArray(JsObject.None, 0);
 			int c;
 
 			if (!r.ThisObject(at) || !r.Room(JsArray.Bytes) || !r.Reserve(4, out c) || !r.OpenSpecies(at, 0, c + 2))

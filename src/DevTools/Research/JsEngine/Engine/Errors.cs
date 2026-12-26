@@ -15,8 +15,9 @@ namespace JsEngine
 	}
 
 	// Where an error was made: the Data of an error object. It becomes a text when somebody reads the stack.
-	sealed class Trace : IHeld
+	sealed class Trace : ObjectPart, IHeld
 	{
+		public override ObjectKind Kind { get { return ObjectKind.Error; } }
 		public string Header; // the first line, with the name and the message of the time when somebody read it first
 		public TraceFrame[] Frames;
 		public JsError Refused; // the text of a module or of new Function that could not be read: the place is in there, not in what ran
@@ -184,14 +185,49 @@ namespace JsEngine
 		{
 			line = 1;
 			int start = 0;
+			Count(source, 0, position, ref line, ref start);
+			column = position - start + 1;
+		}
 
-			for (int k = 0; k < position && k < source.Length; k++)
+		public static void Count(string source, int from, int to, ref int line, ref int start)
+		{
+			for (int k = from; k < to && k < source.Length; k++)
 				if (EndsLine(source, k))
 				{
 					line++;
 					start = k + 1;
 				}
+		}
+	}
 
+	// For the lines of stacks in a long text, such as a bundle of megabytes: the line at each 1,024th character, and where it begins.
+	sealed class LineMarks
+	{
+		const int Step = 1 << 10;
+		public const int Shortest = 8 * Step;
+		public readonly string Source;
+		readonly int[] m_Lines, m_Starts;
+
+		public LineMarks(string source)
+		{
+			Source = source;
+			m_Lines = new int[source.Length / Step + 1];
+			m_Starts = new int[m_Lines.Length];
+			int line = m_Lines[0] = 1, start = 0;
+
+			for (int k = 1; k < m_Lines.Length; k++)
+			{
+				Places.Count(source, (k - 1) * Step, k * Step, ref line, ref start);
+				m_Lines[k] = line;
+				m_Starts[k] = start;
+			}
+		}
+
+		public void LineOf(int position, out int line, out int column)
+		{
+			int k = Math.Min(Math.Max(position, 0) / Step, m_Lines.Length - 1), start = m_Starts[k];
+			line = m_Lines[k];
+			Places.Count(Source, k * Step, position, ref line, ref start);
 			column = position - start + 1;
 		}
 	}
@@ -215,7 +251,7 @@ namespace JsEngine
 			}
 
 			file = code.File;
-			Places.LineOf(code, position, out line, out column);
+			LineOf(code, position, out line, out column);
 		}
 
 		// The name that a function had before it was made shorter, or null. The bundler says it where the parameters begin or, for one without a name of its own, where it is called.
@@ -253,10 +289,10 @@ namespace JsEngine
 		}
 
 #else
-		static void PlaceOf(FunctionCode code, int position, out string file, out int line, out int column)
+		void PlaceOf(FunctionCode code, int position, out string file, out int line, out int column)
 		{
 			file = code.File;
-			Places.LineOf(code, position, out line, out column);
+			LineOf(code, position, out line, out column);
 		}
 
 		static string WrittenName(FunctionCode code, FunctionCode caller, int pc) { return null; }
@@ -355,32 +391,31 @@ namespace JsEngine
 
 			while (promise != null && count < limit)
 			{
-				List<Reaction> all = ((PromiseData)promise.Data).Reactions;
+				Waiting first = ((PromiseData)promise.Data).First;
 
-				if (all == null || all.Count != 1)
+				if (first == null || first.Next != null)
 					return;
 
-				Reaction next = all[0];
-				Generator g = next.Awaiter;
-				var combined = (next.OnFulfilled?.Data ?? next.OnRejected?.Data) as Combined ?? next.OnRejected?.Data as Combined;
+				var next = first as Reaction;
+				var g = first as Generator;
+				var combined = (next?.OnFulfilled?.Data ?? next?.OnRejected?.Data) as Combined ?? next?.OnRejected?.Data as Combined;
 
 				if (g != null || combined != null && combined.Kind != Combination.Race)
 					frames[count++] = g != null ? new TraceFrame { Function = g.Function, This = g.Registers?[0].Object, Pc = Math.Max(0, g.Pc - 1), Waits = true }
 						: new TraceFrame { This = combined, Pc = (next.OnFulfilled?.Data == combined ? next.OnFulfilled : next.OnRejected).InstanceSlots, Waits = true };
 
-				promise = combined != null ? combined.Target.Promise : PromiseBehind(next);
+				promise = combined != null ? combined.Target.Promise : PromiseBehind(first);
 			}
 		}
 
 		// The promise that is settled when what waits has run.
-		static JsObject PromiseBehind(Reaction r)
+		static JsObject PromiseBehind(Waiting one)
 		{
-			Generator g = r.Awaiter;
-
-			if (g != null)
+			if (one is Generator g)
 				return g.Requests == null ? g.Promise : g.Requests.Count > g.Requests.First ? g.Requests.Items[g.Requests.First].Promise : null;
 
 			// then(resolve, reject) with the functions of a promise: that one goes the same way.
+			var r = (Reaction)one;
 			var other = r.OnRejected != null ? r.OnRejected.Data as PlainObject : null;
 			return other != null && other.Data is PromiseData ? other : r.Target.Promise;
 		}
@@ -478,6 +513,33 @@ namespace JsEngine
 			}
 
 			return "Object";
+		}
+
+		readonly LineMarks[] m_LineMarks = new LineMarks[4]; // the last long texts that were asked for
+		int m_NextMarks;
+
+		void LineOf(FunctionCode code, int position, out int line, out int column)
+		{
+			if (code.From != null)
+			{
+				Places.LineOf(code, position, out line, out column);
+				return;
+			}
+
+			string source = code.Source;
+
+			if (source.Length < LineMarks.Shortest)
+			{
+				Places.LineOf(source, position, out line, out column);
+				return;
+			}
+
+			LineMarks marks = Array.Find(m_LineMarks, m => m != null && (object)m.Source == source);
+
+			if (marks == null)
+				m_LineMarks[m_NextMarks++ & 3] = marks = new LineMarks(source);
+
+			marks.LineOf(position, out line, out column);
 		}
 
 		string PlaceOf(FunctionCode code, int pc)

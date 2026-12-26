@@ -32,7 +32,7 @@ namespace JsEngine
 			ObjectShape = new Shape(ObjectProto);
 			FunctionProto = new JsFunction { Name = "", Native = (r, at, n, to) => r.Return(to, Value.Undefined), Shape = ObjectShape, IsProto = true };
 			FunctionShape = new Shape(FunctionProto);
-			ArrayProto = new JsArray(ObjectShape, new Value[0], 0) { IsProto = true };
+			ArrayProto = new JsArray(ObjectShape, JsObject.None, 0) { IsProto = true };
 			StringProto = (PlainObject)NewProto();
 			SymbolProto = NewProto();
 			NumberProto = NewProto();
@@ -136,23 +136,27 @@ namespace JsEngine
 		// A script inside a running one, such as what eval(..) called through another name runs. Its value goes to Stack[to].
 		bool EvaluateInside(string source, int to)
 		{
-			JsFunction f;
+			JsFunction f = null;
+			JsError refused;
 
 			if (!MayCompile(source))
 				return false;
 
 			try
 			{
-				f = Compiler.CompileScript(this, source, false, true);
+				f = Compiler.CompileScript(this, source, false, true, "<anonymous>", null, null, out refused);
 			}
 			catch (JsError e)
 			{
-				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
+				refused = e;
 			}
 			catch (NotSupportedException e)
 			{
 				return Fail("SyntaxError", e.Message);
 			}
+
+			if (refused != null)
+				return !m_Stopped && FailRefused(refused); // a big integer in it can meet a limit
 
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
@@ -233,10 +237,14 @@ namespace JsEngine
 		public int Compiled; // statements and expressions
 
 		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
-		static long TreeBytes(string source)
+		long TreeBytes(string source)
 		{
 			long bytes = 20L * source.Length;
 			bool inWord = false;
+
+			// Nobody asks for the memory: as if all were signs.
+			if (m_MemoryLimit == long.MaxValue)
+				return bytes + 80L * source.Length;
 
 			foreach (char c in source.AsSpan())
 			{

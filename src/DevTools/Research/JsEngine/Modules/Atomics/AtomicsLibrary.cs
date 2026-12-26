@@ -8,7 +8,7 @@ namespace JsEngine
 	// nobody comes between a read and a write, and each operation is the plain one. What is left of the group is what it says about its arguments, and waitAsync with notify.
 	sealed class AtomicsLibrary : IHeld
 	{
-		// A SharedArrayBuffer is a ByteBuffer whose Object is of this kind. The core does not know it, and has therefore nothing for this module.
+		// A SharedArrayBuffer is a ByteBuffer that makes an Object of this kind. The core does not know it, and has therefore nothing for this module.
 		const ObjectKind Shared = (ObjectKind)100;
 
 		enum Do { Add, And, CompareExchange, Exchange, Load, Or, Store, Sub, Xor }
@@ -148,7 +148,8 @@ namespace JsEngine
 
 			r.Charge(PlainObject.Bytes);
 			buffer.Most = (int)most;
-			buffer.Object = new PlainObject(m_Shape, Shared) { Data = buffer };
+			buffer.Makes = Shared;
+			buffer.Object = new PlainObject(m_Shape) { Data = buffer };
 			return r.Return(to, Value.Of(buffer.Object));
 		}
 

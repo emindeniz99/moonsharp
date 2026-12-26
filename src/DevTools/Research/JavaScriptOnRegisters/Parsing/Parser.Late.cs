@@ -26,6 +26,9 @@ namespace JsEngine.Parsing
 		public LateFunction[] Inner;
 		/// <summary>The uses that Names are from, until the function around it is compiled.</summary>
 		public Identifier[] Uses;
+		/// <summary>The regular expressions in it and not in Inner, until the compiler has checked them.</summary>
+		public RegExpLiteral[] Patterns;
+		public static readonly RegExpLiteral[] NoPatterns = new RegExpLiteral[0];
 
 		public long Bytes
 		{
@@ -114,6 +117,7 @@ namespace JsEngine.Parsing
 			m_Scopes[scopeMark] = scope;
 			m_ScopeCount = scopeMark + 1;
 			late.Inner = TakeInner(f.Start);
+			late.Patterns = TakePatterns(f.Start);
 
 			if (m_LateCount == m_Lates.Length)
 				Array.Resize(ref m_Lates, 2 * m_LateCount);
@@ -123,6 +127,40 @@ namespace JsEngine.Parsing
 			f.Body = null;
 			scope.Forget();
 			BackTo(mark);
+		}
+
+		RegExpLiteral[] m_Patterns = new RegExpLiteral[4]; // that are in no late function yet
+		int m_PatternCount;
+
+		void NotePattern(RegExpLiteral e)
+		{
+			if (m_PatternCount == m_Patterns.Length)
+				Array.Resize(ref m_Patterns, 2 * m_PatternCount);
+
+			m_Patterns[m_PatternCount++] = e;
+		}
+
+		int PatternsBefore(int start)
+		{
+			int k = m_PatternCount;
+
+			while (k > 0 && m_Patterns[k - 1].Start >= start)
+				k--;
+
+			return k;
+		}
+
+		RegExpLiteral[] TakePatterns(int start)
+		{
+			int k = PatternsBefore(start);
+
+			if (k == m_PatternCount)
+				return LateFunction.NoPatterns;
+
+			var patterns = new RegExpLiteral[m_PatternCount - k];
+			Array.Copy(m_Patterns, k, patterns, 0, patterns.Length);
+			m_PatternCount = k;
+			return patterns;
 		}
 
 		LateFunction[] TakeInner(int start)

@@ -75,6 +75,20 @@ namespace JsEngine
 		public bool HasFar; // there is a name for which IsFar is true
 		public int MostStrong = 16384;
 
+		static readonly bool s_StopsAtZero = "\0a".GetHashCode() == "\0b".GetHashCode();
+
+		// Mono and IL2CPP take only the characters before the first 0 into the hash of a text: all texts that begin with one would be in one bucket.
+		public static int HashOf(string text)
+		{
+			int hash = text.GetHashCode();
+
+			if (s_StopsAtZero && text.IndexOf('\0') >= 0)
+				foreach (char c in text)
+					hash = hash * 31 + c;
+
+			return hash;
+		}
+
 		// add: make it if there is none; else null then.
 		public Name Find(string text, bool add)
 		{
@@ -88,7 +102,7 @@ namespace JsEngine
 			if (ReferenceEquals(m_LastText, text))
 				return m_LastName;
 
-			int hash = text.GetHashCode(), steps = 0;
+			int hash = HashOf(text), steps = 0;
 
 			for (Name n = m_Buckets[hash & (m_Buckets.Length - 1)]; n != null; n = n.Next)
 			{
@@ -676,19 +690,34 @@ namespace JsEngine
 	{
 		public Shape Shape; // null for a function until somebody asks: Runtime.PropertiesOf
 		public Value[] Slots;
+		// Data, and for a PlainObject an Unusual around it if it is one. Its other kinds and what is said about it have no field of their own, since IL2CPP's collector
+		// adds a byte to each object and rounds to 16: 104 bytes take 112 there, and 112 would take 128.
+		protected object m_Data;
+
 		// PlainObject and JsFunction: the elements, if a script used small whole numbers as names, as an array of their own; or the program of a
 		// regular expression. JsArray: the elements that are too far away for Items.
-		public object Data;
-		public readonly ObjectKind Kind;
-		// Another object has it as its prototype: what changes its names or their flags raises Runtime.Epoch.
-		public bool IsProto;
-		public bool IsClosed; // no new properties: Object.preventExtensions
-
-		protected static readonly Value[] None = new Value[0];
-
-		protected JsObject(ObjectKind kind, Shape shape)
+		public object Data
 		{
-			Kind = kind;
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get { return m_Data is Unusual u ? u.Data : m_Data; }
+			set
+			{
+				if (m_Data is Unusual u)
+					m_Data = Unusual.Of(value, u.IsProto, u.IsClosed);
+				else
+					m_Data = value;
+			}
+		}
+
+		public abstract ObjectKind Kind { get; }
+		// Another object has it as its prototype: what changes its names or their flags raises Runtime.Epoch.
+		public abstract bool IsProto { get; set; }
+		public abstract bool IsClosed { get; set; } // no new properties: Object.preventExtensions
+
+		public static readonly Value[] None = new Value[0];
+
+		protected JsObject(Shape shape)
+		{
 			Shape = shape;
 			Slots = None;
 		}
@@ -713,6 +742,32 @@ namespace JsEngine
 		public virtual int Places { get { return Slots.Length; } }
 	}
 
+	// The Data of a PlainObject that is of another kind than Plain and Arguments.
+	abstract class ObjectPart
+	{
+		public abstract ObjectKind Kind { get; }
+	}
+
+	// A PlainObject that is a prototype or closed. It never changes, so all without Data share theirs.
+	sealed class Unusual
+	{
+		public readonly object Data;
+		public readonly bool IsProto, IsClosed;
+		static readonly Unusual s_Proto = new Unusual(null, true, false), s_Closed = new Unusual(null, false, true), s_Both = new Unusual(null, true, true);
+
+		Unusual(object data, bool isProto, bool isClosed)
+		{
+			Data = data;
+			IsProto = isProto;
+			IsClosed = isClosed;
+		}
+
+		public static object Of(object data, bool isProto, bool isClosed)
+		{
+			return !isProto && !isClosed ? data : data != null ? new Unusual(data, isProto, isClosed) : !isClosed ? s_Proto : isProto ? s_Both : s_Closed;
+		}
+	}
+
 	sealed class PlainObject : JsObject
 	{
 #if JS_NO_INLINE
@@ -723,9 +778,25 @@ namespace JsEngine
 		Value m_S0, m_S1, m_S2, m_S3;
 #endif
 		// What one takes in memory, for the limit: about what .NET and IL2CPP give it.
-		public const int Bytes = 48 + 16 * Inline;
+		public const int Bytes = 40 + 16 * Inline;
 
-		public PlainObject(Shape shape, ObjectKind kind = ObjectKind.Plain) : base(kind, shape) { }
+		public PlainObject(Shape shape) : base(shape) { }
+
+		public override ObjectKind Kind
+		{
+			get
+			{
+				object data = Data;
+				return data == null ? ObjectKind.Plain : data is ObjectPart part ? part.Kind : data is JsArray items && items.IsArguments ? ObjectKind.Arguments : ObjectKind.Plain;
+			}
+		}
+
+		// Data for who has another way when it is Unusual.
+		public object UsualData { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Data; } }
+		// Neither a prototype nor closed.
+		public bool IsUsual { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return !(m_Data is Unusual); } }
+		public override bool IsProto { get { return m_Data is Unusual u && u.IsProto; } set { m_Data = Unusual.Of(Data, value, IsClosed); } }
+		public override bool IsClosed { get { return m_Data is Unusual u && u.IsClosed; } set { m_Data = Unusual.Of(Data, IsProto, value); } }
 
 		public override ref Value Slot(int k) { return ref At(k); }
 		public override int Places { get { return Room; } }
@@ -762,17 +833,23 @@ namespace JsEngine
 		// Holes among them are Tag.Hole.
 		public Value[] Items;
 		public int Length; // the bits of an uint: it is negative from 2^31 on
+		bool m_IsProto, m_IsClosed;
+		public bool IsArguments; // the elements of an arguments object
 		// Null, or what is special about some elements or about the length. Then write only with SetElement, and an accessor is a hole in Items.
 		public OddItems Odd;
 
 		public const int Bytes = 64 + 24;
+
+		public override ObjectKind Kind { get { return ObjectKind.Array; } }
+		public override bool IsProto { get { return m_IsProto; } set { m_IsProto = value; } }
+		public override bool IsClosed { get { return m_IsClosed; } set { m_IsClosed = value; } }
 
 		public double Size { get { return (uint)Length; } }
 
 		// How many of the places are in Items: all, but for a sparse array (SparseItems.cs).
 		public int Near { get { return (uint)Length <= (uint)Items.Length ? Length : Items.Length; } }
 
-		public JsArray(Shape shape, Value[] items, int length) : base(ObjectKind.Array, shape)
+		public JsArray(Shape shape, Value[] items, int length) : base(shape)
 		{
 			Items = items;
 			Length = length;
@@ -803,8 +880,13 @@ namespace JsEngine
 		public Shape Instance;
 		public int InstanceSlots;
 		public bool IsClass;
+		bool m_IsProto, m_IsClosed;
 
-		public const int Bytes = 104;
+		public const int Bytes = 96;
+
+		public override ObjectKind Kind { get { return ObjectKind.Function; } }
+		public override bool IsProto { get { return m_IsProto; } set { m_IsProto = value; } }
+		public override bool IsClosed { get { return m_IsClosed; } set { m_IsClosed = value; } }
 
 		// Few fields, since closures are many and each collection walks over them.
 		LibraryPart Library { get { return m_Library ?? (m_Library = new LibraryPart()); } }
@@ -820,7 +902,7 @@ namespace JsEngine
 
 		public bool IsConstructor { get { return Code != null ? Code.IsConstructor : Constructs; } }
 
-		public JsFunction() : base(ObjectKind.Function, null) { }
+		public JsFunction() : base(null) { }
 
 		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -846,8 +928,9 @@ namespace JsEngine
 
 	// The elements of a typed array, a PlainObject of the kind View with this as its Data. The core knows only this class: the rest, in Library/Buffers.cs, is
 	// not in a program that does not install it.
-	abstract class ElementView : IHeld
+	abstract class ElementView : ObjectPart, IHeld
 	{
+		public override ObjectKind Kind { get { return ObjectKind.View; } }
 		public readonly ElementType Type;
 		public readonly ByteBuffer Buffer;
 		public readonly int Offset, Shift;
@@ -940,10 +1023,11 @@ namespace JsEngine
 	sealed class BigInt : IHeld
 	{
 		public readonly ulong Low, High;
-		public readonly LongDigits Long;
+		public readonly uint[] Long; // all digits of more than 128 bits, 32 bits each, the lowest first and the highest one not 0
+		readonly Runtime m_Runtime; // of a long one: whose time it takes to compare it
 		public readonly bool IsNegative; // 0 is not
 
-		public const int Bytes = 48;
+		public const int Bytes = 56;
 
 		public BigInt(ulong high, ulong low, bool isNegative)
 		{
@@ -952,11 +1036,12 @@ namespace JsEngine
 			IsNegative = isNegative && (high | low) != 0;
 		}
 
-		public BigInt(LongDigits digits, bool isNegative)
+		public BigInt(Runtime runtime, uint[] digits, bool isNegative)
 		{
+			m_Runtime = runtime;
 			Long = digits;
-			High = (ulong)digits.Items[3] << 32 | digits.Items[2];
-			Low = (ulong)digits.Items[1] << 32 | digits.Items[0];
+			High = (ulong)digits[3] << 32 | digits[2];
+			Low = (ulong)digits[1] << 32 | digits[0];
 			IsNegative = isNegative;
 		}
 
@@ -967,37 +1052,12 @@ namespace JsEngine
 
 		public static bool Same(BigInt a, BigInt b)
 		{
-			return a.Low == b.Low && a.High == b.High && a.IsNegative == b.IsNegative && (a.Long == b.Long || a.Long != null && b.Long != null && a.Long.IsSame(b.Long));
+			return a.Low == b.Low && a.High == b.High && a.IsNegative == b.IsNegative && (a.Long == b.Long || a.Long != null && b.Long != null && a.IsSameLong(b.Long));
 		}
 
-		// For a table: equal ones have the same.
-		public int Hash()
+		bool IsSameLong(uint[] y)
 		{
-			ulong hash = Low * 0x9E3779B97F4A7C15 ^ High * 0xC2B2AE3D27D4EB4F ^ (IsNegative ? 1u : 0);
-			return (int)(hash ^ hash >> 32) ^ (Long != null ? Long.Hash() : 0);
-		}
-
-		public void Visit(MemoryMeter meter) { meter.Count(Bytes + (Long != null ? LongDigits.BytesOf(Long.Items.Length) : 0)); }
-	}
-
-	// All digits of a big integer of more than 128 bits, 32 bits each, the lowest first and the highest one not 0.
-	sealed class LongDigits
-	{
-		public readonly uint[] Items;
-		readonly Runtime m_Runtime; // whose time it takes to compare two of them
-
-		public LongDigits(Runtime runtime, uint[] items)
-		{
-			m_Runtime = runtime;
-			Items = items;
-		}
-
-		// With the array.
-		public static int BytesOf(int count) { return 56 + 4 * count; }
-
-		public bool IsSame(LongDigits other)
-		{
-			uint[] x = Items, y = other.Items;
+			uint[] x = Long;
 
 			if (x.Length != y.Length)
 				return false;
@@ -1011,16 +1071,27 @@ namespace JsEngine
 			return true;
 		}
 
+		// With the array.
+		public static int BytesOf(int count) { return Bytes + 24 + 4 * count; }
+
+		// For a table: equal ones have the same.
 		public int Hash()
 		{
-			uint hash = 0;
-			m_Runtime.CountOnly(Items.Length >> 3);
+			ulong hash = Low * 0x9E3779B97F4A7C15 ^ High * 0xC2B2AE3D27D4EB4F ^ (IsNegative ? 1u : 0);
+			uint digits = 0;
 
-			foreach (uint digit in Items)
-				hash = (hash ^ digit) * 2654435769;
+			if (Long != null)
+			{
+				m_Runtime.CountOnly(Long.Length >> 3);
 
-			return (int)hash;
+				foreach (uint digit in Long)
+					digits = (digits ^ digit) * 2654435769;
+			}
+
+			return (int)(hash ^ hash >> 32) ^ (int)digits;
 		}
+
+		public void Visit(MemoryMeter meter) { meter.Count(Long != null ? BytesOf(Long.Length) : Bytes); }
 	}
 
 	// What the core asks when a value is a big integer: Runtime.BigInts, null without Library.BigInts.Install. false: an error.

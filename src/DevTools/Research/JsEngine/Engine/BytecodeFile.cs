@@ -408,7 +408,10 @@ namespace JsEngine
 			{
 				VariableKind kind = record.Kinds[k];
 				bool isGlobal = kind == VariableKind.Var || kind == VariableKind.Function;
-				m_Runtime.CheckDeclaration(record.Names[k], isGlobal);
+				JsError refused = m_Runtime.CheckDeclaration(record.Names[k], isGlobal);
+
+				if (refused != null)
+					throw refused;
 
 				if (!isGlobal)
 					added.Add(new ScriptVariable
@@ -494,7 +497,7 @@ namespace JsEngine
 				From = this, Index = index, IsUnread = true, File = Name, Name = name, Kind = (FunctionKind)kind, Parameters = parameters, FrameSize = registers, Length = Number(), PlainCount = -1,
 				HasRest = (bits & Bytecode.HasRest) != 0, RestOnStack = (bits & Bytecode.RestOnStack) != 0, ArgumentsStay = (bits & Bytecode.ArgumentsStay) != 0, Strict = (bits & Bytecode.Strict) != 0, IsAsync = (bits & Bytecode.Async) != 0,
 				IsGenerator = (bits & Bytecode.Generator) != 0, HasPlainArguments = (bits & Bytecode.PlainArguments) != 0, Arguments = Number() - 1, Generator = Number() - 1, Start = Number(),
-				Code = s_NoCode, Sites = s_NoSites, Names = Array.Empty<Name>(), K = Array.Empty<Value>(), Functions = Array.Empty<FunctionCode>(), Caches = Array.Empty<PropertyCache>(), Handlers = Array.Empty<Handler>(),
+				Code = s_NoCode, Sites = s_NoSites, Names = Array.Empty<Name>(), K = Array.Empty<Value>(), Functions = Array.Empty<FunctionCode>(), Handlers = Array.Empty<Handler>(),
 				Objects = Array.Empty<ObjectLiteral>(), Patterns = Array.Empty<PatternCode>(), Classes = Array.Empty<ClassCode>(),
 			};
 
@@ -569,7 +572,6 @@ namespace JsEngine
 
 			code.K = k;
 			code.Names = new Name[names];
-			code.Caches = new PropertyCache[names];
 
 			for (int j = 0; j < names; j++)
 				code.Names[j] = AnyName();
@@ -811,7 +813,7 @@ namespace JsEngine
 						bool isNegative = Number() != 0;
 						BigInt n = m_Runtime.BigInts.Read(Text(Number()));
 						m_HasFailed |= n == null;
-						v.SetObject(Tag.BigInt, n == null || !isNegative ? n : n.Long != null ? new BigInt(n.Long, true) : new BigInt(n.High, n.Low, true));
+						v.SetObject(Tag.BigInt, n == null || !isNegative ? n : n.Long != null ? new BigInt(m_Runtime, n.Long, true) : new BigInt(n.High, n.Low, true));
 						return 1;
 					}
 				case Bytecode.Expression:

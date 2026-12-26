@@ -26,6 +26,7 @@ System.ArgumentOutOfRangeException
 System.ArgumentOutOfRangeException::Void .ctor(String)
 System.ArgumentOutOfRangeException::Void .ctor(String, String)
 System.Array
+System.Array::Int32 get_Length()
 System.Array::Object Clone()
 System.Array::Void CopyTo(System.Array, Int32)
 System.Array::static !!0 Find`1(!!0[], System.Predicate`1<!!0>)

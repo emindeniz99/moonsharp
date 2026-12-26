@@ -451,13 +451,12 @@ test library/promise.js
 == promise-twice: a promise can be resolved after it was rejected
 file Engine/Library/Promise.cs
 test noticed.js
-- if (!called)
-- {
-- called = true;
-- r.RejectPromise(p, r.Argument(at, n, 0));
-- }
-+ if (!called)
-+ r.RejectPromise(p, r.Argument(at, n, 0));
+- m_WasCalled = true;
+- 
+- if (ok)
++ m_WasCalled = ok;
++ 
++ if (ok)
 
 == promise-self: a promise that is resolved with itself waits forever
 file Engine/Library/Promise.cs
@@ -730,8 +729,8 @@ test eval.js
 == eval-over-let: a var of eval passes a let of the same name
 file Engine/Compiler.Eval.cs
 test eval.js
-- c.CheckOutside(v.Name, around);
-+
+- if (IsTaken(site, v.Name, around))
++ if (IsTaken(site, v.Name, around) && v.Name.Length == 0)
 
 == eval-private: #x in eval is that of the first class that this code made
 file Engine/Compiler.Eval.cs
@@ -2062,6 +2061,27 @@ file Engine/Api/JsHeap.cs
 test api
 - if (line.Count != 0 || line.Bytes != 0) // one array can be the leak
 + if (line.Count != 0)
+
+== speed-both-arguments: new Promise gives no reject to a function that passes its arguments on or was not compiled yet
+file Engine/Library/Promise.cs
+test passed-arguments.js
+-bool wantsBoth = code == null || code.PlainCount < 0 || code.PlainCount > 1 || code.Sites.Length > 0; // -1 also before its first call
++bool wantsBoth = code == null || code.Parameters > 1 || code.Sites.Length > 0;
+
+== speed-late-patterns: a wrong pattern in a function that is compiled at its first call is an error there, not at the load
+file Engine/Compiler.Late.cs
+test late.js
+-CheckPatterns(late);
++
+
+== speed-late-patterns-inner: the same in a function inside of such a one
+file Engine/Library/RegExp.cs
+test late.js
+-late.Patterns = Parsing.LateFunction.NoPatterns;
+-
+-foreach (Parsing.LateFunction inner in late.Inner)
+-CheckPatterns(inner);
++late.Patterns = Parsing.LateFunction.NoPatterns;
 
 == ways-cut-module: a module that a limit has cut while it ran never runs again
 file Engine/Modules.cs

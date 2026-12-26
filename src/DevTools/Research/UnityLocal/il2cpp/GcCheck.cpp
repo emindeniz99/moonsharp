@@ -12,7 +12,8 @@
 // Environment: GC_SEED (default 1), GC_PERIOD (default 200): one of so many allocations moves the collector;
 // GC_EVERY (default 1): search at the end of every so manieth cycle; GC_DROP=N: leave out one of N barriers, which has to be
 // noticed; GC_SLOTS=0: only the first search. The program ends with exit code 97 when something was found,
-// and when it has not searched at all.
+// and when it has not searched at all. GC_LOG=FILE: what it says is added to this file and not written to the error output, for a
+// test that compares the output.
 #include "il2cpp-config.h"
 #include "il2cpp-object-internals.h"
 #include "il2cpp-class-internals.h"
@@ -335,13 +336,16 @@ static void Finish()
 {
     // No search shows nothing: the program was too short, or GC_EVERY is larger than its number of cycles.
     bool failed = s_Unmarked + s_NoBarrier != 0 || s_Searches == 0;
-    fprintf(stderr, "GC_CHECK %s: %ld cycles, %ld of them split, %ld steps; %ld barriers, %ld of them while marking, %ld left out; "
+    const char* log = getenv("GC_LOG");
+    FILE* to = log ? fopen(log, "a") : NULL;
+    to = to ? to : stderr;
+    fprintf(to, "GC_CHECK %s: %ld cycles, %ld of them split, %ld steps; %ld barriers, %ld of them while marking, %ld left out; "
         "%ld searches of %ld objects, %ld references and %ld weak ones: %ld not marked, %ld without a barrier\n",
         failed ? "FAIL" : "PASS", s_Cycles, s_Split, s_Steps.load(), s_Barriers.load(), s_BarriersInMark.load(),
         s_Dropped.load(), s_Searches, s_Objects, s_References, s_WeakEntries, s_Unmarked, s_NoBarrier);
 
     for (int i = 0; i < s_FindingCount; i++)
-        fprintf(stderr, "GC_CHECK %8ld times %s", s_Findings[i].count, s_Findings[i].text);
+        fprintf(to, "GC_CHECK %8ld times %s", s_Findings[i].count, s_Findings[i].text);
 
     fflush(NULL);
 

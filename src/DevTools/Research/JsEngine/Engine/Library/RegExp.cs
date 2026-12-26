@@ -7,16 +7,25 @@ using JavaScriptRegExp;
 namespace JsEngine
 {
 	// A compiled pattern: the constant of a literal, and the Data of a RegExp object.
-	sealed class Pattern : IHeld
+	sealed class Pattern : ObjectPart, IHeld
 	{
+		public override ObjectKind Kind { get { return ObjectKind.RegExp; } }
 		public readonly RegExpProgram Program;
-		public readonly string Flags; // in the order of the flags property
+		public readonly string Flags, Asked; // in the order of the flags property, and as they were given
 		public readonly bool Moves; // g or y: lastIndex counts
 		public Shape Groups; // of the object with the named groups
 
-		public Pattern(string source, string flags)
+		// Null and the error for a wrong pattern. RegExpSyntaxException: the pattern would take too long to compile.
+		public static Pattern Make(string source, string flags, out string error)
 		{
-			Program = new RegExpProgram(source, flags);
+			RegExpProgram program = RegExpProgram.Make(source, flags, out error);
+			return program == null ? null : new Pattern(program, flags);
+		}
+
+		Pattern(RegExpProgram program, string flags)
+		{
+			Program = program;
+			Asked = flags;
 			RegExpFlags all = Program.Flags;
 			Moves = (all & (RegExpFlags.Global | RegExpFlags.Sticky)) != 0;
 			Flags = "";
@@ -41,10 +50,53 @@ namespace JsEngine
 	// standard: split and matchAll of a class that extends RegExp do not call its constructor.
 	sealed partial class Compiler
 	{
+		JsError m_Refused; // the first wrong pattern, in the compiler of the whole text
+
 		Pattern PatternOf(Parsing.RegExpLiteral e)
 		{
-			try { return new Pattern(e.Pattern, e.Flags); }
-			catch (RegExpSyntaxException error) { throw Refused(error.Message); }
+			string error;
+			Pattern p = null;
+
+			try { p = m_Runtime.PatternOf(e.Pattern, e.Flags, out error); }
+			catch (RegExpSyntaxException tooLarge) { error = tooLarge.Message; }
+
+			if (error == null)
+				return p;
+
+			Refuse(error);
+			return Pattern.Make("", "", out error);
+		}
+
+		// A wrong pattern is an error of the whole text. Of a function that is compiled at its first call it is looked for when the text is loaded.
+		void CheckPatterns(Parsing.LateFunction late)
+		{
+			foreach (Parsing.RegExpLiteral e in late.Patterns)
+			{
+				string error = RegExpProgram.ErrorOf(e.Pattern, e.Flags);
+
+				if (error == null)
+					continue;
+
+				int position = m_Position;
+				m_Position = e.Start;
+				Refuse(error);
+				m_Position = position;
+			}
+
+			late.Patterns = Parsing.LateFunction.NoPatterns;
+
+			foreach (Parsing.LateFunction inner in late.Inner)
+				CheckPatterns(inner);
+		}
+
+		void Refuse(string error)
+		{
+			Compiler whole = this;
+
+			while (whole.m_Parent != null)
+				whole = whole.m_Parent;
+
+			whole.m_Refused = whole.m_Refused ?? Refused(error);
 		}
 	}
 
@@ -286,7 +338,7 @@ namespace JsEngine
 		JsObject MakeRegExp(Pattern pattern)
 		{
 			Charge(PlainObject.Bytes);
-			var o = new PlainObject(m_RegExpShape, ObjectKind.RegExp) { Data = pattern };
+			var o = new PlainObject(m_RegExpShape) { Data = pattern };
 			o.Make(1);
 			o.Slot(0).SetNumber(0);
 			return o;
@@ -338,6 +390,25 @@ namespace JsEngine
 			return (source.IsUndefined || (text = ToText(ref source)) != null) && (flags.IsUndefined || (letters = ToText(ref flags)) != null) && MakePattern(text, letters, out p);
 		}
 
+		// The last short patterns: scripts write new RegExp("\\b" + word) into a loop, and load a file again.
+		readonly Pattern[] m_Patterns = new Pattern[512];
+
+		public Pattern PatternOf(string source, string flags, out string error)
+		{
+			error = null;
+			ref Pattern known = ref m_Patterns[Names.HashOf(source) & (m_Patterns.Length - 1)];
+
+			if (known != null && known.Program.Source == source && known.Asked == flags)
+				return known;
+
+			Pattern p = Pattern.Make(source, flags, out error);
+
+			if (p != null && source.Length + p.Program.Code.Length + p.Program.Data.Length < 1000)
+				known = p;
+
+			return p;
+		}
+
 		// For a pattern that a script makes. The compiled program is up to some 40 bytes for a character.
 		internal bool MakePattern(string source, string flags, out Pattern p)
 		{
@@ -346,14 +417,19 @@ namespace JsEngine
 			if (!Room(400 + 40L * source.Length) || !Work(100 + 4 * source.Length))
 				return false;
 
+			string error;
+
 			try
 			{
-				p = new Pattern(source, flags);
+				p = PatternOf(source, flags, out error);
 			}
 			catch (RegExpSyntaxException e)
 			{
-				return Fail("SyntaxError", e.Message == "Invalid regular expression flags" ? "Invalid flags supplied to RegExp constructor '" + flags + "'" : e.Message);
+				error = e.Message;
 			}
+
+			if (error != null)
+				return Fail("SyntaxError", error == "Invalid regular expression flags" ? "Invalid flags supplied to RegExp constructor '" + flags + "'" : error);
 
 			// Classes like \p{L} in it are many numbers.
 			return Room(4L * (p.Program.Code.Length + p.Program.Data.Length)) && Work(p.Program.Cost >> 2);
@@ -1382,7 +1458,18 @@ namespace JsEngine
 
 	sealed partial class Compiler
 	{
+		JsError m_Refused { get { return null; } }
+
 		Pattern PatternOf(Parsing.RegExpLiteral e) { throw Refused(LeftOut.Why("a regular expression", LeftOut.RegExp)); }
+
+		void CheckPatterns(Parsing.LateFunction late)
+		{
+			if (late.Patterns.Length > 0)
+				PatternOf(late.Patterns[0]);
+
+			foreach (Parsing.LateFunction inner in late.Inner)
+				CheckPatterns(inner);
+		}
 	}
 
 	sealed partial class Runtime

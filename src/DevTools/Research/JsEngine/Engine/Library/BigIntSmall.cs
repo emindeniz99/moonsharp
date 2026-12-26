@@ -226,7 +226,7 @@ namespace JsEngine
 				double d;
 
 				if (n.Long != null)
-					d = LongToNumber(n.Long.Items);
+					d = LongToNumber(n.Long);
 				else if (n.High != 0)
 				{
 					int shift = 64 - BitsOf(n.High);

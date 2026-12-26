@@ -361,6 +361,7 @@ namespace JsEngine
 				return ok;
 			}
 
+			JsError refused = null;
 			string text = source.Text, name;
 			bool isTypeScript = source.IsTypeScript;
 			System.Action<FunctionCode> compiled = null;
@@ -376,18 +377,18 @@ namespace JsEngine
 #endif
 				if (source.Text != null)
 				{
-					if (CodeOf(text, isTypeScript, m.Name, m, null, compiled) == null)
+					if (CodeOf(text, isTypeScript, m.Name, m, null, compiled, out refused) == null && refused == null)
 						return false;
 				}
 				else if (text != null)
-					Compiler.CompileModule(this, m, text, isTypeScript);
+					refused = Compiler.TryCompileModule(this, m, text, isTypeScript);
 
-				if (compiled != null)
+				if (compiled != null && refused == null)
 					compiled(m.Code);
 			}
 			catch (JsError e)
 			{
-				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
+				refused = e;
 			}
 			catch (NotSupportedException e)
 			{
@@ -399,6 +400,9 @@ namespace JsEngine
 				IsPackage = false;
 			}
 #endif
+
+			if (refused != null)
+				return !m_Stopped && FailRefused(refused); // a big integer in it can meet a limit
 
 			m_Modules[m.Name] = m;
 			added.Add(m.Name);

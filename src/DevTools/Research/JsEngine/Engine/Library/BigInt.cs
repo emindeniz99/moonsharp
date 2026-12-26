@@ -184,7 +184,7 @@ namespace JsEngine
 					case 11: return Give(to, Power(x, y));
 					case Negative:
 						R.Charge(BigInt.Bytes);
-						return Give(to, x.Long != null ? new BigInt(x.Long, !x.IsNegative) : new BigInt(x.High, x.Low, !x.IsNegative));
+						return Give(to, x.Long != null ? new BigInt(R, x.Long, !x.IsNegative) : new BigInt(x.High, x.Low, !x.IsNegative));
 					default: return Give(to, Sum(x, m_One, op == OneLess));
 				}
 			}

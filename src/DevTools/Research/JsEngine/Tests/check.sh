@@ -13,6 +13,8 @@ for f in "$games" "$here/more.js"; do
   node -e "const g=(0,eval)(require('fs').readFileSync('$f','utf8'));for(const k in g){const r=g[k](Math.max(1,Math.floor(g[k].steps*0.05)));console.log(k+'\t'+(r===undefined?'nil':Number(r.toPrecision(10))))}" > "$tmp/node"
   "${app[@]}" check "$f" > "$tmp/ours"; if cmp -s "$tmp/node" "$tmp/ours"; then echo "$(basename "$f"): $(wc -l < "$tmp/node") the same"; else echo "$(basename "$f"): differs"; diff "$tmp/node" "$tmp/ours" | head -4; bad=1; fi
 done
+# A debugger that stops at each statement of the games changes nothing: its stops stand in the code. JS_DEBUG=step check.sh does so with all files.
+"${app[@]}" check "$games" > "$tmp/plain"; JS_DEBUG=step "${app[@]}" check "$games" > "$tmp/ours"; if cmp -s "$tmp/plain" "$tmp/ours"; then echo "games.js, in steps: $(wc -l < "$tmp/ours") the same"; else echo "games.js, in steps: differs"; diff "$tmp/plain" "$tmp/ours" | head -4; bad=1; fi
 for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | library-2027.js | same-math.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
 app+=(late); lines=0 # every function compiled at its first call, also the shortest
 for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | library-2027.js | same-math.js) continue ;; esac; compare "all late: $(basename "$f")" "$f"; done

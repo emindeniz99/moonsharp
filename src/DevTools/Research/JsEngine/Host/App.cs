@@ -196,6 +196,12 @@ static class App
 		if (args[0] == "typecheck-play")
 			return JsEngine.TypeCheck.Trial.Play(args);
 
+		if (args[0] == "program") // LIST: ../../JavaScriptBenchmarks
+			return Programs.Run(runtime, args[1]);
+
+		if (args[0] == "pauses")
+			return Pauses.Run(runtime, args);
+
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD // as in the engine
 		if (args[0] == "reload")
 			return Reloads.Run(args[1]);

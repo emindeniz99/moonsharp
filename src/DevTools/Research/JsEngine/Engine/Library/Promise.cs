@@ -12,12 +12,17 @@ namespace JsEngine
 		public JsFunction Resolve, Reject; // null: a promise of the engine
 	}
 
-	sealed class Reaction
+	// What waits for a promise: a Reaction, or the Generator of a function that awaits it. That one waits for nothing else then, so it stands in the list itself.
+	abstract class Waiting
+	{
+		public Waiting Next;
+		public bool Twice; // it goes on one job later: another promise would stand between
+	}
+
+	sealed class Reaction : Waiting
 	{
 		public JsFunction OnFulfilled, OnRejected; // null: pass it on
 		public Capability Target;
-		public Generator Awaiter; // or else: a function that waits
-		public bool Twice; // it goes on one job later: another promise would stand between
 	}
 
 	sealed class PromiseData : IHeld
@@ -25,22 +30,31 @@ namespace JsEngine
 		public PromiseState State;
 		public Value Value;
 		public bool Handled, Resolved; // Resolved: it follows something, although it can still be pending
-		public List<Reaction> Reactions;
+		public Waiting First, Last;
 
 		public void Visit(MemoryMeter meter)
 		{
 			meter.Count(64);
 			meter.Add(Value.Object);
 
-			if (Reactions != null)
-				foreach (Reaction r in Reactions)
-				{
-					meter.Count(80);
-					meter.Add(r.OnFulfilled);
-					meter.Add(r.OnRejected);
-					meter.Add(r.Target.Promise);
-					meter.Add(r.Awaiter);
-				}
+			for (Waiting one = First; one != null; one = one.Next)
+				Visit(meter, one);
+		}
+
+		public static void Visit(MemoryMeter meter, Waiting one)
+		{
+			var r = one as Reaction;
+
+			if (r == null)
+			{
+				meter.Add(one);
+				return;
+			}
+
+			meter.Count(80);
+			meter.Add(r.OnFulfilled);
+			meter.Add(r.OnRejected);
+			meter.Add(r.Target.Promise);
 		}
 	}
 
@@ -48,7 +62,7 @@ namespace JsEngine
 	{
 		internal struct Job
 		{
-			public Reaction Reaction;  // with Ok and Value
+			public Waiting Reaction;  // with Ok and Value
 			public JsFunction Function; // or: Function.call(This, Value), or with Promise: its then with the functions that resolve Promise
 			public JsObject Promise;
 			public Value This, Value;
@@ -60,9 +74,12 @@ namespace JsEngine
 		public JsObject PromiseProto;
 		JsFunction m_Promise, m_PromiseThen, m_RunJobs;
 		Shape PromiseShape;
+		Accessor m_PromiseSpecies;
+		JsFunction m_SpeciesGetter;
 		Name NameThen;
 		readonly Rows<Job> m_Jobs = new Rows<Job>();
-		Reaction m_Reaction; // whose job runs now, for the stack of an error and for a debugger
+		int m_JobTurn;
+		Waiting m_Reaction; // whose job runs now, for the stack of an error and for a debugger
 		readonly List<JsObject> m_Unhandled = new List<JsObject>();
 
 		// ---- for C# outside ----
@@ -95,6 +112,12 @@ namespace JsEngine
 				Job job = m_Jobs.Take();
 				m_Kept?.Clear();
 
+				if (m_Outgrown != null && m_NativeDepth == 1)
+					EmptyOutgrown(0, 0);
+
+				if ((++m_JobTurn & 63) == 0)
+					LetGo(m_NativeTop);
+
 				m_Reaction = job.Reaction;
 
 				if (!Work(16) || !RunJob(ref job))
@@ -119,13 +142,7 @@ namespace JsEngine
 				meter.Add(job.Function);
 				meter.Add(job.Promise);
 
-				if (job.Reaction != null)
-				{
-					meter.Add(job.Reaction.OnFulfilled);
-					meter.Add(job.Reaction.OnRejected);
-					meter.Add(job.Reaction.Target.Promise);
-					meter.Add(job.Reaction.Awaiter);
-				}
+				PromiseData.Visit(meter, job.Reaction);
 			}
 
 			foreach (JsObject p in m_Unhandled)
@@ -145,15 +162,22 @@ namespace JsEngine
 
 			if (job.Promise != null)
 			{
-				JsFunction resolve, reject;
-				ResolvingFunctions(job.Promise, out resolve, out reject);
+				// The then of the engine would make a promise that nobody sees and call one of two functions, which settles this one.
+				if (job.Function == m_PromiseThen && IsUsualPromise(ref job.This))
+				{
+					React((PromiseData)((JsObject)job.This.Object).Data, new Reaction { Target = new Capability { Promise = job.Promise } });
+					return true;
+				}
+
+				var target = new Capability { Promise = job.Promise };
+				MakeFunctions(ref target);
 
 				if (!Hold(3, out to, out before))
 					return false;
 
 				Stack[to].Set(ref job.This);
-				Stack[to + 1].SetObject(Tag.Function, resolve);
-				Stack[to + 2].SetObject(Tag.Function, reject);
+				Stack[to + 1].SetObject(Tag.Function, target.Resolve);
+				Stack[to + 2].SetObject(Tag.Function, target.Reject);
 				bool went = Call(job.Function, to, 2, to);
 				m_NativeTop = before;
 
@@ -164,7 +188,7 @@ namespace JsEngine
 					return false;
 
 				Value error = Error;
-				return CallWith(reject, Value.Undefined, 1, error, Top());
+				return CallWith(target.Reject, Value.Undefined, 1, error, Top());
 			}
 
 			if (job.Reaction == null)
@@ -183,13 +207,14 @@ namespace JsEngine
 				return true;
 			}
 
-			if (job.Reaction.Awaiter != null)
-				return GoOn(job.Reaction.Awaiter, job.Ok, job.Value);
+			if (job.Reaction is Generator awaiter)
+				return GoOn(awaiter, job.Ok, job.Value);
 
-			JsFunction handler = job.Ok ? job.Reaction.OnFulfilled : job.Reaction.OnRejected;
+			var reaction = (Reaction)job.Reaction;
+			JsFunction handler = job.Ok ? reaction.OnFulfilled : reaction.OnRejected;
 
 			if (handler == null)
-				return Settle(ref job.Reaction.Target, job.Ok, job.Value);
+				return Settle(ref reaction.Target, job.Ok, job.Value);
 
 			if (!Hold(1, out to, out before))
 				return false;
@@ -197,7 +222,7 @@ namespace JsEngine
 			bool ok = CallWith(handler, Value.Undefined, 1, job.Value, to);
 			Value result = ok ? Stack[to] : Error;
 			m_NativeTop = before;
-			return (ok || !m_Stopped) && Settle(ref job.Reaction.Target, ok, result);
+			return (ok || !m_Stopped) && Settle(ref reaction.Target, ok, result);
 		}
 
 		bool Settle(ref Capability target, bool ok, Value v)
@@ -248,12 +273,15 @@ namespace JsEngine
 			data.State = state;
 			data.Resolved = true;
 			data.Value = v;
-			List<Reaction> all = data.Reactions;
-			data.Reactions = null;
+			Waiting one = data.First;
+			data.First = data.Last = null;
 
-			if (all != null)
-				foreach (Reaction r in all)
-					AddJob(new Job { Reaction = r, Ok = state == PromiseState.Fulfilled, Value = v });
+			for (Waiting next; one != null; one = next)
+			{
+				next = one.Next;
+				one.Next = null;
+				AddJob(new Job { Reaction = one, Ok = state == PromiseState.Fulfilled, Value = v });
+			}
 		}
 
 		// p becomes v, or follows it if it has a then. False: a limit.
@@ -296,50 +324,67 @@ namespace JsEngine
 			return true;
 		}
 
-		// The two functions that a script gets for a promise; only the first call of either does something.
-		void ResolvingFunctions(JsObject p, out JsFunction resolve, out JsFunction reject)
+		// Behind the two functions that a script gets for a promise; only the first call of either does something.
+		sealed class Settling
 		{
-			bool called = false;
-			Charge(2 * JsFunction.Bytes + 150);
-			resolve = new JsFunction
+			public JsObject Promise;
+			bool m_WasCalled;
+
+			public bool Settle(Runtime r, bool ok, Value v)
 			{
-				Name = "", Length = 1, Data = p, Native = (r, at, n, to) =>
-				{
-					if (!called)
-					{
-						called = true;
+				if (m_WasCalled)
+					return true;
 
-						if (!r.ResolvePromise(p, r.Argument(at, n, 0)))
-							return false;
-					}
+				m_WasCalled = true;
 
-					return r.Return(to, Value.Undefined);
-				}
-			};
-			reject = new JsFunction
-			{
-				Name = "", Length = 1, Data = p, Native = (r, at, n, to) =>
-				{
-					if (!called)
-					{
-						called = true;
-						r.RejectPromise(p, r.Argument(at, n, 0));
-					}
+				if (ok)
+					return r.ResolvePromise(Promise, v);
 
-					return r.Return(to, Value.Undefined);
-				}
-			};
+				r.RejectPromise(Promise, v);
+				return true;
+			}
+
+			public bool Resolve(Runtime r, int at, int n, int to) { return Settle(r, true, r.Argument(at, n, 0)) && r.Return(to, Value.Undefined); }
+			public bool Reject(Runtime r, int at, int n, int to) { return Settle(r, false, r.Argument(at, n, 0)) && r.Return(to, Value.Undefined); }
 		}
 
-		void React(PromiseData data, Reaction r)
+		void MakeFunctions(ref Capability of)
+		{
+			var settling = new Settling { Promise = of.Promise };
+			of.Resolve = Function(settling, false);
+			of.Reject = Function(settling, true);
+		}
+
+		JsFunction Function(Settling s, bool rejects)
+		{
+			Charge(JsFunction.Bytes + 75);
+			return new JsFunction { Name = "", Length = 1, Data = s.Promise, Native = rejects ? (Native)s.Reject : s.Resolve };
+		}
+
+		void React(PromiseData data, Waiting r)
 		{
 			Charge(80);
 			data.Handled = true;
 
 			if (data.State == PromiseState.Pending)
-				(data.Reactions ?? (data.Reactions = new List<Reaction>())).Add(r);
+			{
+				if (data.First == null)
+					data.First = r;
+				else
+					data.Last.Next = r;
+
+				data.Last = r;
+			}
 			else
 				AddJob(new Job { Reaction = r, Ok = data.State == PromiseState.Fulfilled, Value = data.Value });
+		}
+
+		bool HasUsualConstructor(JsObject promise) { return promise.Shape == PromiseShape && PromiseProto.Slot(PromiseProto.Shape.Find(NameConstructor)).Object == m_Promise; }
+
+		// A promise for which then makes one of the engine, without asking a script.
+		bool IsUsualPromise(ref Value v)
+		{
+			return PromiseOf(v) != null && HasUsualConstructor((JsObject)v.Object) && m_Promise.Slot(m_Promise.Shape.Find(SymbolSpecies)).Object == m_PromiseSpecies && m_PromiseSpecies.Getter == m_SpeciesGetter;
 		}
 
 		// v as a promise of the engine: itself if it is one.
@@ -351,7 +396,7 @@ namespace JsEngine
 			{
 				int to, before;
 
-				if (promise.Shape == PromiseShape && PromiseProto.Slot(PromiseProto.Shape.Find(NameConstructor)).Object == m_Promise)
+				if (HasUsualConstructor(promise))
 					return true;
 
 				if (!Hold(1, out to, out before))
@@ -388,7 +433,8 @@ namespace JsEngine
 				RejectPromise(promise, Error);
 			}
 
-			React((PromiseData)promise.Data, new Reaction { Awaiter = g, Twice = twice });
+			g.Twice = twice;
+			React((PromiseData)promise.Data, g);
 			return true;
 		}
 
@@ -474,7 +520,9 @@ namespace JsEngine
 			if (data == null)
 				return FailType("Method Promise.prototype.then called on incompatible receiver " + TextOf(Stack[at]));
 
-			if (!SpeciesOf(Stack[at], m_Promise, out c) || !NewCapability(c, out target))
+			if (IsUsualPromise(ref Stack[at]))
+				target = new Capability { Promise = NewPromise() };
+			else if (!SpeciesOf(Stack[at], m_Promise, out c) || !NewCapability(c, out target))
 				return false;
 
 			React(data, new Reaction { OnFulfilled = ok.IsFunction ? (JsFunction)ok.Object : null, OnRejected = failed.IsFunction ? (JsFunction)failed.Object : null, Target = target });
@@ -546,7 +594,7 @@ namespace JsEngine
 			if (!NewCapability(c, out target))
 				return false;
 
-			var state = new Combined { Kind = kind, Target = target, Values = MakeArray(new Value[0], 0) };
+			var state = new Combined { Kind = kind, Target = target, Values = MakeArray(JsObject.None, 0) };
 			bool ok = CombineAll(c, Argument(at, count, 0), state, kind);
 
 			if (!ok && (m_Stopped || !Settle(ref target, false, Error)))
@@ -600,10 +648,10 @@ namespace JsEngine
 			if (!Work(16) || !CallWith((JsFunction)Stack[own + 3].Object, c, 1, Stack[own + 2], own + 2))
 				return false;
 
-			JsFunction ok = state.Target.Resolve, failed = state.Target.Reject;
+			if (state.Target.Resolve == null)
+				MakeFunctions(ref state.Target);
 
-			if (ok == null)
-				ResolvingFunctions(state.Target.Promise, out ok, out failed);
+			JsFunction ok = state.Target.Resolve, failed = state.Target.Reject;
 
 			if (kind != Combination.Race)
 			{
@@ -672,7 +720,6 @@ namespace JsEngine
 
 			m_Promise = Constructor("Promise", 1, PromiseProto, (r, at, n, to) =>
 			{
-				JsFunction executor, resolve, reject;
 				int own;
 
 				if (r.NewTarget == null)
@@ -684,22 +731,25 @@ namespace JsEngine
 				if (!r.ReadPrototype(r.PromiseProto))
 					return false;
 
-				executor = (JsFunction)r.Stack[at + 1].Object;
-				JsObject p = r.NewPromise();
-				r.ResolvingFunctions(p, out resolve, out reject);
+				var executor = (JsFunction)r.Stack[at + 1].Object;
+				var settling = new Settling { Promise = r.NewPromise() };
+				FunctionCode code = executor.Code;
+				// resolve => ... cannot see that it gets no second argument.
+				bool wantsBoth = code == null || code.PlainCount < 0 || code.PlainCount > 1 || code.Sites.Length > 0; // -1 also before its first call
 
 				if (!r.Reserve(3, out own))
 					return false;
 
-				r.Stack[own + 1].SetObject(Tag.Function, resolve);
-				r.Stack[own + 2].SetObject(Tag.Function, reject);
+				r.Stack[own + 1].SetObject(Tag.Function, r.Function(settling, false));
 
-				if (!r.Call(executor, own, 2, own) && (r.m_Stopped || !r.CallWith(reject, Value.Undefined, 1, r.Error, own)))
-					return false;
+				if (wantsBoth)
+					r.Stack[own + 2].SetObject(Tag.Function, r.Function(settling, true));
 
-				return r.Return(to, p);
+				return (r.Call(executor, own, wantsBoth ? 2 : 1, own) || !r.m_Stopped && settling.Settle(r, false, r.Error)) && r.Return(to, settling.Promise);
 			});
 			Getter(m_Promise, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
+			m_PromiseSpecies = (Accessor)m_Promise.Slot(m_Promise.Shape.Find(SymbolSpecies)).Object;
+			m_SpeciesGetter = m_PromiseSpecies.Getter;
 			Define(PromiseProto, SymbolToStringTag, Flags.Configurable, Value.Of("Promise"));
 			m_PromiseThen = Method(PromiseProto, "then", 2, (r, at, n, to) => r.Then(at, n, to));
 			Method(PromiseProto, "catch", 1, (r, at, n, to) =>
@@ -760,7 +810,7 @@ namespace JsEngine
 					return false;
 
 				if (made.Resolve == null)
-					r.ResolvingFunctions(made.Promise, out made.Resolve, out made.Reject);
+					r.MakeFunctions(ref made);
 
 				var o = new PlainObject(r.ObjectShape);
 				r.Charge(PlainObject.Bytes);

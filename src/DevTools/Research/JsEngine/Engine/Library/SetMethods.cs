@@ -161,7 +161,7 @@ namespace JsEngine
 					if (place < 0)
 					{
 						r.Charge(JsArray.Bytes);
-						list = Value.Of(r.MakeArray(new Value[0], 0));
+						list = Value.Of(r.MakeArray(JsObject.None, 0));
 
 						if (!made.Set(r, ref key, ref list))
 							return false;

@@ -140,8 +140,10 @@ namespace JsEngine
 	}
 
 	// What an ArrayBuffer and the views on it share.
-	sealed class ByteBuffer : IHeld
+	sealed class ByteBuffer : ObjectPart, IHeld
 	{
+		public ObjectKind Makes; // the kind of Object: another one than Plain in the module Atomics
+		public override ObjectKind Kind { get { return Makes; } }
 		public byte[] Bytes; // exactly as long as the buffer
 		public int Most = -1; // of one that can be resized
 		public bool IsDetached;
@@ -420,7 +422,7 @@ namespace JsEngine
 			Value Wrap(Runtime r, TypedView view)
 			{
 				r.Charge(PlainObject.Bytes + TypedView.Size);
-				return Value.Of(new PlainObject(m_Shapes[(int)view.Type], ObjectKind.View) { Data = view });
+				return Value.Of(new PlainObject(m_Shapes[(int)view.Type]) { Data = view });
 			}
 
 			bool Make(Runtime r, ElementType type, double length, out TypedView view)

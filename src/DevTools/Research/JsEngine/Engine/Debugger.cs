@@ -133,13 +133,11 @@ namespace JsEngine
 
 				for (int k = 0; k < count; k++)
 				{
-					Instr i = code.Items[info.Pcs[k]];
+					Instr i = code.Items[info.Pcs[k]], back = new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) };
 					info.Ops[k] = i.Op;
 					positions.Add(positions.Items[info.Pcs[k]]);
 					positions.Add(positions.Items[info.Pcs[k]]);
-					var back = new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) };
-					// Op.Through looks at the instructions behind it, which are not here. They do the same without it.
-					code.Add(i.Op == Op.Through ? back : i);
+					code.Add(i.Op == Op.Through ? back : i); // Through does what the instructions behind it do, which are not behind it here; without it they do it
 					code.Add(back);
 				}
 
@@ -670,13 +668,10 @@ namespace JsEngine
 
 				var promise = m_Generator != null && m_Generator.Promise != null ? (PromiseData)m_Generator.Promise.Data : null;
 
-				if (promise == null || promise.Reactions == null)
-					return;
-
-				foreach (Reaction one in promise.Reactions)
-					if (one.Awaiter != null)
+				for (Waiting one = promise?.First; one != null; one = one.Next)
+					if (one is Generator awaiter)
 					{
-						m_Awaiter = one.Awaiter;
+						m_Awaiter = awaiter;
 						m_Stepped.Add(m_Awaiter.Function.Code);
 					}
 			}
@@ -722,7 +717,7 @@ namespace JsEngine
 						return false;
 				}
 
-				return r.m_Reaction != null && r.m_Reaction.Target.Promise != null && WillCatch(r.m_Reaction.Target.Promise, 0);
+				return r.m_Reaction is Reaction now && now.Target.Promise != null && WillCatch(now.Target.Promise, 0);
 			}
 
 			static JsObject PromiseOf(Generator g)
@@ -746,15 +741,18 @@ namespace JsEngine
 			{
 				var data = promise.Data as PromiseData;
 
-				if (data == null || data.Reactions == null || depth > 100)
+				if (data == null || depth > 100)
 					return false;
 
-				foreach (Reaction one in data.Reactions)
+				for (Waiting one = data.First; one != null; one = one.Next)
 				{
-					if (one.OnRejected != null || one.Awaiter != null && Catches(one.Awaiter.Function.Code, one.Awaiter.Pc))
+					var awaiter = one as Generator;
+					var reaction = one as Reaction;
+
+					if (awaiter != null ? Catches(awaiter.Function.Code, awaiter.Pc) : reaction.OnRejected != null)
 						return true;
 
-					JsObject next = one.Awaiter != null ? PromiseOf(one.Awaiter) : one.Target.Promise;
+					JsObject next = awaiter != null ? PromiseOf(awaiter) : reaction.Target.Promise;
 
 					if (next != null && WillCatch(next, depth + 1))
 						return true;

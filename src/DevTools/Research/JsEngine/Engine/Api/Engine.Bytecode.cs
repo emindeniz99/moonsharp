@@ -188,6 +188,19 @@ namespace JsEngine
 		// read later. Null: a limit.
 		public JsFunction CodeOf(string text, bool isTypeScript, string name, Module into, string[] parameters = null, Action<FunctionCode> seen = null)
 		{
+			JsError refused;
+			JsFunction made = CodeOf(text, isTypeScript, name, into, parameters, seen, out refused);
+
+			if (refused != null)
+				throw refused;
+
+			return made;
+		}
+
+		// refused: what is wrong with the text, for who gives the error to a script.
+		public JsFunction CodeOf(string text, bool isTypeScript, string name, Module into, string[] parameters, Action<FunctionCode> seen, out JsError refused)
+		{
+			refused = null;
 			object wanted = null;
 			JsFunction made = null;
 
@@ -200,11 +213,14 @@ namespace JsEngine
 
 			if (into != null)
 			{
-				Compiler.CompileModule(this, into, text, isTypeScript);
+				refused = Compiler.TryCompileModule(this, into, text, isTypeScript);
 				made = s_IsThere;
 			}
 			else
-				made = Compiler.CompileScript(this, text, isTypeScript, false, name, null, parameters);
+				made = Compiler.CompileScript(this, text, isTypeScript, false, name, null, parameters, out refused);
+
+			if (refused != null)
+				return null;
 
 			if (wanted != null)
 				Cache.Keep(wanted);

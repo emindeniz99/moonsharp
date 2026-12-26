@@ -1,5 +1,5 @@
 // package-tests run FILE.js [NAME=TEXT.js[+TEXT.js..]]...: runs a script with these packages as globals, or as modules when the name begins with a small letter, and prints its last value.
-// package-tests host: Host.cs. package-tests parts [SEEDS]: Parts.cs. package-tests bench TEMPORAL.js: how long the C# module and this text take.
+// package-tests late ..: the same with every function compiled at its first call. package-tests host: Host.cs. package-tests parts [SEEDS]: Parts.cs. package-tests bench TEMPORAL.js: how long the C# module and this text take.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -19,6 +19,12 @@ static class PackageTests
 
 	static int Main(string[] args)
 	{
+		if (args.Length > 0 && args[0] == "late")
+		{
+			JsEngine.Parsing.ParserOptions.ShortestLate = JsEngine.Parsing.ParserOptions.ShortestLateText = 0;
+			args = args.Skip(1).ToArray();
+		}
+
 		if (args.Length == 1 && args[0] == "host")
 			return Host.Run();
 

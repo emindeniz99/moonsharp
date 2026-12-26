@@ -23,5 +23,6 @@
     <InternalsVisibleTo Include="JsEngine.Web" />
     <InternalsVisibleTo Include="JsEngine.Jsx" />
     <InternalsVisibleTo Include="JsEngine.Packages" />
+    <InternalsVisibleTo Include="package-tests" />
   </ItemGroup>
 </Project>

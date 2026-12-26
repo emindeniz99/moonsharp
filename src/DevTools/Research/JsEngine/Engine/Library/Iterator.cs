@@ -526,7 +526,7 @@ namespace JsEngine
 				return false;
 
 			// The items stand in a register while scripts run.
-			JsArray items = MakeArray(new Value[0], 0);
+			JsArray items = MakeArray(JsObject.None, 0);
 			Stack[state + 3].SetObject(Tag.Array, items);
 			Stack[state].Set(ref Stack[at]);
 
@@ -549,7 +549,7 @@ namespace JsEngine
 		// What is left of the iterator at `at` as an array in Stack[to].
 		bool RestOf(int at, int to)
 		{
-			JsArray items = MakeArray(new Value[0], 0);
+			JsArray items = MakeArray(JsObject.None, 0);
 			int own, before, step;
 
 			if (!Hold(2, out own, out before))

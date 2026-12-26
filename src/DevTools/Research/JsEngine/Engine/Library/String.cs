@@ -18,7 +18,7 @@ namespace JsEngine
 		void SetupString()
 		{
 			// It is a text itself.
-			((PlainObject)StringProto).Data = new JsArray(ArrayShape, new Value[0], 0) { Odd = new OddItems { Rest = Flags.Enumerable, Text = new Boxed { Value = Value.Of("") } } };
+			((PlainObject)StringProto).Data = new JsArray(ArrayShape, JsObject.None, 0) { Odd = new OddItems { Rest = Flags.Enumerable, Text = new Boxed { Value = Value.Of("") } } };
 			Define(StringProto, NameLength, Flags.None, Value.Of(0.0));
 
 			JsFunction constructor = Constructor("String", 1, StringProto, (r, at, n, to) =>

@@ -296,6 +296,20 @@ is needed: no `link.xml`, no plugin, no permission.
 
 **iOS:** a new project of Unity 2022.3 is for iOS 12, which today's Xcode refuses. Set *Project Settings > Player > iOS > Other Settings > Target minimum iOS Version* to **15.0**.
 
+## The garbage collector
+
+*Project Settings > Player > Other Settings > Use incremental GC* is on in a new project. **Leave it on, above all for a phone:** short pauses matter more there than speed. It is a choice if scripts take much of your frame:
+
+| | On | Off |
+|---|---:|---:|
+| Time of 72 well-known JavaScript programs | 1 | 0.84 |
+| Longest pause with 6 MB of living objects | 3 ms | 2 ms |
+| with 21 MB | 6 ms | 12 ms |
+| with 61 MB | 6 ms | 58 ms |
+
+IL2CPP code on a PC, in a program that calls the collector as Unity's player does; a phone will take longer and was not measured. What helps with both: make fewer objects in `update`, keep many numbers in a `Float64Array` and not in an
+ordinary array (not with *Small*, which has none), and call `System.GC.Collect()` behind a loading screen.
+
 ## What it adds to a game
 
 C# of an Android game (ARM64, IL2CPP, `-Os`) in KB, against the same game without scripts. Download is with zip. The numbers were made with the C# of Unity's Linux player; `Unity/Size` in the repository measures it.

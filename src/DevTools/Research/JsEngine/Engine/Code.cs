@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 namespace JsEngine
 {
@@ -269,7 +270,7 @@ namespace JsEngine
 
 			var copy = (FunctionCode)MemberwiseClone();
 			copy.Functions = functions;
-			copy.Caches = new PropertyCache[Caches.Length];
+			copy.Caches = null;
 			copy.Names = System.Array.ConvertAll(Names, name => names.ContainsKey(name) ? names[name] : name);
 			copy.K = System.Array.ConvertAll(K, v => v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object) ? Value.Of(Tag.Symbol, names[(Name)v.Object]) : v);
 			copy.Sites = System.Array.ConvertAll(Sites, s => s.With(names));
@@ -291,7 +292,12 @@ namespace JsEngine
 		public Instr[] Code;
 		public Value[] K;
 		public Name[] Names; // of the caches
-		public PropertyCache[] Caches;
+		public PropertyCache[] Caches; // null until it runs, since most functions of a large program never do
+
+		// Not in the loop.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		public PropertyCache[] MakeCaches() { return Caches = new PropertyCache[Names.Length]; }
+
 		byte[] m_Places;
 		public byte[] Places { get { return m_Places ?? (m_Places = From.PlacesOf(this)); } set { m_Places = value; } } // of the instructions in the source, packed: Places.Find
 		public string File;
@@ -342,7 +348,7 @@ namespace JsEngine
 			if (Late != null)
 				Late.Visit(meter);
 
-			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + (m_Places != null ? m_Places.Length : 0) + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length
+			meter.Count(400 + 8L * Code.Length + 40L * (Caches?.Length ?? 0) + (m_Places != null ? m_Places.Length : 0) + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length
 				+ 280L * (Patterns.Length + Classes.Length) + 160L * Objects.Length);
 			meter.Add(m_Source);
 			meter.Add(From);

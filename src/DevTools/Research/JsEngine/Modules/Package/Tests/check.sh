@@ -6,6 +6,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; bad=0
 dotnet build "$here" -c Release -v q -nologo -clp:"ErrorsOnly;NoSummary" || exit 1
 ours() { timeout 100 dotnet "$here/bin/Release/net10.0/package-tests.dll" "$@"; }
 ours host || bad=1
+ours late host || bad=1
 ours parts "${SEEDS:-1000}" || bad=1
 # The page has no code that is not in PartsPage.cs, which runs. The options of the engine there have a console too.
 while IFS= read -r line; do

@@ -73,7 +73,6 @@ namespace JsEngine
 		static readonly Instr[] s_NoCode = new Instr[0];
 		static readonly Value[] s_NoValues = new Value[0];
 		static readonly Name[] s_NoNames = new Name[0];
-		static readonly PropertyCache[] s_NoCaches = new PropertyCache[0];
 		static readonly byte[] s_NoPlaces = new byte[0];
 		static readonly Handler[] s_NoHandlers = new Handler[0];
 		static readonly FunctionCode[] s_NoFunctions = new FunctionCode[0];
@@ -94,7 +93,6 @@ namespace JsEngine
 			Code = s_NoCode;
 			K = s_NoValues;
 			Names = s_NoNames;
-			Caches = s_NoCaches;
 			Places = s_NoPlaces;
 			Handlers = s_NoHandlers;
 			Functions = s_NoFunctions;
@@ -129,7 +127,6 @@ namespace JsEngine
 			Code = made.Code;
 			K = made.K;
 			Names = made.Names;
-			Caches = made.Caches;
 			Places = made.Places;
 			Handlers = made.Handlers;
 			Functions = made.Functions;
@@ -164,6 +161,7 @@ namespace JsEngine
 			LateFunction late = f.Late;
 			late.FunctionKind = f.FunctionKind;
 			late.Start = f.Start;
+			CheckPatterns(late);
 			Lists lists = m_Free.Count > 0 ? m_Free.Pop() : new Lists();
 			Many<Variable> around = lists.InRegisters;
 
@@ -252,7 +250,12 @@ namespace JsEngine
 			foreach (Variable v in late.Values)
 				c.m_TakenVariables.Add(v);
 
-			code.Become(c.Body(f, code.Name));
+			FunctionCode made = c.Body(f, code.Name);
+
+			if (c.m_Refused != null)
+				throw c.m_Refused; // a pattern that is too large
+
+			code.Become(made);
 
 			foreach (FunctionCode inner in code.Functions)
 				SetSource(inner, file.Source, file.Name);

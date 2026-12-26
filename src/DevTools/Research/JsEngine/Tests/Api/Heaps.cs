@@ -189,7 +189,7 @@ static partial class Tests
 		JsHeapLine line = since.Lines.Single(l => l.Kind == "Enemy");
 		Check.Same("spawn (enemy.ts:5)", line.Place);
 		Check.Same(10, line.Count);
-		Check.Same(10L * 112, line.Bytes);
+		Check.Same(10L * 104, line.Bytes);
 		Check.That(since.ToString().Contains("+10  Enemy made at spawn (enemy.ts:5)"), since.ToString());
 		Check.Same(-10, before.Since(engine.CountHeap()).Lines.Single(l => l.Kind == "Enemy").Count);
 		Check.Same("11 x Enemy\n     11  all[*]\n         such as all[0]" + Made, engine.WhoKeepsAll("Enemy"));

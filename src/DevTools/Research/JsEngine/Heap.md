@@ -10,10 +10,10 @@ time goes; this page is about what stays. The calls are in [API.md](API.md#who-k
 3. Play ten rounds, back to the same state, and write `CountHeap().Since(before)` to the log. What grew by 10 or by a multiple of it is the leak:
 
 ```text
-+2,752 bytes
++2,592 bytes
      bytes    count  kind
-    +1,440      +10  function (anonymous) made at round (enemy.js:3)
-    +1,120      +10  Enemy made at round (enemy.js:3)
+    +1,360      +10  function (anonymous) made at round (enemy.js:3)
+    +1,040      +10  Enemy made at round (enemy.js:3)
       +192        0  Array made at enemy.js:2
 ```
 

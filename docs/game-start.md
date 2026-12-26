@@ -23,7 +23,9 @@ before a load stopped to make stack code too, which took source to 0.62 and byte
 Bytecode is [checked](safe-scripts.md) at each load, which is a good part of its time.
 
 Two copies of one program differed by up to 2%. The numbers of "Now" are
-[results of PageNumbers](../src/DevTools/Research/PageNumbers/results-2026-12-25-start.md).
+[results of PageNumbers](../src/DevTools/Research/PageNumbers/results-2026-12-25-start.md). Since then a load of source takes another 4 to 10% less
+([measured](research/2026-12-25-late-compiling.md#the-reader)); the table does not have it yet. The table is also from a program with an empty heap, where the garbage
+collector is a fifth of a load. With 16 MB of objects beside it, it is 13%, with 64 MB 5%.
 
 How it was measured, and what the memory is made of: [research/2026-12-24-game-start.md](research/2026-12-24-game-start.md).
 

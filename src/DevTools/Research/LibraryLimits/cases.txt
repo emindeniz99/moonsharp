@@ -37,6 +37,8 @@ globals || for i = 1, 5e4 do _G['g' .. i] = 1 end || for i = 1, 100 do pcall(str
 json holes || t = {} for i = 1, 2e5 do t[i] = i end for i = 2, 2e5 do t[i] = nil end || json.serialize(t)
 json string || s = ('\1'):rep(3e6) || return #json.serialize({ s })
 json parse digits || s = '[' .. ('1'):rep(3e6) .. ']' || return json.parse(s)
+json parse wrong start || s = '=' .. (' '):rep(3e6) || return pcall(json.parse, s)
+load wrong start || s = '=' .. (' '):rep(3e6) || return load(s)
 dynamic long || s = ('1+'):rep(1e5) .. '1' || return dynamic.eval(s)
 dynamic prep || p = dynamic.prepare(('1+'):rep(5e4) .. '1') || return dynamic.eval(p)
 tonumber base || s = ('1'):rep(3e6) || return tonumber(s, 10)

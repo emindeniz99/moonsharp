@@ -8,6 +8,9 @@ namespace MoonSharp.Interpreter.Tree
 	{
 		Token m_Current;
 		string m_Code;
+		// The text once more, a byte for each character: 128 or more for one that is not ASCII. il2cpp calls a function for a character of a
+		// string, and none for an element of an array.
+		readonly byte[] m_Bytes;
 		int m_PrevLineTo = 0;
 		int m_PrevColTo = 1;
 		int m_Cursor = 0;
@@ -45,7 +48,8 @@ namespace MoonSharp.Interpreter.Tree
 		// The text of a file: a first line that starts with '#' is a comment, as lua's loadfile has it ("# generated").
 		internal bool File;
 
-		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, NameTable names = null,
+		/// <param name="bytes">The text as SourceText.ToBytes gives it.</param>
+		public Lexer(int sourceID, string scriptContent, byte[] bytes, bool autoSkipComments, NameTable names = null,
 			Execution.VM.Processor processor = null, LuauFeatures luau = LuauFeatures.None)
 		{
 			m_Luau = luau;
@@ -56,8 +60,13 @@ namespace MoonSharp.Interpreter.Tree
 
 			// remove unicode BOM if any
 			if (m_Code.Length > 0 && m_Code[0] == 0xFEFF)
+			{
+				bool isAscii;
 				m_Code = m_Code.Substring(1);
+				bytes = Debugging.SourceText.ToBytes(m_Code, out isAscii);
+			}
 
+			m_Bytes = bytes;
 			m_AutoSkipComments = autoSkipComments;
 		}
 
@@ -67,7 +76,8 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		internal static Lexer ForJson(string json, Execution.VM.Processor processor)
 		{
-			return new Lexer(0, json, false, null, processor) { m_Json = true, m_IsSpecial = true };
+			bool isAscii;
+			return new Lexer(0, json, Debugging.SourceText.ToBytes(json, out isAscii), false, null, processor) { m_Json = true, m_IsSpecial = true };
 		}
 
 		/// <summary>
@@ -109,28 +119,30 @@ namespace MoonSharp.Interpreter.Tree
 			CountWork(start);
 		}
 
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private void CountWork(int start)
 		{
 			int work = 1 + ((m_Cursor - start) >> 4);
 
-			if (m_IsSpecial)
-			{
-				if (m_Json)
-				{
-					if (m_Processor != null)
-						m_Processor.WorkInCall(work);
-
-					return;
-				}
-
-				m_Log.Add(m_Current);
-			}
+			if (m_IsSpecial && CountSpecial(work))
+				return;
 
 			m_Tokens++;
 			m_TextLength += m_Current.Text.Length;
 
 			if ((m_Work += work) >= 1024)
 				CountTokens();
+		}
+
+		// Returns whether that was all.
+		private bool CountSpecial(int work)
+		{
+			if (!m_Json)
+				m_Log.Add(m_Current);
+			else if (m_Processor != null)
+				m_Processor.WorkInCall(work);
+
+			return m_Json;
 		}
 
 		/// <summary>
@@ -235,18 +247,27 @@ namespace MoonSharp.Interpreter.Tree
 			}
 		}
 
+		// The character at a place that is in the text.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		private char At(int cursor)
+		{
+			byte b = m_Bytes[cursor];
+			return b < 128 ? (char)b : m_Code[cursor];
+		}
+
 		// The length of the line break at a place: \n, \r, \r\n and \n\r are one line break each, as in Lua.
 		private int LineBreak(int cursor)
 		{
-			char second = cursor + 1 < m_Code.Length ? m_Code[cursor + 1] : '\0';
-			return (second == '\n' || second == '\r') && second != m_Code[cursor] ? 2 : 1;
+			byte[] bytes = m_Bytes;
+			byte second = cursor + 1 < bytes.Length ? bytes[cursor + 1] : (byte)0;
+			return (second == '\n' || second == '\r') && second != bytes[cursor] ? 2 : 1;
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private char CursorChar()
 		{
-			if (m_Cursor < m_Code.Length)
-				return m_Code[m_Cursor];
+			if (m_Cursor < m_Bytes.Length)
+				return At(m_Cursor);
 			else
 				return '\0'; //  sentinel
 		}
@@ -264,9 +285,9 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				int j = m_Cursor + i;
 
-				if (j >= m_Code.Length)
+				if (j >= m_Bytes.Length)
 					return false;
-				if (m_Code[j] != pattern[i])
+				if (m_Bytes[j] != pattern[i])
 					return false;
 			}
 			return true;
@@ -275,7 +296,7 @@ namespace MoonSharp.Interpreter.Tree
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private bool CursorNotEof()
 		{
-			return m_Cursor < m_Code.Length;
+			return m_Cursor < m_Bytes.Length;
 		}
 
 		// Goes over the character at the cursor, which is no line break: the first one of a token never is.
@@ -289,36 +310,38 @@ namespace MoonSharp.Interpreter.Tree
 		// Returns the character that follows the white space, which the caller need not read again; '\0' at the end.
 		private char SkipWhiteSpace()
 		{
-			string code = m_Code;
-			int cursor = m_Cursor;
+			byte[] bytes = m_Bytes;
+			int cursor = m_Cursor, start = cursor;
+			char c = '\0';
 
-			for (; cursor < code.Length; cursor++)
+			for (; cursor < bytes.Length; cursor++)
 			{
-				char c = code[cursor];
+				byte b = bytes[cursor];
+				c = (char)b;
 
-				if (c == ' ' || c == '\t')
-				{
-					m_Col += 1;
-				}
-				else if (c == '\n' || c == '\r')
+				if (b == ' ' || b == '\t')
+					continue;
+
+				if (b == '\n' || b == '\r')
 				{
 					cursor += LineBreak(cursor) - 1;
+					start = cursor + 1;
 					m_Col = 0;
 					m_Line += 1;
 				}
-				else if ((c < '!' || c > '~') && char.IsWhiteSpace(c))
+				else if (b > ' ' && b < 128)
 				{
-					m_Col += 1;
+					break;
 				}
-				else
+				else if (!char.IsWhiteSpace(c = At(cursor)))
 				{
-					m_Cursor = cursor;
-					return c;
+					break;
 				}
 			}
 
+			m_Col += cursor - start;
 			m_Cursor = cursor;
-			return '\0';
+			return cursor < bytes.Length ? c : '\0';
 		}
 
 		private bool ReadToken()
@@ -347,7 +370,7 @@ namespace MoonSharp.Interpreter.Tree
 				case '=':
 					return PotentiallyDoubleCharOperator('=', TokenType.Op_Assignment, TokenType.Op_Equal, fromLine, fromCol, "=", "==");
 				case '<':
-					if (Lua55 && m_Cursor + 1 < m_Code.Length && m_Code[m_Cursor + 1] == '<')
+					if (Lua55 && m_Cursor + 1 < m_Bytes.Length && m_Bytes[m_Cursor + 1] == '<')
 					{
 						Skip();
 						return CreateSingleCharToken(TokenType.Op_Shl, fromLine, fromCol, "<<");
@@ -355,7 +378,7 @@ namespace MoonSharp.Interpreter.Tree
 
 					return PotentiallyDoubleCharOperator('=', TokenType.Op_LessThan, TokenType.Op_LessThanEqual, fromLine, fromCol, "<", "<=");
 				case '>':
-					if (Lua55 && m_Cursor + 1 < m_Code.Length && m_Code[m_Cursor + 1] == '>')
+					if (Lua55 && m_Cursor + 1 < m_Bytes.Length && m_Bytes[m_Cursor + 1] == '>')
 					{
 						Skip();
 						return CreateSingleCharToken(TokenType.Op_Shr, fromLine, fromCol, ">>");
@@ -410,7 +433,7 @@ namespace MoonSharp.Interpreter.Tree
 				case '$':
 					return PotentiallyDoubleCharOperator('{', TokenType.Op_Dollar, TokenType.Brk_Open_Curly_Shared, fromLine, fromCol, "$", "${");
 				case '#':
-					if (m_Cursor == 0 && (File || (m_Code.Length > 1 && m_Code[1] == '!')))
+					if (m_Cursor == 0 && (File || (m_Bytes.Length > 1 && m_Bytes[1] == '!')))
 						return ReadHashBang(fromLine, fromCol);
 
 					return CreateSingleCharToken(TokenType.Op_Len, fromLine, fromCol, "#");
@@ -569,28 +592,43 @@ namespace MoonSharp.Interpreter.Tree
 			return text.ToString();
 		}
 
+		// Moves the cursor past digits and returns the character there, '\0' at the end.
+		private char AfterDigits(ref int cursor)
+		{
+			byte[] bytes = m_Bytes;
+			int k = cursor;
+
+			while (k < bytes.Length && bytes[k] >= '0' && bytes[k] <= '9')
+				k++;
+
+			cursor = k;
+			return k < bytes.Length ? At(k) : '\0';
+		}
+
 		private bool ReadNumberToken(int fromLine, int fromCol, bool leadingDot)
 		{
 			if (!leadingDot)
 			{
-				// Digits and nothing else that a numeral can go on with: the text is that of the source.
-				string code = m_Code;
+				// Digits, also with a fraction, and nothing else that a numeral can go on with: the text is that of the source.
 				int start = m_Cursor, end = start + 1;
+				char next = AfterDigits(ref end);
+				bool fraction = next == '.';
 
-				while (end < code.Length && LexerUtils.CharIsDigit(code[end]))
+				if (fraction)
+				{
 					end++;
+					next = AfterDigits(ref end);
+				}
 
-				char next = end < code.Length ? code[end] : '\0';
-
-				if (next != '.' && next != 'e' && next != 'E' && next != '_'
-					&& !(end - start == 1 && code[start] == '0' && (next == 'x' || next == 'X' || next == 'b' || next == 'B')))
+				if (next != '.' && next != 'e' && next != 'E' && next != '_' && !(fraction && char.IsLetter(next))
+					&& !(end - start == 1 && m_Bytes[start] == '0' && (next == 'x' || next == 'X' || next == 'b' || next == 'B')))
 				{
 					if (Lua55 && next < 128 && char.IsLetter(next))
 						throw MalformedNumber(fromLine, fromCol, start);
 
 					m_Col += end - start;
 					m_Cursor = end;
-					return CreateToken(TokenType.Number, fromLine, fromCol, code.Substring(start, end - start));
+					return CreateToken(TokenType.Number, fromLine, fromCol, m_Code.Substring(start, end - start));
 				}
 			}
 
@@ -763,18 +801,18 @@ namespace MoonSharp.Interpreter.Tree
 			// The cursor is at the second '-'. Nobody reads the text of a comment that is skipped, so none is made.
 			if (m_AutoSkipComments)
 			{
-				string code = m_Code;
+				byte[] bytes = m_Bytes;
 				int first = m_Cursor + 1, open = first;
 
-				if (open < code.Length && code[open] == '[')
+				if (open < bytes.Length && bytes[open] == '[')
 				{
 					open++;
 
-					while (open < code.Length && code[open] == '=')
+					while (open < bytes.Length && bytes[open] == '=')
 						open++;
 				}
 
-				char stop = open < code.Length ? code[open] : '\0';
+				byte stop = open < bytes.Length ? bytes[open] : (byte)0;
 
 				if (open > first && stop == '[')
 				{
@@ -836,22 +874,22 @@ namespace MoonSharp.Interpreter.Tree
 
 			// Without an escape, a line break or an expression, the text is that of the source.
 			{
-				string code = m_Code;
+				byte[] bytes = m_Bytes;
 				int start = m_Cursor, end = start;
 
-				for (; end < code.Length; end++)
+				for (; end < bytes.Length; end++)
 				{
-					char c = code[end];
+					byte c = bytes[end];
 
 					if (c == separator || c == '\\' || c == '\n' || c == '\r' || (c == '{' && interpolated))
 						break;
 				}
 
-				if (end < code.Length && code[end] == separator)
+				if (end < bytes.Length && bytes[end] == separator)
 				{
 					m_Col += end + 1 - start;
 					m_Cursor = end + 1;
-					return CreateToken(interpolated ? TokenType.String_Interpolated : TokenType.String, fromLine, fromCol, code.Substring(start, end - start));
+					return CreateToken(interpolated ? TokenType.String_Interpolated : TokenType.String, fromLine, fromCol, m_Code.Substring(start, end - start));
 				}
 			}
 
@@ -1031,35 +1069,25 @@ namespace MoonSharp.Interpreter.Tree
 		// A name or a reserved word. With a table of names, the text is taken from the source only the first time.
 		private bool ReadNameToken(int fromLine, int fromCol)
 		{
-			string code = m_Code;
-			int start = m_Cursor, cursor = start;
-			// The hash of the name table (NameTable.Hash), taken while the name is read: two characters at a time.
-			uint p0 = (uint)Table.HashSeed, p1 = (uint)(Table.HashSeed >> 32);
-			char first = '\0';
+			byte[] bytes = m_Bytes;
+			int start = m_Cursor;
+			// The key of the name table, taken while the name is read (NameTable).
+			ulong key2 = 0, key;
+			int cursor = ReadKey(start, out key);
 
-			for (; cursor < code.Length; cursor++)
+			if (cursor - start == 8)
+				cursor = ReadKey(cursor, out key2);
+
+			// Longer, or with letters that are not ASCII.
+			if (cursor < bytes.Length && (bytes[cursor] >= 128 || cursor - start == NameTable.KeyLength) && IsOfName(At(cursor)))
 			{
-				char c = code[cursor];
+				key = key2 = 0;
 
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-					|| (c > '~' && char.IsLetterOrDigit(c))))
-					break;
-
-				if (((cursor - start) & 1) == 0)
-				{
-					first = c;
-				}
-				else
-				{
-					p0 += first | (uint)c << 16;
-					Table.Mix(ref p0, ref p1);
-				}
+				do
+					cursor++;
+				while (cursor < bytes.Length && IsOfName(At(cursor)));
 			}
 
-			if (((cursor - start) & 1) != 0)
-				p0 += first;
-
-			Table.Mix(ref p0, ref p1);
 			m_Cursor = cursor;
 			m_Col += cursor - start; // a name has no line break
 
@@ -1068,15 +1096,41 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (m_Names != null)
 			{
-				name = m_Names.Get(code, start, cursor - start, (int)(p0 ^ p1), out type);
+				name = m_Names.Get(m_Code, start, cursor - start, key, key2, out type);
 			}
 			else
 			{
-				name = code.Substring(start, cursor - start);
+				name = m_Code.Substring(start, cursor - start);
 				type = Token.GetReservedTokenType(name) ?? TokenType.Name;
 			}
 
 			return CreateToken(type, fromLine, fromCol, name);
+		}
+
+		private static bool IsOfName(char c)
+		{
+			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || (c > '~' && char.IsLetterOrDigit(c));
+		}
+
+		// Up to eight ASCII characters of a name. Returns where they end.
+		private int ReadKey(int cursor, out ulong key)
+		{
+			byte[] bytes = m_Bytes;
+			int end = System.Math.Min(bytes.Length, cursor + 8);
+			ulong k = 0;
+
+			for (; cursor < end; cursor++)
+			{
+				byte c = bytes[cursor];
+
+				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+					break;
+
+				k = k << 8 | c;
+			}
+
+			key = k;
+			return cursor;
 		}
 	}
 }

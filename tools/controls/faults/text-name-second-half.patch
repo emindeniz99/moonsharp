@@ -1,0 +1,16 @@
+Fault: two names of 9 to 16 characters are one when their first 8 are
+Test: unit LoadBuffersTests.Load_NamesThatDifferInOneCharacter
+
+diff --git a/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs b/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
+index f415c4e..c875ed5 100644
+--- a/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
++++ b/src/MoonSharp.Interpreter/Tree/Lexer/NameTable.cs
+@@ -120,7 +120,7 @@ namespace MoonSharp.Interpreter.Tree
+ 			{
+ 				ref Entry e = ref entries[i];
+ 
+-				if (e.Key == key && e.Key2 == key2
++				if (e.Key == key
+ 					&& (key != 0 || (e.Hash == hash && e.Name.Length == length && string.CompareOrdinal(e.Name, 0, code, start, length) == 0)))
+ 				{
+ 					type = e.Type;

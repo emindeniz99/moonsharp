@@ -7,10 +7,10 @@ repository, each file in a function).
 
 ## Summary
 
-- **In a game no collection falls into a load** [C]. The 30% that the collector took are of a program with an empty heap. With 16 MB of live objects or more the load
-  takes 12 ms with the collector and without it. What is left of the memory is its making: about a fifth of the instructions.
+- **The collector takes less of a load in a game than in a benchmark** [C]: 20% of the instructions with an empty heap, 13% with 16 MB of live objects beside it, 5% with 64. What is left of
+  the memory is its making, about a fifth of the instructions.
 - **Arrays that grow are a tenth of the bytes,** and only one kind of them matters. The length of the text could size nothing that counts [C].
-- **The reader was beatable:** done. A load takes 0.87 to 0.90 of the instructions and 0.90 to 0.96 of the time, for 1 KB more in the DLL [C].
+- **The reader was beatable:** done. A load takes 0.87 to 0.90 of the instructions and 0.93 of the time (95% range 0.90 to 0.96), for 1 KB more in the DLL [C].
 - **Compiling a function at its first call would not pay here** [C for the shares, U for the sum]. A load that still finds each syntax error saves half of its cost for a function that nobody
   calls, and pays half again for one that somebody does. In 30 libraries, each used by ten lines, 52% of the code is in functions that are called: the sum is 1.02.
 - **The same idea fits bytecode better** [U]: there is no syntax to check, and half of the code left alone is half of the work saved. It could take the load of bytecode from 0.51 to about 0.30 of
@@ -32,7 +32,7 @@ All allocations of a later load of the 204 KB, by Mono's profiler [C]. 4.3 MB, 2
 **How often do arrays grow?** Hardly. The arrays of the compiler serve one function after the other and keep their length, and each result is copied out at its exact length.
 What grows [C]:
 
-- the fields of table constructors, 4, 8, 16 and so on: 1,480 arrays with 311,000 bytes, 7% of a load, in a text that is half tables. Collected in a list that all constructors share they
+- the fields of table constructors, 4, 8, 16 and so on: 1,480 arrays with 311,000 bytes, 7% of a load, in a text with many tables. Collected in a list that all constructors share they
   would be half as many bytes: 0.4% of the instructions [U]
 - what a function takes from outside: 43,000 bytes, 1%
 - the table of names, once in a while for the whole script
@@ -42,18 +42,20 @@ the number of functions, tables and names, which the length does not tell.
 
 ### The collector, in a benchmark and in a game
 
-A first load of the 204 KB makes 21 collections in a program that has nothing else, and none with 16 MB beside it [C]. Each of the 21 frees next to nothing: the tree lives until the end. A game has a heap already, and
-the collector starts when the heap has grown by a part of what it is.
+The collector starts when enough was allocated since the last time, and what is enough grows with the heap. A load of the 204 KB allocates about 4 MB. Counted over 200 loads, and over 40 with callgrind [C]:
 
-| First load of 204 KB, `e1f8cace`, ms | With the collector | Without |
-|---|---:|---:|
-| nothing else in the heap | 17.4 | 12.1 |
-| 16 MB of live objects | 12.0 | 12.1 |
-| 64 MB | 11.7 | 11.8 |
+| Live objects beside the load | A collection after | Collections for each load | Instructions of a load | Of them the collector |
+|---|---:|---:|---:|---:|
+| none | about 1 MB | 5 | 106.4 M | 20% |
+| 16 MB | 9 to 15 MB | 0.32 | 97.1 M | 13% |
+| 64 MB | 33 to 41 MB | 0.11 | 89.4 M | 5% |
+| any, `GC_DONT_GC=1` | | 0 | 84.8 M | |
 
-Medians of 9 [C]. So the numbers of [game-start.md](../game-start.md) are the bad case, and the sum of the garbage, 2.3 MB for these 204 KB, comes due in some later frame. Two
-things were left alone for this reason: dropping the tree of each function when it is compiled, which would halve what the collector marks during a load and take 2 MB off the peak, and
-switching the collector off for the load.
+The first load of a program with an empty heap has 20 collections, and each frees next to nothing: the tree lives until the end. So [game-start.md](../game-start.md) has the bad case. In a game one load in three to
+nine meets a collection, and most of what that one marks belongs to the game. With Unity's incremental collector its work is spread over frames; a phone may differ [U].
+
+Two things were left alone. Dropping the tree of each function when it is compiled would take 2 MB off the peak, but makes as much garbage, so as many collections. Switching the collector off for the load is the game's
+choice: it takes 5 to 13% of the instructions out of the load, not out of the game, since the 4 MB count towards the next collection.
 
 ## The reader
 
@@ -73,12 +75,21 @@ Instructions without collections, `GC_DONT_GC=1`, by callgrind [C]:
   as `char[]` had been [tried and not kept](2026-12-25-load-time.md#tried-and-not-kept), because it takes twice the text. But each load turns its text into bytes at the end, since that is how a script keeps it. It
   does so first now. A character that is not ASCII is a byte of 128 or more, and the lexer asks the string for it.
 
-| Time of the first load, medians of 11 in turn [C] | Before | After | |
-|---|---:|---:|---:|
-| 204 KB, nothing else in the heap | 17.1 ms | 15.4 ms | 0.90 |
-| the same, 64 MB beside it | 12.1 ms | 11.1 ms | 0.92 |
-| 120 KB by hand; 64 MB beside it | 13.0; 8.8 ms | 11.9; 8.4 ms | 0.92; 0.96 |
-| 20 KB; 64 MB beside it | 2.8; 2.1 ms | 2.7; 2.0 ms | 0.96; 0.95 |
+The time of the first load, right after a full collection: 60 rounds in random order, the lower quarter of the times, and 95% ranges from resampling. *Again* is a copy of the program of before, and shows
+the noise [C]:
+
+| | Before | Again | After | After / before |
+|---|---:|---:|---:|---:|
+| 204 KB, nothing else in the heap | 19.1 ms | 19.2 | 17.1 | 0.90 (0.85 to 0.95) |
+| 204 KB, 64 MB beside it | 13.3 ms | 13.4 | 11.8 | 0.89 (0.81 to 0.95) |
+| 20 KB | 3.1 ms | 3.1 | 2.9 | 0.92 (0.85 to 0.99) |
+| 20 KB, 64 MB beside it | 2.3 ms | 2.3 | 2.1 | 0.94 (0.86 to 1.01) |
+| 120 KB by hand | 14.6 ms | 14.4 | 14.0 | 0.96 (0.88 to 1.03) |
+| 120 KB by hand, 64 MB beside it | 10.0 ms | 9.9 | 9.5 | 0.95 (0.87 to 1.05) |
+| **All six** | | **1.00** (0.98 to 1.03) | | **0.93** (0.90 to 0.96) |
+
+For the text by hand alone the time proves nothing; there the instructions have to do. The machine (Xeon, 2.3 GHz, 4 virtual cores) is
+shared: in 15 rounds the medians of the program and its copy were between 0.93 and 1.15 of each other.
 
 Mono takes as long as before, .NET is within its noise. 24,334 texts, whole and damaged, give the same dumps and errors, and 30 libraries print what they printed [C].
 
@@ -142,7 +153,7 @@ it cannot say what the function takes from outside without following the names, 
 
 ### The same for bytecode
 
-A load of bytecode is 43.1 M instructions for the 204 KB, 0.51 of source; without the check 20.1 M, 0.24. In time it is 0.42 to 0.52, and 0.18 to 0.27 [C]:
+A load of bytecode is 43.1 M instructions for the 204 KB, 0.51 of source; without the check 20.1 M, 0.24. In time it is 0.42 to 0.52, and 0.18 to 0.27, medians of 9 without a copy for the noise [C]:
 
 | | | |
 |---|---:|---:|
@@ -166,14 +177,14 @@ the same app and the same text as then, release, High stripping, incremental col
 
 1. **The load again, three commits:** `af03d33f` as the control, `2ba7dbbe`, and the end of this branch. From source, from bytecode, and `LoadVerifiedDump`, the first load of a process and later ones. Expected against the control, from
    the desktop: source 0.57, so about 46 ms, and bytecode 0.48, about 26 ms. If bytecode stays below 30 ms, late functions in bytecode are not worth their cost.
-2. **Does the collector run in a load there?** `GC.CollectionCount(0)` before and after each load, in the app as it is and with 32 MB of small objects made before. Then once with
-   `GarbageCollector.GCMode = GarbageCollector.Mode.Disabled` around the load. When the times are the same with 32 MB, a game has nothing to gain there, as on the desktop; when they are not, `game-start.md` should say how to
-   switch it off in a loading screen.
+2. **What does the collector take of a load there?** `GC.CollectionCount(0)` before and after 50 loads, in the app as it is and with 32 MB of small objects made before, and the mean time of a load, not the median, which hides
+   the loads that meet a collection. Then the same with `GarbageCollector.GCMode = GarbageCollector.Mode.Disabled` around each load. When that saves more than a tenth with the 32 MB, `game-start.md` should say how to
+   switch the collector off in a loading screen; the desktop says 5 to 13%.
 3. **What a function costs in a frame:** `LoadString` of one function of 1, 4 and 16 KB, 100 times each, the median and the longest. This is what late compiling would put into the frame of a first call. Above 0.5 ms for each KB it is
    out for good.
 4. **The nine games** on the same three commits, to see that nothing else moved.
 
-Report the median and the spread, the temperature state of the phone, and whether the order of the commits was turned each round.
+Build one of the commits twice and measure the copy as if it were a fourth: a difference inside its range is noise. Report the median and the spread, the temperature state of the phone, and whether the order of the commits was turned each round.
 
 ## Run it again
 
@@ -183,8 +194,11 @@ python3 src/DevTools/Research/GameStart/inputs.py $W/in
 tools/upm/stage-local-package.sh
 mkdir -p $W/load && INCREMENTAL=3 ARCH=x64 RULE_SET=Experimental DEFINES=UNITY_6000_0_OR_NEWER src/DevTools/Research/UnityLocal/unity-il2cpp.sh $U $W/load \
   src/DevTools/Research/UnityLocal/il2cpp/Load.cs $W/in/game.lua later 5
-cd $W/load/build && BALLAST=64 ./app $W/in/game.lua first
+cp -r $W/load/build $W/again                                             # and the other commit in a folder of its own
+python3 src/DevTools/Research/UnityLocal/load-times.py 60 $W/in/game.lua $W/load/build $W/again $W/other/build
+cd $W/load/build
 GC_DONT_GC=1 valgrind --tool=callgrind ./app $W/in/game.lua count 5     # less the same with 1, by four; dump and verified for bytecode
+BALLAST=16 GC_PRINT_STATS=1 ./app $W/in/game.lua count 201               # "Marking for collection #N": a number can stand there twice
 ```
 
 The allocations: `reload` in [Research/Parser](../../src/DevTools/Research/Parser/README.md#garbage-of-a-reload) with `mprof-report` (Ubuntu's `mono-utils` and `libmono-profiler`). The shares of the libraries: `src/DevTools/Libraries/run.py`, then

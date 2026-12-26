@@ -744,10 +744,11 @@ namespace JsEngine
 				if (one.State == ModuleState.Linked)
 				{
 					int to, before;
-					one.State = ModuleState.Running;
 
 					if (!Hold(1, out to, out before))
 						return false;
+
+					one.State = ModuleState.Running;
 
 					bool ok = false, isBack = false;
 
@@ -767,7 +768,11 @@ namespace JsEngine
 
 					if (!ok)
 					{
-						one.Fail(Error);
+						if (m_Stopped)
+							one.State = ModuleState.Linked; // the same after a limit, which may not come the next time
+						else
+							one.Fail(Error);
+
 						return false;
 					}
 

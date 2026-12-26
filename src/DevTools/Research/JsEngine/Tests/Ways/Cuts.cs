@@ -67,6 +67,10 @@ sealed class Cuts
 			{
 				s_CutAt = -1;
 				using Case.Live live = m_Case.Start(way);
+
+				if (live == null)
+					continue;
+
 				JsValue all = live.Tests;
 
 				for (int f = 0; f < (int)all.Get("length").AsNumber(); f++)
@@ -82,14 +86,14 @@ sealed class Cuts
 					// Over long ones it goes with larger steps.
 					for (; ends < 60 && wrong.Count < 4; step += step < MostSteps ? 1 : m_Random.Next(1, step / 20))
 					{
-						s_Ran = false;
+						s_Ran = live.IsCut = false;
 						s_IsLate = true;
 						live.Engine.Used.TaskDeadline = 0; // for the call; HIT does it in what promises have waiting
 						s_Countdown.SetValue(live.Engine.Used, step);
 						string first = m_Case.Drive(live);
 						s_IsLate = false;
 						live.Engine.Used.TaskDeadline = long.MaxValue;
-						bool isCut = first.StartsWith("!") || first == "waits";
+						bool isCut = first.StartsWith("!") || first == "waits" || live.IsCut;
 						Cut += isCut ? 1 : 0;
 						ends = isCut ? 0 : ends + 1;
 						m_Case.After(live);

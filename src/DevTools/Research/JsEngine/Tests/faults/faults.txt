@@ -1909,8 +1909,29 @@ test parts.js
 
 == ways-cut-module: a module that a limit has cut while it ran never runs again
 file Engine/Modules.cs
-test api
+test ways
 - if (m_Stopped)
 - one.State = ModuleState.Linked; // the same after a limit, which may not come the next time
 + if (false)
 + one.State = ModuleState.Linked;
+
+== ways-star: a file of bytecode has the wrong module in export *
+file Engine/BytecodeWriter.cs
+test ways
+- foreach (int star in m.Stars)
+- Number(star);
++ foreach (int star in m.Stars)
++ Number(m.Stars[0]);
+
+== ways-late-handlers: a function that is compiled late has no try
+file Engine/Compiler.Late.cs
+test ways
+- Handlers = made.Handlers;
++ Handlers = Handlers;
+
+== ways-stopped: a script that a limit ended is stopped for ever
+file Engine/Runtime.cs
+test ways
+- m_Stopped = false;
+- m_Deadline = Math.Min(NewDeadline, TaskDeadline);
++ m_Deadline = Math.Min(NewDeadline, TaskDeadline);

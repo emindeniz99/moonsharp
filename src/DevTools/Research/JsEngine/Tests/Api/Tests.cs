@@ -605,6 +605,14 @@ static partial class Tests
 		Check.Throws<JsException>(() => new Engine().Run("1n"));
 	}
 
+	static void DeterministicMath()
+	{
+		using var engine = new Engine(new EngineOptions { Libraries = { JsDeterministicMath.Library } });
+		const string Code = "[Math.sin(2.5), Math.cos(0.1), Math.exp(1.7), Math.log(3), Math.atan2(0.8, 3), 1.1 ** 10, 7 * Math.pow(10, -5)].join()";
+		Check.Same("0.5984721441039564,0.9950041652780257,5.473947391727199,1.0986122886681096,0.26060239174734096,2.5937424601000023,0.00007000000000000001", engine.Run(Code).AsString()); // as in Node; glibc, for one, has other last digits
+		Check.Same(2.0, engine.Run("Math.pow.length").AsNumber());
+	}
+
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 	static void Debugger()
 	{
@@ -703,6 +711,12 @@ static partial class Tests
 
 		foreach (string name in new[] { "n", "b", "n", "b" })
 			Check.Throws<TimeoutException>(() => engine.Import(name));
+
+		// One that was in the middle of its text runs again.
+		files["half"] = "import('throws'); export const h = 1;";
+
+		for (int k = 0; k < 2; k++)
+			Check.Throws<TimeoutException>(() => engine.Import("half"));
 
 		files["missing"] = "export const x = 1;";
 		Check.Same(2.0, engine.Import("a").Get("a").AsNumber());

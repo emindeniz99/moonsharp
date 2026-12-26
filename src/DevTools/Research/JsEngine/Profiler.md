@@ -56,8 +56,10 @@ Without a thread one program of calls and loops was up to 35% slower in some run
 ## Where the numbers mislead
 
 - **About 10% off**, measured against the scripts' own clock, for functions with some 100 ms. One with 30 ms has 30 samples: look at the big ones.
-- **IL2CPP and garbage:** a function that runs right after one that makes much garbage lost a fifth, 50 of 240 ms, to that one, in each run. Without the garbage the error was gone, and NativeAOT does not have it.
-  So the collector shifts the samples; how is not known. Giving half of the time between two samples to each made it worse.
+- **IL2CPP and garbage:** `Thread.Sleep(1)` starts anew, with the whole millisecond, after each collection of the garbage (seen with `strace`, Unity 6000.0 on Linux). So samples come at a fixed distance
+  from the collections, and a function that runs right after one that makes much garbage can lose a part of its time to that one or get some of its. When collections come more than once in a millisecond, as
+  in a small program, the thread sleeps on: then the script takes a sample itself, at its next check after two milliseconds, and single functions are off by up to half. `profiler.py` has collections that often
+  and fails there; a game with a large heap has few.
 - **`(garbage collector or JIT compiler)`** is a pause of more than a millisecond at a place that no C# function explains. A shorter pause counts for the function in which it came.
 - **Lines** within one stretch between two jumps or calls weigh by their number of instructions, as if each took the same time.
 - **C#:** `new` of a C# class and getters and setters of C# have no check behind them, so their time goes mostly to the line that has them.

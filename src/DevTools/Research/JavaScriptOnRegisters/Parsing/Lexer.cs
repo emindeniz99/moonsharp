@@ -559,7 +559,7 @@ namespace JsEngine.Parsing
 			return false;
 		}
 
-		static bool IsNameCodePoint(int cp, bool start)
+		internal static bool IsNameCodePoint(int cp, bool start)
 		{
 			if (cp < 0x80)
 				return (cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z') || cp == '_' || cp == '$' || (!start && cp >= '0' && cp <= '9');

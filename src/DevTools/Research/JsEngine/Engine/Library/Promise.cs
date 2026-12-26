@@ -60,7 +60,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		struct Job
+		internal struct Job
 		{
 			public Waiting Reaction;  // with Ok and Value
 			public JsFunction Function; // or: Function.call(This, Value), or with Promise: its then with the functions that resolve Promise
@@ -149,7 +149,7 @@ namespace JsEngine
 				meter.Add(p);
 		}
 
-		void AddJob(Job job)
+		internal void AddJob(Job job)
 		{
 			Charge(80);
 			m_Jobs.Add(job);
@@ -488,7 +488,7 @@ namespace JsEngine
 		}
 
 		// this.constructor[Symbol.species], or the class of the library itself.
-		bool SpeciesOf(Value self, JsFunction library, out Value c)
+		internal bool SpeciesOf(Value self, JsFunction library, out Value c)
 		{
 			int own, before;
 			c = Value.Of(library);

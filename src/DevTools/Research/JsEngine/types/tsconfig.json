@@ -7,6 +7,7 @@
 		"allowImportingTsExtensions": true,
 		"noEmit": true,
 		"strict": true,
+		"jsx": "react-jsx", // for .tsx, if the game has the module Jsx. Of Preact: "jsxImportSource": "preact", and the comment that Modules/Jsx/README.md has
 
 		// Each file is read alone: a type that is exported again needs `export type`.
 		"isolatedModules": true,
@@ -24,5 +25,5 @@
 		],
 		"types": []
 	},
-	"include": ["**/*.ts"]
+	"include": ["**/*.ts", "**/*.tsx"]
 }

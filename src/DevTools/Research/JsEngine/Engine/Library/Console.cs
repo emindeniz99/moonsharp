@@ -1,7 +1,6 @@
 #if !JSENGINE_NO_CONSOLE_TEXT || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER // a tick of a Unity game: LeftOut.cs. The debugger shows variables with it
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 
 namespace JsEngine
@@ -186,7 +185,7 @@ namespace JsEngine
 			else if (count > 1 && !Format(at, 1, count, out text))
 				return false;
 
-			string time = ms >= 1000 ? (ms / 1000).ToString("F3", CultureInfo.InvariantCulture) + "s" : ms.ToString("F3", CultureInfo.InvariantCulture) + "ms";
+			string time = ms >= 1000 ? Numerals.Fixed(ms / 1000, 3) + "s" : Numerals.Fixed(ms, 3) + "ms";
 			return Print(ConsoleLevel.Log, label + ": " + time + (text.Length > 0 ? " " + text : ""), to);
 		}
 
@@ -356,8 +355,7 @@ namespace JsEngine
 			if (fraction && k < s.Length && s[k] == '.')
 				for (k++; k < s.Length && s[k] >= '0' && s[k] <= '9'; k++) { }
 
-			double d;
-			return double.TryParse(s.Substring(0, k), NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : double.NaN;
+			return Numerals.Read(s, 0, k, out k);
 		}
 
 		// A value as Node's console shows it. It reads only what is there: it calls no getter and nothing else of the script.

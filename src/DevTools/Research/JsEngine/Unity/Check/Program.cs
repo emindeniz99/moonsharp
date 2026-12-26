@@ -23,12 +23,18 @@ static class SampleCheck
 		Scene.Assemblies.Add(typeof(SampleCheck).Assembly);
 		Scene.Import = path =>
 		{
+			UnityEngine.Object made;
+
+			if (AssetDatabase.Made.TryGetValue(path.Replace('\\', '/'), out made))
+				return made;
+
 			var asset = new AssetImportContext(path.Replace('\\', '/'));
 			new JsEngine.Editor.JsImporter().OnImportAsset(asset);
 			return asset.mainObject;
 		};
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
 		Copy(Path.Combine(args[0], "Editor", "Types"), "Packages/org.moonsharp.jsengine/Editor/Types");
+		Copy(Path.Combine(args[0], "Modules", "Web"), "Packages/org.moonsharp.jsengine/Modules/Web");
 
 		// JavaScript, and a change while the game runs
 		Scene.Play();
@@ -189,38 +195,188 @@ static class SampleCheck
 #if UNITY_EDITOR
 		foreach (string wrong in new[] { "Assets/a.ts", "Assets/b.js", "Assets/d.ts", "Assets/Stop.js" }) File.Delete(wrong);
 		JsScripts all = JsEngine.Editor.ScriptExport.All("3");
-		Is("the scripts of the project", string.Join(" ", all.Files.Keys), "Assets/Arena/Resources/Brain.ts Assets/Arena/Resources/steering.ts Assets/End.js Assets/Spinner/Resources/Spinner.js Assets/Update/Resources/Greeter.js");
+		Is("the scripts of the project", string.Join(" ", all.Files.Keys), "Assets/Arena/Resources/Brain.ts Assets/Arena/Resources/steering.ts Assets/End.js Assets/Spinner/Resources/Spinner.js Assets/Update/Resources/Greeter.js Assets/Web/Resources/AskServer.js");
 		string types = JsEngine.Editor.ScriptTypes.Text();
 		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);
+
+		string android = PlayerSettings.Defines.TryGetValue("Android", out string[] symbols) ? string.Join(";", symbols) : "";
+		PlayerSettings.Defines["Android"] = new[] { "JSENGINE_WEB", "JSENGINE_ATOMICS" };
+		Is("types of a module, with its tick", types.Contains("interface AbortSignal") + " " + JsEngine.Editor.ScriptTypes.Text().Contains("\ninterface AbortSignal"), "False True");
+		PlayerSettings.Defines["Android"] = android.Split(';', StringSplitOptions.RemoveEmptyEntries);
 #endif
 
 		SettingsPage();
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
-			// Zones is compiled with any of the modules that use it.
-			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), File.ReadAllText(module).Contains("||") ? 0 : 1);
+			if (!File.ReadAllText(module).Contains("||")) // Zones, which is compiled with any of the modules that use it
+				Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => module.EndsWith("JsEngine." + m.Symbol.Substring(9) + ".asmdef", StringComparison.OrdinalIgnoreCase) && File.ReadAllText(module).Contains("\"" + m.Symbol + "\"") && m.Needs.All(n => n.Contains("_NO_") || File.ReadAllText(module).Contains("\"" + n + "\""))), 1);
 
-		// One without a global, such as Package, is added by the C# of the game.
-		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All.Where(m => m.Globals.Length > 0))
-			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).Contains("\"JsEngine." + m.Name + "\""), true);
+		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All)
+			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).IndexOf("\"" + m.Symbol.Replace('_', '.') + "\"", StringComparison.OrdinalIgnoreCase) > 0, true);
 
 		// The tick alone gives it to the scripts, and without it an error says where the tick is.
 		typeof(JsEngine.Editor.JsModules).GetMethod("NameParts", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null); // Unity does it: InitializeOnLoadMethod
 		Lines(); Scene.Play();
 		JsBehaviour.Create(new GameObject("modules"), JsGame.Engine.Run("(class extends JsBehaviour { start() { console.log(typeof Temporal.PlainTime); } })")); Frames(2);
-#if UNITY_EDITOR
+#if !JSENGINE_TEMPORAL
 		Is("a forgotten tick", Lines().Split("; ").Last(), "Warning: JavaScript: this game does not contain Temporal. Project Settings > JavaScript Engine has a tick for it");
 #else
 		Is("a tick", Lines(), "function");
+#if JSENGINE_WEB
+		Scene.Stop();
+		JsLibrary url = JsWeb.Url(() => File.ReadAllText(Path.Combine(args[0], "Modules", "Web", "url.js")));
+		JsGame.Options.Libraries.Add(url);
+		Scene.Play();
+		Is("the parts that a game adds and those of a tick", JsGame.Engine.Run("[new URL('../b?c=d#e', 'http://x/a/').href, Atomics.load(new Int8Array([7]), 0), Math.sin(2.5)].join()").AsString(), "http://x/b?c=d#e,7,0.5984721441039564");
+		JsGame.Options.Libraries.Remove(url);
+#endif
 #endif
 #if !JSENGINE_NO_BIG_INTEGERS || JSENGINE_TEMPORAL
 		Is("big integers without a line of C#", JsGame.Engine.Run("String(2n ** 70n)").ToString(), "1180591620717411303424");
 #endif
 		Scene.Stop();
 
+		Packages();
+		// fetch and WebSocket with a network, as a game does it
+		Scene.Play();
+		var main = new MainThread();
+		System.Threading.SynchronizationContext.SetSynchronizationContext(main);
+		var web = new GameObject("Web");
+		web.SetActive(false);
+		var webSample = web.AddComponent<WebSample>();
+#if UNITY_EDITOR
+		Scene.Send(webSample, "Reset");
+		Is("Unity fills the fields", webSample.Url.Path + " " + webSample.WebSocket.Path, "Packages/org.moonsharp.jsengine/Modules/Web/url.js Packages/org.moonsharp.jsengine/Modules/Web/websocket.js");
+#if !JSENGINE_WEB
+		web.SetActive(true);
+		Is("the sample without the tick", Lines(), "Warning: Project Settings > JavaScript Engine has a tick for Web, which this sample needs");
+#endif
+#else
+		foreach (FieldInfo field in typeof(WebSample).GetFields())
+			field.SetValue(webSample, Scene.Import("Packages/org.moonsharp.jsengine/Modules/Web/" + (field.Name == "DomException" ? "dom-exception" : field.Name == "StructuredClone" ? "structured-clone" : field.Name.ToLowerInvariant()) + ".js"));
+
+		web.SetActive(true);
+		JsGame.Engine.Global.Set("server", Server.Start());
+		JsGame.Engine.Run(@"(async () => {
+			const answer = await fetch(server + 'request', { method: 'POST', body: 'x', headers: { 'X-Mine': 'yes' } }), none = await fetch(server + 'nothing'), redirect = await fetch(server + 'redirect');
+			console.log([answer.status, await answer.text(), none.status, none.ok, redirect.redirected, await redirect.text()].join());
+			console.log(await fetch('http://127.0.0.1:1/').catch(e => e.name), await fetch(server + 'slow', { signal: AbortSignal.timeout(20) }).catch(e => e.name));
+			const socket = new WebSocket(server.replace('http', 'ws'), 'chat'), heard = [], next = type => new Promise(resolve => socket.addEventListener(type, resolve, { once: true }));
+			await next('open'); socket.onmessage = e => heard.push(typeof e.data === 'string' ? e.data.length : new Uint8Array(e.data).join('-'));
+			for (const data of ['ş', new Uint8Array([1, 2]), 'x'.repeat(40000)]) socket.send(data);
+			while (heard.length < 3) await next('message');
+			socket.send('bye'); const end = await next('close');
+			console.log([socket.protocol, ...heard, end.code, end.reason, end.wasClean].join());
+			const second = new WebSocket(server.replace('http', 'ws')); await new Promise(resolve => second.onopen = resolve); second.close(3001, 'enough'); const own = await new Promise(resolve => second.onclose = resolve);
+			const nobody = new WebSocket('ws://127.0.0.1:1/'), lost = await new Promise(resolve => nobody.onclose = resolve);
+			console.log(own.code, own.reason, lost.code, 'done');
+		})();");
+		string said = "";
+
+		for (int k = 0; k < 1000 && !said.EndsWith("done"); k++)
+		{
+			System.Threading.Thread.Sleep(5);
+			main.Run();
+			Frames(1);
+			said += (said.Length > 0 && Debug.Lines.Count > 0 ? "; " : "") + Lines();
+		}
+
+		Is("the sample Web", string.Join("; ", said.Split("; ").Where(l => !l.StartsWith("https://example.com/"))),
+			"200,POST yes text/plain;charset=UTF-8 x,404,false,true,hello çok güzel; TypeError TimeoutError; chat,1,1-2,40000,4001,you said bye,true; 3001 enough 1006 done");
+#endif
+		System.Threading.SynchronizationContext.SetSynchronizationContext(null);
+		Scene.Stop();
+
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
 		return s_Bad;
+	}
+
+	static void Write(string path, string text)
+	{
+		Directory.CreateDirectory(Path.GetDirectoryName(path));
+		File.WriteAllText(path, text);
+	}
+
+	// A script in .tsx with packages beside Assets, which a finished game has as an asset.
+	static void Packages()
+	{
+		Write("node_modules/react/package.json", "{ \"exports\": { \"./jsx-runtime\": \"./jsx.js\" } }");
+		Write("node_modules/react/jsx.js", "exports.jsx = (type, props) => `<${type} ${Object.keys(props)}>${props.children}`;");
+		Write("node_modules/greet/package.json", "{ \"main\": \"lib/greet\" }");
+		Write("node_modules/greet/lib/greet.js", "exports.greet = name => `hello ${name}`; if (process.env.NODE_ENV !== 'production') require('./warnings');");
+		Write("node_modules/greet/lib/warnings.js", "");
+		Write("node_modules/greet/README.js", "");
+		Write("Assets/UI/names.json", "{ \"first\": \"Ann\" }");
+		Write("Assets/UI/label.tsx", "export const label = (text: string) => <b title=\"x\">{text}</b>;");
+		const string panel = "import { greet } from 'greet';\nimport names from './names.json';\nimport { label } from './label';\nexport default class Panel extends JsBehaviour {\n\tstart(): void { console.log(label(greet(names.first))); }\n}\n";
+		Write("Assets/UI/Panel.tsx", panel);
+		Lines();
+		var file = (JsFile)Scene.Import("Assets/UI/Panel.tsx");
+#if JSENGINE_PACKAGES && JSENGINE_JSX && UNITY_EDITOR
+		Is("a script with packages", string.Join(" ", file.m_Modules.Select(m => m.Path)) + Lines(), "Assets/UI/Panel.tsx Assets/UI/names.json Assets/UI/label.tsx");
+		File.WriteAllText("Assets/UI/Wrong.tsx", "import 'none';\nimport 'react/other';\n<b>;");
+		Scene.Import("Assets/UI/Wrong.tsx");
+		Is("a mistake in .tsx", Lines(), "import: SyntaxError: JSX element 'b' has no corresponding closing tag (Assets/UI/Wrong.tsx:3:2)");
+		File.WriteAllText("Assets/UI/Wrong.tsx", "import 'none';\nimport 'react/other';");
+		Scene.Import("Assets/UI/Wrong.tsx");
+		Is("packages that are not there", Lines(), "import: Assets/UI/Wrong.tsx: there is no package for import \"none\". Run npm install in the folder of the project, beside Assets; "
+			+ "import: Assets/UI/Wrong.tsx: Package subpath './other' is not defined by \"exports\" in node_modules/react/package.json imported from Assets/UI/Wrong.tsx");
+		File.Delete("Assets/UI/Wrong.tsx");
+
+		var export = (UnityEditor.Build.IPreprocessBuildWithReport)Activator.CreateInstance(typeof(JsEngine.Editor.JsImporter).Assembly.GetType("JsEngine.Editor.PackageExport"));
+		export.OnPreprocessBuild(null);
+		Is("the files for a player", Lines(), "JavaScript: Assets/Resources/JsPackages.asset has 4 files of packages, 0 KB");
+		export.OnPreprocessBuild(null);
+		Is("nothing is new", Lines(), "");
+		var all = (JsFile)AssetDatabase.Made["Assets/Resources/JsPackages.asset"];
+		Is("those that are reached", string.Join(" ", all.m_Modules.Select(m => m.Path)), "node_modules/greet/lib/greet.js node_modules/greet/package.json node_modules/react/jsx.js node_modules/react/package.json");
+		JsScripts scripts = JsEngine.Editor.ScriptExport.All("4");
+		Is("new scripts have them too", string.Join(" ", scripts.Files.Keys.Where(k => !k.StartsWith("Assets/") || k.StartsWith("Assets/UI/"))),
+			"Assets/UI/Panel.tsx Assets/UI/label.tsx Assets/UI/names.json node_modules/greet/lib/greet.js node_modules/greet/package.json node_modules/react/jsx.js node_modules/react/package.json");
+
+#elif JSENGINE_PACKAGES && JSENGINE_JSX
+		Lines();
+		// What the editor writes
+		var all = ScriptableObject.CreateInstance<JsFile>();
+		all.m_Modules = new[] { "react/package.json", "react/jsx.js", "greet/package.json", "greet/lib/greet.js" }.Select(f => new JsFile.Module { Path = "node_modules/" + f, Code = File.ReadAllText("node_modules/" + f) }).ToArray();
+		AssetDatabase.CreateAsset(all, "Assets/Resources/JsPackages.asset");
+		file.m_Modules = new[] { "Panel.tsx", "names.json", "label.tsx" }.Select(f => new JsFile.Module { Path = "Assets/UI/" + f, Code = File.ReadAllText("Assets/UI/" + f) }).ToArray();
+		var scripts = new JsScripts("4", all.m_Modules.Concat(file.m_Modules).ToDictionary(m => m.Path, m => m.Code));
+#endif
+
+#if JSENGINE_PACKAGES && JSENGINE_JSX
+		Action<string, string> play = (what, wanted) =>
+		{
+			Scene.Play();
+			new GameObject("Panel").AddComponent<JsBehaviour>().Script = file;
+			Frames(2);
+			Is(what, Lines(), wanted);
+		};
+#if UNITY_EDITOR
+		play("the editor reads the folder", "<b title,children>hello Ann");
+		Change("Assets/UI/Panel.tsx", panel.Replace("start(): void {", "update(): void { console.log(<i/>); }\n\tstart(): void {"));
+		Frames(3);
+		Is("a change in .tsx", Lines().Contains("<i >undefined"), true);
+		File.WriteAllText("Assets/UI/Panel.tsx", panel);
+		Scene.Stop();
+		Lines();
+#endif
+		Directory.Move("node_modules", "node_modules-away");
+		play("the asset", "<b title,children>hello Ann");
+		var newer = scripts.Files.ToDictionary(f => f.Key, f => f.Value.Replace("hello", "good day"));
+		newer.Remove("node_modules/greet/package.json");
+		newer.Remove("node_modules/greet/lib/greet.js");
+		newer["node_modules/greet/index.js"] = "exports.greet = name => `good day ${name}`;";
+		JsGame.Start(new JsScripts("5", newer));
+		Frames(3);
+		Is("new scripts with a newer package", Lines(), "<b title,children>good day Ann");
+		Scene.Stop();
+#else
+		Is("a script with packages in a project without the tick", Lines(), "import: Assets/UI/Panel.tsx: there is no file for import \"greet\". For a package of npm there is a tick in Project Settings > JavaScript Engine");
+		Scene.Import("Assets/UI/label.tsx");
+		Is("JSX without the tick", Lines(), "import: SyntaxError: Unexpected token '<'. JSX is not in this game: Project Settings > JavaScript Engine, tick \"JSX\" (Assets/UI/label.tsx:1:40)");
+#endif
 	}
 
 	// How much of JavaScript the game has: each tick is a scripting define symbol for every platform, and Apply writes them.
@@ -232,7 +388,7 @@ static class SampleCheck
 		Func<string> android = () => string.Join(" ", PlayerSettings.Defines["Android"]), iphone = () => PlayerSettings.Defines.ContainsKey("iPhone") ? string.Join(" ", PlayerSettings.Defines["iPhone"]) : "-";
 		Func<string, bool> shows = line => EditorGUILayout.Shown.Exists(l => l.StartsWith(line));
 		Action look = () => { EditorGUILayout.Shown.Clear(); page.guiHandler(""); };
-		Action<string> tick = name => { look(); EditorGUILayout.Click = EditorGUILayout.Shown.Find(l => l.Substring(Math.Min(4, l.Length)).StartsWith(name)).Substring(4); page.guiHandler(""); EditorGUILayout.Click = null; look(); };
+		Action<string> tick = name => { look(); EditorGUILayout.Click = EditorGUILayout.Shown.Find(l => l.Length > 4 + name.Length && l.Substring(4).StartsWith(name) && !char.IsLetter(l[4 + name.Length]) || l.Length == 4 + name.Length && l.EndsWith(name)).Substring(4); page.guiHandler(""); EditorGUILayout.Click = null; look(); };
 		Action apply = () => { GUILayout.Press = "Apply: Unity compiles again"; page.guiHandler(""); GUILayout.Press = null; look(); };
 		const string small = "JSENGINE_NO_TYPED_ARRAYS JSENGINE_NO_CONSOLE_TEXT JSENGINE_NO_WEAKREF JSENGINE_NO_PROXY JSENGINE_NO_BIG_INTEGERS JSENGINE_NO_DECORATORS JSENGINE_NO_EVAL";
 
@@ -252,8 +408,12 @@ static class SampleCheck
 		tick("TypeScript"); tick("Proxy"); apply();
 		Is("Custom", iphone(), small.Replace(" JSENGINE_NO_PROXY", "") + " JSENGINE_NO_TYPESCRIPT");
 		tick("Temporal");
-		Is("what Temporal needs", EditorGUILayout.Shown.Exists(l => l.Contains("whole numbers") && l.EndsWith("It stays in the game, because Temporal needs it.")), true);
+		Is("what Temporal needs", EditorGUILayout.Shown.Exists(l => l.Contains("whole numbers") && l.EndsWith("It stays in the game, for Temporal.")), true);
 		tick("Temporal");
+		tick("Web"); tick("Atomics"); apply();
+		Is("Web and what it needs", android().EndsWith(" JSENGINE_WEB JSENGINE_ATOMICS") && android().Contains("JSENGINE_PACKAGE") && EditorGUILayout.Shown.Exists(l => l.Contains("Uint8Array") && l.EndsWith("It stays in the game, for Web and Atomics.")), true);
+		tick("Package"); tick("Atomics"); apply();
+		Is("nothing without what it needs", android().Contains("WEB") || android().Contains("PACKAGE") || android().Contains("ATOMICS"), false);
 		EditorGUILayout.Choose = 0; look(); apply();
 		Is("Full again", android() + "," + iphone(), "MINE,");
 

@@ -1,0 +1,33 @@
+# The tests that the module does not pass: ArrayBuffers that cannot change, a proposal that the engine does not have, and a second realm. Made from the result of test262.sh --out.
+test/built-ins/ArrayBuffer/prototype/immutable/
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/
+ this-is-sharedarraybuffer.js
+test/built-ins/Atomics/add/
+ immutable-buffer.js
+test/built-ins/Atomics/and/
+ immutable-buffer.js
+test/built-ins/Atomics/compareExchange/
+ immutable-buffer.js
+test/built-ins/Atomics/exchange/
+ immutable-buffer.js
+test/built-ins/Atomics/notify/
+ immutable-buffer-returns-0.js
+test/built-ins/Atomics/or/
+ immutable-buffer.js
+test/built-ins/Atomics/store/
+ immutable-buffer.js
+test/built-ins/Atomics/sub/
+ immutable-buffer.js
+test/built-ins/Atomics/xor/
+ immutable-buffer.js
+test/built-ins/DataView/
+ proto-from-ctor-realm-sab.js
+test/built-ins/SharedArrayBuffer/
+ proto-from-ctor-realm.js
+test/built-ins/TypedArrayConstructors/ctors-bigint/buffer-arg/
+ proto-from-ctor-realm-sab.js
+test/built-ins/TypedArrayConstructors/ctors/buffer-arg/
+ proto-from-ctor-realm-sab.js

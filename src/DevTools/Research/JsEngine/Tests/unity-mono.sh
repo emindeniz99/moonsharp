@@ -5,10 +5,10 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; research="$here/../.."; unity="$(cd "$1" && pwd)"; mkdir -p "$2/lib/mono"; out="$(cd "$2" && pwd)"
 mono="$unity/PlaybackEngines/LinuxStandaloneSupport/Variations/linux64_player_nondevelopment_mono/Data/MonoBleedingEdge"
 [ -d "$out/lib/mono/4.5" ] || cp -r "$unity/MonoBleedingEdge/lib/mono/unityaot-linux" "$out/lib/mono/4.5"
-find "$here/../Engine" "$here/../Debugger" ${PROGRAM:-"$here/../Host"} "$here/../TypeCheck" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/TypeCheck/Editor/*' > "$out/files.rsp"
+find "$here/../Engine" "$here/../Debugger" ${PROGRAM:-"$here/../Host" "$here/../Modules/DeterministicMath"} "$here/../TypeCheck" "$here/../Modules/Jsx" "$here/../Modules/Packages" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/TypeCheck/Editor/*' -not -path '*/Modules/*/Tests/*' > "$out/files.rsp"
 # shellcheck disable=SC2046 # one argument per reference
 : > "$out/app.exe"; dotnet "$unity/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 "-optimize${DEBUG:+-}" -warn:0 -target:exe -out:"$out/app.exe" \
-  "-define:JSENGINE_PACKAGE;UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;DEVELOPMENT_BUILD;NETSTANDARD;NETSTANDARD2_1" \
+  "-define:JSENGINE_PACKAGE;UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;DEVELOPMENT_BUILD;JSENGINE_JSX;JSENGINE_PACKAGES;NETSTANDARD;NETSTANDARD2_1" \
   "-r:$unity/NetStandard/ref/2.1.0/netstandard.dll" $(find "$unity/NetStandard/compat/2.1.0/shims" -name '*.dll' | sed 's/^/-r:/') "@$out/files.rsp"
 cat > "$out/mono.c" <<'C'
 #include <dlfcn.h>

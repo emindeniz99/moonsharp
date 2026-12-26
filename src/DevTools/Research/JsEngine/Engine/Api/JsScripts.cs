@@ -150,14 +150,15 @@ namespace JsEngine
 			return true;
 		}
 
-		/// <summary>Reads all files without running them. The first mistake in the syntax is a <see cref="JsException"/>.</summary>
-		internal void Check()
-		{
-			var r = new Runtime();
+		internal static bool IsOfPackage(string path) { return path.StartsWith("node_modules/", StringComparison.Ordinal); }
 
+		/// <summary>Reads all files without running them. The first mistake in the syntax is a <see cref="JsException"/>.</summary>
+		internal void Check(Runtime r) // of who only reads files
+		{
 			foreach (KeyValuePair<string, string> file in m_Files)
 			{
-				if (file.Key.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase))
+				// A file of a package can be one of CommonJS.
+				if (file.Key.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase) || file.Key.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || IsOfPackage(file.Key))
 					continue;
 
 				try

@@ -30,7 +30,7 @@ namespace JsEngine
 		public static void Start(JsScripts scripts, Action<Exception> done = null)
 		{
 			if (scripts != null)
-				scripts.Check();
+				scripts.Check(NewReader());
 
 			Action<Exception> before = s_Done;
 			s_Next = scripts;

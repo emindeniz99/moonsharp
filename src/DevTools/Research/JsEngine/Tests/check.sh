@@ -15,9 +15,9 @@ for f in "$games" "$here/more.js"; do
 done
 # A debugger that stops at each statement of the games changes nothing: its stops stand in the code. JS_DEBUG=step check.sh does so with all files.
 "${app[@]}" check "$games" > "$tmp/plain"; JS_DEBUG=step "${app[@]}" check "$games" > "$tmp/ours"; if cmp -s "$tmp/plain" "$tmp/ours"; then echo "games.js, in steps: $(wc -l < "$tmp/ours") the same"; else echo "games.js, in steps: differs"; diff "$tmp/plain" "$tmp/ours" | head -4; bad=1; fi
-for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | library-2027.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
+for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | library-2027.js | same-math.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
 app+=(late); lines=0 # every function compiled at its first call, also the shortest
-for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | library-2027.js) continue ;; esac; compare "all late: $(basename "$f")" "$f"; done
+for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | library-2027.js | same-math.js) continue ;; esac; compare "all late: $(basename "$f")" "$f"; done
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/fuzz.py" programs 2000 "$seed" > "$tmp/f.js"; compare "all late: programs $seed" "$tmp/f.js"; done
 app=("$@"); echo "all functions late: $lines lines the same"
 # With the names of files and lines. NAME.txt has the lines that are another on purpose: what Node says and what this engine says.
@@ -43,6 +43,7 @@ for f in main hoisted1 turns; do
   if cmp -s "$tmp/node" "$tmp/ours"; then echo "modules/$f: $(wc -l < "$tmp/node") lines the same"; else echo "modules/$f: differ"; diff "$tmp/node" "$tmp/ours" | head -40 | cut -c1-300; bad=1; fi
 done
 zone Etc/GMT-3 "180 GMT+03:00"; lines=0; compare "dates.js east" "$here/dates.js"; zone Etc/GMT+8 "-480 GMT-08:00"; compare "dates.js west" "$here/dates.js"; echo "dates.js in two other zones: $lines lines the same"
+export JS_MATH=same; lines=0; compare same-math.js "$here/same-math.js"; echo "same-math.js: $lines lines the same"; unset JS_MATH
 for kind in programs regexp numbers dates strings bigints; do
   lines=0
   for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/fuzz.py" $kind 2000 "$seed" > "$tmp/f.js"; compare "$kind $seed" "$tmp/f.js"; done

@@ -25,15 +25,15 @@ for kind in ${KINDS:-editor player}; do
   if [ $kind = player ]; then for more in DEVELOPMENT_BUILD JSENGINE_DEBUGGER; do mkdir -p "$o/$more"; csc "$o/$more/JsEngine.dll" "$package/Runtime" "-define:$d;$more"; done; fi
   # A module in a folder of its own, with the engine as a project has it whose settings have the module's tick.
   for module in "$package"/Modules/*/; do
-    name="$(basename "$module")"; asmdef="$module/JsEngine.$name.asmdef"; symbol="$(grep -o 'JSENGINE_[A-Z_]*' "$asmdef" | paste -sd ';')"; others=(); mkdir -p "$o/$name"
-    csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbol"
-    # A module that others use, such as Zones, refers to no engine and no module.
-    for other in $(sed -n '/"references"/,/]/s/.*"JsEngine\.\([A-Za-z]*\)".*/\1/p' "$asmdef"); do csc "$o/$name/JsEngine.$other.dll" "$package/Modules/$other" "-define:$d;$symbol"; others+=("-r:$o/$name/JsEngine.$other.dll"); done
-    csc "$o/$name/JsEngine.$name.dll" "$module" "-define:$d;$symbol" "-r:$o/$name/JsEngine.dll" ${others[@]+"${others[@]}"}
-    [ "$name" = Zones ] || { mkdir -p "$o/$name/unity"; csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbol" "${r[@]}" "-r:$o/$name/JsEngine.dll" "-r:$o/$name/JsEngine.$name.dll"; }
+    name="$(basename "$module")"; asmdef="$module/JsEngine.$name.asmdef"; symbols="$(grep -o 'JSENGINE_[A-Z_]*' "$asmdef" | paste -sd ';')"; mkdir -p "$o/$name/unity"
+    csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbols"; parts=("-r:$o/$name/JsEngine.dll")
+    for one in $(grep -o '"JsEngine\.[A-Za-z]*"' "$asmdef" | tr -d '"' | cut -d. -f2 | grep -vx "$name") "$name"; do # with the modules that it needs
+      csc "$o/$name/JsEngine.$one.dll" "$package/Modules/$one" "-define:$d;$symbols" "${parts[@]}"; parts+=("-r:$o/$name/JsEngine.$one.dll")
+    done
+    [ "$name" != Zones ] || continue # no part of the components: others use it
+    csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbols" "${r[@]}" "${parts[@]}"
+    if grep -rq "JSENGINE_${name^^}" "$package/Samples~"; then csc "$o/$name/unity/Assembly-CSharp.dll" "$package/Samples~" "-define:$d;$symbols" "${r[@]}" "${parts[@]}" "-r:$o/$name/unity/JsEngine.Unity.dll"; echo "the samples with $name too"; fi
   done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
-  # The sample Parts is empty without its tick.
-  p="$o/Package"; csc "$p/unity/Assembly-CSharp.dll" "$package/Samples~" "-define:$d;JSENGINE_PACKAGE" "${r[@]}" "-r:$p/JsEngine.dll" "-r:$p/JsEngine.Package.dll" "-r:$p/unity/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"
 done

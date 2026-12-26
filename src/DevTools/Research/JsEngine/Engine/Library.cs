@@ -144,7 +144,7 @@ namespace JsEngine
 
 			try
 			{
-				f = Compiler.CompileScript(this, source, false, true, "<anonymous>", null, out refused);
+				f = Compiler.CompileScript(this, source, false, true, "<anonymous>", null, null, out refused);
 			}
 			catch (JsError e)
 			{
@@ -572,7 +572,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool NumberArgument(int at, int count, int k, out double d)
+		internal bool NumberArgument(int at, int count, int k, out double d)
 		{
 			if (k < count)
 			{

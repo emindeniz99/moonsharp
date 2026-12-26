@@ -177,13 +177,8 @@ namespace JsEngine
 		{
 			int n = (int)d;
 
-			if (n == d)
-			{
-				if ((uint)n >= (uint)m_Numbers.Length)
-					return n.ToString(CultureInfo.InvariantCulture);
-
-				return m_Numbers[n] ?? (m_Numbers[n] = n.ToString(CultureInfo.InvariantCulture));
-			}
+			if (n == d && (uint)n < (uint)m_Numbers.Length)
+				return m_Numbers[n] ?? (m_Numbers[n] = Numerals.ToText(n));
 
 			return Numerals.ToText(d);
 		}
@@ -415,7 +410,7 @@ namespace JsEngine
 		// ---- texts ----
 
 		// Before a text of so many characters is made.
-		bool RoomForText(long length)
+		internal bool RoomForText(long length)
 		{
 			return length > MaxText ? Fail("RangeError", "Invalid string length") : Room(24 + 2 * length);
 		}

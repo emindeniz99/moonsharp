@@ -14,7 +14,6 @@ namespace JsEngine
 		static readonly ulong[] s_High = new ulong[MostPower - LeastPower + 1], s_Low = new ulong[MostPower - LeastPower + 1];
 		static readonly double[] s_Exact = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
 		static readonly uint[] s_Five = { 1, 5, 25, 125, 625, 3125, 15625, 78125, 390625, 1953125, 9765625, 48828125, 244140625, 1220703125 };
-		const string Letters = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 		// ---- to text ----
 
@@ -37,22 +36,57 @@ namespace JsEngine
 		// The same of a finite number, for a caller with a buffer. Returns the length.
 		public static int Write(double d, Span<char> text)
 		{
-			if (d == 0)
-			{
-				text[0] = '0';
-				return 1;
-			}
-
-			Span<char> digits = stackalloc char[20];
-			int point, count = Shortest(Math.Abs(d), digits, out point), at = 0;
+			double size = Math.Abs(d);
+			int at = 0;
 
 			if (d < 0)
 				text[at++] = '-';
+
+			if (size < 1e15 && Math.Floor(size) == size)
+			{
+				int length = at + Length((ulong)size);
+				Digits((ulong)size, text, at, length);
+				return length;
+			}
+
+			Span<char> digits = stackalloc char[20];
+			int point, count = Shortest(size, digits, out point);
 
 			if (point > 21 || point < -5)
 				return Scientific(digits, count, count, point - 1, text, at);
 
 			return Plain(digits, count, point, Math.Max(0, count - point), text, at);
+		}
+
+		// How many decimal digits: 1 for 0.
+		static int Length(ulong n)
+		{
+			int length = 1;
+
+			for (ulong more = 10; more <= n; more *= 10)
+				length++;
+
+			return length;
+		}
+
+		// Fills the places from start to end with the last digits of a whole number, zeros before them.
+		static void Digits(ulong n, Span<char> text, int start, int end)
+		{
+			while (end > start)
+			{
+				// Nine at a time: 32 bits are divided faster.
+				ulong more = n / 1000000000;
+				uint part = (uint)(n - more * 1000000000);
+
+				for (int least = Math.Max(start, end - 9); end > least;)
+				{
+					uint next = part / 10;
+					text[--end] = (char)('0' + (part - next * 10));
+					part = next;
+				}
+
+				n = more;
+			}
 		}
 
 		// The value is 0.ddd * 10^point; the digits end in no zero.
@@ -76,14 +110,8 @@ namespace JsEngine
 			for (; n % 10 == 0; n /= 10)
 				exponent++;
 
-			int count = 0;
-
-			for (ulong rest = n; rest > 0; rest /= 10)
-				count++;
-
-			for (int k = count - 1; k >= 0; k--, n /= 10)
-				digits[k] = (char)('0' + (int)(n % 10));
-
+			int count = Length(n);
+			Digits(n, digits, 0, count);
 			point = count + exponent;
 			return count;
 		}
@@ -131,13 +159,8 @@ namespace JsEngine
 		// The highest 64 of 192 bits; the last of them is 1 if anything that counts follows.
 		static ulong Scale(ulong high, ulong low, ulong by)
 		{
-			ulong unused, y0, x1 = Multiply(low, by, out unused), y1 = Multiply(high, by, out y0);
-			y0 += x1;
-
-			if (y0 < x1)
-				y1++;
-
-			return y0 > 1 ? y1 | 1 : y1;
+			ulong middle, unused, top = Multiply(high, low, by, out middle, out unused);
+			return middle > 1 ? top | 1 : top;
 		}
 
 		static ulong Multiply(ulong a, ulong b, out ulong low)
@@ -147,6 +170,14 @@ namespace JsEngine
 			ulong middle = (p00 >> 32) + (uint)p01 + (uint)p10;
 			low = middle << 32 | (uint)p00;
 			return a1 * b1 + (p01 >> 32) + (p10 >> 32) + (middle >> 32);
+		}
+
+		// The same with 128 bits, of which it gives the highest 64.
+		static ulong Multiply(ulong high, ulong low, ulong by, out ulong middle, out ulong rest)
+		{
+			ulong more = Multiply(low, by, out rest), top = Multiply(high, by, out middle);
+			middle += more;
+			return middle < more ? top + 1 : top;
 		}
 
 		static int Log2OfPower(int k) { return (k * 1741647) >> 19; }
@@ -358,30 +389,24 @@ namespace JsEngine
 			Span<char> text = stackalloc char[128];
 			int at = 0, count = 0, point = 0;
 			char[] digits = null;
+			ulong scaled;
 
 			if (d < 0)
 				text[at++] = '-';
 
-			long bits = BitConverter.DoubleToInt64Bits(d) & long.MaxValue;
-			int down = 1075 - (int)(bits >> 52);
-
-			// d is m / 2^down, and m * 1000 fits.
-			if (decimals <= 3 && down > 0 && down < 64)
+			if (decimals <= 17 && Scaled(d, decimals, out scaled))
 			{
-				ulong m = (ulong)bits & 0xFFFFFFFFFFFFF | 1UL << 52, scaled = m * (ulong)s_Exact[decimals] + (1UL << down - 1) >> down;
-				int length = decimals + 1;
-
-				for (ulong rest = scaled / (ulong)s_Exact[length]; rest > 0; rest /= 10)
-					length++;
+				int end = at + Math.Max(Length(scaled) - decimals, 1);
+				Digits(scaled / (ulong)s_Exact[decimals], text, at, end);
 
 				if (decimals > 0)
-					text[at++ + length - decimals] = '.';
+				{
+					text[end] = '.';
+					Digits(scaled, text, end + 1, end + 1 + decimals);
+					end += 1 + decimals;
+				}
 
-				// The decimals after the point, the others one place before.
-				for (int k = 0; k < length; k++, scaled /= 10)
-					text[at + length - 1 - k - (k >= decimals && decimals > 0 ? 1 : 0)] = (char)('0' + (int)(scaled % 10));
-
-				return new string(text.Slice(0, at + length));
+				return new string(text.Slice(0, end));
 			}
 
 			if (d != 0)
@@ -409,6 +434,10 @@ namespace JsEngine
 
 			Round(digits, ref count, ref point, point + most);
 
+			// 1.0001 with three decimals is 1.
+			while (count > 0 && digits[count - 1] == '0')
+				count--;
+
 			if (count == 0)
 				point = 0;
 
@@ -430,7 +459,7 @@ namespace JsEngine
 		// Number.prototype.toExponential of a finite number, with 0 to 100 decimals, or -1: as many as the number has.
 		public static string Exponential(double d, int decimals)
 		{
-			Span<char> text = stackalloc char[128], shortest = stackalloc char[20];
+			Span<char> text = stackalloc char[128], room = stackalloc char[20];
 			int at = 0, count = 0, point = 1;
 
 			if (d < 0)
@@ -438,21 +467,70 @@ namespace JsEngine
 
 			if (decimals < 0 && d != 0)
 			{
-				count = Shortest(Math.Abs(d), shortest, out point);
-				return new string(text.Slice(0, Scientific(shortest, count, count, point - 1, text, at)));
+				count = Shortest(Math.Abs(d), room, out point);
+				return new string(text.Slice(0, Scientific(room, count, count, point - 1, text, at)));
 			}
 
-			char[] digits = Rounded(d, decimals + 1, out count, out point);
+			Span<char> digits = Rounded(d, decimals + 1, room, out count, out point);
 			return new string(text.Slice(0, Scientific(digits, count, Math.Max(decimals, 0) + 1, point - 1, text, at)));
 		}
 
-		static char[] Rounded(double d, int keep, out int count, out int point)
+		// |d| * 10^k as the nearest whole number, a half up. False where the 128 bits of the power do not tell, and if the number is large or d has fewer than 53 bits.
+		static bool Scaled(double d, int k, out ulong n)
+		{
+			long bits = BitConverter.DoubleToInt64Bits(d) & long.MaxValue;
+			int down = 1075 - (int)(bits >> 52), drop = down + 10 - Log2OfPower(k);
+			n = 0;
+
+			// |d| is m / 2^down, and m * 1000 fits.
+			if (k >= 0 && k <= 3 && down > 0 && down < 64)
+			{
+				n = ((ulong)bits & 0xFFFFFFFFFFFFF | 1UL << 52) * (ulong)s_Exact[k] + (1UL << down - 1) >> down;
+				return true;
+			}
+
+			if (bits >> 52 == 0 || drop < 1 || k < LeastPower || k > MostPower)
+				return false;
+
+			if (drop > 64)
+				return true;
+
+			ulong high, middle, unused, low = Power(k, out high), top = Multiply(high, low, (ulong)bits << 11 | 1UL << 63, out middle, out unused), rest = top << 64 - drop;
+			n = drop == 64 ? 0 : top >> drop;
+
+			// The power is rounded up, so what looks like a half can be less; 5^55 is the last one that 128 bits hold.
+			if (rest == 1UL << 63 && middle == 0 && (k < 0 || k > 55))
+				return false;
+
+			if (rest >= 1UL << 63)
+				n++;
+
+			return true;
+		}
+
+		// The first keep digits of |d|, in room if they fit.
+		static Span<char> Rounded(double d, int keep, Span<char> room, out int count, out int point)
 		{
 			count = 0;
 			point = 1;
 
 			if (d == 0)
-				return null;
+				return room;
+
+			if (keep <= 17)
+			{
+				ulong n;
+				int least = ((int)(BitConverter.DoubleToInt64Bits(d) >> 52 & 2047) - 1023) * 1262611 >> 22; // 10^least is not more than |d|
+
+				for (; Scaled(d, keep - 1 - least, out n); least++)
+					if (n < (ulong)s_Exact[keep])
+					{
+						count = keep;
+						point = least + 1;
+						Digits(n, room, 0, keep);
+						return room;
+					}
+			}
 
 			char[] digits = Expand(d, out count, out point);
 			Round(digits, ref count, ref point, keep);
@@ -462,9 +540,8 @@ namespace JsEngine
 		// Number.prototype.toPrecision of a finite number, with 1 to 100 digits.
 		public static string Precision(double d, int length)
 		{
-			Span<char> text = stackalloc char[128];
-			int at = 0, count, point;
-			char[] digits = Rounded(d, length, out count, out point);
+			Span<char> text = stackalloc char[128], room = stackalloc char[20], digits = Rounded(d, length, room, out int count, out int point);
+			int at = 0;
 
 			if (d < 0)
 				text[at++] = '-';
@@ -477,18 +554,17 @@ namespace JsEngine
 		// from its neighbours.
 		public static string InRadix(double d, int radix)
 		{
-			if (radix == 10)
-				return ToText(d);
+			// In base 2 there are 1074 places after the point and 1024 before it; if the number is neither large nor small, 72 and 53.
+			const double Large = 9007199254740992;
+			double value = Math.Abs(d);
+			bool isUsual = value < Large && (value > 1e-6 || value == 0);
+			Span<char> text = isUsual ? stackalloc char[160] : new char[2200];
+			int middle = isUsual ? 60 : 1100, end = middle, start = middle;
+			double whole = value < Large ? (long)value : value, part = value - whole;
 
-			// In base 2 so many places before and after the point: up to 1024 and 1074.
-			double value = Math.Abs(d), whole = Math.Floor(value), part = value - whole;
-			int exponent = (int)(BitConverter.DoubleToInt64Bits(value) >> 52) - 1023, middle = Math.Max(exponent, 0) + 3;
-			var text = new char[middle + (part > 0 ? 56 - Math.Min(exponent, 52) : 0)];
-			double near = Math.Max(double.Epsilon, 0.5 * (BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(value) + 1) - value));
-			int end = middle, start = middle;
-
-			if (part >= near)
+			if (part > 0)
 			{
+				double near = Math.Max(double.Epsilon, 0.5 * (BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(value) + 1) - value));
 				text[end++] = '.';
 
 				do
@@ -496,19 +572,19 @@ namespace JsEngine
 					part *= radix;
 					near *= radix;
 					int digit = (int)part;
-					text[end++] = Letters[digit];
+					text[end++] = Letter((uint)digit);
 					part -= digit;
 
 					if ((part > 0.5 || part == 0.5 && (digit & 1) != 0) && part + near > 1)
 					{
 						// Up, with the carry.
-						while (--end > middle && Letters.IndexOf(text[end]) == radix - 1) { }
+						while (--end > middle && DigitOf(text[end]) == radix - 1) { }
 
 						if (end == middle)
 							whole++;
 						else
 						{
-							text[end] = Letters[Letters.IndexOf(text[end]) + 1];
+							text[end] = Letter((uint)DigitOf(text[end]) + 1);
 							end++;
 						}
 
@@ -518,20 +594,36 @@ namespace JsEngine
 			}
 
 			// Places that the number does not have are zeros.
-			for (; whole / radix >= 9007199254740992; whole /= radix)
+			for (; whole / radix >= Large; whole /= radix)
 				text[--start] = '0';
 
-			do
+			for (; whole >= Large; whole = (whole - whole % radix) / radix)
+				text[--start] = Letter((uint)(whole % radix));
+
+			// A division takes as long as all the rest: none for 16, 2 and their like, and no % beside it.
+			uint by = (uint)radix;
+			ulong left = (ulong)whole;
+			int shift = 0;
+
+			for (; radix > 1 && (radix & 1) == 0; radix >>= 1)
+				shift++;
+
+			for (ulong next; left > uint.MaxValue; left = next)
 			{
-				double digit = whole % radix;
-				text[--start] = Letters[(int)digit];
-				whole = (whole - digit) / radix;
-			} while (whole > 0);
+				next = left / by;
+				text[--start] = Letter((uint)(left - next * by));
+			}
+
+			for (uint rest = (uint)left, next; rest > 0 || start == middle; rest = next)
+			{
+				next = radix == 1 ? rest >> shift : rest / by;
+				text[--start] = Letter(rest - next * by);
+			}
 
 			if (d < 0)
 				text[--start] = '-';
 
-			return new string(text, start, end - start);
+			return new string(text.Slice(start, end - start));
 		}
 
 		// ---- from text ----
@@ -686,12 +778,7 @@ namespace JsEngine
 				at++;
 
 			// How many digits n has says where the point of the text is.
-			int length = 0;
-
-			for (ulong rest = n; rest > 0; rest /= 10)
-				length++;
-
-			order = (length + k).CompareTo(point);
+			order = (Length(n) + k).CompareTo(point);
 
 			for (int place = 0; order == 0; at++)
 			{
@@ -732,12 +819,7 @@ namespace JsEngine
 				shift++;
 			}
 
-			ulong p0, p1, x1 = Multiply(low, n, out p0), p2 = Multiply(high, n, out p1);
-			p1 += x1;
-
-			if (p1 < x1)
-				p2++;
-
+			ulong p0, p1, p2 = Multiply(high, low, n, out p1, out p0);
 			int exponent = Log2OfPower(k) + 1 - shift;
 
 			if (p2 >> 63 == 0)
@@ -768,6 +850,8 @@ namespace JsEngine
 			ulong bits = biased > 2046 ? 0x7FF0000000000000 : ((ulong)biased << 52) + m;
 			return BitConverter.Int64BitsToDouble((long)Math.Min(bits, 0x7FF0000000000000));
 		}
+
+		static char Letter(uint digit) { return (char)(digit < 10 ? '0' + digit : 'a' - 10 + digit); }
 
 		public static int DigitOf(char c)
 		{

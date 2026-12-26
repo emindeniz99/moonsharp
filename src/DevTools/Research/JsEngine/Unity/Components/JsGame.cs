@@ -19,6 +19,9 @@ namespace JsEngine
 		internal static bool HasGone; // one of them was destroyed; JsRunner takes it out between two frames
 		static Engine s_Engine;
 		static JsValue s_Extends;
+#if JSENGINE_PACKAGES
+		static readonly JsPackages s_Packages = new JsPackages(HasPackageFile, ReadPackageFile); // JsGame.Packages.cs
+#endif
 		internal static JsRunner Runner;
 
 		/// <summary>
@@ -37,8 +40,30 @@ namespace JsEngine
 #if JSENGINE_SOURCEMAPS
 				JsSourceMaps.Library,
 #endif
+#if JSENGINE_JSX
+				JsJsx.Library,
+#endif
+#if JSENGINE_PACKAGES
+				s_Packages.Library,
+#endif
+#if JSENGINE_ATOMICS
+				JsAtomics.Library,
+#endif
+#if JSENGINE_DETERMINISTICMATH
+				JsDeterministicMath.Library,
+#endif
 			}
 		};
+
+		// For who only reads files.
+		internal static Runtime NewReader()
+		{
+			var r = new Runtime();
+#if JSENGINE_JSX
+			JsJsx.Library.Install(r);
+#endif
+			return r;
+		}
 
 		/// <summary>The engine. When the scripts start again it is another one, so ask each time.</summary>
 		public static Engine Engine
@@ -152,6 +177,9 @@ namespace JsEngine
 		{
 #if UNITY_EDITOR
 			Options.HotReload = true;
+#endif
+#if JSENGINE_PACKAGES
+			FindPackages();
 #endif
 			var engine = new Engine(Options);
 

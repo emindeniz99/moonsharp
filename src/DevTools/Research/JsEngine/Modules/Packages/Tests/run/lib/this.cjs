@@ -1,0 +1,1 @@
+module.exports = [this === exports, this === module.exports, arguments.length, typeof arguments[1], typeof __filename, __dirname.split('/').pop(), __filename.split('/').pop(), module.id === __filename || module.id, module.loaded, typeof module.children];

@@ -636,7 +636,11 @@ test syntax.js
 - Fail("Invalid optional chain from new expression");
 + { }
 
-# ---- big integers ----
+== unpack-named-pair: for (const p of map) { const [k, v] = p; .. } and p is gone
+file Engine/Runtime.cs
+test pairs.js
+- if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
++ if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
 
 == bigint-sum-carry: the carry from the lower 64 bits into the higher ones is lost
 file Engine/Library/BigIntSmall.cs

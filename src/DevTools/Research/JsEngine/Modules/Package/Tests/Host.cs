@@ -82,6 +82,12 @@ static class Host
 		Check("a script can put something else there", "7 0", () => { asked = 0; return Run("Greeter = 7; Greeter", global) + " " + asked; });
 		Check("and declare it", "8 9", () => Run("var Greeter = 8; Greeter", global) + " " + Run("let Greeter = 9; Greeter", global));
 		Check("a module as a global", "module 1,3", () => Run("new Greeter().greet()", JsPackage.Global("Greeter", () => Module)));
+		const string Two = "let count = globalThis.count = (globalThis.count || 0) + 1; export class One { }; export const Two = () => new One(); export const Three = count;";
+		Check("several of one text", "true 1 1", () => Run("[Two() instanceof One, Three, count].join(' ')", JsPackage.Global("One Two Three", () => Two)));
+		Check("what a script put there before stays", "mine 1 true", () => Run("One = 'mine'; [One, Three, Two() !== One].join(' ')", JsPackage.Global("One Two Three", () => Two)));
+		Check("what it deleted stays away", "undefined 1", () => Run("delete globalThis.One; [typeof One, Three].join(' ')", JsPackage.Global("One Two Three", () => Two)));
+		Check("one of several is missing", "Error: The text of One made no Four, again", () => Run("One", JsPackage.Global("One Four", () => Two)) + ", again" + Run("try { One } catch (e) { '' }", JsPackage.Global("One Four", () => Two)));
+		Check("a script that makes two", "1 2", () => Run("[B, A].reverse().join(' ')", JsPackage.Global("A B", () => "var A = 1; globalThis.B = 2;")));
 		Check("the default of a module", "5", () => Run("Five", JsPackage.Global("Five", () => Module)));
 		Check("a text without the global", "Error: The text of Other made no Other", () => Run("Other", JsPackage.Global("Other", () => Greeter)));
 		Check("a mistake in the syntax", "SyntaxError", () => Run("try { Bad } catch (e) { e.name }", JsPackage.Global("Bad", () => "let let = 1;")));

@@ -25,10 +25,10 @@ that a game needs: `JsGame` gives the module to its engine. Only Package (*Bundl
 
 ## What it costs
 
-ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there. `Temporal` is of the core at 0ba9b52c, `Package` of that at af2250a8, and `Intl` of that at ac3de26b9.
+ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there. `Temporal`, `Intl` and `Package` are of the core at 0086580ef, `JsParts` and `zones.txt` of older ones.
 
-**Without a module** a finished game is the same as before the modules came, against the core at ac3de26b9: at High 3,888,752 bytes of machine code and 7,490,936 of the stripped file, to the byte. The metadata has 24 bytes more, since it says of
-some methods that they are internal and not private. At Minimal it has 14,744 bytes of code more, 9 KB of download: `JsScripts`, which was in the Unity package before and is in the engine now.
+**Without a module** a finished game is the same as before Intl, Zones and `JsParts` came, against the core at 0086580ef: at High 3,898,764 bytes of machine code, 24 less than before. At Minimal it has 16,668 bytes of code more, 10 KB of
+download: `JsScripts`, which was in the Unity package before and is in the engine now.
 
 What a game without a tick pays for the places in the core that the web, the waits and the console in Unity, and the count of objects have, in a game without `UnityEngine`:
 
@@ -44,13 +44,13 @@ What a game without a tick pays for the places in the core that the web, the wai
 
 | | machine code, High | download | machine code, Minimal | download |
 |---|---:|---:|---:|---:|
-| `Temporal`, all of it, with the big integers and five calendars | 160,284 | 116,054 | 148,176 | 105,317 |
+| `Temporal`, all of it, with the big integers and five calendars | 166,620 | 115,533 | 149,028 | 105,928 |
 | its reader of `zones.txt` ([Zones](Zones/README.md)) more; the file from 2000 on is 9 KB with deflate | 6,816 | 3,588 | in it | in it |
-| `Intl` in C# with English; each other language is a file of 6 to 13 KB | 262,968 | 194,823 | 268,320 | 217,951 |
+| `Intl` in C# with English; each other language is a file of 6 to 13 KB | 262,904 | 194,148 | 268,160 | 219,923 |
 | `SourceMaps` | 29,476 | 18,020 | 21,440 | 14,380 |
 | `Atomics` | 13,752 | 7,265 | 13,752 | 10,075 |
 | `DeterministicMath` | 15,700 | 14,119 | 15,636 | 14,042 |
-| `Package`, without the text of a library, with the big integers | 59,196 | 33,624 | 95,624 | 59,196 |
+| `Package`, without the text of a library, with the big integers | 39,320 | 28,397 | 72,264 | 50,654 |
 | the installer in it, `JsParts` ([parts](Package/parts.md)), more | 87,368 | 57,856 | in it | in it |
 | `Web`, all ten parts, on top of `Package`; their texts are 30.7 KB with gzip | 24,136 | 17,340 | 21,464 | 18,069 |
 | `Jsx` (measured with Unity 2022.3.62f3) | 20,008 | 14,389 | 20,728 | 19,229 |

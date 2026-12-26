@@ -14,6 +14,17 @@ None of their code is in this repository.
 | Jint 4.18.2 as IL2CPP code, 70 programs | 10.34 | 9.34 | 9.53 | 9.43 | 4.94 |
 | Jint 4.18.2 on .NET 10, 70 programs | 4.81 | 4.22 | 4.34 | 9.29 | 14.43 |
 
+**On 2026-12-26 the memory work and late compiling stand together** (branch `research/javascript-join-b`). As IL2CPP code with the default collector, the means of four link orders of each, two processes for each, on a restless machine:
+
+| | Time | Load | Peak memory |
+|---|---:|---:|---:|
+| QuickJS-ng 0.19.0 | 1 | 1 | 1 |
+| The core before the join | 1.11 | 1.23 | 2.87 |
+| **Joined** | **1.06** | **1.16** | **2.68** |
+
+`first-inspector-code-load`, the worst below, takes 0.75 of QuickJS-ng's time now, and `octane-raytrace` 0.76. The worst are `chai-wtb` (2.5), `lazy-collections` (2.0) and `octane-zlib` (1.9). A single program can be off by a quarter here:
+ten that looked slower than before the join need 0.97 to 1.02 of the instructions. The rest of this page is of the day before, without late compiling.
+
 - **As IL2CPP code** ours is faster than QuickJS-ng in 29 programs and needs more than 1.2 of its time in 23; without the incremental mode it is faster in 42 and needs more than 1.2 in 13. The best is `octane-regexp` (0.48), the worst
   `first-inspector-code-load` (2.54), which does nothing but compile.
 - **Without the incremental mode** the programs take 16% less time on average, with longer pauses. In it each write of a reference tells the collector, and what died waits longer for its end.
@@ -62,12 +73,12 @@ Not counted, since valgrind takes too long with them: `octane-zlib`, `typescript
 
 - **The collector** is the largest item in eight of these 19: 25 to 55% where scripts make much that lives shortly, and 45% when code is loaded. Marking alone is 10 to 25% there, clearing new memory 7 to 11%, the write barriers of the incremental
   collector 2 to 6%. On .NET the same programs do well: `doxbee-async` takes 0.87 there and 1.57 as IL2CPP code. So whatever allocates less helps twice.
-- **To load code** is to make a syntax tree of all of it, while QuickJS-ng makes its code as it reads. Most functions of a bundle never run: to compile a function at its first call would save that part, though not the tree.
+- **To load code** is to make a syntax tree of all of it, while QuickJS-ng makes its code as it reads. Most functions of a bundle never run: to compile a function at its first call would save that part, though not the tree. Since then the engine does so, and makes no tree of the functions inside either.
 - **The loop** is 76% of `stanford-crypto-aes`: whole numbers and arrays, with 1.9 times the instructions of QuickJS-ng.
 - **Generators** (`lazy-collections`) copy their registers out and in at each step: 13%.
 - **Big integers** (`bigint-noble-ed25519`): the division costs about what it does in QuickJS-ng, whose digits have 32 bits too. The multiplication takes 2.2 times as many instructions, and the results cost
   the collector 21%.
-- **`f.apply(this, arguments)`** makes an object for the arguments and begins a new loop: `octane-raytrace` does it for each `new`.
+- **`f.apply(this, arguments)`** made an object for the arguments and began a new loop: `octane-raytrace` does it for each `new`. It does neither any more.
 
 ## Memory
 

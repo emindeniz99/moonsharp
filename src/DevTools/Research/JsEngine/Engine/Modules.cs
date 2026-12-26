@@ -155,12 +155,15 @@ namespace JsEngine
 
 			// What the loader does with the engine is inside of this call, and it must not see modules that are there without what they import.
 			bool before = m_IsLoading;
+			int top = m_NativeTop;
 			m_IsLoading = true;
 			m_NativeDepth++;
+			m_NativeTop = Top(); // import() is an instruction and no library function: what the loader reserves comes after the registers of the script
 
 			try { return ModuleLoader(specifier, referrer); }
 			finally
 			{
+				m_NativeTop = top;
 				m_IsLoading = before;
 				m_NativeDepth--;
 			}
@@ -299,6 +302,9 @@ namespace JsEngine
 				return FailType("Import attribute type '" + type + "' is not supported");
 
 			ModuleSource source = AskLoader(specifier, referrer);
+
+			if (m_Stopped)
+				return false; // a limit that came while the loader looked
 
 #if JSENGINE_PACKAGE
 			if (source != null && source.Wrong != null)
@@ -749,10 +755,11 @@ namespace JsEngine
 				if (one.State == ModuleState.Linked)
 				{
 					int to, before;
-					one.State = ModuleState.Running;
 
 					if (!Hold(1, out to, out before))
 						return false;
+
+					one.State = ModuleState.Running;
 
 					bool ok = false, isBack = false;
 
@@ -772,7 +779,11 @@ namespace JsEngine
 
 					if (!ok)
 					{
-						one.Fail(Error);
+						if (m_Stopped)
+							one.State = ModuleState.Linked; // the same after a limit, which may not come the next time
+						else
+							one.Fail(Error);
+
 						return false;
 					}
 

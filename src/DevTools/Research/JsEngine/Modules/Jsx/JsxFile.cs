@@ -424,6 +424,8 @@ namespace JsEngine
 				else
 					l.Next();
 
+				var all = new System.Text.StringBuilder(name); // a text can have thousands of names here
+
 				while (p.Eat(T.Dot))
 				{
 					if (l.Kind == T.PrivateName || l.Escaped)
@@ -431,10 +433,11 @@ namespace JsEngine
 
 					var m = new MemberExpression { Object = e };
 					p.MemberName(m);
-					name += "." + m.Name;
+					all.Append('.').Append(m.Name);
 					e = At(m, start, l.LastEnd);
 				}
 
+				name = all.ToString();
 				return e;
 			}
 

@@ -1927,3 +1927,11 @@ test late.js
 -foreach (Parsing.LateFunction inner in late.Inner)
 -CheckPatterns(inner);
 +late.Patterns = Parsing.LateFunction.NoPatterns;
+
+== ways-cut-module: a module that a limit has cut while it ran never runs again
+file Engine/Modules.cs
+test api
+- if (m_Stopped)
+- one.State = ModuleState.Linked; // the same after a limit, which may not come the next time
++ if (false)
++ one.State = ModuleState.Linked;

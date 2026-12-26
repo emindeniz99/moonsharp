@@ -112,3 +112,5 @@ The two are not the same. A game whose parts are mini games of others falls unde
 > languages (JavaScript, Python, Lua, etc.) loaded at run time (for example, not packaged with the app) must not allow potential violations of Google Play policies.
 
 What follows from both, in our words: levels, balance, texts and repairs of the game that you have shown to the store are the usual case. Another game than the one in the store is not. Never native code: a part of a kind of your own must not hold any.
+
+**A part has texts.** `JsScripts` can also have bytecode ([Bytecode.md](../../Bytecode.md)), which `JsGame.Start` runs and a part does not yet: with bytecode alone it says that it has no file. `EngineOptions.Cache` compiles the text of a part once and keeps that.

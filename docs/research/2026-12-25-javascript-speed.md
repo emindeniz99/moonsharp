@@ -107,6 +107,9 @@ types, is in the first number of each and does not get smaller.
 - **What stays compiled at the load:** functions under 100 characters, those that are called where they stand and those in the arguments of such a call, all that is around a direct `eval`, and an engine's first
   12,000 characters. A game that small calls all it has at once, and it was 0.6 ms slower in a new process with late functions.
 - A type like `Expression[][][]` costs IL2CPP 13.6 million instructions, 3 ms, at its first use: it makes the tables of all the interfaces that such an array has. An array of a struct with the array in it does not.
+- **What only shows with others** came out when this was joined with the rest. Whoever looks at a function's code has to know that there is none yet: `new Promise` gave no `reject` to such a function, and a package lost its protection
+  against scripts that change the library. A wrong regular expression in a late function was an error at its first call; now the load reads each pattern, for 4% of the instructions of handlebars. So test262 has to run with all
+  functions late too: `ParserOptions.ShortestLate = ShortestLateText = 0`.
 - To compare names with the characters of an array and to make the hash while the end is looked for took 30% off what the lexer needs [C].
 
 After it `arguments` and `f.apply(x, arguments)` lost their object, `f.call` its call of C#, and a generator runs above the loop that uses it: 2 to 5 times, 2.5 times, 1.2 times and 1.1 to 1.2 times as fast.

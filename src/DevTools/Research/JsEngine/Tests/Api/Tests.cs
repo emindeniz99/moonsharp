@@ -360,6 +360,26 @@ static partial class Tests
 	}
 
 	// Only C# holds the object, and no script can reach it: its names are still those that a script asks for later.
+	// A phone that was busy for a moment: the same import works the next time, also of what others import.
+	static void ALimitInAnImport()
+	{
+		int busy = 0;
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50, ModuleLoader = (name, from) => new JsSource(name, name == "main"
+			? "import { a } from 'part'; export const b = a + 1;" : "globalThis.runs = (globalThis.runs ?? 0) + 1; while (busy()) {} export let a = 1; a++;") });
+		engine.Global.Set("busy", engine.NewFunction("busy", x => busy-- > 0));
+
+		foreach (string name in new[] { "part", "main", "main" })
+		{
+			busy = int.MaxValue;
+			Check.That(Check.Throws<JsException>(() => engine.Import(name)).IsLimit, name);
+		}
+
+		busy = 0;
+		Check.Same(3.0, engine.Import("main").Get("b").AsNumber());
+		Check.Same(2.0, engine.Import("part").Get("a").AsNumber());
+		Check.Same(4.0, engine.Run("runs").AsNumber());
+	}
+
 	static void NamesThatOnlyHostsHold()
 	{
 		using var engine = new Engine();

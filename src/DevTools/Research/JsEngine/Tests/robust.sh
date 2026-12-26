@@ -5,6 +5,7 @@
 #   broken  texts of the tests cut, doubled and mixed: a SyntaxError or it runs, and whether it is one is compared with Node, but for what this Node does not know and f() = 1 in strict code
 #   host    C# that uses engines at the wrong time (Robust/Host.cs)
 #   reload  a module that gets new texts while its objects live, against an engine that begins with the newest (Robust/Reloads.cs)
+#   ways    those of mixed and parts in the text of a script or module, in every way that one can run (Ways/Program.cs), also ended by a limit at some step, and against Node
 # SCALE=100 is a hundred times as much, FROM=1000 other seeds. Each line of a fault has the seed that makes it again.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; export here tmp; scale="${SCALE:-1}" from="${FROM:-1}" bad=0
@@ -31,4 +32,11 @@ dotnet "$tmp/robust/Robust.dll" broken "$from" $((20000 * scale)) "$tmp/texts" |
 node "$here/Robust/node-takes.cjs" "$tmp/texts" | grep -v '^[^\t]*\t.*\(using\|accessor\|@\)\|^Node takes.*) *\(--\|++\|=\)' > "$tmp/other"; tail -1 "$tmp/other" | sed 's/^/broken against Node: /'
 [ "$(wc -l < "$tmp/other")" = 1 ] || { head -5 "$tmp/other" | cut -c1-400; bad=1; }
 for kind in host reload; do dotnet "$tmp/robust/Robust.dll" $kind "$from" $((1500 * scale)) || bad=1; done
+dotnet build "$here/Ways" -c Release -o "$tmp/ways" -v q -nologo -clp:"ErrorsOnly;NoSummary" || exit 1
+for seed in $(seq "$from" $((from + scale - 1))); do
+  for kind in mixed parts; do python3 -B "$here/fuzz.py" $kind 60 "$seed" > "$tmp/$kind.js"; done
+  for how in "same" "late same" "whole same" "cut" "late cut"; do dotnet "$tmp/ways/app.dll" $how "$seed" "$tmp/mixed.js" "$tmp/parts.js" || bad=1; done
+  SHOW="$tmp/texts$seed" dotnet "$tmp/ways/app.dll" write "$seed" "$tmp/mixed.js" "$tmp/parts.js" > /dev/null || bad=1
+  node --no-warnings "$here/Ways/node.mjs" "$tmp/texts$seed" || bad=1
+done
 exit $bad

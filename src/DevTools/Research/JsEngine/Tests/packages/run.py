@@ -3,7 +3,7 @@
 hash of each and what it needs; they are downloaded once into JS_PACKAGES (~/.cache/js-packages) and never run a script of their own to install. NAME.js here uses the library as
 `lib` and says what it finds with log(name, f). Each library comes by require() and by import, whose files are often others, ours by import once more without the condition
 "node", and by import with only those files that JsPackages.Collect finds. Both engines get the same clock, timers and random numbers. TIMES=1 prints how long each takes, NODE is another node."""
-import base64, hashlib, io, os, subprocess, sys, tarfile, time, urllib.request
+import base64, hashlib, io, json, os, subprocess, sys, tarfile, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 here = os.path.dirname(os.path.abspath(__file__)); cache = os.environ.get('JS_PACKAGES', os.path.expanduser('~/.cache/js-packages'))
 
@@ -16,6 +16,13 @@ def packages():
     return {l[0]: (l[1], l[2], l[3:]) for l in lines}
 
 ALL = packages()
+
+# Tools whose main file is for the files of Node: which one is the library. They work on texts of ours, `texts` in their script: every kind of syntax that the tests have.
+ENTRY = {'prettier': 'prettier/standalone', 'coffeescript': 'coffeescript/lib/coffeescript/coffeescript'}
+TOOLS = {'@babel/standalone', 'coffeescript', 'prettier', 'terser'}
+TEXTS = ['accessors', 'arguments', 'array', 'bigint', 'closures', 'collections', 'data', 'errors', 'generator-loops', 'iterators', 'kept-results', 'language', 'mixed', 'objects', 'order', 'parts', 'patterns', 'private', 'proxy', 'regexp', 'rest', 'review', 'semantics', 'string', 'syntax', 'texts', 'ticks']
+
+def script(name): return os.path.join(here, name.replace('@', '').replace('/', '-') + '.js')
 
 def fetch(name):
     version, digest, _ = ALL[name]
@@ -41,9 +48,11 @@ def one(name, program):
     def write(file, text):
         with open(os.path.join(folder, file), 'w', encoding='utf-8') as f: f.write(text)
     write('common.cjs', open(os.path.join(here, 'common.js'), encoding='utf-8').read())
-    write('script.cjs', '(function () {\nconst { log, show, callAll, setTimeout, clearTimeout, setInterval, clearInterval, end } = common, lib = globalThis.library;\n%s\nend();\n})();\n' % open(os.path.join(here, name + '.js'), encoding='utf-8').read())
-    write('require.cjs', "require('./common.cjs'); globalThis.library = require('%s'); require('./script.cjs');\n" % name)
-    write('import.mjs', "import './common.cjs'; import * as all from '%s'; globalThis.library = all.default ?? all; globalThis.named = all; await import('./script.cjs');\n" % name)
+    if name in TOOLS: write('texts.json', json.dumps({k: open(os.path.join(here, '..', k + '.js'), encoding='utf-8').read() for k in TEXTS}))
+    entry = ENTRY.get(name, name)
+    write('script.cjs', '(function () {\nconst { log, show, callAll, setTimeout, clearTimeout, setInterval, clearInterval, end } = common, lib = globalThis.library;\n%s\nend();\n})();\n' % open(script(name), encoding='utf-8').read())
+    write('require.cjs', "require('./common.cjs'); globalThis.library = require('%s'); require('./script.cjs');\n" % entry)
+    write('import.mjs', "import './common.cjs'; import * as all from '%s'; globalThis.library = all.default ?? all; globalThis.named = all; await import('./script.cjs');\n" % (entry if name != 'coffeescript' else entry + '.js'))
     env, node = dict(os.environ, TZ='UTC', NODE_ENV='development'), [os.environ.get('NODE', 'node'), '--no-warnings', '--preserve-symlinks', '--preserve-symlinks-main']
     ours = program + ['packages', folder]
     commands = {'node require': node + ['require.cjs'], 'node import': node + ['import.mjs'], 'require': ours + ['./require.cjs', 'node'], 'import': ours + ['./import.mjs', 'node'], 'import without "node"': ours + ['./import.mjs'], 'bundle': ours + ['./import.mjs', 'node']}
@@ -66,7 +75,7 @@ def one(name, program):
 
 def main():
     names, program = sys.argv[1:sys.argv.index('--')], sys.argv[sys.argv.index('--') + 1:]
-    names = names or [n for n in ALL if os.path.exists(os.path.join(here, n + '.js'))]; bad = False
+    names = names or [n for n in ALL if os.path.exists(script(n))]; bad = False
     for name in names: fetch(name)
     with ThreadPoolExecutor(1 if os.environ.get('TIMES') else 4) as pool:
         for wrong, text in pool.map(lambda n: one(n, program), names): print(text, flush=True); bad |= wrong

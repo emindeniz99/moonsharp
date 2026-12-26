@@ -9,6 +9,7 @@ namespace JsEngine
 	{
 		public string Folder, Name, Main, Module, Type; // null: it does not say
 		public Value Exports, Imports;
+		public string Mistake;
 	}
 
 	// Which file a specifier means, by the rules of Node.js 24 ("Resolution Algorithm Specification" in its page on ES modules, and its page on CommonJS). What is taken here
@@ -18,6 +19,9 @@ namespace JsEngine
 		static readonly string[] s_InPackages = { ".js", ".json", ".cjs", ".mjs", ".ts", ".tsx", ".mts", ".jsx" }, s_Outside = { ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", ".cjs", ".json" };
 		const string BuiltIn = " assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs http http2 https inspector module net os path perf_hooks "
 			+ "process punycode querystring readline repl stream string_decoder sys timers tls trace_events tty url util v8 vm wasi worker_threads zlib ";
+
+		const int MostDeep = 100; // conditions in conditions
+		const int MostLong = 4096; // characters of a path: beyond that no system has a file, and to look in each folder above it takes the square of that
 
 		readonly Runtime m_Runtime;
 		readonly Func<string, bool> m_Exists;
@@ -80,8 +84,14 @@ namespace JsEngine
 		{
 			Package p;
 
+			if (folder.Length > MostLong)
+				return null;
+
 			if (m_Packages.TryGetValue(folder, out p))
+			{
+				Mistake = p.Mistake ?? Mistake;
 				return p;
+			}
 
 			string path = folder.Length == 0 ? "package.json" : folder == "/" ? "/package.json" : folder + "/package.json";
 
@@ -90,19 +100,28 @@ namespace JsEngine
 
 			int own;
 			p = new Package { Folder = folder, Exports = Value.Undefined, Imports = Value.Undefined };
-			m_Packages[folder] = p;
+			string json = Read(path).TrimStart('\ufeff');
 
-			if (!m_Runtime.Reserve(6, out own) || !m_Runtime.ReadJson(Read(path).TrimStart('\ufeff'), own))
+			if (!m_Runtime.Reserve(6, out own) || !m_Runtime.ReadJson(json, own))
 			{
-				Mistake = "Invalid package config " + path + ": it is no JSON";
+				if (m_Runtime.IsStopped)
+				{
+					Mistake = "stopped"; // Load asks IsStopped
+					return p;
+				}
+
+				m_Packages[folder] = p;
+				Mistake = p.Mistake = "Invalid package config " + path + ": it is no JSON";
 				return p;
 			}
 
 			var o = m_Runtime.Stack[own].Object as PlainObject;
 
+			m_Packages[folder] = p;
+
 			if (o == null)
 			{
-				Mistake = "Invalid package config " + path + ": it is no object";
+				Mistake = p.Mistake = "Invalid package config " + path + ": it is no object";
 				return p;
 			}
 
@@ -128,7 +147,7 @@ namespace JsEngine
 		// The package that a file belongs to, or null.
 		public Package Around(string file)
 		{
-			for (string folder = file; folder.Length > 0 && folder != "/";)
+			for (string folder = file.Length > MostLong ? "" : file; folder.Length > 0 && folder != "/";)
 			{
 				folder = FolderOf(folder);
 
@@ -377,13 +396,16 @@ namespace JsEngine
 		}
 
 		// match: what stands for the *, or null.
-		Outcome Target(Package p, Value target, string match, string key, bool isImports, string importer, out string path)
+		Outcome Target(Package p, Value target, string match, string key, bool isImports, string importer, out string path, int depth = 0)
 		{
 			path = null;
 
 			if (target.IsText)
 			{
-				string text = m_Runtime.TextOf(target), whole = match == null ? text : text.Replace("*", match);
+				string text = m_Runtime.TextOf(target), whole = match == null ? text : m_Runtime.RoomForText((long)text.Length * (match.Length + 1)) ? text.Replace("*", match) : null;
+
+				if (whole == null)
+					return Failed("out of memory");
 
 				if (!text.StartsWith("./", StringComparison.Ordinal))
 				{
@@ -417,6 +439,10 @@ namespace JsEngine
 			if (target.IsNullish)
 				return Outcome.Refused;
 
+			// The stack of a phone has 1 MB, and nothing catches its end.
+			if (depth > MostDeep)
+				return Failed("Invalid package config " + FileOf(p) + ": \"" + (isImports ? "imports" : "exports") + "\" is too deep");
+
 			var list = target.Object as JsArray;
 
 			if (list != null)
@@ -426,7 +452,7 @@ namespace JsEngine
 
 				for (int k = 0; k < list.Length; k++)
 				{
-					Outcome one = Target(p, list.Items[k], match, key, isImports, importer, out path);
+					Outcome one = Target(p, list.Items[k], match, key, isImports, importer, out path, depth + 1);
 
 					if (one == Outcome.Found || one == Outcome.Failed)
 						return one;
@@ -452,7 +478,7 @@ namespace JsEngine
 			for (int k = 0; k < all.Shape.Count; k++)
 				if (Holds(all.Shape.KeyOf(k).Text))
 				{
-					Outcome one = Target(p, all.Slot(k), match, key, isImports, importer, out path);
+					Outcome one = Target(p, all.Slot(k), match, key, isImports, importer, out path, depth + 1);
 
 					if (one != Outcome.None)
 						return one;
